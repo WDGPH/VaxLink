@@ -96,47 +96,15 @@ async function popup(failSave = false, mode = 'inventory') {
       ready = listener;
     }
   };
-  globalThis.chrome = {
-    runtime: {
-      getManifest: () => ({
-        update_url: 'https://clients2.google.com/service/update2/crx'
-      }),
-      onMessage: { addListener() {} },
-      sendMessage(message, done) {
-        const send = () =>
-          void background
-            .sendMessage(message, {
-              id: 'vaxlink-test',
-              url: 'chrome-extension://vaxlink-test/popup.html'
-            })
-            .then(done);
-        if (
-          message.action === 'lookupVaccineInfo' &&
-          message.lot === 'TESTLOT'
-        ) {
-          release = send;
-          started();
-        } else send();
-      }
-    },
-    storage: {
-      onChanged: { addListener() {} },
-      local: {
-        get(keys, done) {
-          done(
-            Object.fromEntries(
-              keys.map((key) => [key, background.storageData.get(key)])
-            )
-          );
-        },
-        set(values, done) {
-          for (const [key, value] of Object.entries(values))
-            background.storageData.set(key, value);
-          done();
-        }
-      }
-    }
-  };
+  globalThis.chrome = background.createPopupChrome((message, send) => {
+    if (message.action === 'lookupVaccineInfo' && message.lot === 'TESTLOT') {
+      release = send;
+      started();
+    } else send();
+  });
+  globalThis.chrome.runtime.getManifest = () => ({
+    update_url: 'https://clients2.google.com/service/update2/crx'
+  });
   // Opening a new popup creates fresh module state; the query does the same here.
   await import(
     new URL(`../extension/popup.js?case=${++instance}`, import.meta.url)

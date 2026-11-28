@@ -54,30 +54,7 @@ test('clinic scans preserve vaccine and lot details through queueing, inventory 
     delete globalThis.chrome;
     delete globalThis.document;
   });
-  globalThis.chrome = {
-    runtime: {
-      sendMessage(message, callback) {
-        void background
-          .sendMessage(message, {
-            id: 'vaxlink-test',
-            url: 'chrome-extension://vaxlink-test/popup.html'
-          })
-          .then(callback);
-      }
-    },
-    storage: {
-      onChanged: { addListener() {} },
-      local: {
-        get(keys, callback) {
-          callback(
-            Object.fromEntries(
-              keys.map((key) => [key, background.storageData.get(key)])
-            )
-          );
-        }
-      }
-    }
-  };
+  globalThis.chrome = background.createPopupChrome();
   let exported;
   t.mock.method(URL, 'createObjectURL', (blob) => {
     exported = blob;

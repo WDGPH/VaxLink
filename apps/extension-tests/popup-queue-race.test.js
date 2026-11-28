@@ -15,14 +15,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createBackgroundHarness,
-  makeTestNvcBundle
+  makeTestNvcBundle,
+  popupSender
 } from './helpers/clinic-sim.js';
 
 const QUEUE_KEY = 'multiple_inject_queue_v1';
-const popupSender = {
-  id: 'vaxlink-test',
-  url: 'chrome-extension://vaxlink-test/popup.html'
-};
 const chartUrl =
   'https://panorama.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/details';
 const chartSender = {
@@ -32,36 +29,8 @@ const chartSender = {
   tab: { id: 1, url: chartUrl }
 };
 
-function installBrowserGlobals() {
-  const harness = createBackgroundHarness(makeTestNvcBundle());
-  const store = harness.storageData;
-  globalThis.chrome = {
-    runtime: {
-      lastError: null,
-      sendMessage: (message, cb) => {
-        void harness.sendMessage(message, popupSender).then(cb);
-      }
-    },
-    storage: {
-      onChanged: { addListener() {} },
-      local: {
-        get(keys, cb) {
-          const result = {};
-          const list = Array.isArray(keys) ? keys : [keys];
-          for (const k of list) if (store.has(k)) result[k] = store.get(k);
-          cb(result);
-        },
-        set(values, cb) {
-          for (const [k, v] of Object.entries(values)) store.set(k, v);
-          cb();
-        }
-      }
-    }
-  };
-  return harness;
-}
-
-const worker = installBrowserGlobals();
+const worker = createBackgroundHarness(makeTestNvcBundle());
+globalThis.chrome = worker.createPopupChrome();
 const store = worker.storageData;
 const { ScanQueueManager } = await import('../extension/popup-inventory.js');
 

@@ -16,6 +16,11 @@ const BACKGROUND_PATH = path.resolve(
 );
 const BACKGROUND_DIR = path.dirname(BACKGROUND_PATH);
 
+export const popupSender = {
+  id: 'vaxlink-test',
+  url: 'chrome-extension://vaxlink-test/popup.html'
+};
+
 // Load the real content scripts with the same VM approach as the background.
 // Startup stays before DOM readiness and the initial settings response.
 export function createContentHarness(
@@ -443,8 +448,32 @@ export function createBackgroundHarness(bundle, options = {}) {
     });
   }
 
+  function createPopupChrome(dispatch = (_request, send) => send()) {
+    return {
+      runtime: {
+        get lastError() {
+          return chrome.runtime.lastError;
+        },
+        getManifest: chrome.runtime.getManifest,
+        onMessage: { addListener() {} },
+        sendMessage(request, callback) {
+          dispatch(
+            request,
+            () => void sendMessage(request, popupSender).then(callback)
+          );
+        }
+      },
+      storage: {
+        local: chrome.storage.local,
+        // The popup can hold a stale snapshot until the test delivers an update.
+        onChanged: { addListener() {} }
+      }
+    };
+  }
+
   return {
     sendMessage,
+    createPopupChrome,
     captureScannerScan(scan) {
       return sendMessage(
         { action: 'scannerScanCaptured', scan },
@@ -457,10 +486,7 @@ export function createBackgroundHarness(bundle, options = {}) {
     appendQueueRecord(storageKey, record) {
       return sendMessage(
         { action: 'appendQueueRecord', storageKey, record },
-        {
-          id: 'vaxlink-test',
-          url: 'chrome-extension://vaxlink-test/popup.html'
-        }
+        popupSender
       );
     },
     startup: () => startupListeners.forEach((fn) => fn()),
