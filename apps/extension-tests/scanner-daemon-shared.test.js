@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  SCANNER_DAEMON_ACTIONS,
   SCANNER_STATUS_STATES,
-  buildDefaultScannerStatus,
   buildScannerStatusDescriptor,
   getScannerConnectionLabel,
   classifyScannerConnectionFailure,
@@ -14,6 +14,10 @@ import {
   getSerialScannerProfile,
   portMatchesProfile
 } from '../extension/scanner/serial-profiles.js';
+import {
+  createBackgroundHarness,
+  makeTestNvcBundle
+} from './helpers/clinic-sim.js';
 
 function makePort(info) {
   return {
@@ -23,25 +27,26 @@ function makePort(info) {
   };
 }
 
-test('default scanner status reflects setup state from stored config', () => {
-  assert.equal(
-    buildDefaultScannerStatus({}).state,
-    SCANNER_STATUS_STATES.NEVER_CONFIGURED
-  );
-  assert.equal(
-    buildDefaultScannerStatus({
-      enabled: false,
-      profileId: 'zebra-ds8178-usb-cdc'
-    }).state,
-    SCANNER_STATUS_STATES.DISABLED
-  );
-  assert.equal(
-    buildDefaultScannerStatus({
-      enabled: true,
-      profileId: 'zebra-ds8178-usb-cdc'
-    }).state,
-    SCANNER_STATUS_STATES.WAITING_FOR_DEVICE
-  );
+test('default scanner status reflects setup state from stored config', async () => {
+  for (const [configured, enabled, expectedState] of [
+    [false, false, SCANNER_STATUS_STATES.NEVER_CONFIGURED],
+    [true, false, SCANNER_STATUS_STATES.DISABLED],
+    [true, true, SCANNER_STATUS_STATES.WAITING_FOR_DEVICE]
+  ]) {
+    const worker = createBackgroundHarness(makeTestNvcBundle(), {
+      storage: {
+        vaxlink_scanner_daemon_enabled_v1: enabled,
+        ...(configured && {
+          vaxlink_serial_scanner_profile_v1: 'zebra-ds8178-usb-cdc'
+        })
+      }
+    });
+    const reply = await worker.sendMessage({
+      action: SCANNER_DAEMON_ACTIONS.GET_STATUS
+    });
+    assert.equal(reply.success, true);
+    assert.equal(reply.status.state, expectedState);
+  }
 });
 
 test('granted port selection requires an unambiguous identity', () => {
