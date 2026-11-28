@@ -10,7 +10,14 @@
     return { action, reason, ...(row && { row: row.row }), ...details };
   }
 
-  function supportsDetailCarry(evidence, lotGroup, removed) {
+  function allowsDetailLot(
+    evidence,
+    { orderedRepeat, requireLotEvidence },
+    lotGroup,
+    removed
+  ) {
+    if (orderedRepeat && evidence === 'conflicting_selection') return false;
+    if (!requireLotEvidence) return true;
     return (
       carryLotEvidence.includes(evidence) &&
       removed.every(
@@ -112,13 +119,12 @@
       orderedRepeat
     };
     if (
-      (orderedRepeat && lotEvidence === 'conflicting_selection') ||
-      (requireLotEvidence &&
-        !supportsDetailCarry(
-          lotEvidence,
-          row.lotGroup,
-          skippedRows.map((index) => removed[index])
-        ))
+      !allowsDetailLot(
+        lotEvidence,
+        { orderedRepeat, requireLotEvidence },
+        row.lotGroup,
+        skippedRows.map((index) => removed[index])
+      )
     ) {
       return reviewDetail(input, 'detail_lot_unconfirmed', row, {
         ...evidence,
@@ -139,12 +145,12 @@
     const { expired, incoming, reported, deletePresent, staffRetry } =
       input.review;
     const conflict = details.lotEvidence === 'conflicting_selection';
-    const canClear =
+    const clearAvailable =
       conflict &&
       !details.alias &&
       (details.uniqueExactIdentity ||
-        (details.orderedRepeat && !details.reordered));
-    const clearAvailable = canClear && row.clearable;
+        (details.orderedRepeat && !details.reordered)) &&
+      row.clearable;
     const retainedDefault =
       !expired &&
       conflict &&
@@ -153,7 +159,6 @@
         (incoming && row.defaultLot === 'incoming'));
     const evidence = {
       ...details,
-      canClear,
       clearAvailable,
       retainedDefault,
       matchReason: reason
@@ -167,17 +172,13 @@
     if (
       !reported &&
       reason !== 'detail_unassigned' &&
-      rowsHaveActiveDose(input.rows) &&
+      input.rows.some((row) => row.active) &&
       (expired ||
         clearAvailable ||
         (details.uniqueExactIdentity && deletePresent))
     )
       return decision('review', reason, row, evidence);
     return decision('wait', reason, row, evidence);
-  }
-
-  function rowsHaveActiveDose(rows) {
-    return rows.some((row) => row.active);
   }
 
   function chooseNavigation(input) {
@@ -292,6 +293,6 @@
 
   globalThis.VaxLinkDetailDecision = Object.freeze({
     chooseNextDetailAction,
-    supportsDetailCarry
+    allowsDetailLot
   });
 })();

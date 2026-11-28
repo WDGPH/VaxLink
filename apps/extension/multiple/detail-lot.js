@@ -164,8 +164,8 @@ function createDetailLotDelete(
     );
     return (
       row.entry === entry &&
-      match.candidate === row &&
-      match.uniqueExactIdentity
+      match.row === row &&
+      match.decision.uniqueExactIdentity
     );
   };
   return async () => {
@@ -213,8 +213,7 @@ function hasDifferentGridDetailLot(entry) {
   return !intended || displayed !== intended;
 }
 
-function getClearableGridLot(form) {
-  const widget = getPanoramaLotWidget(form);
+function getClearableGridLot(widget) {
   const field = widget?.select;
   const surface = widget?.root || field;
   if (
@@ -281,27 +280,25 @@ function isGridLotLabelVisible(label) {
 
 async function clearGridDetailLot(
   session,
-  form,
+  detail,
   row,
-  step,
-  total,
   selection,
   defaultLot,
   onClear
 ) {
+  const { form, step, total, position } = detail;
   const entry = row.entry;
-  const position = `${step}-of-${total}`;
-  const detail = readMultipleDetailSurface(form, session.navigation);
+  const current = readMultipleDetailSurface(form, session.navigation);
   if (
     !entry ||
     session.work?.stage === 'clear' ||
-    detail.position !== position ||
-    detail.surface !== selection.field ||
-    !isMultipleDetailStillOpen(session, detail)
+    current.position !== position ||
+    current.surface !== selection.field ||
+    !isMultipleDetailStillOpen(session, current)
   )
     return false;
-  const work = claimMultipleDetailWork(session, detail, entry, 'clear');
-  const { navigation } = detail;
+  const work = claimMultipleDetailWork(session, current, entry, 'clear');
+  const { navigation } = current;
   if (defaultLot) {
     clearCarryProblem();
     session.reportedPosition = null;
@@ -314,33 +311,31 @@ async function clearGridDetailLot(
       !(await checkPanoramaScannerRoute({ scannerRoute: route }))
     )
       return false;
-    const current = getPanoramaFormContext();
     if (
       !isMultipleDetailWorkCurrent(session, work) ||
       row.entry !== entry ||
       session.attempted === position ||
-      !current.ready ||
+      !getPanoramaFormContext().ready ||
       isPrimeFacesAjaxBusy()
     )
       return false;
-    const match = matchMultipleDetail(
-      session,
-      readMultipleDetailEvidence(form, step, total)
-    );
-    const currentLot = getClearableGridLot(form);
+    const evidence = readMultipleDetailEvidence(form, step, total);
+    const currentLot = getClearableGridLot(evidence.lot?.widget);
+    const match = matchMultipleDetail(session, evidence, {
+      selection: currentLot
+    });
     if (
-      match.candidate !== row ||
-      !match.canClear ||
+      match.row !== row ||
+      !match.decision.clearAvailable ||
       (defaultLot &&
-        (!match.uniqueExactIdentity ||
+        (!match.decision.uniqueExactIdentity ||
           (navigation && !navigation.resolved) ||
           !isGridDefaultLotCurrent(defaultLot, currentLot?.field, row) ||
           !isGridLotLabelVisible(currentLot.label))) ||
       currentLot?.field !== selection.field ||
       currentLot.label !== selection.label ||
       currentLot.value !== selection.value ||
-      currentLot.text !== selection.text ||
-      panoramaLotLabelMatches(selection.text, entry.lot)
+      currentLot.text !== selection.text
     )
       return false;
 
@@ -395,7 +390,7 @@ async function clearGridDetailLot(
     session,
     readMultipleDetailEvidence(form, step, total)
   );
-  if (!afterMatch.row) {
+  if (afterMatch.decision.action !== 'fill') {
     session.reportedPosition = position;
     showCarryProblem(
       'VaxLink cleared the preselected Lot. Check Vaccine Details. If the scanned lot is unavailable, choose Delete to skip this immunization.',
@@ -403,9 +398,10 @@ async function clearGridDetailLot(
       {
         lotProblem: true,
         row,
-        deleteAllowed: afterMatch.uniqueExactIdentity,
+        deleteAllowed: afterMatch.decision.uniqueExactIdentity,
         deleteDetail:
-          afterMatch.uniqueExactIdentity && createDetailLotDelete({ row })
+          afterMatch.decision.uniqueExactIdentity &&
+          createDetailLotDelete({ row })
       }
     );
   } else session.reportedPosition = null;

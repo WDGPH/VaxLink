@@ -43,20 +43,20 @@ function markGridDetailNavigation(button, action) {
     (action === 'next' && step === total)
   )
     return report('marker_declined');
-  const detail = readGridDetailIdentity(form);
+  const deleting = action === 'delete';
+  const detail = deleting && readGridDetailIdentity(form);
   const owner = panoramaAutofillOwner;
-  const agent = panoramaAgentIdentity(detail.agent);
+  const agent = detail && panoramaAgentIdentity(detail.agent);
   const sameOwner =
+    detail &&
     owner?.form === form &&
     owner.url === location.href &&
     owner.step === before &&
     owner.detailAgent === agent;
   const unusedDose =
-    action === 'delete' &&
     sameOwner &&
     sameGridDate(owner.unusedDoseDate, detail.date) &&
     owner.unusedDose;
-  const deleting = action === 'delete';
   const input = {
     stage: 'native',
     step,
@@ -100,7 +100,7 @@ function markGridDetailNavigation(button, action) {
     deletedRow,
     deleting,
     deleteTable:
-      action === 'delete' && step === total
+      deleting && step === total
         ? button.closest?.('[id$=":immsDetails_dataTable"]')
         : null,
     unusedDose,

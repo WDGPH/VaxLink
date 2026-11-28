@@ -109,19 +109,18 @@ function clearPanoramaNonMatchingLot(
       (field) => field.tagName === 'SELECT'
     );
     if (
-      fields.length === 1 &&
-      clearPanoramaSelection(fields[0], false, undefined, onDispatch)
-    ) {
-      if (selected && widget) owner.lotSelectionWidgetId = widget.id;
-      if (getPanoramaCurrentAgentSelectionText(owner.form)) return 'changed';
-      const remainingLot = getPanoramaDisplayedLot(getPanoramaLotWidget());
-      if (!remainingLot) return 'changed';
-      if (remainingLot !== selected) return 'review';
-    } else {
+      fields.length !== 1 ||
+      !clearPanoramaSelection(fields[0], false, undefined, onDispatch)
+    )
       return 'review';
-    }
-    if (getPanoramaLotWidget()?.select !== widget?.select) return 'changed';
-    if (!readAgreedNativeLot(getPanoramaLotWidget())) return 'review';
+    if (selected && widget) owner.lotSelectionWidgetId = widget.id;
+    if (getPanoramaCurrentAgentSelectionText(owner.form)) return 'changed';
+    const current = getPanoramaLotWidget();
+    const remainingLot = getPanoramaDisplayedLot(current);
+    if (!remainingLot) return 'changed';
+    if (remainingLot !== selected) return 'review';
+    if (current?.select !== widget?.select) return 'changed';
+    if (!readAgreedNativeLot(current)) return 'review';
   }
   if (!selected) return 'empty';
   if (!clearPanoramaSelection(widget.select, true, undefined, onDispatch))

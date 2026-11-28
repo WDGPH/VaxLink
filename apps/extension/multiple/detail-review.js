@@ -29,49 +29,44 @@ function recordGridDetailValidation(session, form, step, total) {
 }
 
 function reportMultipleDetail(session, detail, match) {
+  if (!session.trace) return;
   const { step, total } = detail;
-  const { row } = match;
-  const waitExpired = !row && match.input.review.expired;
-  if (session.trace) {
-    const candidate = row || match.candidate;
-    const funding = getPanoramaFundedRadioValue();
-    const fields = {
-      row: candidate ? Number(candidate.index) + 1 : 0,
-      step,
-      total,
-      reason: match.reason || 'candidate_ready',
-      waitExpired,
-      alias: match.alias ?? false,
-      reordered: match.reordered ?? false,
-      scanOrder: match.scanOrder ?? false,
-      lotEvidence: match.lotEvidence || 'not_checked',
-      funding:
-        funding === 'SHOW_ALL' || isExplicitPanoramaFundingValue(funding)
-          ? funding
-          : ''
-    };
-    const signature = JSON.stringify(fields);
-    if (session.decision !== signature) {
-      session.decision = signature;
-      chartActivity.record(
-        candidate?.entry?.trace ?? session.trace,
-        'grid_detail_decision',
-        fields
-      );
-    }
-  }
+  const { row, input, decision } = match;
+  const funding = getPanoramaFundedRadioValue();
+  const fields = {
+    row: row ? Number(row.index) + 1 : 0,
+    step,
+    total,
+    reason: decision.matchReason || decision.reason,
+    waitExpired: decision.action !== 'fill' && input.review.expired,
+    alias: decision.alias ?? false,
+    reordered: decision.reordered ?? false,
+    scanOrder: decision.scanOrder ?? false,
+    lotEvidence: decision.lotEvidence || 'not_checked',
+    funding:
+      funding === 'SHOW_ALL' || isExplicitPanoramaFundingValue(funding)
+        ? funding
+        : ''
+  };
+  const signature = JSON.stringify(fields);
+  if (session.decision === signature) return;
+  session.decision = signature;
+  chartActivity.record(
+    row?.entry?.trace ?? session.trace,
+    'grid_detail_decision',
+    fields
+  );
 }
 
 function readMultipleReviewControls(session, detail, evidence, incoming) {
   const { form, position, surface } = detail;
   const { lot, agent, date } = evidence;
-  const field =
-    session.defaultLot || incoming ? getPanoramaLotWidget(form)?.select : null;
+  const field = lot?.widget.select;
   return {
     field,
     selection:
       (lot?.selection || lot?.displayed) && !lot.refreshing
-        ? getClearableGridLot(form)
+        ? getClearableGridLot(lot.widget)
         : null,
     defaultOption: incoming ? getGridDefaultLotOption(field) : null,
     deletePresent: !!(
@@ -87,118 +82,99 @@ function readMultipleReviewControls(session, detail, evidence, incoming) {
 }
 
 async function reviewMultipleDetail(session, detail, match, controls) {
-  const { form, step, total, position } = detail;
-  const conflict = match.lotEvidence === 'conflicting_selection';
-  const expectedLot = match.candidate?.entry?.lot;
-  const selection = match.clearAvailable && controls.selection;
+  const { step, total, position } = detail;
+  const { row, input, decision } = match;
+  const selection = decision.clearAvailable && controls.selection;
   session.defaultLot = match.defaultLot;
   // The server default may need another read before its visible label
   // agrees. Don't bind notice actions to controls that are about to change.
-  if (!session.retry && !match.input.review.expired) {
+  if (!session.retry && !input.review.expired) {
     session.retry = setTimeout(() => {
       session.retry = null;
       if (activeMultipleSession === session) void observeMultipleSession();
     }, 500);
   }
-  if (match.action === 'clear') {
-    session.defaultLot = null;
-    const trace = match.candidate.entry.trace ?? session.trace;
+  async function clearLot(currentSelection = selection) {
+    const staffRetry = decision.action === 'review';
+    const trace = row.entry?.trace ?? session.trace;
+    const reportClick = (result) =>
+      chartActivity?.record(trace, 'detail_notice_action', {
+        action: 'retry',
+        result,
+        step,
+        total
+      });
+    let clearInput = input;
+    let clearDecision = decision;
+    if (staffRetry) {
+      reportClick('selected');
+      clearInput = { ...input, review: { ...input.review, staffRetry: true } };
+      clearDecision = chooseNextDetailAction(clearInput);
+      recordMultipleDetailAction(session, clearInput, clearDecision);
+    } else {
+      session.defaultLot = null;
+    }
+
+    let submitted = false;
     const cleared = await clearGridDetailLot(
       session,
-      form,
-      match.candidate,
-      step,
-      total,
-      selection,
-      match.defaultLot,
-      () =>
+      detail,
+      row,
+      currentSelection,
+      staffRetry ? undefined : match.defaultLot,
+      () => {
+        submitted = true;
+        if (staffRetry) reportClick('submitted');
         recordMultipleDetailAction(
           session,
-          match.input,
-          match.decision,
+          clearInput,
+          clearDecision,
           'submitted'
-        )
+        );
+      }
     );
+    if (staffRetry && !submitted) reportClick('unavailable');
     recordMultipleDetailAction(
       session,
-      match.input,
-      match.decision,
+      clearInput,
+      clearDecision,
       cleared ? 'verified' : 'unavailable'
     );
-    chartActivity?.record(trace, 'lot_cleanup', {
-      result: cleared ? 'cleared' : 'review'
-    });
+    if (!staffRetry)
+      chartActivity?.record(trace, 'lot_cleanup', {
+        result: cleared ? 'cleared' : 'review'
+      });
     if (!cleared && activeMultipleSession === session)
       void observeMultipleSession();
+    return cleared;
+  }
+
+  if (decision.action === 'clear') {
+    await clearLot();
     return;
   }
-  if (match.action !== 'review') return;
-  const selected = selection?.text;
-  const lotProblem = match.reason === 'detail_lot_unconfirmed';
+  if (decision.action !== 'review') return;
+  const expectedLot = row?.entry?.lot;
+  const lotProblem = decision.matchReason === 'detail_lot_unconfirmed';
   const deleteDetail =
-    match.uniqueExactIdentity &&
-    createDetailLotDelete({ row: match.candidate });
+    decision.uniqueExactIdentity && createDetailLotDelete({ row });
   const retryLot = allowsGridDetailLotRetry(selection, expectedLot);
-  const clearLot = selection
-    ? async (currentSelection = selection) => {
-        const trace = match.candidate.entry?.trace ?? session.trace;
-        const report = (result) =>
-          chartActivity?.record(trace, 'detail_notice_action', {
-            action: 'retry',
-            result,
-            step,
-            total
-          });
-        report('selected');
-        const input = {
-          ...match.input,
-          review: { ...match.input.review, staffRetry: true }
-        };
-        const decision = chooseNextDetailAction(input);
-        recordMultipleDetailAction(session, input, decision);
-        let submitted = false;
-        const cleared = await clearGridDetailLot(
-          session,
-          form,
-          match.candidate,
-          step,
-          total,
-          currentSelection,
-          undefined,
-          () => {
-            submitted = true;
-            report('submitted');
-            recordMultipleDetailAction(session, input, decision, 'submitted');
-          }
-        );
-        if (!submitted) report('unavailable');
-        recordMultipleDetailAction(
-          session,
-          input,
-          decision,
-          cleared ? 'verified' : 'unavailable'
-        );
-        if (!cleared && activeMultipleSession === session)
-          void observeMultipleSession();
-        return cleared;
-      }
-    : null;
   session.reportedPosition = position;
   showCarryProblem(
-    clearLot
-      ? `Panorama shows ${selected}. The scan needs lot ${expectedLot}. ${retryLot ? 'Clear the selected Lot to retry.' : 'The scanned Lot is unavailable in the current list.'} Choose Delete to skip this immunization.`
-      : conflict
+    selection
+      ? `Panorama shows ${selection.text}. The scan needs lot ${expectedLot}. ${retryLot ? 'Clear the selected Lot to retry.' : 'The scanned Lot is unavailable in the current list.'} Choose Delete to skip this immunization.`
+      : decision.lotEvidence === 'conflicting_selection'
         ? DIFFERENT_GRID_DETAIL_LOT
-        : lotProblem && match.lotEvidence === 'native_no_match'
+        : lotProblem && decision.lotEvidence === 'native_no_match'
           ? 'The scanned Lot is unavailable in the current list. Choose Delete in Panorama to skip this immunization.'
           : 'Autofill paused for this dose. Check the Agent and date, then choose the matching dose from the Immunization tray.',
-    clearLot,
+    selection ? clearLot : null,
     {
       lotProblem,
       deleteDetail,
       retryLot,
-      row: match.candidate,
-      deleteAllowed: match.uniqueExactIdentity
+      row,
+      deleteAllowed: decision.uniqueExactIdentity
     }
   );
 }

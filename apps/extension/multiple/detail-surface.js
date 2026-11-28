@@ -37,8 +37,14 @@ function matchesClearedGridDetailIdentity(owner) {
   const session = activeMultipleSession;
   if (!session || session.url !== owner.url) return false;
   const detail = readGridDetailIdentity(owner.form);
-  const matchesIdentity = (row) =>
-    matchesGridDetailIdentity(row, detail, owner.detailAgent);
+  const matchesIdentity = (row) => {
+    const { agent, date } = readMultipleRowRelation(
+      row,
+      detail,
+      owner.detailAgent
+    );
+    return date && agent !== 'different';
+  };
   const matches = session.rows.filter(matchesIdentity);
   // The cleared Lot no longer distinguishes repeats on the same date.
   return (
@@ -76,6 +82,7 @@ function readMultipleLot(form) {
     enabled: !option.disabled && !option.matches?.(':disabled')
   }));
   const observation = {
+    widget,
     nativeOptions,
     selection: select?.value,
     canSearchBlankLot: select?.isConnected,
@@ -122,25 +129,30 @@ function matchesGridDetail(entry) {
   const form = getPanoramaAutofillForm();
   const detail = readGridDetailIdentity(form);
   const sameAgent = panoramaAgentIdentity(detail.agent) === entry.agent;
-  const lot =
-    entry.requireLotEvidence || entry.orderedRepeat
-      ? readMultipleLot(form)
-      : null;
-  const lotEvidence = classifyMultipleLot(
+  if (
+    !sameGridDate(detail.date, entry.date) ||
+    (!sameAgent &&
+      (entry.beforeDeleteReorder ||
+        !queueRecordMatchesPanoramaAgentText(entry.dose.record, detail.agent)))
+  )
+    return false;
+  const { orderedRepeat, requireLotEvidence } = entry;
+  if (!orderedRepeat && !requireLotEvidence) return sameAgent;
+  const lot = readMultipleLot(form);
+  const evidence = classifyMultipleLot(
     lot,
     entry.lot,
     entry.allowEmptyFinalLot && sameAgent
   );
-  return (
-    sameGridDate(detail.date, entry.date) &&
-    (sameAgent ||
-      (!entry.beforeDeleteReorder &&
-        queueRecordMatchesPanoramaAgentText(
-          entry.dose.record,
-          detail.agent
-        ))) &&
-    (!entry.orderedRepeat || lotEvidence !== 'conflicting_selection') &&
-    ((!entry.requireLotEvidence && sameAgent) ||
-      multipleLotSupportsCarry(lot, entry.lot, lotEvidence, entry.skippedLots))
+  return allowsDetailLot(
+    evidence,
+    { orderedRepeat, requireLotEvidence: requireLotEvidence || !sameAgent },
+    normalizePanoramaLotToken(entry.lot),
+    (entry.skippedLots || []).map((skipped) => ({
+      lotGroup: normalizePanoramaLotToken(skipped),
+      nativeAbsent:
+        evidence === 'native_option' &&
+        classifyMultipleLot(lot, skipped) === 'native_no_match'
+    }))
   );
 }

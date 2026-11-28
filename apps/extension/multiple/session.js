@@ -234,11 +234,12 @@ function commitMultipleNavigation(session, navigation) {
 async function takeOverMultipleDetail(trigger, recordId) {
   const session = activeMultipleSession;
   if (!session) return true;
-  const { step, total } = currentGridDetailStep();
+  const detail = readMultipleDetailSurface(
+    getPanoramaAutofillForm(),
+    session.navigation
+  );
+  const { form, step, total, position } = detail;
   if (!(step > 0 && step <= total && total <= session.rows.length)) return true;
-  const position = `${step}-of-${total}`;
-  const form = getPanoramaAutofillForm();
-  const detail = readMultipleDetailSurface(form, session.navigation);
   stopMultipleDetailWork(session);
   clearCarryProblem();
 
@@ -269,13 +270,12 @@ async function takeOverMultipleDetail(trigger, recordId) {
 
   const alreadyAttempted = session.attempted === position;
   session.attempted = position;
-  const match = matchMultipleDetail(
+  const { row: matched } = matchMultipleDetail(
     session,
     readMultipleDetailEvidence(form, step, total)
   );
   // Give an explicit tray choice its own unused reservation back, even
   // when the current detail could not be matched automatically.
-  const matched = match.row || match.candidate;
   const chosen =
     recordId && matched?.entry?.dose.recordId !== recordId
       ? session.rows.find((row) => row.entry?.dose.recordId === recordId)
@@ -487,14 +487,15 @@ function observeMultipleSession() {
     arrived || firstArrival
   );
   const match = matchMultipleDetail(session, evidence, controls);
+  const { decision, row } = match;
   if (
     session.work?.stage === 'check' &&
-    session.work.entry !== match.row?.entry
+    (decision.action !== 'fill' || session.work.entry !== row?.entry)
   )
     stopMultipleDetailWork(session);
-  recordMultipleDetailAction(session, match.input, match.decision);
+  recordMultipleDetailAction(session, match.input, decision);
   reportMultipleDetail(session, detail, match);
-  return match.action === 'fill'
-    ? fillMultipleDetail(session, detail, match.row)
+  return decision.action === 'fill'
+    ? fillMultipleDetail(session, detail, row)
     : reviewMultipleDetail(session, detail, match, controls);
 }

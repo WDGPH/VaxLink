@@ -5,18 +5,13 @@ function sameGridDate(left, right) {
   return !!left && dateKey(left) === dateKey(right);
 }
 
-function matchesGridDetailIdentity(row, detail, agent) {
-  return (
-    sameGridDate(row.date, detail.date) &&
-    matchesMultipleAgent(row, detail, agent)
-  );
-}
-
-function matchesMultipleAgent(row, detail, agent) {
-  return (
-    row.agent === agent ||
-    (row.record &&
-      queueRecordMatchesPanoramaAgentText(row.record, detail.agent))
+function isBlankMultipleLot(lot) {
+  return !!(
+    lot?.canSearchBlankLot &&
+    !lot.selection &&
+    lot.displayed == null &&
+    !lot.disabled &&
+    !lot.refreshing
   );
 }
 
@@ -38,8 +33,7 @@ function classifyMultipleLot(observation, requestedLot, allowEmptyFinalLot) {
   if (observation.refreshing) return 'refreshing';
   if (selection)
     return selected ? (selected.enabled ? 'selected' : 'disabled') : 'missing';
-  // The final exact Agent/date assignment can use the normal Lot search.
-  if (displayed == null && allowEmptyFinalLot && observation.canSearchBlankLot)
+  if (allowEmptyFinalLot && isBlankMultipleLot(observation))
     return 'blank_final';
   if (nativeOptions.length) {
     const matches = nativeOptions.filter(exact);
@@ -52,25 +46,7 @@ function classifyMultipleLot(observation, requestedLot, allowEmptyFinalLot) {
   return matches.length ? 'panel_unavailable' : 'panel_no_match';
 }
 
-function multipleLotSupportsCarry(
-  observation,
-  lot,
-  evidence,
-  skippedLots = []
-) {
-  return supportsDetailCarry(
-    evidence,
-    normalizePanoramaLotToken(lot),
-    skippedLots.map((skipped) => ({
-      lotGroup: normalizePanoramaLotToken(skipped),
-      nativeAbsent:
-        evidence === 'native_option' &&
-        classifyMultipleLot(observation, skipped, false) === 'native_no_match'
-    }))
-  );
-}
-
-const { chooseNextDetailAction, supportsDetailCarry } =
+const { chooseNextDetailAction, allowsDetailLot } =
   globalThis.VaxLinkDetailDecision;
 
 function recordMultipleDetailAction(session, input, decision, outcome) {
@@ -99,7 +75,8 @@ function readMultipleRowRelation(row, detail, agent) {
       ? 'different'
       : row.agent === agent
         ? 'exact'
-        : matchesMultipleAgent(row, detail, agent)
+        : row.record &&
+            queueRecordMatchesPanoramaAgentText(row.record, detail.agent)
           ? 'alias'
           : 'different',
     date: sameGridDate(detail.date, row.date)
@@ -120,18 +97,11 @@ function matchMultipleDetail(session, detail, review = {}) {
       ? previousDefault
       : null;
   const visibleLot = !!isGridLotLabelVisible(selection?.label);
-  const blankLot = !!(
-    lot &&
-    !lot.selection &&
-    lot.displayed == null &&
-    !lot.disabled &&
-    !lot.refreshing &&
-    lot.canSearchBlankLot
-  );
+  const blankLot = isBlankMultipleLot(lot);
   const lotEvidence = new Map();
   const classify = (target) => {
     if (!lotEvidence.has(target))
-      lotEvidence.set(target, classifyMultipleLot(lot, target, false));
+      lotEvidence.set(target, classifyMultipleLot(lot, target));
     return lotEvidence.get(target);
   };
   // Group equal Lots within this observation. The normalized tokens stay
@@ -200,14 +170,7 @@ function matchMultipleDetail(session, detail, review = {}) {
   return {
     input,
     decision,
-    ...decision,
-    ...(decision.action === 'fill'
-      ? { row, reason: undefined }
-      : {
-          row: undefined,
-          candidate: row,
-          reason: decision.matchReason || decision.reason
-        }),
+    row,
     skippedLots:
       decision.skippedRows?.map((index) => deletedRows[index].record?.lot) ||
       [],

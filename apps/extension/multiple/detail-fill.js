@@ -30,7 +30,8 @@ async function fillMultipleDetail(session, detail, row) {
       session,
       readMultipleDetailEvidence(form, step, total)
     );
-    if (confirmed.row !== row) return;
+    const { decision, input, skippedLots } = confirmed;
+    if (decision.action !== 'fill' || confirmed.row !== row) return;
     if (!active) {
       endMultipleSession('route_changed');
       failedGridCarry = { form, step: position, recordId: entry.dose.recordId };
@@ -41,12 +42,12 @@ async function fillMultipleDetail(session, detail, row) {
     }
 
     // After a reorder, later details need more than the original position.
-    if (confirmed.beforeDeleteReorder) session.detailReordered = true;
+    if (decision.beforeDeleteReorder) session.detailReordered = true;
 
     // Unvisited rows may still appear later in a different order.
     const index = session.rows.indexOf(row);
     if (
-      confirmed.skippedLots.length &&
+      skippedLots.length &&
       total === session.rows.length &&
       index > step - 1
     ) {
@@ -74,31 +75,21 @@ async function fillMultipleDetail(session, detail, row) {
     if (navigation) navigation.incomingOwner = owner;
     owner.gridDetail = {
       ...entry,
-      beforeDeleteReorder: confirmed.beforeDeleteReorder,
-      requireLotEvidence: confirmed.requireLotEvidence,
-      skippedLots: confirmed.skippedLots,
-      orderedRepeat: confirmed.orderedRepeat,
-      allowEmptyFinalLot: confirmed.allowEmptyFinalLot,
-      scanOrder: confirmed.scanOrder,
+      beforeDeleteReorder: decision.beforeDeleteReorder,
+      requireLotEvidence: decision.requireLotEvidence,
+      skippedLots,
+      orderedRepeat: decision.orderedRepeat,
+      allowEmptyFinalLot: decision.allowEmptyFinalLot,
+      scanOrder: decision.scanOrder,
       detailRow: row.detailRow,
       onLotCleanup(input, decision, outcome) {
         recordMultipleDetailAction(session, input, decision, outcome);
       },
       onStarted() {
-        recordMultipleDetailAction(
-          session,
-          confirmed.input,
-          confirmed.decision,
-          'submitted'
-        );
+        recordMultipleDetailAction(session, input, decision, 'submitted');
       },
       onVerified() {
-        recordMultipleDetailAction(
-          session,
-          confirmed.input,
-          confirmed.decision,
-          'verified'
-        );
+        recordMultipleDetailAction(session, input, decision, 'verified');
         // The write was verified before the worker recorded the outcome.
         // Staff can already be moving to the next detail when it replies.
         if (
