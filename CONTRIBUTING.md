@@ -128,3 +128,18 @@ release commits used for versioned manuals. When an older stable tag is
 corrected or deleted, run **Notify documentation hub** on `main`, then review the
 hub's release-lock PR and build. Keep historical manuals tied to their release
 sources. The first release with a MkDocs manual was `v1.1.2`.
+
+## Checking a chart change
+
+Run `npm ci` and `npm test` from the repository root. For changes to Multiple Immunizations, also run:
+
+```bash
+npx playwright-core install chromium
+npm run test:browser
+```
+
+The browser check loads the unpacked extension in a new profile and serves a local chart on the Training address. It exercises a repeated scan, a wrong default Lot, Delete, a delayed replacement control, and leaving the chart. The worker receives sample barcode text and an active workstation state. Physical scanner acceptance and reconciling a record saved in Panorama are covered in `docs/scanner-acceptance.md`.
+
+To check a packaged build, extract the Alpha ZIP and set `VAXLINK_EXTENSION_DIR` to the folder containing its manifest before running `npm run test:browser`. Extension CI runs this check against the Alpha ZIP it produces.
+
+See `docs/architecture.md` to locate the chart, session, tray, and Debug code for each step.

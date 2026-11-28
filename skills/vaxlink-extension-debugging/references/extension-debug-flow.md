@@ -13,7 +13,7 @@
    tray dose for the detail step. Follow an explicit tray choice by row ID
    and form token. The worker writes tray changes and `popup-inventory.js`
    shows the saved state.
-5. In `content.js`, check the current Agent and Lot or Trade before tracing
+5. In `chart/fill-progress.js`, check the current Agent and Lot or Trade before tracing
    Date, Time, Reason and Consent. Follow the same fill when funding changes
    and the Lot list refreshes. Verify the reservation once when the chart
    settles. A later repair can fill an eligible blank field on the same
@@ -27,7 +27,7 @@ the session file from Settings before turning Debug off, restarting the
 browser or updating the extension. Follow one operation through the captured
 route, lookup, prompt, field checks and outcome. The export identifies the
 installed build and settings at download. It can contain a vaccine barcode.
-Use synthetic data when sharing an example and keep original workstation
+Use fictional data when sharing an example and keep original workstation
 exports out of the repository.
 
 Local Activity has separate daily totals. Compare Today or All time in the
@@ -37,5 +37,5 @@ available.
 ## Validation
 
 Run a syntax check and the tests for the affected path. Exercise the workflow
-with a synthetic input. Use the workstation procedure when checking reader
+with a fictional input. Use the workstation procedure when checking reader
 permission, a Windows lock, sleep or the live training site.

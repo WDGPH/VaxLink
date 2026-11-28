@@ -23,7 +23,7 @@ VaxLink looks up product barcodes on the workstation. Privacy teams can trace wh
 
 ## Get started
 
-First test VaxLink in the Panorama training environment using synthetic training
+First test VaxLink in the Panorama training environment using fictional training
 records. After installing or updating the extension, reload the training page
 and open an immunization record. Check single forms, the Multiple Immunizations
 grid and detail step, Inventory, and how held scans appear after unlock.

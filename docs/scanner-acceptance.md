@@ -4,7 +4,7 @@ Use training records, known sample barcodes and the clinic’s designated browse
 
 ## Prepare one training run
 
-1. Extract the ZIP for the release you are testing into a dedicated folder. In the designated training profile, open `chrome://extensions`, turn on Developer mode and choose **Load unpacked**. Select the folder containing `manifest.json`. Open a fresh synthetic training chart. Keep additional VaxLink copies disabled until the two-installation check.
+1. Extract the ZIP for the release you are testing into a dedicated folder. In the designated training profile, open `chrome://extensions`, turn on Developer mode and choose **Load unpacked**. Select the folder containing `manifest.json`. Open a fresh fictional training chart. Keep additional VaxLink copies disabled until the two-installation check.
 2. In **Settings → Troubleshooting**, turn on **Record troubleshooting details**. Record the extension version, browser, scanner and cradle. Use fictional training samples for the run.
 3. Keep a short observation sheet with the test name, time, sample order, expected destination and what you saw. The log cannot establish which work Windows or the scanner missed, or whether Panorama saved a record.
 
@@ -50,7 +50,7 @@ For the update check, record if the browser removed the old chart script. In tha
 Both installations in the conflict check must support conflict detection.
 When a production release that detects conflicts is unavailable, extract the Alpha
 package to two different folders and load both in the same training profile.
-Refresh the synthetic chart and verify the two-copy warning. Record the
+Refresh the fictional chart and verify the two-copy warning. Record the
 channels you actually tested. Disable the extra copy and check unsaved work
 before refreshing again.
 
@@ -61,7 +61,7 @@ before refreshing again.
    then download the Local Activity JSON and compare its totals.
 2. Repeat while scanning one fictional sample. Check for one more export, one
    new scanner capture and one new Inventory row. Record the sample order.
-3. On a synthetic training chart, turn automatic funding selection off. With
+3. On a fictional training chart, turn automatic funding selection off. With
    troubleshooting recording off, trigger one funding prompt and choose a category. Check the
    daily prompt and choice counts. Repeat with recording on and export the
    session log. Check the prompt reason and choice, then turn collection off and

@@ -5,7 +5,7 @@ description: Trace VaxLink scanner capture, tray storage, Panorama autofill, Loc
 
 # VaxLink Extension Debugging
 
-1. Confirm the installed build and browser profile. Use synthetic barcodes and
+1. Confirm the installed build and browser profile. Use fictional barcodes and
    a training chart to reproduce the problem.
 2. Check scanner connection and last known capture time. Follow the barcode
    through the worker route, tray save or held scan, and the chart's reply.

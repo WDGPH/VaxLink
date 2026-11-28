@@ -4,7 +4,7 @@
 
 - Default bundle source: `https://nvc-cnv.canada.ca/fhir/v2/Bundle/NVC`
 - Local fetch script: `scripts/fetch-nvc.sh`
-- Extension lookup path: `lookupVaccineInfo` in `background.js`
+- Extension lookup path: `lookupVaccineInfo` in `worker/catalogue/`
 
 ## Parsing and enrichment
 

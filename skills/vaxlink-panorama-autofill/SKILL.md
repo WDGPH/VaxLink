@@ -1,6 +1,6 @@
 ---
 name: vaxlink-panorama-autofill
-description: Improve and troubleshoot VaxLink Chrome extension autofill behavior on Panorama immunization pages. Use when modifying apps/extension/content.js or related popup payload files for agent and lot selection, deferred Date Administered fill, PrimeFaces timing/re-render issues, selector drift, and autofill performance tuning.
+description: Improve and troubleshoot VaxLink Chrome extension autofill behavior on Panorama immunization pages. Use when modifying apps/extension/chart/ or related popup payload files for agent and lot selection, deferred Date Administered fill, PrimeFaces timing/re-render issues, selector drift, and autofill performance tuning.
 ---
 
 # VaxLink Panorama Autofill
@@ -30,14 +30,14 @@ Preserve the core behavior: VaxLink sets Agent and Lot, Panorama derives depende
 
 ## Primary Edit Surface
 
-- Main logic: `apps/extension/content.js`
+- Chart fields: `apps/extension/chart/`; Multiple Details: `apps/extension/multiple/session.js`
 - Payload and settings: `apps/extension/popup.js`, `apps/extension/popup-inventory.js`, `apps/extension/popup.html`
 - Agent heuristics: `apps/extension/panorama-agent-rules.js`
 
 ## Validation Checklist
 
 - Run:
-  - `node --check apps/extension/content.js`
+  - `npm run test:browser`
   - `node --check apps/extension/popup.js`
   - `node --check apps/extension/popup-inventory.js`
 - Manually verify on Panorama:

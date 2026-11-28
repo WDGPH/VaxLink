@@ -17,7 +17,7 @@ You are working inside the **VaxLink** repository — a Chrome extension (Manife
 - No build step for the extension — files are loaded directly by Chrome
 - Three messaging contexts: background service worker, content script, popup
 - Chrome storage (`chrome.storage.local`) is the state layer
-- Panorama autofill is order-dependent: agent → lot → (deferred) date/time, gated on `!isPrimeFacesAjaxBusy()`
+- Panorama autofill selects the Agent and Lot, then fills date and time after the form finishes updating. Check the PrimeFaces request state before writing.
 - Tests use Node.js built-in `node:test` runner in `apps/extension-tests/` (run `npm test` from the repo root); `helpers/clinic-sim.js` provides a background-service-worker harness (`createBackgroundHarness`) that runs the REAL background.js under a chrome mock — use it to confirm background-path findings with executable repros instead of reasoning alone
 
 ## Verified Domain Facts (hard-won — do not rediscover, do not contradict)
@@ -26,8 +26,8 @@ These were established by failed clinic pilots and confirmed bugs. Treat them as
 
 - **Vaccine GS1 barcodes carry GTIN + lot + expiry but NO per-unit serial (AI 21).** Every vial of one lot scans byte-identical. Any "duplicate scan" logic keyed on barcode identity can only use TIME to discriminate, and mass-vax clinics scan same-lot patients back-to-back within seconds — windows beyond ~3s silently drop real doses.
 - **Real scanner output is messier than clean GS1**: AIM symbology prefixes (`]C1` GS1-128, `]d2` GS1 DataMatrix, `]Q3` GS1 QR, `]e0` GS1 DataBar), trailing CR/LF, GS (0x1D) separators arriving as Tab/CR via keyboard wedge, and AI(17) dates with day "00" (= last day of month per GS1). Lot-only barcodes (HB clinic flow) have no leading `01` to re-anchor on.
-- **There are TWO copies of the GS1 parser**: `popup-parser.js` (`parseGS1Barcode`) and `content.js` (`parseGS1BarcodeFromScanner` + `normalizeScannerCandidate`). Any parser bug or fix applies to BOTH; check both on every parser finding.
-- **PrimeFaces dispatches synthetic events** (`isTrusted === false`) when re-firing changes, and so do VaxLink's own fills. Only `isTrusted` events are real user actions — code distinguishing user edits from autofill relies on this.
+- Barcode parsing uses `shared/gs1-parser.js`. Check the shared parser with the literal barcode, then follow its chart, worker, or popup caller.
+- PrimeFaces and VaxLink both dispatch field changes from JavaScript. These events have `isTrusted === false`. Check how the form distinguishes them from staff input.
 - **Panorama's empty `<select>`s report placeholder text** ("Select", "--") through `getFieldFilledText`. "Is something selected?" checks must filter placeholders (`isImmunizationFormEmpty` does; `hasPanoramaAgentSelection(null)` does NOT — it counts placeholders).
 - **The popup writes queue storage keys directly** via `ScanQueueManager` (fresh-read `mutateRows`); the background `appendQueueRecord` (with its duplicate guard) is the content-script path only. The two writers race by design — fresh-read-before-mutate is the mitigation.
 - **The multiple-inject queue is read BY INDEX without consuming on the multi-grid page** (`maybeAutoFillPanoramaMultipleGrid`) and consumed head-first elsewhere (`applyNextQueueItem`). Anything that reorders or pops the queue while the grid page is active corrupts row↔record alignment.

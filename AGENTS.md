@@ -37,6 +37,7 @@ any harness that does not discover `AGENTS.md` to read this file.
 - Prefer PRs under 500 changed lines. Count additions plus deletions, including
   tests, against the PR's intended base. At 750 lines, explicitly reconsider
   scope. Treat 1,000 lines as a soft ceiling, not a target.
+- Keep shipped JavaScript files at or below 600 lines. The ordered vaccine rule table has a 1,250-line cap. Run `node scripts/check-source-size.js` to check. Group code by the decision it owns.
 - Optimize for conceptual simplicity. Split work by understandable behavior,
   not just line count. Do not weaken an essential clinical safety guarantee
   solely to meet a numeric target.
@@ -214,7 +215,7 @@ GitHub Actions:
 ## Important Constraints
 
 - `apps/extension/nvc_bundle.json` is in `.gitignore` — never commit raw NVC bundle files.
-- If Panorama DOM changes, update selectors in `apps/extension/content.js`. Capture a fresh DOM snapshot locally to diff against (do not commit live-session captures — they can contain real patient data; sanitize to structural fragments only, as done in `apps/extension-tests/panorama-reason-consent.test.js`).
+- If Panorama changes a control, update the responsible file in `apps/extension/chart/` or `apps/extension/multiple/`. Capture a fresh DOM snapshot locally to diff against (do not commit live-session captures — they can contain real patient data; sanitize to structural fragments only, as done in `apps/extension-tests/panorama-reason-consent.test.js`).
 - The extension has no build step — files are loaded directly by Chrome. No bundler, no transpilation.
 - `apps/extension-tests/` uses Node.js built-in `node:test` runner (no Jest/Vitest). Tests must stay outside `apps/extension/` so they are never packaged into the Chrome Web Store upload.
 - The repo-root `package.json` exists to mark the tree `"type": "module"` so Node parses the extension's ESM sources correctly in tests — don't delete it.

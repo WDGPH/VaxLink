@@ -96,7 +96,7 @@ The lock and tray action events use fixed action and result names, with counts f
 
 ### Choosing settings for pilot and production
 
-In a training pilot, use synthetic charts and sample products. If the team needs to explain a failed fill, Debug can show the sequence. Agree who may inspect it, when to download it and when to clear it. A pilot that uses real client records needs the same decisions about identifiable data as other clinical use.
+In a training pilot, use fictional charts and sample products. If the team needs to explain a failed fill, Debug can show the sequence. Agree who may inspect it, when to download it and when to clear it. A pilot that uses real client records needs the same decisions about identifiable data as other clinical use.
 
 For routine production use, a clinic can leave Debug off and enable it for an approved support case. A clinic that wants staff to initiate each fill can disable the three automatic entry switches. A clinic documenting historical doses can disable date and time defaults. Review reason and consent separately with the clinical lead. Record which choices apply on each profile and who checks them after updates.
 

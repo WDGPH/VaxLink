@@ -5,7 +5,7 @@ and fills supported Panorama forms.
 
 ## Panorama Training Site
 
-First test VaxLink in the Panorama training environment using synthetic training
+First test VaxLink in the Panorama training environment using fictional training
 records.
 
 The manifest lists the training site and the two production Panorama hosts explicitly.
@@ -24,8 +24,8 @@ scanner hardware, or organization-specific access.
 
 - `popup.js` shows the Immunization and Inventory tabs, Settings, and Local Activity.
 - `popup-inventory.js` renders the trays, requests changes, and exports Inventory to CSV.
-- `content.js` identifies supported Panorama forms and fills chart fields.
-- `background.js` routes and saves scans, refreshes the catalogue, looks up lots, and records usage counts.
+- `content.js` starts the chart integration. `chart/` reads and fills fields, and `multiple/session.js` follows the scanned doses through Details.
+- `background.js` starts the service worker. The `worker/scanner/`, `worker/tray/`, and `worker/catalogue/` folders handle scan delivery, saved doses, and vaccine lookup.
 - `scanner-settings.js` provides scanner connection controls within the popup Settings view.
 
 ## Storage Model

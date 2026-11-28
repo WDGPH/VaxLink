@@ -1,9 +1,25 @@
 # Architecture
 
-The extension has no build step: Chrome loads its JavaScript files directly,
+The extension has no build step. Chrome loads its JavaScript files directly,
 without a bundler or a language conversion step. Its parts run in separate
 places, described below. Each has its own variables. They exchange messages
 through Chrome's extension APIs and use `chrome.storage.local` for saved data.
+
+## Finding the code for a Multiple Immunizations visit
+
+Paths in this table are relative to `apps/extension/`. The manifest lists the chart files in load order. The service worker loads its files from `background.js`.
+
+| Question from the clinic                                   | Where to look                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which scan did the nurse keep in the grid?                 | `multiple/repeated-grid.js` presents the choices. `multiple/repeated-grid-removal.js` verifies the selected grid change and updates the tray.                                                                                                                                 |
+| What happens after Enter Details, Next or Delete?          | `multiple/form-actions.js` records the native action. `multiple/session.js` owns the current batch and the work permitted on its open detail. `multiple/navigation.js` checks that the action reached its destination.                                                        |
+| Why did the scan match this detail?                        | `matchMultipleDetail` in `multiple/detail-match.js` compares the observed Agent, date and Lot with the retained assignments. The step counter alone cannot identify a dose after a reorder.                                                                                   |
+| Why is the Lot blank, or why did it stay selected?         | `chart/lot-options.js` reads the available choices. `chart/lot-selection.js` writes and confirms a selection. `chart/lot-search.js` handles the end of a search. `multiple/detail-lot.js` checks whether a conflicting default belongs to the open detail before clearing it. |
+| What stops a late reply from writing to a different chart? | `chart/write-ownership.js` checks which fill owns the form. The Multiple session also checks its current work after a route or reservation reply. A focus change or a new native action can stop that work immediately.                                                       |
+| Was the exact dose removed, and can it be restored?        | `worker/tray/dose-reservations.js` owns reservation changes. `worker/tray/skipped-doses.js` owns removal and restoration of an unused scan. `chart/tray-rows.js` presents the saved rows.                                                                                     |
+| What does Debug tell support?                              | `debug/event-fields.js` lists the allowed event details. `recent-activity.js` records and exports them. `worker/debug.js` joins tray balances and scan references to the export. A verified form fill describes what the chart displayed before staff save in Panorama.       |
+
+The clinic workflow stays within one chart session from Enter Details until the overview returns or staff leave the chart. The session keeps the outgoing detail long enough to identify what Next or Delete acted on. The incoming detail must have a ready replacement control before it can receive a write. The worker serializes tray changes across tabs. The HUD and notices report the resulting dose status.
 
 ## Execution contexts
 
@@ -519,7 +535,7 @@ Staff verify and save the immunization in Panorama.
 
 - `apps/extension/nvc_bundle.json` is in `.gitignore` — never commit raw NVC
   bundle files.
-- If Panorama DOM changes, update selectors in `apps/extension/content.js`.
+- If Panorama changes a control, update the reader or writer responsible for that control in `apps/extension/chart/` or `apps/extension/multiple/`.
   Capture a fresh DOM snapshot locally to diff against (do not commit
   live-session captures — they can contain real patient data; sanitize to
   structural fragments only, as done in
