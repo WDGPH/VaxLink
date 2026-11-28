@@ -3,6 +3,7 @@ import './shared/tray-doses.js';
 import { buildLegacyQueueRecord } from './queue-record.js';
 import { getExpiryStatus, parseDateToLocal } from './popup-parser.js';
 import { escapeHtml } from './popup-ui.js';
+import { getLocalStorage } from './popup/browser.js';
 
 export const MULTIPLE_INJECT_QUEUE_KEY = 'multiple_inject_queue_v1';
 export const INVENTORY_BATCH_KEY = 'inventory_scan_batch_v1';
@@ -54,18 +55,6 @@ function normalizeDoseCount(value, fallback = null) {
     return fallback;
   }
   return parsed;
-}
-
-function getLocalStorage(keys) {
-  return new Promise((resolve, reject) => {
-    chrome.storage.local.get(keys, (result) => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-        return;
-      }
-      resolve(result);
-    });
-  });
 }
 
 function mutateQueue(storageKey, operation, payload = {}) {
@@ -193,12 +182,6 @@ export class ScanQueueManager {
     await this.mutateRows('remove', { id });
   }
 
-  async updateById(id, patch) {
-    const targetId = String(id || '');
-    if (!targetId || !patch || typeof patch !== 'object') return null;
-    return this.mutateRows('update', { id: targetId, patch });
-  }
-
   async setDoseCounts(
     id,
     value,
@@ -214,25 +197,6 @@ export class ScanQueueManager {
       throw new Error('Enter a whole number of doses greater than zero.');
     }
     return this.mutateRows('setDoseCount', { id, quantity, expected });
-  }
-
-  async consumeById(id) {
-    const targetId = String(id || '');
-    if (!targetId) {
-      return null;
-    }
-    if (!this.getById(targetId)) {
-      return null;
-    }
-
-    const result = await this.mutateRows('consume', { id: targetId });
-    const removed = !this.getById(targetId);
-
-    if (removed && this.activeUseId === targetId) {
-      this.activeUseId = '';
-      this.render();
-    }
-    return result;
   }
 
   get count() {

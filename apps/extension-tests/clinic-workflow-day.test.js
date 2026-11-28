@@ -39,7 +39,7 @@ function clinicCatalogue() {
   return bundle;
 }
 
-test('clinic scans preserve vaccine and lot details through queueing, inventory export, and dose use', async (t) => {
+test('clinic scans preserve vaccine and lot details through queueing, inventory export, and quantity edits', async (t) => {
   const background = createBackgroundHarness(clinicCatalogue());
   t.after(() => {
     delete globalThis.chrome;
@@ -164,11 +164,9 @@ test('clinic scans preserve vaccine and lot details through queueing, inventory 
   );
 
   const multidose = inventory.rows[0];
-  for (let remaining = 5; remaining > 0; remaining -= 1) {
-    await inventory.consumeById(multidose.id);
-    assert.equal(inventory.getById(multidose.id).remaining_doses, remaining);
-  }
-  await inventory.consumeById(multidose.id);
+  await inventory.setDoseCounts(multidose.id, '5');
+  assert.equal(inventory.getById(multidose.id).remaining_doses, 5);
+  await inventory.remove(multidose.id);
   assert.deepEqual(
     Array.from(background.storageData.get(inventoryKey), ({ lot }) => lot),
     ['FLU502']

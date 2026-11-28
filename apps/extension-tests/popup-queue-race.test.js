@@ -23,6 +23,14 @@ const popupSender = {
   id: 'vaxlink-test',
   url: 'chrome-extension://vaxlink-test/popup.html'
 };
+const chartUrl =
+  'https://panorama.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/details';
+const chartSender = {
+  id: 'vaxlink-test',
+  url: chartUrl,
+  frameId: 0,
+  tab: { id: 1, url: chartUrl }
+};
 
 function installBrowserGlobals() {
   const harness = createBackgroundHarness(makeTestNvcBundle());
@@ -50,11 +58,26 @@ function installBrowserGlobals() {
       }
     }
   };
-  return store;
+  return harness;
 }
 
-const store = installBrowserGlobals();
+const worker = installBrowserGlobals();
+const store = worker.storageData;
 const { ScanQueueManager } = await import('../extension/popup-inventory.js');
+
+async function consumeChartDose(id) {
+  const result = await worker.sendMessage(
+    {
+      action: 'mutateQueue',
+      storageKey: QUEUE_KEY,
+      operation: 'consume',
+      payload: { id }
+    },
+    chartSender
+  );
+  assert.equal(result.success, true, result.error);
+  return result.record;
+}
 
 function makeManager() {
   return new ScanQueueManager({
@@ -105,40 +128,28 @@ test('a popup add does not resurrect rows removed elsewhere', async () => {
   );
 });
 
-test('updateById patches the freshest copy of the row', async () => {
-  store.set(QUEUE_KEY, [row('a', { total_doses: 5, remaining_doses: 5 })]);
-  const manager = makeManager();
-  await manager.load();
-
-  // Queue drain consumed a dose in another context.
-  store.set(QUEUE_KEY, [row('a', { total_doses: 5, remaining_doses: 4 })]);
-
-  const updated = await manager.updateById('a', { dose_tracking: 'manual' });
-  assert.equal(
-    updated.remaining_doses,
-    4,
-    'patch must apply on the stored row, not the stale copy'
-  );
-});
-
 test('a quantity edit retains a concurrent append and rejects a changed dose', async () => {
   const counted = row('vial', { total_doses: 5, remaining_doses: 5 });
   const incoming = row('scan');
   store.set(QUEUE_KEY, [counted]);
   const manager = makeManager();
   await manager.load();
-  store.set(QUEUE_KEY, [counted, incoming]);
+  assert.equal(
+    (await worker.appendQueueRecord(QUEUE_KEY, incoming)).success,
+    true
+  );
   const edited = await manager.setDoseCounts('vial', '3');
   assert.equal(edited.remaining_doses, 3);
   assert.equal(store.get(QUEUE_KEY)[1].id, incoming.id);
 
-  store.set(QUEUE_KEY, [{ ...edited, remaining_doses: 2 }, incoming]);
+  await consumeChartDose('vial');
   await assert.rejects(
     manager.setDoseCounts('vial', '4'),
     /saved dose changed/
   );
   await assert.rejects(manager.setDoseCounts('vial', '1.5'), /whole number/);
   assert.equal(store.get(QUEUE_KEY)[0].remaining_doses, 2);
+  assert.equal(store.get(QUEUE_KEY)[1].id, incoming.id);
 });
 
 test('new single-use rows, pinned rows, and older unknown counts keep their dose rules', async () => {
@@ -148,8 +159,7 @@ test('new single-use rows, pinned rows, and older unknown counts keep their dose
   await manager.add(row('new'));
   assert.equal(manager.getById('new').dose_tracking, 'single_use');
 
-  const use = (id) => manager.consumeById(id);
-  assert.equal((await use('legacy')).id, 'legacy');
+  assert.equal((await consumeChartDose('legacy')).id, 'legacy');
 
   const pin = (pinned) => {
     const current = manager.getById('new');
@@ -164,9 +174,9 @@ test('new single-use rows, pinned rows, and older unknown counts keep their dose
     });
   };
   assert.equal((await pin(true)).dose_tracking, 'retained');
-  assert.equal((await use('new')).dose_tracking, 'retained');
+  assert.equal((await consumeChartDose('new')).dose_tracking, 'retained');
   assert.equal((await pin(false)).dose_tracking, 'single_use');
-  assert.equal(await use('new'), null);
+  assert.equal(await consumeChartDose('new'), null);
   assert.deepEqual(
     Array.from(store.get(QUEUE_KEY), (item) => item.id),
     ['legacy']
@@ -175,15 +185,9 @@ test('new single-use rows, pinned rows, and older unknown counts keep their dose
 
 test('consumption uses the latest dose count and preserves concurrent appends', async () => {
   store.set(QUEUE_KEY, [row('vial', { total_doses: 10, remaining_doses: 10 })]);
-  const manager = makeManager();
-  await manager.load();
-
-  // Another consumer used a dose and a scanner appended a row before this use.
-  store.set(QUEUE_KEY, [
-    row('vial', { total_doses: 10, remaining_doses: 9 }),
-    row('scan-e')
-  ]);
-  const consumed = await manager.consumeById('vial');
+  await consumeChartDose('vial');
+  await worker.appendQueueRecord(QUEUE_KEY, row('scan-e'));
+  const consumed = await consumeChartDose('vial');
   assert.equal(consumed.remaining_doses, 8);
   assert.equal(store.get(QUEUE_KEY)[0].remaining_doses, 8);
   assert.deepEqual(
@@ -192,15 +196,11 @@ test('consumption uses the latest dose count and preserves concurrent appends', 
   );
 });
 
-test('consumeById removes the row when the FRESH count says last dose', async () => {
-  store.set(QUEUE_KEY, [row('vial', { total_doses: 10, remaining_doses: 5 })]);
-  const manager = makeManager();
-  await manager.load();
+test('a chart consume removes the row when the latest count says last dose', async () => {
+  store.set(QUEUE_KEY, [row('vial', { total_doses: 10, remaining_doses: 2 })]);
+  await consumeChartDose('vial');
 
-  // Concurrent consumption drained it to the last dose.
-  store.set(QUEUE_KEY, [row('vial', { total_doses: 10, remaining_doses: 1 })]);
-
-  const consumed = await manager.consumeById('vial');
+  const consumed = await consumeChartDose('vial');
   assert.equal(consumed, null, 'last dose consumed — row must be removed');
   assert.deepEqual(store.get(QUEUE_KEY), []);
 });
@@ -296,7 +296,12 @@ test('queue mutations require an authorized sender and a valid payload', async (
     ],
     [popupSender, 'add', {}, false],
     [popupSender, 'consume', {}, false],
-    [popupSender, 'update', { id: 'saved', patch: { id: 'another' } }, false],
+    [
+      popupSender,
+      'setDoseCount',
+      { id: 'saved', quantity: -1, expected: '[null,null,null]' },
+      false
+    ],
     // A valid request must still work after a rejected mutation.
     [popupSender, 'clear', {}, true],
     [chartSender, 'clear', {}, true]
@@ -318,7 +323,7 @@ test('queue mutations require an authorized sender and a valid payload', async (
   }
 });
 
-test('the legacy queue append enforces chart sender and record boundaries', async () => {
+test('queue append enforces chart sender and record boundaries', async () => {
   const harness = createBackgroundHarness(makeTestNvcBundle());
   const url =
     'https://panorama.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/form';
@@ -349,12 +354,11 @@ test('an expired manual dose requires confirmation and remains reference only', 
   assert.equal(store.get(QUEUE_KEY).length, 0);
   await manager.add(expired, { confirmExpired: true });
   assert.equal(store.get(QUEUE_KEY)[0].reference_only, true);
-  await manager.updateById('expired', {
-    barcode_expiry: '2099-11-23',
-    expiry_flag: 'valid',
-    reference_only: false
-  });
-  assert.equal(store.get(QUEUE_KEY)[0].reference_only, true);
+  await manager.setDoseCounts('expired', '2');
+  const [saved] = store.get(QUEUE_KEY);
+  assert.equal(saved.remaining_doses, 2);
+  assert.equal(saved.reference_only, true);
+  assert.equal(saved.expiry_flag, 'expired');
 });
 
 test('selection and reorder use stable IDs when a concurrent scan changes the displayed rows', async () => {

@@ -1,5 +1,7 @@
 let trayWrites = Promise.resolve();
 
+const { getTrayDoseFields, canPinTrayDose, defaultChartDose } =
+  globalThis.VaxLinkTrayDoses;
 const MULTIPLE_INJECT_QUEUE_KEY = 'multiple_inject_queue_v1';
 const INVENTORY_BATCH_KEY = 'inventory_scan_batch_v1';
 
@@ -51,162 +53,41 @@ function mutateQueue(
     ) {
       throw new Error('Queue add requires an array of records with IDs');
     }
+    const doseOperation =
+      operation === 'consume' ||
+      DOSE_RESERVATION_OPERATIONS.includes(operation);
     if (
-      [
-        'remove',
-        'update',
-        'consume',
-        'setDoseCount',
-        'setDosePinned',
-        'reorder',
-        ...DOSE_RESERVATION_OPERATIONS
-      ].includes(operation) &&
+      (doseOperation ||
+        ['remove', 'setDoseCount', 'setDosePinned', 'reorder'].includes(
+          operation
+        )) &&
       (typeof payload.id !== 'string' || !payload.id.trim())
     ) {
       throw new Error('Queue operation requires a record ID');
     }
-    if (
-      operation === 'update' &&
-      (!payload.patch ||
-        typeof payload.patch !== 'object' ||
-        Array.isArray(payload.patch) ||
-        ('id' in payload.patch && payload.patch.id !== payload.id) ||
-        'dose_reservations' in payload.patch ||
-        'unused_dose_release' in payload.patch)
-    ) {
-      throw new Error(
-        'Queue update requires a patch that preserves the record ID'
-      );
-    }
     const stored = await getStorage([storageKey]);
     let rows = Array.isArray(stored[storageKey]) ? stored[storageKey] : [];
-    const originalCount = rows.length;
+    if (doseOperation)
+      return changeTrayDose(
+        storageKey,
+        rows,
+        operation,
+        payload,
+        popup,
+        chart,
+        inactiveDose
+      );
     if (operation === 'add_from_history')
       return addRecentLotToTray(storageKey, rows, payload);
     if (operation === 'transfer')
       return transferTrayScans(storageKey, rows, payload);
+
+    const originalCount = rows.length;
     const index = rows.findIndex((row) => row?.id === payload.id);
     const current = rows[index];
-    const reservations = doseReservations(current);
-    const reservation =
-      typeof payload.token === 'string'
-        ? reservations.find(({ token }) => token === payload.token)
-        : null;
-    const ownsReservation =
-      chart &&
-      reservation?.tabId === chart.tab.id &&
-      reservation.documentId === chart.documentId;
-
-    let consumeReviewed = false;
-    if (DOSE_RESERVATION_OPERATIONS.includes(operation)) {
-      if (
-        storageKey !== MULTIPLE_INJECT_QUEUE_KEY ||
-        typeof chart?.documentId !== 'string' ||
-        !chart.documentId ||
-        typeof payload.token !== 'string' ||
-        !/^[a-f0-9-]{36}$/.test(payload.token)
-      )
-        throw new Error('Open the chart again before using a tray dose.');
-
-      if (operation === 'reserve_dose') {
-        if (
-          ![
-            current?.lot,
-            current?.tradename,
-            current?.name,
-            current?.generic_name
-          ].some((value) => typeof value === 'string' && value.trim()) ||
-          rows.findLastIndex((row) => row?.id === payload.id) !== index
-        )
-          throw new Error(
-            'This vaccine is unavailable. Choose a tray item again.'
-          );
-        if (globalThis.VaxLinkExpiryDate.blocksChartUse(current))
-          throw new Error(
-            'This lot is expired or saved for reference. Choose another tray item.'
-          );
-        if (
-          (payload.requireReservation === true && !reservation) ||
-          (reservation && (!ownsReservation || reservation.review))
-        )
-          throw new Error(DOSE_REVIEW);
-        const remaining = getTrayRemainingDoses(current);
-        if (remaining === null) return { record: current, reserved: false };
-        if (reservation) return { record: current, reserved: true };
-        if (reservations.length >= remaining)
-          throw new Error(
-            reservations.some((dose) => !dose.review)
-              ? DOSE_IN_USE
-              : DOSE_REVIEW
-          );
-
-        rows = rows.slice();
-        rows[index] = withDoseReservations(current, [
-          ...reservations,
-          {
-            token: payload.token,
-            tabId: chart.tab.id,
-            documentId: chart.documentId
-          }
-        ]);
-        // A dose staff chose directly should not be offered by Resume later.
-        delete rows[index].locked_resume_order;
-        await setStorage({ [storageKey]: rows });
-        return { record: current, reserved: true };
-      }
-
-      if (operation === 'stop_dose') {
-        if (
-          typeof payload.written !== 'boolean' ||
-          (reservation && !ownsReservation)
-        )
-          throw new Error('Only the original chart can stop using this dose.');
-        if (!reservation || reservation.review) return { rows };
-      } else {
-        const inactiveOriginal =
-          inactiveDose?.token === reservation?.token &&
-          inactiveDose?.tabId === reservation?.tabId &&
-          inactiveDose?.documentId === reservation?.documentId;
-        if (
-          typeof payload.used !== 'boolean' ||
-          !reservation ||
-          (!reservation.review && !inactiveOriginal)
-        )
-          throw new Error(
-            'Check the original chart before resolving this dose.'
-          );
-        consumeReviewed = payload.used;
-      }
-
-      if (!consumeReviewed) {
-        // A possible write holds the dose until staff verify the original chart.
-        const saved =
-          payload.written === true && operation === 'stop_dose'
-            ? reservations.map((dose) =>
-                dose === reservation ? { ...dose, review: true } : dose
-              )
-            : reservations.filter((dose) => dose !== reservation);
-        rows = rows.slice();
-        rows[index] = withDoseReservations(current, saved);
-        if (
-          operation === 'stop_dose' &&
-          payload.written === false &&
-          current.dose_tracking === 'single_use' &&
-          !saved.length
-        ) {
-          // Delete may use only the release from its original document.
-          const { token, tabId, documentId } = reservation;
-          rows[index].unused_dose_release = { token, tabId, documentId };
-        }
-        await setStorage({ [storageKey]: rows });
-        return { rows };
-      }
-    }
 
     if (
-      (['remove', 'update', 'setDoseCount', 'setDosePinned'].includes(
-        operation
-      ) &&
+      (['remove', 'setDoseCount', 'setDosePinned'].includes(operation) &&
         rows.some(
           (row) => row?.id === payload.id && doseReservations(row).length
         )) ||
@@ -218,7 +99,6 @@ function mutateQueue(
       );
 
     let record = null;
-    let consumed = null;
     if (operation === 'add') {
       const records =
         storageKey === MULTIPLE_INJECT_QUEUE_KEY
@@ -278,15 +158,6 @@ function mutateQueue(
         0,
         moved
       );
-    } else if (operation === 'update') {
-      rows = rows.map((row) => {
-        if (row?.id !== payload.id) return row;
-        record = { ...row, ...payload.patch };
-        delete record.locked_resume_order;
-        delete record.unused_dose_release;
-        if (row.reference_only === true) record.reference_only = true;
-        return record;
-      });
     } else if (operation === 'setDoseCount' || operation === 'setDosePinned') {
       const matches = rows.filter((row) => row?.id === payload.id);
       const [current] = matches;
@@ -326,28 +197,6 @@ function mutateQueue(
       delete record.locked_resume_order;
       delete record.unused_dose_release;
       rows = rows.map((row) => (row === current ? record : row));
-    } else if (operation === 'consume' || consumeReviewed) {
-      if (index >= 0) {
-        if (
-          !consumeReviewed &&
-          (reservations.length || payload.token !== undefined) &&
-          (!ownsReservation || reservation.review)
-        )
-          throw new Error(DOSE_IN_USE);
-        consumed = current;
-        const remaining = getTrayRemainingDoses(current);
-        const saved = reservations.filter((dose) => dose !== reservation);
-        if (remaining === null) record = current;
-        else if (remaining > 1) {
-          record = withDoseReservations(
-            { ...current, remaining_doses: remaining - 1 },
-            saved
-          );
-        }
-        rows = rows.slice();
-        if (record) rows[index] = record;
-        else rows.splice(index, 1);
-      }
     } else {
       throw new Error('Invalid queue operation');
     }
@@ -357,23 +206,7 @@ function mutateQueue(
       recordTrayMutation(storageKey, 'clear', source, 'cleared');
     else if (operation === 'remove' && current)
       recordTrayMutation(storageKey, 'remove', source, 'removed', current.id);
-    else if (consumed && record !== consumed)
-      recordTrayMutation(
-        storageKey,
-        'consume',
-        consumeReviewed
-          ? 'chart_review'
-          : ownsReservation
-            ? 'verified_fill'
-            : popup
-              ? 'popup'
-              : 'chart',
-        record ? 'decremented' : 'removed',
-        consumed.id
-      );
-    if (operation === 'consume' && ownsReservation && consumed && !record)
-      await rememberVerifiedChartLot(consumed).catch(() => {});
-    return { rows, record, consumed };
+    return { rows, record, consumed: null };
   });
 }
 
