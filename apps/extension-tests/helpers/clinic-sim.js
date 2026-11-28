@@ -12,7 +12,6 @@
  */
 
 import vm from 'node:vm';
-import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -166,6 +165,7 @@ export function createContentHarness(
     console,
     crypto: globalThis.crypto,
     performance,
+    URL,
     ...globals,
     location,
     window,
@@ -600,104 +600,4 @@ export function createBackgroundHarness(bundle, options = {}) {
       for (const listener of idleListeners) listener(nextState);
     }
   };
-}
-
-// ---------------------------------------------------------------------------
-// Panorama agent matching (mirrored from content.js — keep in sync)
-// ---------------------------------------------------------------------------
-
-const require = createRequire(import.meta.url);
-require(
-  path.resolve(
-    fileURLToPath(import.meta.url),
-    '../../../extension/panorama-agent-rules.js'
-  )
-);
-const PANORAMA_AGENT_RULES = globalThis.VAXLINK_PANORAMA_AGENT_RULES;
-
-function normalizeForMatch(value) {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/\(.*?\)/g, ' ')
-    .replace(/[:/,_-]/g, ' ')
-    .replace(/\broute\b/g, ' ')
-    .replace(/\bqualifier\b/g, ' ')
-    .replace(/\bvalue\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function buildPanoramaAgentSourceText(data) {
-  return normalizeForMatch(
-    [
-      data?.name,
-      data?.generic_name,
-      data?.tradename,
-      data?.disease,
-      data?.antigen,
-      data?.manufacturer,
-      data?.route,
-      data?.strength
-    ]
-      .filter(Boolean)
-      .join(' ')
-  );
-}
-
-function panoramaSourceHasNormalizedTerm(src, tokens, term) {
-  const normalizedTerm = normalizeForMatch(term);
-  if (!normalizedTerm) return false;
-  const termTokens = normalizedTerm.split(' ').filter(Boolean);
-  if (!termTokens.length) return false;
-  if (termTokens.length === 1) {
-    const token = termTokens[0];
-    return token.length <= 3
-      ? tokens.includes(token)
-      : tokens.includes(token) || src.includes(token);
-  }
-  if (src.includes(normalizedTerm)) return true;
-  return termTokens.every((token) =>
-    token.length <= 3
-      ? tokens.includes(token)
-      : tokens.includes(token) || src.includes(token)
-  );
-}
-
-function clauseMatches(src, clause) {
-  const tokens = src
-    .split(' ')
-    .map((t) => t.trim())
-    .filter(Boolean);
-  if (
-    clause.any &&
-    !clause.any.some((t) => panoramaSourceHasNormalizedTerm(src, tokens, t))
-  )
-    return false;
-  if (
-    clause.all &&
-    !clause.all.every((t) => panoramaSourceHasNormalizedTerm(src, tokens, t))
-  )
-    return false;
-  if (
-    clause.notAny &&
-    clause.notAny.some((t) => panoramaSourceHasNormalizedTerm(src, tokens, t))
-  )
-    return false;
-  if (
-    clause.notAll &&
-    clause.notAll.every((t) => panoramaSourceHasNormalizedTerm(src, tokens, t))
-  )
-    return false;
-  return true;
-}
-
-export function getAgentOutputs(vaccineInfo) {
-  const src = buildPanoramaAgentSourceText(vaccineInfo);
-  const outputs = new Set();
-  for (const rule of PANORAMA_AGENT_RULES || []) {
-    if ((rule.clauses || []).some((clause) => clauseMatches(src, clause))) {
-      for (const output of rule.outputs || []) outputs.add(output);
-    }
-  }
-  return outputs;
 }

@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 import {
   createBackgroundHarness,
   makeTestNvcBundle
@@ -119,25 +117,17 @@ test('accepted publication metadata survives reopening and popup renders upstrea
   assert.equal(container.hidden, true);
 });
 
-test('popup lookups follow accepted updates and failed refreshes keep accepted metadata', async () => {
+test('lookups follow accepted updates and failed refreshes keep accepted metadata', async () => {
   const changed = catalogue(['A'], '1.138', '2026-11-06');
   changed.entry[0].resource.compose.include[0].concept[0].display =
     'Updated vaccine name';
   const replies = [changed, new Error('offline')];
   const bg = harness(catalogue(), () => replies.shift());
-  const source = readFileSync(
-    new URL('../extension/popup.js', import.meta.url),
-    'utf8'
-  );
-  const lookup = vm.runInNewContext(
-    `(${source.match(/^async function lookupVaccineInfo\([^]*?^}/m)[0]})`,
-    {
-      sendRuntimeMessage: (request) => bg.sendMessage(request)
-    }
-  );
-  assert.equal((await lookup('A')).tradename, 'Test vaccine');
+  const lookup = () =>
+    bg.sendMessage({ action: 'lookupVaccineInfo', lot: 'A' });
+  assert.equal((await lookup()).tradename, 'Test vaccine');
   assert.equal((await refresh(bg)).success, true);
-  assert.equal((await lookup('A')).tradename, 'Updated vaccine name');
+  assert.equal((await lookup()).tradename, 'Updated vaccine name');
   const accepted = await status(bg);
   const failed = await refresh(bg);
   assert.equal(
@@ -165,20 +155,4 @@ test('popup lookups follow accepted updates and failed refreshes keep accepted m
     formatNVCRefreshMessage({ success: false, usable: false }),
     'Could not check for updates. The catalogue is unavailable.'
   );
-  const statusArea = { textContent: 'NVC is loading.' };
-  const loadStatus = vm.runInNewContext(
-    `(${source.match(/^function loadNVCStatus\([^]*?^}/m)[0]})`,
-    {
-      chrome: {
-        runtime: {
-          lastError: { message: 'worker unavailable' },
-          sendMessage: (_request, done) => done()
-        }
-      },
-      nvcStatusDiv: statusArea
-    }
-  );
-  loadStatus();
-  assert.match(statusArea.textContent, /NVC status could not be checked/);
-  assert.equal(statusArea.hidden, false);
 });

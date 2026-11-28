@@ -31,6 +31,7 @@ test('Scanner setup opens and focuses Settings without leaving the popup', async
       'analyticsPanel',
       'analyticsToggleBtn',
       'analyticsSummary',
+      'nvcStatus',
       'scannerSettingsTitle',
       'mainWorkflowPanel',
       'immunizationModeBtn',
@@ -129,6 +130,15 @@ test('Scanner setup opens and focuses Settings without leaving the popup', async
       },
       sendMessage(message, done) {
         messages.push(message);
+        if (message.action === 'getNVCUpdateStatus') {
+          chrome.runtime.lastError = { message: 'worker unavailable' };
+          try {
+            done();
+          } finally {
+            chrome.runtime.lastError = null;
+          }
+          return;
+        }
         requests.push(
           background
             .sendMessage(message, {
@@ -172,6 +182,11 @@ test('Scanner setup opens and focuses Settings without leaving the popup', async
     await import('../extension/popup.js?setup-navigation');
     await ready();
     await Promise.all(requests);
+    assert.equal(nodes.nvcStatus.hidden, false);
+    assert.match(
+      nodes.nvcStatus.textContent,
+      /NVC status could not be checked/
+    );
     assert.match(
       nodes.analyticsSummary.innerHTML,
       /Scans<\/th><td>10<\/td><td>10<\/td>/
