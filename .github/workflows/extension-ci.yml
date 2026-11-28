@@ -38,9 +38,7 @@ jobs:
 
       - name: Syntax-check extension sources
         run: |
-          for f in apps/extension/*.js; do
-            node --check "$f"
-          done
+          find apps/extension -name '*.js' -exec node --check {} \;
 
       # Best-effort: the NVC-dependent suites (clinic catalogue/workflow, HB
       # lots) skip gracefully when the bundle is absent, but run with full
@@ -51,6 +49,12 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Check Multiple Immunizations in Chromium
+        run: |
+          npm ci
+          npx playwright-core install --with-deps chromium
+          npm run test:browser
 
       - name: Package channel ZIPs
         run: |
