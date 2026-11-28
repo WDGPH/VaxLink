@@ -1,19 +1,12 @@
 function buildNVCIndexes(bundle) {
-  bgLog('buildNVCIndexes called');
   if (!bundle || !bundle.entry) {
     console.error('bundle not loaded or no entries');
     return;
   }
 
-  bgLog('bundle has', bundle.entry.length, 'entries');
-
   const tradenames = collectTradenameConceptsFromBundle(bundle);
   const lots = collectLotConceptsFromBundle(bundle);
   const lotAgentRows = collectLotAgentMappingRowsFromBundle(bundle);
-
-  bgLog('Collected', tradenames.length, 'tradename concepts');
-  bgLog('Collected', lots.length, 'lot concepts');
-  bgLog('Collected', lotAgentRows.length, 'lot-agent mapping rows');
 
   // Index tradenames by code and by DIN
   const tradenameByCode = Object.create(null);
@@ -45,10 +38,6 @@ function buildNVCIndexes(bundle) {
     indexTradenameNames(tradenameByName, concept);
   }
 
-  bgLog('Indexed', Object.keys(tradenameByCode).length, 'tradenames by code');
-  bgLog('Indexed', Object.keys(tradenameByDin).length, 'tradenames by DIN');
-  bgLog('Indexed', Object.keys(tradenameByName).length, 'tradenames by name');
-
   // Index lots by lot number and by code
   const lotByLotNumber = Object.create(null);
   const lotByCode = Object.create(null);
@@ -70,14 +59,7 @@ function buildNVCIndexes(bundle) {
     }
   }
 
-  bgLog('Indexed', Object.keys(lotByLotNumber).length, 'lots by lot number');
-  bgLog('Indexed', Object.keys(lotByCode).length, 'lots by code');
   const lotAgentMappingByLot = buildLotAgentMappingIndex(lotAgentRows);
-  bgLog(
-    'Indexed',
-    Object.keys(lotAgentMappingByLot).length,
-    'lot-agent mappings by lot key'
-  );
 
   const lotResource = bundle.entry.find(
     ({ resource }) =>

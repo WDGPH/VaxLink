@@ -1,3 +1,14 @@
+// Chrome keeps the message channel open when the listener returns true.
+function sendAsyncReply(sendResponse, result, fallbackError) {
+  void result.then(sendResponse, (error) =>
+    sendResponse({
+      success: false,
+      error: fallbackError ? error?.message || fallbackError : error?.message
+    })
+  );
+  return true;
+}
+
 function handleCarrySupportMessage(request, sender, sendResponse) {
   if (request?.action === 'openCarrySupport') {
     if (!isChartMessageSender(sender) || Object.keys(request).length !== 1) {
@@ -24,7 +35,6 @@ function handleBackgroundMessage(request, sender, sendResponse) {
     handleCarrySupportMessage(request, sender, sendResponse) ??
     handleScannerPairingMessage(request, sender, sendResponse);
   if (earlyResponse !== undefined) return earlyResponse;
-  bgLog('Background received message:', request);
   if (request?.target === SCANNER_DAEMON_TARGET) {
     return false;
   }

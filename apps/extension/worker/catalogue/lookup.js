@@ -34,11 +34,8 @@ function resolveTradenameCodeOverrideByLot(lot) {
 function lookupVaccineLot(lotNumber, options = {}) {
   const indexes = options.indexes || nvcIndexes;
   if (!lotNumber) {
-    bgLog('lookupVaccineLot: no lot number provided');
     return null;
   }
-
-  bgLog('lookupVaccineLot: Looking up lot:', lotNumber);
 
   try {
     const lotKey = String(lotNumber).trim().toLowerCase();
@@ -56,7 +53,6 @@ function lookupVaccineLot(lotNumber, options = {}) {
     }
 
     if (!concept) {
-      bgLog('No matching lot found for:', lotNumber);
       return null;
     }
 
@@ -75,11 +71,6 @@ function lookupVaccineLot(lotNumber, options = {}) {
       indexes.lotAgentMappingByLot?.[lotCodeMapKey] ||
       null;
     if (lotAgentMappedInfo) {
-      bgLog('Lot-agent mapping matched:', {
-        lotMapKey,
-        lotCodeMapKey,
-        lotAgentMappedInfo
-      });
       mergeDefinedVaccineFields(vaccineInfo, lotAgentMappedInfo);
       if (!vaccineInfo.din && lotAgentMappedInfo.din) {
         vaccineInfo.din = lotAgentMappedInfo.din;
@@ -91,11 +82,8 @@ function lookupVaccineLot(lotNumber, options = {}) {
       extractLotDirectVaccineInfo(concept)
     );
 
-    bgLog('Extracted from lot concept:', vaccineInfo);
-
     // Get tradename info
     const tradenameRefs = getLotTradenameReferences(concept);
-    bgLog('Lot tradename references:', tradenameRefs);
     // GTIN override takes priority; lot override fires when no GTIN in the barcode.
     const gtinOverrideCode = resolveTradenameCodeOverrideByGtin(options.gtin);
     const lotOverrideCode = resolveTradenameCodeOverrideByLot(lotNumber);
@@ -116,25 +104,12 @@ function lookupVaccineLot(lotNumber, options = {}) {
       );
       if (overrideMatch) {
         resolvedTradename = overrideMatch.info;
-        const overrideSource = gtinOverrideCode
-          ? `GTIN ${options.gtin}`
-          : `lot ${lotNumber}`;
-        bgLog(
-          'Tradename resolved from override (',
-          overrideSource,
-          '):',
-          overrideMatch.ref.code
-        );
         vaccineInfo.nvc_override = gtinOverrideCode ? 'gtin' : 'lot';
       }
     }
 
     if (!resolvedTradename && byCodeCandidates.length > 0) {
       resolvedTradename = byCodeCandidates[0].info;
-      bgLog(
-        'Tradename resolved from first code reference:',
-        byCodeCandidates[0].ref.code
-      );
     }
 
     if (!resolvedTradename) {
@@ -143,7 +118,6 @@ function lookupVaccineLot(lotNumber, options = {}) {
         if (!label) continue;
         resolvedTradename = lookupTradenameByName(label, indexes);
         if (resolvedTradename) {
-          bgLog('Tradename resolved from name reference:', label);
           break;
         }
       }
@@ -153,13 +127,11 @@ function lookupVaccineLot(lotNumber, options = {}) {
       mergeDefinedVaccineFields(vaccineInfo, resolvedTradename);
     } else if (vaccineInfo.din) {
       const tradenameInfo = lookupTradenameByDIN(vaccineInfo.din, indexes);
-      bgLog('Tradename info from DIN:', tradenameInfo);
       if (tradenameInfo) {
         mergeDefinedVaccineFields(vaccineInfo, tradenameInfo);
       }
     }
 
-    bgLog('Final vaccine info:', vaccineInfo);
     return vaccineInfo;
   } catch (e) {
     console.error('Error looking up vaccine lot:', e);

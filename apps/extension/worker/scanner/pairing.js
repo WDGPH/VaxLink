@@ -101,10 +101,9 @@ function handleScannerPairingMessage(request, sender, sendResponse) {
     scannerPairingRequest ??= showScannerPairingWindow().finally(() => {
       scannerPairingRequest = null;
     });
-    scannerPairingRequest.then(
-      () => sendResponse({ success: true }),
-      (error) => sendResponse({ success: false, error: error.message })
+    return sendAsyncReply(
+      sendResponse,
+      scannerPairingRequest.then(() => ({ success: true }))
     );
-    return true;
   }
 }

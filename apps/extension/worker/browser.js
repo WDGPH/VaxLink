@@ -1,9 +1,3 @@
-const VAXLINK_BG_DEBUG = false;
-
-function bgLog(...args) {
-  if (VAXLINK_BG_DEBUG) console.log('[VaxLink]', ...args);
-}
-
 const {
   WORKFLOW_MODE_KEY,
   LEGACY_POPUP_MODE_KEY,

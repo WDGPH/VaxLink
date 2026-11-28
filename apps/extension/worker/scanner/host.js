@@ -86,17 +86,9 @@ async function sendScannerDaemonMessage(message) {
 
 function handleScannerHostMessage(request, sender, sendResponse) {
   if (request.action === SCANNER_DAEMON_ACTIONS.ENSURE) {
-    ensureScannerDaemon()
-      .then(() => getScannerBootstrapState())
-      .then((bootstrap) =>
-        sendResponse({ success: true, status: bootstrap.status })
-      )
-      .catch((error) =>
-        sendResponse({
-          success: false,
-          error: error?.message || 'Scanner daemon ensure failed'
-        })
-      );
-    return true;
+    const result = ensureScannerDaemon()
+      .then(getScannerBootstrapState)
+      .then(({ status }) => ({ success: true, status }));
+    return sendAsyncReply(sendResponse, result, 'Scanner daemon ensure failed');
   }
 }

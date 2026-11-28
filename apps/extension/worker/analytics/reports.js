@@ -125,66 +125,47 @@ async function resetAnalyticsStore() {
 
 function handleAnalyticsMessage(request, sender, sendResponse) {
   if (request.action === 'logAnalyticsEvent') {
-    logAnalyticsEvent(request.eventType, request.payload || {})
-      .then(() => sendResponse({ success: true }))
-      .catch((error) =>
-        sendResponse({
-          success: false,
-          error: error?.message || 'Analytics log failed'
-        })
-      );
-    return true;
+    const result = logAnalyticsEvent(
+      request.eventType,
+      request.payload || {}
+    ).then(() => ({ success: true }));
+    return sendAsyncReply(sendResponse, result, 'Analytics log failed');
   }
 
   if (request.action === 'getAnalyticsSummary') {
-    getAnalyticsSummary()
-      .then((summary) => sendResponse({ success: true, summary }))
-      .catch((error) =>
-        sendResponse({
-          success: false,
-          error: error?.message || 'Analytics summary failed'
-        })
-      );
-    return true;
+    const result = getAnalyticsSummary().then((summary) => ({
+      success: true,
+      summary
+    }));
+    return sendAsyncReply(sendResponse, result, 'Analytics summary failed');
   }
 
   if (request.action === 'getAnalyticsExport') {
-    getAnalyticsExport(request.scope === 'today' ? 'today' : 'pilot')
-      .then((data) => sendResponse({ success: true, data }))
-      .catch((error) =>
-        sendResponse({
-          success: false,
-          error: error?.message || 'Analytics export failed'
-        })
-      );
-    return true;
+    const result = getAnalyticsExport(
+      request.scope === 'today' ? 'today' : 'pilot'
+    ).then((data) => ({ success: true, data }));
+    return sendAsyncReply(sendResponse, result, 'Analytics export failed');
   }
 
   if (request.action === 'setAnalyticsDeviceLabel') {
-    setAnalyticsDeviceLabel(request.label || '')
-      .then((store) =>
-        sendResponse({ success: true, summary: buildAnalyticsSummary(store) })
-      )
-      .catch((error) =>
-        sendResponse({
-          success: false,
-          error: error?.message || 'Analytics label update failed'
-        })
-      );
-    return true;
+    const result = setAnalyticsDeviceLabel(request.label || '').then(
+      (store) => ({
+        success: true,
+        summary: buildAnalyticsSummary(store)
+      })
+    );
+    return sendAsyncReply(
+      sendResponse,
+      result,
+      'Analytics label update failed'
+    );
   }
 
   if (request.action === 'resetAnalyticsStore') {
-    resetAnalyticsStore()
-      .then((store) =>
-        sendResponse({ success: true, summary: buildAnalyticsSummary(store) })
-      )
-      .catch((error) =>
-        sendResponse({
-          success: false,
-          error: error?.message || 'Analytics reset failed'
-        })
-      );
-    return true;
+    const result = resetAnalyticsStore().then((store) => ({
+      success: true,
+      summary: buildAnalyticsSummary(store)
+    }));
+    return sendAsyncReply(sendResponse, result, 'Analytics reset failed');
   }
 }

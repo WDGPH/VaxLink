@@ -42,7 +42,6 @@ function ensureActionIcon() {
       }
 
       chrome.action.setIcon({ imageData });
-      bgLog('Action icon updated from VaxLink SVG');
     } catch (error) {
       console.warn('Failed to set custom action icon from SVG:', error);
     }

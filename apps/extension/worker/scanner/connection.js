@@ -163,21 +163,16 @@ async function connectConfiguredScanner(request) {
 
 function handleScannerConnectionMessage(request, sender, sendResponse) {
   if (request.action === SCANNER_DAEMON_ACTIONS.ENABLE_AUTOSTART) {
-    queueScannerControl(async () => {
+    const result = queueScannerControl(async () => {
       await requireRegularScannerControls();
       await setStorage({ [SCANNER_DAEMON_ENABLED_KEY]: true });
       return getScannerBootstrapState();
-    })
-      .then((bootstrap) =>
-        sendResponse({ success: true, status: bootstrap.status })
-      )
-      .catch((error) =>
-        sendResponse({
-          success: false,
-          error: error?.message || 'Could not enable scanner autostart'
-        })
-      );
-    return true;
+    }).then(({ status }) => ({ success: true, status }));
+    return sendAsyncReply(
+      sendResponse,
+      result,
+      'Could not enable scanner autostart'
+    );
   }
 
   if (
@@ -194,11 +189,10 @@ function handleScannerConnectionMessage(request, sender, sendResponse) {
       });
       return false;
     }
-    queueScannerControl(() => connectConfiguredScanner(request)).then(
+    return sendAsyncReply(
       sendResponse,
-      (error) => sendResponse({ success: false, error: error.message })
+      queueScannerControl(() => connectConfiguredScanner(request))
     );
-    return true;
   }
 
   if (
@@ -213,14 +207,12 @@ function handleScannerConnectionMessage(request, sender, sendResponse) {
       });
       return false;
     }
-    queueScannerControl(() =>
+    const result = queueScannerControl(() =>
       request.action === SCANNER_DAEMON_ACTIONS.START_TEST
         ? startScannerTest(tabId)
         : endScannerTest(tabId)
-    ).then(sendResponse, (error) =>
-      sendResponse({ success: false, error: error.message })
     );
-    return true;
+    return sendAsyncReply(sendResponse, result);
   }
 
   if (request.action === SCANNER_DAEMON_ACTIONS.TEST_FEEDBACK) {
@@ -239,26 +231,22 @@ function handleScannerConnectionMessage(request, sender, sendResponse) {
       });
       return false;
     }
-    getScannerTestOwner()
-      .then((owner) => {
-        if (owner !== tabId) throw new Error('Start a scanner test first.');
-        return sendRuntimeMessage({
-          target: SCANNER_DAEMON_TARGET,
-          action: SCANNER_DAEMON_ACTIONS.TEST_FEEDBACK,
-          result: request.result
-        });
-      })
-      .then(sendResponse, (error) =>
-        sendResponse({ success: false, error: error.message })
-      );
-    return true;
+    const result = getScannerTestOwner().then((owner) => {
+      if (owner !== tabId) throw new Error('Start a scanner test first.');
+      return sendRuntimeMessage({
+        target: SCANNER_DAEMON_TARGET,
+        action: SCANNER_DAEMON_ACTIONS.TEST_FEEDBACK,
+        result: request.result
+      });
+    });
+    return sendAsyncReply(sendResponse, result);
   }
 
   if (
     request.action === SCANNER_DAEMON_ACTIONS.DISCONNECT ||
     request.action === SCANNER_DAEMON_ACTIONS.FORGET
   ) {
-    queueScannerControl(async () => {
+    const result = queueScannerControl(async () => {
       await requireRegularScannerControls();
       const forgetting = request.action === SCANNER_DAEMON_ACTIONS.FORGET;
       const { portInfo } = await getScannerBootstrapState();
@@ -273,9 +261,7 @@ function handleScannerConnectionMessage(request, sender, sendResponse) {
         });
       }
       return reply;
-    }).then(sendResponse, (error) =>
-      sendResponse({ success: false, error: error.message })
-    );
-    return true;
+    });
+    return sendAsyncReply(sendResponse, result);
   }
 }

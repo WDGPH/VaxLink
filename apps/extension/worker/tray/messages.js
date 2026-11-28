@@ -74,10 +74,10 @@ function handleTrayMessage(request, sender, sendResponse) {
             change
           )
         : change();
-    changed
-      .then((result) => sendResponse({ success: true, ...result }))
-      .catch((error) => sendResponse({ success: false, error: error.message }));
-    return true;
+    return sendAsyncReply(
+      sendResponse,
+      changed.then((result) => ({ success: true, ...result }))
+    );
   }
 
   if (request.action === 'appendQueueRecord') {
@@ -95,14 +95,10 @@ function handleTrayMessage(request, sender, sendResponse) {
       sendResponse({ success: false, error: 'Invalid queue append' });
       return false;
     }
-    appendQueueRecord(storageKey, record)
-      .then((record) => sendResponse({ success: true, record }))
-      .catch((error) =>
-        sendResponse({
-          success: false,
-          error: error?.message || 'Queue append failed'
-        })
-      );
-    return true;
+    const result = appendQueueRecord(storageKey, record).then((record) => ({
+      success: true,
+      record
+    }));
+    return sendAsyncReply(sendResponse, result, 'Queue append failed');
   }
 }

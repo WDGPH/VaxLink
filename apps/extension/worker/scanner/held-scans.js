@@ -150,9 +150,6 @@ function handleHeldScannerMessage(request, sender, sendResponse) {
             success: true,
             ...data
           }));
-    result
-      .then(sendResponse)
-      .catch((error) => sendResponse({ success: false, error: error.message }));
-    return true;
+    return sendAsyncReply(sendResponse, result);
   }
 }

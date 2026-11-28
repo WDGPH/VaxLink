@@ -162,27 +162,24 @@ function handleScannerStatusMessage(request, sender, sendResponse) {
     request?.target === SCANNER_DAEMON_BACKGROUND_TARGET &&
     request.action === SCANNER_DAEMON_ACTIONS.STATUS_UPDATE
   ) {
-    persistScannerStatusSnapshot(request.status || null)
-      .then((status) => broadcastScannerStatus(status).then(() => status))
-      .then((status) => sendResponse({ success: true, status }))
-      .catch((error) =>
-        sendResponse({
-          success: false,
-          error: error?.message || 'Scanner status update failed'
-        })
-      );
-    return true;
+    const result = persistScannerStatusSnapshot(request.status || null).then(
+      async (status) => {
+        await broadcastScannerStatus(status);
+        return { success: true, status };
+      }
+    );
+    return sendAsyncReply(sendResponse, result, 'Scanner status update failed');
   }
 
   if (request.action === SCANNER_DAEMON_ACTIONS.GET_STATUS) {
-    readScannerStatus()
-      .then((result) => sendResponse({ success: true, ...result }))
-      .catch((error) =>
-        sendResponse({
-          success: false,
-          error: error?.message || 'Could not load scanner status'
-        })
-      );
-    return true;
+    const result = readScannerStatus().then((details) => ({
+      success: true,
+      ...details
+    }));
+    return sendAsyncReply(
+      sendResponse,
+      result,
+      'Could not load scanner status'
+    );
   }
 }
