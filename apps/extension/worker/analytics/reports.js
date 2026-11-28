@@ -4,6 +4,10 @@ function sumObjectCounters(target, source) {
   }
 }
 
+function addKnownAnalyticsCounters(target, source, keys = Object.keys(target)) {
+  for (const key of keys) target[key] += source?.[key] || 0;
+}
+
 function aggregateAnalyticsDays(days) {
   const rollup = createAnalyticsDay('rollup');
   rollup.expiry.noticesShown = null;
@@ -11,32 +15,21 @@ function aggregateAnalyticsDays(days) {
     rollup.eventCount += day.eventCount || 0;
     rollup.popupOpens += day.popupOpens || 0;
     sumObjectCounters(rollup.modeSwitches, day.modeSwitches);
-    ['single', 'multiple', 'inventory'].forEach((workflow) => {
-      const target = rollup.workflows[workflow];
-      const source = (day.workflows && day.workflows[workflow]) || {};
-      target.liveScans += source.liveScans || 0;
-      target.popupParses += source.popupParses || 0;
-      target.queueSaved += source.queueSaved || 0;
-      target.queueUsed += source.queueUsed || 0;
-      target.autofillSuccess += source.autofillSuccess || 0;
-      target.autofillFailure += source.autofillFailure || 0;
-    });
+    for (const [workflow, counters] of Object.entries(rollup.workflows)) {
+      addKnownAnalyticsCounters(counters, day.workflows?.[workflow]);
+    }
     sumObjectCounters(rollup.parsing, day.parsing);
     sumObjectCounters(rollup.lookup, day.lookup);
     sumObjectCounters(rollup.funding, day.funding);
     sumObjectCounters(rollup.chartResume, day.chartResume);
-    ['attempts', 'success', 'failure', 'fromQueueSuccess'].forEach((key) => {
-      rollup.autofill[key] += day.autofill?.[key] || 0;
-    });
-    [
+    addKnownAnalyticsCounters(rollup.autofill, day.autofill);
+    addKnownAnalyticsCounters(rollup.queues, day.queues, [
       'multipleSaved',
       'multipleUsed',
       'multipleCleared',
       'inventorySaved',
       'inventoryCleared'
-    ].forEach((key) => {
-      rollup.queues[key] += day.queues?.[key] || 0;
-    });
+    ]);
     rollup.queues.maxMultipleDepth = Math.max(
       rollup.queues.maxMultipleDepth,
       day.queues?.maxMultipleDepth || 0
@@ -45,17 +38,14 @@ function aggregateAnalyticsDays(days) {
       rollup.queues.maxInventoryDepth,
       day.queues?.maxInventoryDepth || 0
     );
-    ['inventoryCount', 'inventoryRows'].forEach((key) => {
-      rollup.exports[key] += day.exports?.[key] || 0;
-    });
-    ['manualSuccess', 'manualFailure', 'autoSuccess', 'autoFailure'].forEach(
-      (key) => {
-        rollup.nvc[key] += day.nvc?.[key] || 0;
-      }
-    );
-    ['expired', 'expiringSoon', 'valid', 'unknown'].forEach((key) => {
-      rollup.expiry[key] += day.expiry?.[key] || 0;
-    });
+    addKnownAnalyticsCounters(rollup.exports, day.exports);
+    addKnownAnalyticsCounters(rollup.nvc, day.nvc);
+    addKnownAnalyticsCounters(rollup.expiry, day.expiry, [
+      'expired',
+      'expiringSoon',
+      'valid',
+      'unknown'
+    ]);
     if (typeof day.expiry?.noticesShown === 'number') {
       rollup.expiry.noticesShown =
         (rollup.expiry.noticesShown ?? 0) + day.expiry.noticesShown;
@@ -71,16 +61,22 @@ async function getAnalyticsSummary() {
   return buildAnalyticsSummary(await accessAnalyticsStore());
 }
 
+function analyticsReportMetadata(store) {
+  return {
+    deviceId: store.deviceId,
+    deviceLabel: store.deviceLabel || '',
+    firstSeenAt: store.firstSeenAt || null,
+    lastEventAt: store.lastEventAt || null
+  };
+}
+
 function buildAnalyticsSummary(store) {
   const dayKeys = Object.keys(store.days).sort();
   const todayKey = analyticsDayKey();
   const today = store.days[todayKey] || {};
   const rollup = aggregateAnalyticsDays(dayKeys.map((key) => store.days[key]));
   return {
-    deviceId: store.deviceId,
-    deviceLabel: store.deviceLabel || '',
-    firstSeenAt: store.firstSeenAt || null,
-    lastEventAt: store.lastEventAt || null,
+    ...analyticsReportMetadata(store),
     lastExportAt: store.lastExportAt || null,
     daysTracked: dayKeys.length,
     todayKey,
@@ -103,20 +99,11 @@ async function getAnalyticsExport(scope = 'pilot') {
   return {
     exportedAt: store.lastExportAt,
     scope,
-    deviceId: store.deviceId,
-    deviceLabel: store.deviceLabel || '',
-    firstSeenAt: store.firstSeenAt || null,
-    lastEventAt: store.lastEventAt || null,
+    ...analyticsReportMetadata(store),
     daysTracked: selectedKeys.length,
     days: selectedDays,
     rollup: aggregateAnalyticsDays(selectedKeys.map((key) => store.days[key]))
   };
-}
-
-async function setAnalyticsDeviceLabel(label) {
-  return accessAnalyticsStore((store) => {
-    store.deviceLabel = trimAnalyticsLabel(label, 80);
-  });
 }
 
 async function resetAnalyticsStore() {
@@ -145,20 +132,6 @@ function handleAnalyticsMessage(request, sender, sendResponse) {
       request.scope === 'today' ? 'today' : 'pilot'
     ).then((data) => ({ success: true, data }));
     return sendAsyncReply(sendResponse, result, 'Analytics export failed');
-  }
-
-  if (request.action === 'setAnalyticsDeviceLabel') {
-    const result = setAnalyticsDeviceLabel(request.label || '').then(
-      (store) => ({
-        success: true,
-        summary: buildAnalyticsSummary(store)
-      })
-    );
-    return sendAsyncReply(
-      sendResponse,
-      result,
-      'Analytics label update failed'
-    );
   }
 
   if (request.action === 'resetAnalyticsStore') {

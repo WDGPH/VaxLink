@@ -178,11 +178,7 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
       : `keep a grid scan, clear the wrong Lot, delete it and fill the following dose (${scenario})`,
     { timeout: 90_000 },
     async (t) => {
-      const context = await openExtensionProfile();
-      t.after(() => context.close());
-      const worker =
-        context.serviceWorkers()[0] ||
-        (await context.waitForEvent('serviceworker'));
+      const { context, worker, page } = await openExtensionProfile(t);
       await worker.evaluate(async (bundle) => {
         // This visit takes place at an unlocked workstation. A background CI
         // machine may be locked even while its chart tab has browser focus.
@@ -213,7 +209,6 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
         }
         return route.abort();
       });
-      const page = context.pages()[0];
       page.on('dialog', (dialog) => dialog.accept());
       await page.goto(url);
       await page.bringToFront();

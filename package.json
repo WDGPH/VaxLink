@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "npm run test:commit-titles && npm --prefix apps/extension-tests test",
-    "test:browser": "node --test --test-concurrency=1 apps/extension-tests/browser/multiple-workflow.js apps/extension-tests/browser/popup-startup.js",
+    "test:browser": "node --test --test-concurrency=1 apps/extension-tests/browser/*.test.js",
     "test:commit-titles": "node --test scripts/check-commit-title.test.js",
     "setup:hooks": "sh .githooks/install",
     "format": "prettier --write",

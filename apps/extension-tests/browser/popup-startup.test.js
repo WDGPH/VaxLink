@@ -1,0 +1,239 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { openExtensionProfile } from './extension.js';
+
+test(
+  'staff can choose a tray while scanner status is loading',
+  { timeout: 30000 },
+  async (t) => {
+    const { worker, page: popup } = await openExtensionProfile(t);
+
+    const errors = [];
+    popup.on('pageerror', (error) => errors.push(error.message));
+    await popup.addInitScript(() => {
+      const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+      chrome.runtime.sendMessage = (message, ...args) => {
+        if (message.action !== 'scannerDaemon.getStatus')
+          return send(message, ...args);
+        return send(message, (answer) => {
+          // The worker has replied. Hold delivery to the popup until staff choose a tray.
+          window.deliverScannerStatus = () => args[0](answer);
+        });
+      };
+    });
+    await popup.goto(new URL('popup.html', worker.url()).href);
+    await popup.waitForFunction(
+      () => typeof window.deliverScannerStatus === 'function'
+    );
+    await popup.locator('#inventoryModeBtn').click();
+    const selectedInventoryTab = popup.locator(
+      '#inventoryModeBtn[aria-selected="true"]'
+    );
+    await selectedInventoryTab.waitFor({ state: 'visible', timeout: 4000 });
+    await popup.evaluate(() => window.deliverScannerStatus());
+    await popup.locator('#settingsToggleBtn').click();
+    await popup.locator('#settingsPanel').waitFor({ state: 'visible' });
+    await popup.locator('#closePanelBtn').click();
+    await selectedInventoryTab.waitFor({ state: 'visible' });
+    await popup.locator('#analyticsToggleBtn').click();
+    await popup.locator('#analyticsPanel').waitFor({ state: 'visible' });
+    assert.deepEqual(errors, []);
+  }
+);
+
+test('scanner setup, Local Activity and Debug work in the same popup', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await worker.evaluate(async () => {
+    await recentActivity.manage('setRecentActivity', false);
+    await recentActivity.manage('setRecentActivity', true);
+    await chrome.storage.local.set({
+      vaxlink_analytics_v1: {
+        deviceId: 'SAMPLE-DEVICE-ID',
+        deviceLabel: 'Sample workstation',
+        days: {
+          [new Intl.DateTimeFormat('en-CA').format(new Date())]: {
+            sources: {},
+            workflows: {
+              single: { liveScans: 2, popupParses: 1 },
+              multiple: { liveScans: 3 },
+              inventory: { liveScans: 4 }
+            },
+            autofill: { success: 5 },
+            popupOpens: 0,
+            eventCount: 0
+          }
+        }
+      }
+    });
+  });
+  const ui = (id) => page.locator('#' + id);
+  await page.addInitScript(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.popupRequests = [];
+    chrome.runtime.sendMessage = (message, ...args) => {
+      window.popupRequests.push(message.action);
+      if (message.action === 'getNVCUpdateStatus') return args[0](undefined);
+      if (message.action === 'scannerDaemon.getStatus')
+        return args[0]({
+          success: true,
+          status: { state: 'never_configured' }
+        });
+      return send(message, ...args);
+    };
+    const query = chrome.tabs.query.bind(chrome.tabs);
+    chrome.tabs.query = (...args) => {
+      window.popupRequests.push('tabs.query');
+      return query(...args);
+    };
+    // Inspect the draft without launching the workstation's mail application.
+    document.addEventListener('click', (event) => {
+      if (event.target.id === 'openSupportEmailLink') {
+        event.preventDefault();
+        window.supportDraft = event.target.href;
+      }
+    });
+  });
+  await page.goto(new URL('popup.html', worker.url()).href);
+  for (const mode of ['immunization', 'inventory']) {
+    await ui(mode + 'ModeBtn').click();
+    await ui('openScannerSettingsBtn').click();
+    await page.waitForFunction(
+      () => document.activeElement.id === 'scannerSettingsTitle'
+    );
+    assert.equal(
+      await ui('closePanelBtn').getAttribute('aria-label'),
+      'Close Settings'
+    );
+    assert.equal(await ui('mainWorkflowPanel').isVisible(), false);
+    await ui('nvcStatus')
+      .filter({ hasText: 'NVC status could not be checked' })
+      .waitFor();
+    await ui('closePanelBtn').click();
+    await ui('analyticsToggleBtn').click();
+    await ui('analyticsPanel').waitFor({ state: 'visible' });
+    assert.equal(
+      await ui('closePanelBtn').getAttribute('aria-label'),
+      'Close Local Activity'
+    );
+    assert.equal(
+      await ui('analyticsToggleBtn').getAttribute('aria-expanded'),
+      'true'
+    );
+    const summary = ui('analyticsSummary');
+    for (const [name, count] of [
+      ['Scans', '10'],
+      ['Autofills verified', '5']
+    ]) {
+      const row = summary
+        .getByRole('row')
+        .filter({ has: page.getByRole('rowheader', { name, exact: true }) });
+      await row.waitFor();
+      assert.deepEqual(await row.getByRole('cell').allTextContents(), [
+        count,
+        count
+      ]);
+    }
+    assert.doesNotMatch(
+      await summary.textContent(),
+      /SAMPLE-DEVICE-ID|Sample workstation/
+    );
+    await ui('closePanelBtn').click();
+  }
+  await ui('settingsToggleBtn').click();
+  await ui('recentActivityToggle').waitFor();
+  assert.equal(await ui('recentActivityToggle').isChecked(), true);
+  await page.waitForFunction(
+    () =>
+      document.getElementById('recentActivityStatus').textContent === '0 events'
+  );
+  assert.ok(await ui('exportRecentActivityBtn').isEnabled());
+  assert.ok(await ui('emailRecentActivityBtn').isEnabled());
+  await worker.evaluate(() =>
+    recentActivity.recordWorker({
+      event: 'scan',
+      operation: 1,
+      ms: 0,
+      mode: 'single',
+      stage: 'none',
+      decision: 'accepted'
+    })
+  );
+  await page.waitForFunction(
+    () =>
+      document.getElementById('recentActivityStatus').textContent === '1 event'
+  );
+  const downloaded = page.waitForEvent('download');
+  await ui('emailRecentActivityBtn').click();
+  const file = await downloaded;
+  assert.equal(file.suggestedFilename(), 'vaxlink-debug-details.json');
+  const log = JSON.parse(await readFile(await file.path(), 'utf8'));
+  assert.equal(log.rows[0].decision, 'accepted');
+  const draft = new URL(await page.evaluate(() => window.supportDraft));
+  assert.equal(draft.protocol, 'mailto:');
+  assert.equal(draft.pathname, 'innovation@wdgpublichealth.ca');
+  assert.match(
+    draft.searchParams.get('body'),
+    /Attach vaxlink-debug-details\.json/
+  );
+  assert.doesNotMatch(draft.searchParams.get('body'), /"operation"|"rows"/);
+  assert.equal(await ui('openSupportEmailLink').isVisible(), true);
+  await ui('recentActivityToggle').uncheck();
+  await page.waitForFunction(
+    async () =>
+      (await chrome.storage.local.get('vaxlink_recent_activity_enabled'))
+        .vaxlink_recent_activity_enabled === false
+  );
+  await ui('closePanelBtn').click();
+  await page.evaluate(() => {
+    const save = chrome.storage.local.set.bind(chrome.storage.local);
+    window.popupPreferenceWrites = [];
+    chrome.storage.local.set = (values, ...args) => {
+      window.popupPreferenceWrites.push(Object.keys(values));
+      return save(values, ...args);
+    };
+  });
+  await ui('continueWithoutScannerBtn').click();
+  assert.deepEqual(await page.evaluate(() => window.popupPreferenceWrites), []);
+  for (const mode of ['immunization', 'inventory']) {
+    await ui(mode + 'ModeBtn').click();
+    assert.equal(await ui('scannerSetupPrompt').isVisible(), false);
+  }
+  const notify = (message) =>
+    worker.evaluate((message) => chrome.runtime.sendMessage(message), message);
+  await notify({
+    action: 'scannerDaemon.statusChanged',
+    status: { state: 'connected' }
+  });
+  assert.equal(await ui('scannerConnectionNote').isVisible(), false);
+  await notify({
+    action: 'scannerDaemon.scanEcho',
+    response: { success: false }
+  });
+  await notify({
+    action: 'scannerDaemon.statusChanged',
+    status: { state: 'waiting_for_device' }
+  });
+  await ui('scannerConnectionNote')
+    .getByText(/offline/i)
+    .waitFor();
+  assert.equal(await ui('scannerSetupPrompt').isVisible(), false);
+  // Opening Settings asks for scanner status again, so verify the failed capture first.
+  assert.equal(
+    await ui('scannerCaptureWarning').evaluate((el) => el.hidden),
+    false
+  );
+  assert.equal(context.pages().length, 1);
+  assert.deepEqual(
+    await page.evaluate(() =>
+      window.popupRequests.filter((action) =>
+        [
+          'getWorkstationHealth',
+          'tabs.query',
+          'scannerDaemon.connectGranted'
+        ].includes(action)
+      )
+    ),
+    []
+  );
+});
