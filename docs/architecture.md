@@ -23,9 +23,9 @@ The clinic workflow stays within one chart session from Enter Details until the 
 
 ### How to read a detail decision
 
-A detail observation describes relationships the rules can use, such as ?the Agent matches row 2? or ?the previous Lot control is still present.? The decision function can run with those facts alone. The chart code keeps the actual controls and scan identities and checks them again after waiting for the worker. The worker confirms a tray change only after writing it to storage.
+A detail observation records facts such as whether the Agent matches visit row 2 or whether the outgoing Lot control is still visible. The chart and the offline viewer run the same decision function on those facts. The chart keeps the live controls and scan identities so it can check ownership again after a wait.
 
-With Debug enabled, the visit records numbered observations and the action, reason and grid row chosen at the time. Later observations can carry a confirmed outcome. For example, the decision to archive a dose and the worker's reply confirming that archive are separate entries. Changes to the rules can be checked locally against the same observations. See the Multiple detail replay instructions in the contributor guide.
+With Debug enabled, the visit records the action, reason and visit row. Readback confirms what appeared in Panorama. A worker reply confirms that a dose moved to Recent Scans. Staff save the clinical record in Panorama. The contributor guide explains how to replay a visit and keep an observation as a regression test.
 
 ## Execution contexts
 
@@ -100,55 +100,15 @@ The [Panorama autofill sequence](#panorama-autofill-sequence) explains how the
 integration verifies the product, stops when chart ownership changes, and
 consumes a confirmed tray dose.
 
-A verified grid assignment keeps its exact saved dose, row, Agent, date and
-foreground route. **Autofill vaccine details after Enter Details** lets VaxLink use
-that assignment when the matching detail step opens. When Panorama first opens
-the full list of details, the grid positions keep the scans in order, even
-when two scans have the same Agent and date. A manually filled grid row keeps
-its place. VaxLink checks the Agent, date and any selected Lot before filling.
-After Delete, VaxLink can still use scan order if the remaining count and the
-expected Agent and date agree. For rows with the same Agent and date, a notice
-asks staff to check the Lot. If the count differs and multiple rows match,
-staff choose the dose from the tray.
-A detail outside its expected position also needs evidence of the scanned Lot.
-On a newly opened detail, Panorama can preselect the only Lot it offers.
-When that Lot conflicts with the scan, VaxLink can clear it if exactly one
-grid row matches the Agent and date and the native selection and visible
-label agree on Panorama’s default. Clearing the field leaves the scanned
-dose pending. A different choice made by staff stops automatic correction.
-An exact available Lot can open the funding prompt when the field is blank.
-The same Lot check applies when a catalogue Agent alias connects the grid and
-detail labels.
-VaxLink keeps unvisited assignments available for later steps. On the final
-step, the sole remaining assignment with an exact Agent and date can search an
-empty Lot field. A confirmed miss clears VaxLink’s Lot search and closes its
-menu. When NVC recognizes the missing Lot, training explains the gap in its lot list.
-Production offers a draft email to the Panorama Resolution Coordinator. Multiple
-detail also explains that completing the other immunizations may require deleting
-the current entry.
-Changing the grid row, the Lot or the active route stops automatic carry.
-A brief loss of focus can leave assignments pending while the grid stays
-visible. Enter Details still checks the original rows and active route before
-filling. Staff can choose a dose on the detail step. The grid assignment
-itself does not use a dose. Selecting Next or Delete stops the outgoing fill.
-Next can move a chart with no URL fragment to `#topPageAnchor` while replacing
-its detail table. VaxLink uses Chrome’s navigation event to identify that
-fragment move on the original active form. It keeps the pending assignments,
-then checks the expected position, fresh controls, dose identity and worker
-route before filling the next detail.
-Delete can open the next detail or return from the last detail to the
-immunization overview. VaxLink checks the replacement view before archiving
-the identifiable unused single-use scan. A confirmed clear of a wrong default
-on an ordered detail can use the same release proof as a Lot search miss when
-the Agent and date identify the outgoing scan. The worker checks the exact scan
-and its release token. Undo and Recent Scans can restore it. A dose that may
-have changed a chart still needs review. The repeated-Agent notice lists eligible
-scans by row and Lot. Staff choose a keeper or keep all rows. Before clearing a
-row, VaxLink checks that the worker supports archiving skipped scans. Each
-other listed scan must have its grid clear and tray archive confirmed before
-the next removal starts. The HUD marks pending removals. For an unavailable
-Lot, the current detail owns one notice. Its Delete action checks the detail,
-current native controls and active route before invoking Panorama’s button.
+With **Autofill vaccine details after Enter Details** enabled, the grid holds the exact scan, row, Agent, date and foreground route. Enter Details rechecks the row and route, including after a brief loss of focus. A manual grid row keeps its place. Entering an Agent in the grid reserves the dose until the detail is verified.
+
+**Matching the open detail.** The expected row can follow grid order when count, Agent and date agree, including after Delete. Repeated Agents can follow scan order when supported, with a notice to check the Lot. An out-of-order detail or Agent alias needs Lot evidence. The last remaining exact Agent and date can search a blank Lot. When several assignments still fit, the tray lets staff choose. Unvisited assignments remain available.
+
+**Correcting a Lot.** Panorama can preselect its only Lot. VaxLink can clear a conflicting default when one row matches the Agent and date and the native selection and visible label agree. The scan stays pending. Staff selecting a Lot ends automatic correction. A blank field with an exact available Lot can lead to a funding choice. A confirmed miss closes the Lot search and offers Delete on the current detail. If the local catalogue recognizes a missing Lot, Training explains the gap in its Lot list. Production offers a draft email to the Panorama Resolution Coordinator.
+
+**Following Next and Delete.** Both stop the outgoing fill. Panorama may move to `#topPageAnchor` while replacing the table. VaxLink recognizes that navigation on the original active form, then checks the replacement controls, position, dose identity and worker route. The notice's Delete button rechecks the current detail and native button before submitting. The last Delete may return to the overview.
+
+**Removing a scan.** Once Panorama confirms Delete, the worker checks the exact scan and release token before archiving an unused single-use dose. An identified scan released after clearing a wrong default can use the same proof as a Lot miss. An uncertain write needs review. Staff can restore an archived scan through Undo or Recent Scans. On the grid, staff can keep one repeated Agent or all rows. VaxLink checks worker archive support first, then confirms each grid clear and tray archive before moving to the next row. The HUD shows which removals are pending.
 
 ### User controls: popup
 
