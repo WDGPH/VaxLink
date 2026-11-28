@@ -1,133 +1,14 @@
-/**
- * Shared helpers for the clinic-simulation test suites.
- *
- * Unlike the older "mirrored logic" tests, the background pipeline here is the
- * REAL apps/extension/background.js, evaluated in a Node vm sandbox with a
- * mocked `chrome` API. The NVC bundle is seeded into mocked storage exactly the
- * way the deployed extension caches it (`nvc_bundle_override`), so lookups run
- * the same indexing and resolution code paths as production.
- *
- * Requires apps/extension/nvc_bundle.json (gitignored). Download with:
- *   bash scripts/fetch-nvc.sh
- */
-
 import vm from 'node:vm';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// ---------------------------------------------------------------------------
-// NVC bundle loading (extension-tests/helpers/ → extension-tests/ → apps/ → extension/)
-// ---------------------------------------------------------------------------
-
-export const BUNDLE_PATH = path.resolve(
-  fileURLToPath(import.meta.url),
-  '../../../extension/nvc_bundle.json'
-);
-
-export function loadNvcBundle() {
-  if (!existsSync(BUNDLE_PATH)) return null;
-  return JSON.parse(readFileSync(BUNDLE_PATH, 'utf8'));
+// A GS separator keeps a following serial number distinct from the variable-length Lot.
+export function buildVialBarcode({ gtin, expiryIso, lot, serial }) {
+  const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(expiryIso || '');
+  const expiry = date ? '17' + date[1].slice(2) + date[2] + date[3] : '';
+  return '01' + gtin + expiry + '10' + lot + (serial ? '\x1d21' + serial : '');
 }
-
-/**
- * Extract every catalogue lot from the bundle as a flat record:
- * { lotNumber, code, expiryIso, manufacturer, tradenameRefs: [{code, display}] }
- */
-export function extractCatalogueLots(bundle) {
-  const lots = [];
-  for (const entry of bundle.entry || []) {
-    const r = entry.resource;
-    if (!r || r.resourceType !== 'CodeSystem' || r.id !== 'nvc-vaccine-lot-id')
-      continue;
-    for (const concept of r.concept || []) {
-      let lotNumber = null;
-      let expiryIso = null;
-      for (const prop of concept.property || []) {
-        if (prop.code === 'lotNumber' && prop.valueString)
-          lotNumber = prop.valueString;
-        // Same precedence as background.js extractLotExpiry: first matching
-        // property in document order wins.
-        if (
-          !expiryIso &&
-          (prop.code === 'expiryDate' || prop.code === 'originalExpiryDate')
-        ) {
-          expiryIso = prop.valueDateTime || null;
-        }
-      }
-      if (!lotNumber) continue;
-
-      const tradenameRefs = [];
-      let manufacturer = null;
-      for (const ext of concept.extension || []) {
-        const url = String(ext.url || '').toLowerCase();
-        const coding = ext.valueCodeableConcept?.coding?.[0] || null;
-        if (url.includes('linked-tradename-concept') && coding) {
-          tradenameRefs.push({
-            code: coding.code || '',
-            display: coding.display || ''
-          });
-        }
-        if (url.includes('market-authorization-holder') && coding) {
-          manufacturer = coding.display || coding.code || null;
-        }
-      }
-
-      lots.push({
-        lotNumber,
-        code: concept.code || '',
-        expiryIso,
-        manufacturer,
-        tradenameRefs
-      });
-    }
-  }
-  return lots;
-}
-
-// ---------------------------------------------------------------------------
-// GS1 barcode synthesis (what a vial's DataMatrix scanner emits)
-// ---------------------------------------------------------------------------
-
-export const GS = String.fromCharCode(0x1d);
-
-/** Sample GTIN-14 with valid check digit. Uses the unassigned
- * GS1 prefix 999 so it can never collide with a real override GTIN. */
-export function makeSampleGtin14(seed) {
-  const base = `0999900${String(Math.abs(seed) % 1000000).padStart(6, '0')}`;
-  let sum = 0;
-  for (let i = 0; i < 13; i += 1) {
-    sum += Number(base[12 - i]) * (i % 2 === 0 ? 3 : 1);
-  }
-  const check = (10 - (sum % 10)) % 10;
-  return base + check;
-}
-
-/** "2026-02-07" → "260207". Null/invalid dates return null (omit AI 17). */
-export function isoToYYMMDD(iso) {
-  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? m[1].slice(2) + m[2] + m[3] : null;
-}
-
-/**
- * Build the raw GS1 payload text for a vial scan:
- *   (01) GTIN-14, (17) expiry, (10) lot, optional GS + (21) serial.
- * AI(01) and AI(17) are fixed-length so no separator precedes (10); the lot is
- * the final variable-length field unless a serial follows after a GS.
- */
-export function buildVialBarcode({ gtin, expiryIso, lot, serial = null }) {
-  let scan = '';
-  if (gtin) scan += `01${gtin}`;
-  const yymmdd = isoToYYMMDD(expiryIso);
-  if (yymmdd) scan += `17${yymmdd}`;
-  scan += `10${lot}`;
-  if (serial) scan += `${GS}21${serial}`;
-  return scan;
-}
-
-// ---------------------------------------------------------------------------
-// Background service-worker harness (real background.js under a chrome mock)
-// ---------------------------------------------------------------------------
 
 const BACKGROUND_PATH = path.resolve(
   fileURLToPath(import.meta.url),

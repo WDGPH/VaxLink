@@ -18,16 +18,6 @@ const PANORAMA_HOSTS = [
   TRAINING_HOST
 ];
 
-function pagePredicates(url, { iframe = false } = {}) {
-  const { context } = createContentHarness({ location: new URL(url) });
-  if (iframe) context.window.top = {};
-  return [
-    context.isSupportedChartUrl(url),
-    context.isHandsFreeSupportedPage(),
-    context.isPanoramaRecordImmsPage()
-  ];
-}
-
 test('manifest limits page integration to Panorama immunization entry paths', () => {
   const manifest = JSON.parse(
     readFileSync(new URL('manifest.json', extension), 'utf8')
@@ -81,9 +71,16 @@ test('chart entry checks recognize supported URLs and preserve the hands-free fr
       'http://clinic.inputhealth.com/chart'
     ].map((url) => [url, [false, false, false]])
   ];
+  const { context } = createContentHarness();
   for (const [url, expected, iframe = false] of cases) {
+    context.location.href = url;
+    context.window.top = iframe ? {} : context.window;
     assert.deepEqual(
-      pagePredicates(url, { iframe }),
+      [
+        context.isSupportedChartUrl(url),
+        context.isHandsFreeSupportedPage(),
+        context.isPanoramaRecordImmsPage()
+      ],
       expected,
       `${url} (iframe=${iframe})`
     );

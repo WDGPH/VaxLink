@@ -187,32 +187,6 @@
     return data;
   }
 
-  function isCandidateGS1Text(value) {
-    const text = String(value || '').trim();
-    if (text.length < 8) return false;
-    const normalized = normalizeGS1BarcodeText(text);
-    if (!normalized) return false;
-    if (normalized.startsWith('01') || normalized.includes('01')) return true;
-    if (normalized.startsWith('17')) {
-      return (
-        normalized.length >= 8 && /^\d{6}$/.test(normalized.substring(2, 8))
-      );
-    }
-    if (normalized.startsWith('10') || normalized.startsWith('21')) {
-      return normalized.length > 2;
-    }
-    return isLikelyAIStart(normalized, 0);
-  }
-
-  function hasNumericGtin(rawScan) {
-    try {
-      const parsed = parseGS1Barcode(rawScan);
-      return !!(parsed.gtin && /^\d{14}$/.test(parsed.gtin));
-    } catch (_) {
-      return false;
-    }
-  }
-
   function isRetailBarcode(value) {
     const digits = String(value || '')
       .trim()
@@ -230,8 +204,6 @@
     formatDate,
     normalizeGS1BarcodeText,
     parseGS1Barcode,
-    isCandidateGS1Text,
-    hasNumericGtin,
     isRetailBarcode
   });
 })(globalThis);

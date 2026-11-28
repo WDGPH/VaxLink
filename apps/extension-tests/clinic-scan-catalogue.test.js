@@ -1,16 +1,50 @@
 ﻿import assert from 'node:assert/strict';
 import test from 'node:test';
+import { existsSync, readFileSync } from 'node:fs';
 import { parseInputData } from '../extension/popup-parser.js';
 import {
   buildVialBarcode,
   createBackgroundHarness,
-  createContentHarness,
-  extractCatalogueLots,
-  loadNvcBundle,
-  makeSampleGtin14
+  createContentHarness
 } from './helpers/clinic-sim.js';
 
-const bundle = loadNvcBundle();
+const catalogueFile = new URL('../extension/nvc_bundle.json', import.meta.url);
+
+function catalogueLots(bundle) {
+  const lots = new Map();
+  for (const { resource } of bundle.entry) {
+    if (
+      resource?.resourceType !== 'CodeSystem' ||
+      resource.id !== 'nvc-vaccine-lot-id'
+    )
+      continue;
+    for (const concept of resource.concept || []) {
+      const properties = concept.property || [];
+      const lotNumber = properties.findLast(
+        (p) => p.code === 'lotNumber' && p.valueString
+      )?.valueString;
+      if (!lotNumber) continue;
+      const expiryIso = properties.find(
+        (p) =>
+          ['expiryDate', 'originalExpiryDate'].includes(p.code) &&
+          p.valueDateTime
+      )?.valueDateTime;
+      const tradenameRefs = (concept.extension || [])
+        .filter((e) =>
+          e.url?.toLowerCase().includes('linked-tradename-concept')
+        )
+        .map((e) => e.valueCodeableConcept?.coding?.[0])
+        .filter(Boolean);
+      // A later catalogue entry supersedes an earlier entry for the same Lot.
+      lots.set(lotNumber.toLowerCase(), {
+        lotNumber,
+        expiryIso,
+        tradenameRefs
+      });
+    }
+  }
+  return lots;
+}
 const coreFamilies = [
   [/comirnaty|pfizer.*covid|spikevax|moderna.*covid/i, /^COVID-19 /],
   [/fluzone|flulaval|fluad|flucelvax|afluria|influvac/i, /^(?:Inf\b|LAIV)/i],
@@ -34,17 +68,16 @@ const adultRecombivaxLots = new Set(['Y016312', 'Y020519']);
 
 test(
   'catalogue lots parse, resolve, and map to their expected Panorama agent families',
-  { skip: bundle ? false : 'Install the NVC bundle with scripts/fetch-nvc.sh' },
+  {
+    skip: existsSync(catalogueFile)
+      ? false
+      : 'Install the NVC bundle with scripts/fetch-nvc.sh'
+  },
   async () => {
+    const bundle = JSON.parse(readFileSync(catalogueFile, 'utf8'));
     const background = createBackgroundHarness(bundle);
     const { context } = createContentHarness();
-    // A later catalogue entry supersedes an earlier entry for the same lot.
-    const lots = new Map(
-      extractCatalogueLots(bundle).map((lot) => [
-        lot.lotNumber.toLowerCase(),
-        lot
-      ])
-    );
+    const lots = catalogueLots(bundle);
     assert.ok(
       lots.size > 3000,
       `Expected a full NVC catalogue, found ${lots.size} lots`
@@ -53,7 +86,7 @@ test(
     const failures = [];
     for (const { lotNumber, expiryIso, tradenameRefs } of lots.values()) {
       const barcode = {
-        gtin: makeSampleGtin14(7),
+        gtin: '09999000000077',
         expiryIso,
         lot: lotNumber
       };

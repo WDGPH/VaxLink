@@ -8,7 +8,6 @@ import {
 import {
   buildVialBarcode,
   createBackgroundHarness,
-  makeSampleGtin14,
   makeTestNvcBundle
 } from './helpers/clinic-sim.js';
 
@@ -17,8 +16,18 @@ const inventoryKey = 'inventory_scan_batch_v1';
 const expiry = '2038-06-30';
 const barcodeExpiry = '06/30/2038';
 const vaccines = [
-  { lot: 'COV401', tradename: 'COVID-19 Vaccine', totalDoses: 6 },
-  { lot: 'FLU502', tradename: 'Influenza Vaccine', totalDoses: 1 }
+  {
+    gtin: '09999000000008',
+    lot: 'COV401',
+    tradename: 'COVID-19 Vaccine',
+    totalDoses: 6
+  },
+  {
+    gtin: '09999000000015',
+    lot: 'FLU502',
+    tradename: 'Influenza Vaccine',
+    totalDoses: 1
+  }
 ];
 
 function clinicCatalogue() {
@@ -87,9 +96,9 @@ test('clinic scans preserve vaccine and lot details through queueing, inventory 
   await chartQueue.load();
   await inventory.load();
 
-  for (const [index, { lot, tradename, totalDoses }] of vaccines.entries()) {
+  for (const { gtin, lot, tradename, totalDoses } of vaccines) {
     const raw = buildVialBarcode({
-      gtin: makeSampleGtin14(index),
+      gtin,
       expiryIso: expiry,
       lot
     });
