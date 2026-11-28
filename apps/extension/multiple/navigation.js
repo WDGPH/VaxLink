@@ -51,36 +51,35 @@ function markGridDetailNavigation(button, action) {
     owner.url === location.href &&
     owner.step === before &&
     owner.detailAgent === agent;
-  const matchesIdentity = (row) =>
-    matchesGridDetailIdentity(row, detail, agent);
-  const matches = session.rows.filter(matchesIdentity);
-  const ordered = total === session.rows.length && session.rows[step - 1];
-  const owned =
-    sameOwner && matches.find(({ index }) => index === owner.gridDetail?.index);
-  const unique =
-    matches.length === 1 &&
-    matches[0].agent === agent &&
-    !session.deletedRows.some(
-      (row) => row.uncertainDelete && matchesIdentity(row)
-    ) &&
-    matches[0];
   const unusedDose =
     action === 'delete' &&
     sameOwner &&
     sameGridDate(owner.unusedDoseDate, detail.date) &&
     owner.unusedDose;
-  // On the first detail, use the grid position to skip a repeated Agent.
-  // A default Lot could belong to another dose, so keep the skipped scan.
+  const deleting = action === 'delete';
+  const input = {
+    stage: 'native',
+    step,
+    total,
+    navigation: action,
+    reordered: !!session.detailReordered,
+    rows: deleting
+      ? session.rows.map((row) => ({
+          ...readMultipleRowRelation(row, detail, agent),
+          row: row.detailRow,
+          owned: !!(sameOwner && row.index === owner.gridDetail?.index)
+        }))
+      : [],
+    removed: deleting
+      ? session.deletedRows.map((row) => ({
+          ...readMultipleRowRelation(row, detail, agent),
+          uncertain: !!row.uncertainDelete
+        }))
+      : []
+  };
+  const choice = chooseNextDetailAction(input);
   const deletedRow =
-    action === 'delete' &&
-    (owned ||
-      unique ||
-      (step === 1 &&
-        !session.detailReordered &&
-        !session.deletedRows.length &&
-        ordered?.agent === agent &&
-        matches.includes(ordered) &&
-        ordered));
+    choice.row && session.rows.find((row) => row.detailRow === choice.row);
   clearTimeout(pending?.timer);
   const navigation = {
     document,
@@ -99,7 +98,7 @@ function markGridDetailNavigation(button, action) {
           ? `${Math.min(step, total - 1)}-of-${total - 1}`
           : null,
     deletedRow,
-    deleting: action === 'delete',
+    deleting,
     deleteTable:
       action === 'delete' && step === total
         ? button.closest?.('[id$=":immsDetails_dataTable"]')
@@ -109,12 +108,17 @@ function markGridDetailNavigation(button, action) {
     skipRoute: unusedDose
       ? owner.scannerRoute || readGridAssignmentRoute()
       : deletedRow?.entry?.route,
-    canRemove: !!(unusedDose || unique),
-    uncertainDelete: !owned && !unique,
+    deleteProof: unusedDose
+      ? 'unused_dose'
+      : choice.unique
+        ? 'exact_identity'
+        : 'ambiguous',
+    uncertainDelete: choice.uncertain,
     report,
     until: performance.now() + 10000
   };
   commitMultipleNavigation(session, navigation);
+  recordMultipleDetailAction(session, input, choice);
   report('marker_armed');
   // Once staff submit the detail, no further writes should reach the outgoing
   // form. The grid keeps its other reservations for the next step.
@@ -167,7 +171,7 @@ function confirmedGridDeleteOverview(navigation, position) {
     : null;
 }
 
-function confirmGridDetailDelete(session, navigation, step, overview) {
+function confirmGridDetailDelete(session, navigation, step, total, overview) {
   const skipped = navigation.deletedRow;
   const entry = skipped?.entry;
   const released = entry && releaseGridAssignment(entry, 'skipped', step);
@@ -192,7 +196,8 @@ function confirmGridDetailDelete(session, navigation, step, overview) {
       return confirmedGridDeleteOverview(navigation, position) === overview;
     if (
       activeMultipleSession !== session ||
-      (!navigation.canRemove && session.navigation !== navigation) ||
+      (navigation.deleteProof === 'ambiguous' &&
+        session.navigation !== navigation) ||
       getPanoramaFormContext({ checkReadiness: false }).kind !==
         'multiple_detail'
     )
@@ -207,20 +212,46 @@ function confirmGridDetailDelete(session, navigation, step, overview) {
   };
   void unusedDose.then(async (record) => {
     const route = await navigation.skipRoute;
-    if (
+    const activeRoute = !!(
       record &&
       route &&
       chartStillShowsMultiple() &&
-      (await checkPanoramaScannerRoute({ scannerRoute: route })) &&
-      chartStillShowsMultiple()
-    )
-      void handleUnusedSkippedDose(
+      (await checkPanoramaScannerRoute({ scannerRoute: route }))
+    );
+    const token = navigation.unusedDoseToken ?? entry?.dose.token;
+    const input = {
+      stage: 'archive',
+      step,
+      total,
+      row: skipped?.detailRow || 0,
+      record: !!record,
+      current: chartStillShowsMultiple(),
+      route: activeRoute,
+      deleteProof: navigation.deleteProof,
+      token: !!token,
+      singleUse:
+        record?.dose_tracking === 'single_use' &&
+        typeof record.lot === 'string' &&
+        !!record.lot.trim()
+    };
+    const action = chooseNextDetailAction(input);
+    recordMultipleDetailAction(session, input, action);
+    if (record && input.current && activeRoute) {
+      const archived = await handleUnusedSkippedDose(
         record,
-        navigation.canRemove,
-        navigation.unusedDoseToken ?? entry?.dose.token,
+        action.action === 'archive',
+        token,
         chartStillShowsMultiple,
         { scannerRoute: route, archiveSource: 'detail' }
       );
+      if (action.action === 'archive')
+        recordMultipleDetailAction(
+          session,
+          input,
+          action,
+          archived === true ? 'committed' : 'unavailable'
+        );
+    }
   });
 }
 
@@ -244,16 +275,6 @@ function canFollowGridDetailAnchor(navigation, form, position) {
     matchesGridDetailNavigation(navigation, form, position) &&
     isPanoramaChartActive()
   );
-}
-
-function checkGridDetailChartUrl(session, form, position) {
-  const navigation = session.navigation;
-  if (session.url === location.href)
-    return navigation?.history !== 'anchor_popstate';
-  // Keep the existing reservations while native history confirms the move.
-  if (!canFollowGridDetailAnchor(navigation, form, position))
-    failGridDetailNavigation(session, 'chart_url_changed');
-  return false;
 }
 
 function observeGridDetailAnchor(event) {

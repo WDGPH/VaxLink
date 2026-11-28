@@ -11,8 +11,16 @@ import { fixture, id, shown } from './helpers/panorama-lot-fixture.js';
 test('a final reordered assignment may use the Lot search, but a conflicting selection prevents carry', () => {
   const { context } = createContentHarness();
   const date = '2026/11/24';
-  const row = { agent: 'rsv', date, entry: { lot: 'TARGET' } };
-  const session = { rows: [row, { agent: 'other' }, { agent: 'third' }] };
+  const row = { detailRow: 1, agent: 'rsv', date, entry: { lot: 'TARGET' } };
+  const session = {
+    rows: [
+      row,
+      { detailRow: 2, agent: 'other' },
+      { detailRow: 3, agent: 'third' }
+    ],
+    deletedRows: [],
+    verifiedThrough: 0
+  };
   const lot = {
     canSearchBlankLot: true,
     nativeOptions: [{ value: 'other', lot: 'OTHER', enabled: true }]
@@ -41,9 +49,21 @@ test('a final reordered assignment may use the Lot search, but a conflicting sel
 test('Multiple detail matching uses the grid order only when the remaining identity is supported', () => {
   const { context } = createContentHarness();
   const date = '2026/11/24';
-  const first = { agent: 'hpv', date, entry: { lot: 'SAMPLE-1' }, record: {} };
-  const second = { agent: 'hpv', date, entry: { lot: 'SAMPLE-2' }, record: {} };
-  const mmr = { agent: 'mmr', date };
+  const first = {
+    detailRow: 2,
+    agent: 'hpv',
+    date,
+    entry: { lot: 'SAMPLE-1' },
+    record: {}
+  };
+  const second = {
+    detailRow: 3,
+    agent: 'hpv',
+    date,
+    entry: { lot: 'SAMPLE-2' },
+    record: {}
+  };
+  const mmr = { detailRow: 1, agent: 'mmr', date };
   const otherDate = { ...second, date: '2026/11/25' };
   const lot = {
     nativeOptions: [
@@ -99,7 +119,10 @@ test('Multiple detail matching uses the grid order only when the remaining ident
     ],
     [
       'a manual repeat can compete',
-      { rows: [mmr, first, { agent: 'hpv', date }], verifiedThrough: 0 },
+      {
+        rows: [mmr, first, { detailRow: 3, agent: 'hpv', date }],
+        verifiedThrough: 0
+      },
       { total: 3 },
       undefined,
       'duplicate_agent'
@@ -121,10 +144,10 @@ test('Multiple detail matching uses the grid order only when the remaining ident
     ]
   ];
   for (const [label, session, changes, row, reason, scanOrder] of cases) {
-    const result = context.matchMultipleDetail(session, {
-      ...detail,
-      ...changes
-    });
+    const result = context.matchMultipleDetail(
+      { deletedRows: [], verifiedThrough: 0, ...session },
+      { ...detail, ...changes }
+    );
     assert.equal(result.row, row, label);
     assert.equal(result.reason, reason, label);
     if (scanOrder !== undefined)
@@ -600,7 +623,20 @@ test('a carried sole Lot is cleared after a refresh unless staff take over', asy
     f.state.controls = [f.root, field];
     const data = f.context.beginPanoramaAutofill({ lot: 'INTENDED' });
     data._vaxlinkOwner.initialLot = 'WRONG';
-    data._vaxlinkOwner.gridDetail = {};
+    const replay = [];
+    data._vaxlinkOwner.gridDetail = {
+      detailRow: 2,
+      onLotCleanup(input, decision, outcome) {
+        assert.equal(input.stage, 'lot_cleanup');
+        assert.equal(input.row, 2);
+        assert.equal(
+          f.context.VaxLinkDetailFields.validDetailInput(input),
+          true
+        );
+        assert.doesNotMatch(JSON.stringify(input), /WRONG|INTENDED/);
+        replay.push([decision.action, decision.reason, outcome]);
+      }
+    };
     f.context.matchesGridDetail = () => true;
     if (scenario === 'ambiguous')
       field.options.push({ value: 'other', text: 'ANOTHER' });
@@ -610,8 +646,13 @@ test('a carried sole Lot is cleared after a refresh unless staff take over', asy
     if (scenario === 'ambiguous') {
       assert.equal(await confirmation, 'review');
       assert.equal(field.value, 'lot-option');
+      assert.deepEqual(replay, [['review', 'cleanup_initial_lot', undefined]]);
       continue;
     }
+    assert.deepEqual(replay, [
+      ['clear', 'cleanup_conflicting_lot', undefined],
+      ['clear', 'cleanup_conflicting_lot', 'submitted']
+    ]);
     assert.equal(field.value, '');
     const refreshed = f.select('WRONG', 'lot-option');
     f.state.controls = [f.root, refreshed];
@@ -621,6 +662,7 @@ test('a carried sole Lot is cleared after a refresh unless staff take over', asy
     if (scenario === 'takeover') {
       assert.equal(await confirmation, 'review');
       assert.equal(refreshed.value, 'lot-option');
+      assert.equal(replay.at(-1)[2], 'unavailable');
       continue;
     }
     assert.equal(refreshed.value, '');
@@ -629,6 +671,10 @@ test('a carried sole Lot is cleared after a refresh unless staff take over', asy
     assert.equal(
       await confirmation,
       scenario === 'repeated' ? 'review' : 'cleared'
+    );
+    assert.equal(
+      replay.at(-1)[2],
+      scenario === 'repeated' ? 'unavailable' : 'verified'
     );
   }
 });

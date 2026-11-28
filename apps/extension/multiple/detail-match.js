@@ -58,140 +58,171 @@ function multipleLotSupportsCarry(
   evidence,
   skippedLots = []
 ) {
-  if (
-    !['selected', 'native_option', 'panel_option', 'blank_final'].includes(
-      evidence
-    )
-  )
-    return false;
-  const intended = normalizePanoramaLotToken(lot);
-  return skippedLots.every((skipped) => {
-    const token = normalizePanoramaLotToken(skipped);
-    return (
-      token &&
-      token !== intended &&
-      (evidence === 'selected' ||
-        (evidence === 'native_option' &&
-          classifyMultipleLot(observation, skipped, false) ===
-            'native_no_match'))
-    );
-  });
+  return supportsDetailCarry(
+    evidence,
+    normalizePanoramaLotToken(lot),
+    skippedLots.map((skipped) => ({
+      lotGroup: normalizePanoramaLotToken(skipped),
+      nativeAbsent:
+        evidence === 'native_option' &&
+        classifyMultipleLot(observation, skipped, false) === 'native_no_match'
+    }))
+  );
 }
 
-function matchMultipleDetail(
-  { rows, deletedRows = [], navigation, detailReordered, verifiedThrough },
-  detail
-) {
-  const { step, total, lot } = detail;
-  if (!detail.agent || !detail.date) return { reason: 'detail_fields_loading' };
-  const agent = panoramaAgentIdentity(detail.agent);
-  // Keep manual rows in the grid order so a gap cannot shift a scanned dose.
-  const ordered = total === rows.length ? rows[step - 1] : null;
-  const matchesAgent = (row) => matchesMultipleAgent(row, detail, agent);
-  const matchesDate = (row) => sameGridDate(detail.date, row.date);
-  const agentMatches = rows.filter(matchesAgent);
-  const identityMatches = agentMatches.filter(matchesDate);
-  const deletedAgentMatches = deletedRows.filter(matchesAgent);
-  const deletedIdentityMatches = deletedAgentMatches.filter(matchesDate);
-  // Panorama can change the order without changing the number of rows.
-  const beforeDeleteReorder =
-    !!ordered &&
-    !deletedRows.length &&
-    !navigation?.deleting &&
-    !identityMatches.includes(ordered);
-  // Next can return to an Agent whose earlier Delete was ambiguous.
-  const skippedMatches = deletedIdentityMatches.filter(
-    (row) => row.uncertainDelete || navigation?.deleting
-  );
-  // After Delete, use scan order only when the remaining row count and the
-  // expected Agent and date still line up with the detail.
-  const useOrder =
-    ordered &&
-    !detailReordered &&
-    !beforeDeleteReorder &&
-    !skippedMatches.some((row) => row.uncertainDelete) &&
-    (!deletedRows.length || (ordered.agent === agent && matchesDate(ordered)));
-  const candidates = useOrder ? [ordered].filter(matchesAgent) : agentMatches;
-  if (!candidates.length)
-    return { candidate: ordered, reason: 'detail_agent_unmatched' };
-  // When order is uncertain, include earlier rows when checking for repeats.
-  const dated = useOrder ? candidates.filter(matchesDate) : identityMatches;
-  if (!dated.length)
-    return { candidate: ordered, reason: 'detail_date_unmatched' };
-  // Repeated scans can follow grid order when each earlier detail verified.
-  // A manual row could belong to either detail.
-  const reorderedScanOrder =
-    dated.length > 1 &&
-    !!ordered &&
-    (detailReordered || beforeDeleteReorder) &&
-    !deletedRows.length &&
-    !navigation?.deleting &&
-    verifiedThrough === step - 1 &&
-    dated.every((row) => row.agent === agent && row.record);
-  const row = reorderedScanOrder
-    ? dated.find((row) => row.entry)
-    : dated.length === 1 && dated[0];
-  if (!row) return { reason: 'duplicate_agent' };
-  if (beforeDeleteReorder && row.agent !== agent)
-    return { candidate: row, reason: 'detail_agent_unmatched' };
-  const scanOrder =
-    reorderedScanOrder ||
-    (!!useOrder && row.agent === agent && identityMatches.length > 1);
-  if (!row.entry)
-    return { candidate: row, reason: 'detail_unassigned', scanOrder };
-  const index = rows.indexOf(row);
-  // A different display order or Agent label needs independent confirmation
-  // from the Lot selected or offered on this detail.
-  const alias = row.agent !== agent;
-  const reordered =
-    reorderedScanOrder ||
-    index < step - 1 ||
-    index > step - 1 + rows.length - total;
-  const skippedLots = !useOrder
-    ? skippedMatches.map((row) => row.record?.lot)
-    : [];
-  const requireLotEvidence = alias || reordered || skippedLots.length > 0;
-  // The normal search can handle a final assignment with a blank Lot.
-  // A reorder before Delete still needs an exact Lot to confirm the move.
-  const allowEmptyFinalLot =
-    requireLotEvidence &&
-    !beforeDeleteReorder &&
-    !reorderedScanOrder &&
-    step === total &&
-    !alias &&
-    !skippedLots.length &&
-    rows.every((other) => other === row || !other.entry);
-  // A repeated Agent can start with a blank Lot. A conflicting selection
-  // may belong to the other dose, so leave it for staff to check.
-  const orderedRepeat =
-    !!ordered && (agentMatches.length > 1 || deletedAgentMatches.length > 0);
-  const lotEvidence =
-    requireLotEvidence || orderedRepeat
-      ? classifyMultipleLot(lot, row.entry.lot, allowEmptyFinalLot)
-      : 'not_required';
-  const evidence = { alias, reordered, lotEvidence, scanOrder };
+const { chooseNextDetailAction, supportsDetailCarry } =
+  globalThis.VaxLinkDetailDecision;
+
+function recordMultipleDetailAction(session, input, decision, outcome) {
+  if (!chartActivity?.isCurrent?.(session.detailTrace)) return;
   if (
-    (orderedRepeat && lotEvidence === 'conflicting_selection') ||
-    (requireLotEvidence &&
-      !multipleLotSupportsCarry(lot, row.entry.lot, lotEvidence, skippedLots))
-  )
-    return {
-      candidate: row,
-      reason: 'detail_lot_unconfirmed',
-      orderedRepeat,
-      uniqueExactIdentity:
-        !alias &&
-        identityMatches.length === 1 &&
-        !deletedIdentityMatches.length,
-      ...evidence
-    };
+    outcome === undefined &&
+    input.stage !== 'native' &&
+    input.stage !== 'archive'
+  ) {
+    const signature = JSON.stringify(input);
+    session.detailDecisions ??= {};
+    if (session.detailDecisions[input.stage] === signature) return;
+    session.detailDecisions[input.stage] = signature;
+  }
+  chartActivity?.recordDetailAction?.(
+    session.detailTrace,
+    input,
+    decision,
+    outcome
+  );
+}
+
+function readMultipleRowRelation(row, detail, agent) {
   return {
-    row,
-    beforeDeleteReorder: beforeDeleteReorder || reorderedScanOrder,
-    requireLotEvidence,
-    skippedLots,
-    orderedRepeat,
-    allowEmptyFinalLot,
-    ...evidence
+    agent: !detail.agent
+      ? 'different'
+      : row.agent === agent
+        ? 'exact'
+        : matchesMultipleAgent(row, detail, agent)
+          ? 'alias'
+          : 'different',
+    date: sameGridDate(detail.date, row.date)
+  };
+}
+
+function matchMultipleDetail(session, detail, review = {}) {
+  const { rows, deletedRows, navigation } = session;
+  const { step, total, lot, ready = true } = detail;
+  const agent = panoramaAgentIdentity(detail.agent);
+  const relation = (row) => readMultipleRowRelation(row, detail, agent);
+  const { selection, defaultOption, field, deletePresent, incoming, reported } =
+    review;
+  const previousDefault = session.defaultLot;
+  const currentDefault =
+    previousDefault &&
+    isGridDefaultLotCurrent(previousDefault, field, previousDefault.row)
+      ? previousDefault
+      : null;
+  const visibleLot = !!isGridLotLabelVisible(selection?.label);
+  const blankLot = !!(
+    lot &&
+    !lot.selection &&
+    lot.displayed == null &&
+    !lot.disabled &&
+    !lot.refreshing &&
+    lot.canSearchBlankLot
+  );
+  const lotEvidence = new Map();
+  const classify = (target) => {
+    if (!lotEvidence.has(target))
+      lotEvidence.set(target, classifyMultipleLot(lot, target, false));
+    return lotEvidence.get(target);
+  };
+  // Group equal Lots within this observation. The normalized tokens stay
+  // local and the group numbers have no meaning outside this snapshot.
+  const lotGroups = new Map();
+  const lotGroup = (target) => {
+    const token = normalizePanoramaLotToken(target);
+    if (!token) return 0;
+    if (!lotGroups.has(token)) lotGroups.set(token, lotGroups.size + 1);
+    return lotGroups.get(token);
+  };
+  const input = {
+    stage: 'detail',
+    step,
+    total,
+    rows: rows.map((row) => {
+      const entry = row.entry;
+      const defaultState =
+        currentDefault?.row === row
+          ? 'current'
+          : entry &&
+              incoming &&
+              defaultOption &&
+              !panoramaLotLabelMatches(defaultOption.text, entry.lot)
+            ? 'incoming'
+            : 'none';
+      return {
+        ...relation(row),
+        row: row.detailRow,
+        active: !!entry,
+        scanned: !!row.record,
+        lotEvidence: classify(entry?.lot),
+        blankFinal: blankLot && !!String(entry?.lot || '').trim(),
+        lotGroup: lotGroup(entry?.lot),
+        clearable: !!(
+          selection &&
+          entry &&
+          !panoramaLotLabelMatches(selection.text, entry.lot)
+        ),
+        defaultLot: defaultState,
+        visibleLot
+      };
+    }),
+    removed: deletedRows.map((row) => ({
+      ...relation(row),
+      uncertain: !!row.uncertainDelete,
+      lotGroup: lotGroup(row.record?.lot),
+      nativeAbsent: classify(row.record?.lot) === 'native_no_match'
+    })),
+    ready,
+    identityReady: !!(detail.agent && detail.date),
+    reordered: !!session.detailReordered,
+    verifiedThrough: session.verifiedThrough,
+    deleting: !!navigation?.deleting,
+    review: {
+      expired: performance.now() >= session.retryUntil,
+      incoming: !!incoming,
+      reported: !!reported,
+      deletePresent: !!deletePresent,
+      staffRetry: false
+    }
+  };
+  const decision = chooseNextDetailAction(input);
+  const row =
+    decision.row && rows.find((row) => row.detailRow === decision.row);
+  return {
+    input,
+    decision,
+    ...decision,
+    ...(decision.action === 'fill'
+      ? { row, reason: undefined }
+      : {
+          row: undefined,
+          candidate: row,
+          reason: decision.matchReason || decision.reason
+        }),
+    skippedLots:
+      decision.skippedRows?.map((index) => deletedRows[index].record?.lot) ||
+      [],
+    defaultLot: !decision.retainedDefault
+      ? null
+      : currentDefault?.row === row
+        ? currentDefault
+        : {
+            field,
+            option: defaultOption,
+            value: defaultOption.value,
+            text: defaultOption.text,
+            row,
+            entry: row.entry,
+            generation: panoramaContextGeneration
+          }
   };
 }

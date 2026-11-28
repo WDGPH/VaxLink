@@ -31,8 +31,28 @@ function endMultipleSession(reason = 'context_changed') {
   updateRepeatedGridNotice?.();
 }
 
-function failGridDetailNavigation(session, reason) {
+function recordMultipleNavigationInterruption(session, reason) {
+  const { navigation } = session;
+  const active = isPanoramaChartActive();
+  const form = active ? getPanoramaAutofillForm() : null;
+  const detail = readMultipleDetailSurface(form, navigation);
+  const chart = active
+    ? readMultipleChartState(session, form, detail.position)
+    : 'inactive';
+  const input = readMultipleNavigationInput(
+    session,
+    detail,
+    {},
+    null,
+    reason === 'detail_navigation_changed' ? reason : 'history_rejected',
+    chart
+  );
+  recordMultipleDetailAction(session, input, chooseNextDetailAction(input));
+}
+
+function failGridDetailNavigation(session, reason, recorded = false) {
   const navigation = session.navigation;
+  if (!recorded) recordMultipleNavigationInterruption(session, reason);
   const sameChart =
     navigation &&
     [session.url, navigation.url, navigation.anchorUrl].includes(
@@ -58,6 +78,7 @@ function handleMultipleChartHistory(type, event) {
     cancelPanoramaAutofill();
     failGridDetailNavigation(session, type);
   } else {
+    if (session) recordMultipleNavigationInterruption(session, type);
     endMultipleSession(type);
     cancelPanoramaAutofill();
   }
@@ -76,6 +97,7 @@ function blurMultipleSession(reason) {
 }
 
 function beginMultipleSession({ rows, form, trace, step = 0 }) {
+  for (const [index, row] of rows.entries()) row.detailRow = index + 1;
   const observer = new MutationObserver(() => {
     if (activeMultipleSession === session) void observeMultipleSession();
   });
@@ -86,6 +108,7 @@ function beginMultipleSession({ rows, form, trace, step = 0 }) {
     url: location.href,
     observer,
     trace,
+    detailTrace: chartActivity?.begin('multiple', 'detail'),
     step,
     verifiedThrough: 0,
     attempted: '',
@@ -274,42 +297,119 @@ async function takeOverMultipleDetail(trigger, recordId) {
   return report(entry, await outcome);
 }
 
+function readMultipleChartState(session, form, position) {
+  const { navigation } = session;
+  return session.url === location.href
+    ? navigation?.history === 'anchor_popstate'
+      ? 'anchoring'
+      : 'current'
+    : canFollowGridDetailAnchor(navigation, form, position)
+      ? 'anchoring'
+      : 'changed';
+}
+
+function readMultipleNavigationInput(
+  session,
+  detail,
+  context,
+  overview,
+  interruption,
+  chart
+) {
+  const { form, navigation, step, total, position, surface } = detail;
+  const expected = navigation && position === navigation.after;
+  return {
+    stage: 'navigation',
+    step: step || 0,
+    total: total || 0,
+    navigation: navigation ? (navigation.deleting ? 'delete' : 'next') : 'none',
+    chart,
+    surface: overview
+      ? 'overview'
+      : context.kind === 'multiple_grid'
+        ? 'grid'
+        : context.kind === 'multiple_detail'
+          ? 'detail'
+          : ['provider_single', 'non_provider_single'].includes(context.kind)
+            ? 'single'
+            : 'unknown',
+    expired: !!(
+      navigation &&
+      !navigation.resolved &&
+      performance.now() >= navigation.until
+    ),
+    formChanged:
+      (navigation?.anchorUrl === session.url &&
+        (!navigation.form.isConnected || form !== navigation.form)) ||
+      (context.kind === 'multiple_detail' &&
+        step > 0 &&
+        step <= total &&
+        form !== session.form &&
+        (!form?.id || form.id !== session.form.id)),
+    position: !navigation
+      ? 'current'
+      : !matchesGridDetailNavigation(navigation, form, position)
+        ? 'invalid'
+        : !expected
+          ? 'outgoing'
+          : navigation.resolved
+            ? 'current'
+            : 'incoming',
+    started: !!session.step,
+    ready: !!context.ready,
+    reversed: step < session.step && !(expected && navigation.deleting),
+    rowCount: session.rows.length,
+    replacement: !!(
+      navigation &&
+      (form !== navigation.form ||
+        (surface && navigation.surface && surface !== navigation.surface))
+    ),
+    interruption
+  };
+}
+
 function observeMultipleSession() {
   const session = activeMultipleSession;
   if (!session) return;
   const navigation = session.navigation;
-  if (!isPanoramaChartActive()) return endMultipleSession('chart_inactive');
-  const form = getPanoramaAutofillForm();
-  const detail = readMultipleDetailSurface(form, navigation);
+  const active = isPanoramaChartActive();
+  const form = active ? getPanoramaAutofillForm() : null;
+  const detail = active
+    ? readMultipleDetailSurface(form, navigation)
+    : { navigation };
   const { step, total, position, surface } = detail;
   // Process context changes even while a route check or Lot clear is pending.
-  retireStaleMultipleWork(session, detail);
-  if (!checkGridDetailChartUrl(session, form, position)) return;
-  if (
-    navigation &&
-    !navigation.resolved &&
-    performance.now() >= navigation.until
-  )
-    return failGridDetailNavigation(session, 'detail_navigation_changed');
+  if (active) retireStaleMultipleWork(session, detail);
+  const chart = active
+    ? readMultipleChartState(session, form, position)
+    : 'inactive';
   const overview =
-    !navigation?.resolved && confirmedGridDeleteOverview(navigation, position);
-  if (overview) {
+    chart === 'current' &&
+    !navigation?.resolved &&
+    confirmedGridDeleteOverview(navigation, position);
+  const context = chart === 'current' ? getPanoramaFormContext() : {};
+  const input = readMultipleNavigationInput(
+    session,
+    detail,
+    context,
+    overview,
+    'none',
+    chart
+  );
+  const transition = chooseNextDetailAction(input);
+  recordMultipleDetailAction(session, input, transition);
+  if (transition.action === 'stop') {
+    return transition.reason === 'chart_inactive'
+      ? endMultipleSession(transition.reason)
+      : failGridDetailNavigation(session, transition.reason, true);
+  }
+  if (transition.reason === 'overview_returned') {
     clearPreviousDetailLotNotice();
     navigation.report('overview_returned', { step: 0, total: 0 });
-    confirmGridDetailDelete(session, navigation, 0, overview);
+    confirmGridDetailDelete(session, navigation, 0, 0, overview);
     return endMultipleSession('detail_finished');
   }
-  if (
-    navigation?.anchorUrl === session.url &&
-    (!navigation.form.isConnected || form !== navigation.form)
-  )
-    return failGridDetailNavigation(session, 'detail_form_changed');
-  const context = getPanoramaFormContext();
-  if (context.kind === 'multiple_grid' && session.step)
-    return failGridDetailNavigation(session, 'grid_returned');
-  if (['provider_single', 'non_provider_single'].includes(context.kind))
-    return failGridDetailNavigation(session, 'single_form_opened');
-  if (context.kind === 'multiple_grid') {
+  if (transition.reason === 'opening_grid') {
     // Panorama can remove grid rows while building the detail form. Any
     // remaining rows must still appear in their original order.
     let originalIndex = 0;
@@ -327,36 +427,22 @@ function observeMultipleSession() {
     }
     return;
   }
-  if (context.kind !== 'multiple_detail') {
-    stopMultipleDetailWork(session);
-    return;
-  }
-  repeatedGridConfirmation = null;
-
-  if (!(step > 0 && step <= total)) return;
-  if (form !== session.form && (!form?.id || form.id !== session.form.id))
-    return failGridDetailNavigation(session, 'detail_form_changed');
-  const expected = navigation && position === navigation.after;
-  if (navigation && !matchesGridDetailNavigation(navigation, form, position))
-    return failGridDetailNavigation(session, 'detail_navigation_changed');
-  recordGridDetailValidation(session, form, step, total);
-  // An unchanged step does not tell us whether Panorama rejected the
-  // submission or is still processing it. Keep writes off that step.
-  if (navigation && !expected) return;
-  if (step < session.step && !(expected && navigation.deleting))
-    return failGridDetailNavigation(session, 'detail_step_reversed');
-  if (total > session.rows.length)
-    return failGridDetailNavigation(session, 'unexpected_step_total');
-  const arrived = expected && !navigation.resolved;
-  if (arrived) {
-    // PrimeFaces can retain the outer form. A new counter alone could
-    // leave the previous immunization's Lot control on screen.
+  if (transition.reason === 'no_detail_form')
+    return stopMultipleDetailWork(session);
+  if (input.surface === 'detail') {
+    repeatedGridConfirmation = null;
     if (
-      !context.ready ||
-      (form === navigation.form &&
-        (!surface || !navigation.surface || surface === navigation.surface))
+      step > 0 &&
+      step <= total &&
+      input.position !== 'invalid' &&
+      input.chart === 'current'
     )
-      return;
+      recordGridDetailValidation(session, form, step, total);
+  }
+  if (transition.action !== 'advance') return;
+
+  const arrived = transition.reason === 'step_changed';
+  if (arrived) {
     navigation.resolved = true;
     navigation.confirmedForm = form;
     if (!navigation.anchorUrl || navigation.history === 'anchor_hashchange')
@@ -364,11 +450,12 @@ function observeMultipleSession() {
     navigation.report('step_changed', { step, total });
   }
   if (
-    expected &&
+    navigation &&
+    position === navigation.after &&
     context.ready &&
     (navigation.deletedRow || navigation.unusedDose)
   )
-    confirmGridDetailDelete(session, navigation, step);
+    confirmGridDetailDelete(session, navigation, step, total);
   if (position !== session.position) {
     session.position = position;
     session.defaultLot = null;
@@ -387,26 +474,27 @@ function observeMultipleSession() {
     step === 1 &&
     form === session.form &&
     initial.generation === panoramaContextGeneration &&
-    gridDetailLotSurface(form) &&
-    gridDetailLotSurface(form) !== initial.surface;
+    surface &&
+    surface !== initial.surface;
   if (context.ready) session.initialDetail = null;
-  const match = context.ready
-    ? matchMultipleDetail(
-        session,
-        readMultipleDetailEvidence(form, step, total)
-      )
-    : { reason: 'detail_not_ready' };
+  const evidence = context.ready
+    ? readMultipleDetailEvidence(form, step, total)
+    : { step, total, ready: false };
+  const controls = readMultipleReviewControls(
+    session,
+    detail,
+    evidence,
+    arrived || firstArrival
+  );
+  const match = matchMultipleDetail(session, evidence, controls);
   if (
     session.work?.stage === 'check' &&
     session.work.entry !== match.row?.entry
   )
     stopMultipleDetailWork(session);
-  const review = reportMultipleDetail(
-    session,
-    detail,
-    match,
-    arrived || firstArrival
-  );
-  if (!match.row) return review;
-  return fillMultipleDetail(session, detail, match.row);
+  recordMultipleDetailAction(session, match.input, match.decision);
+  reportMultipleDetail(session, detail, match);
+  return match.action === 'fill'
+    ? fillMultipleDetail(session, detail, match.row)
+    : reviewMultipleDetail(session, detail, match, controls);
 }

@@ -80,7 +80,25 @@ async function fillMultipleDetail(session, detail, row) {
       orderedRepeat: confirmed.orderedRepeat,
       allowEmptyFinalLot: confirmed.allowEmptyFinalLot,
       scanOrder: confirmed.scanOrder,
+      detailRow: row.detailRow,
+      onLotCleanup(input, decision, outcome) {
+        recordMultipleDetailAction(session, input, decision, outcome);
+      },
+      onStarted() {
+        recordMultipleDetailAction(
+          session,
+          confirmed.input,
+          confirmed.decision,
+          'submitted'
+        );
+      },
       onVerified() {
+        recordMultipleDetailAction(
+          session,
+          confirmed.input,
+          confirmed.decision,
+          'verified'
+        );
         // The write was verified before the worker recorded the outcome.
         // Staff can already be moving to the next detail when it replies.
         if (

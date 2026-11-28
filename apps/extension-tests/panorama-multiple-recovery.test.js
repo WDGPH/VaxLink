@@ -163,7 +163,7 @@ for (const [name, agents] of [
       skippedNotices.map(({ id, canRemove, token }) => [id, canRemove, token]),
       [
         ['0', false, reservations[0]],
-        ['1', true, reservations[1]]
+        ['1', false, reservations[1]]
       ]
     );
     assert.deepEqual(
@@ -229,8 +229,8 @@ test('Delete leaves the skipped single-use dose until confirmation and keeps sca
   await context.observeMultipleSession();
   await new Promise(setImmediate);
   assert.deepEqual(
-    skippedNotices.map(({ id }) => id),
-    ['0']
+    skippedNotices.map(({ id, canRemove }) => [id, canRemove]),
+    [['0', true]]
   );
   assert.ok(saved().some(({ id }) => id === '0'));
   assert.equal(fills[0]?.lot, 'SAMPLE-1');

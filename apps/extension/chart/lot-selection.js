@@ -1,7 +1,8 @@
 function clearPanoramaSelection(
   field,
   allowNoPlaceholder = false,
-  canWrite = () => true
+  canWrite = () => true,
+  onDispatch
 ) {
   const blanks = [...(field?.options || [])].filter(
     (option) => !option.disabled && option.value === ''
@@ -18,6 +19,7 @@ function clearPanoramaSelection(
   if (blanks.length) field.value = '';
   else field.selectedIndex = -1;
   field.dispatchEvent(new Event('input', { bubbles: true }));
+  onDispatch?.();
   assertPanoramaAutofillWrite();
   if (!canWrite()) return false;
   if (field.isConnected)
@@ -34,7 +36,10 @@ function clearPanoramaSelection(
   return true;
 }
 
-function clearPanoramaNonMatchingLot(data, { resetAgent = true } = {}) {
+function clearPanoramaNonMatchingLot(
+  data,
+  { resetAgent = true, observe } = {}
+) {
   const owner = data._vaxlinkOwner;
   const widget = getPanoramaLotWidget();
   const selectedValue = getPanoramaNonemptyLotLabel(
@@ -63,31 +68,50 @@ function clearPanoramaNonMatchingLot(data, { resetAgent = true } = {}) {
     matchesGridDetail(owner.gridDetail) &&
     available.length === 1 &&
     available[0].value === widget.select.value;
-  if (
-    !lot ||
-    !isPanoramaAutofillCurrent(data) ||
-    isPrimeFacesAjaxBusy() ||
-    (owner.initialLot && !carriedSoleLot) ||
-    (selected &&
-      !carriedSoleLot &&
-      owner.lotSelectionWidgetId !== widget?.id &&
-      !ownedAgent) ||
-    (visible &&
-      visible !== selectedValue &&
-      !(resetOwnedAgent && !selectedValue)) ||
-    [selectedValue, visible].some((value) =>
+  const [step, , total] = (owner.step || '').split('-').map(Number);
+  const input = {
+    stage: 'lot_cleanup',
+    step: step || 0,
+    total: total || 0,
+    row: owner.gridDetail?.detailRow ?? 0,
+    requested: !!lot,
+    current: isPanoramaAutofillCurrent(data),
+    busy: !!isPrimeFacesAjaxBusy(),
+    priorLot: !!owner.initialLot,
+    carriedSoleLot: !!carriedSoleLot,
+    selected: !!selected,
+    ownsSelection: !!ownedAgent || owner.lotSelectionWidgetId === widget?.id,
+    visibleDiffers: !!visible && visible !== selectedValue,
+    nativeSelected: !!selectedValue,
+    matchingLot: [selectedValue, visible].some((value) =>
       panoramaLotLabelMatches(value, lot)
-    )
-  )
-    return 'review';
+    ),
+    resetOwnedAgent: !!resetOwnedAgent
+  };
+  const decision =
+    globalThis.VaxLinkDetailDecision.chooseNextDetailAction(input);
+  observe?.(input, decision);
+  if (decision.action === 'review') return 'review';
+  if (decision.action === 'retain') return 'empty';
+  let dispatched = false;
+  const onDispatch =
+    observe &&
+    (() => {
+      if (dispatched) return;
+      dispatched = true;
+      observe(input, decision, 'submitted');
+    });
 
   // Panorama may reselect its only Lot. Reset an Agent only if this fill
   // selected it on an empty form and the same owned Agent is still current.
-  if (resetOwnedAgent) {
+  if (decision.reason === 'cleanup_reset_agent') {
     const fields = getPanoramaDetailAgentFields(owner.form).filter(
       (field) => field.tagName === 'SELECT'
     );
-    if (fields.length === 1 && clearPanoramaSelection(fields[0])) {
+    if (
+      fields.length === 1 &&
+      clearPanoramaSelection(fields[0], false, undefined, onDispatch)
+    ) {
       if (selected && widget) owner.lotSelectionWidgetId = widget.id;
       if (getPanoramaCurrentAgentSelectionText(owner.form)) return 'changed';
       const remainingLot = getPanoramaDisplayedLot(getPanoramaLotWidget());
@@ -100,21 +124,56 @@ function clearPanoramaNonMatchingLot(data, { resetAgent = true } = {}) {
     if (!readAgreedNativeLot(getPanoramaLotWidget())) return 'review';
   }
   if (!selected) return 'empty';
-  if (!clearPanoramaSelection(widget.select, true)) return 'review';
+  if (!clearPanoramaSelection(widget.select, true, undefined, onDispatch))
+    return 'review';
   return 'changed';
 }
 
 function cleanUpPanoramaLotMiss(data, resetAgent) {
+  const owner = data._vaxlinkOwner;
   const originalLot = getPanoramaDisplayedLot(getPanoramaLotWidget());
-  const originalAgent = getPanoramaCurrentAgentSelectionText(
-    data._vaxlinkOwner.form
+  const originalAgent = getPanoramaCurrentAgentSelectionText(owner.form);
+  const onLotCleanup = owner.gridDetail?.onLotCleanup;
+  let chosenClear;
+  let submittedClear;
+  const observe =
+    onLotCleanup &&
+    ((input, decision, outcome) => {
+      if (outcome === 'submitted') submittedClear = { input, decision };
+      else if (decision.action === 'clear') chosenClear = { input, decision };
+      onLotCleanup(input, decision, outcome);
+    });
+  const clear = () =>
+    clearPanoramaNonMatchingLot(data, { resetAgent, observe });
+  const report = (result) => {
+    const attempt = submittedClear ?? chosenClear;
+    if (attempt)
+      onLotCleanup(
+        attempt.input,
+        attempt.decision,
+        result === 'cleared' ? 'verified' : 'unavailable'
+      );
+    return result;
+  };
+  const fail = (error) => {
+    report('review');
+    throw error;
+  };
+  let result;
+  try {
+    result = runPanoramaAutofill(data, clear);
+  } catch (error) {
+    return fail(error);
+  }
+  if (result !== 'changed') return report(result || 'review');
+  const confirmation = confirmPanoramaLotCleanup(
+    data,
+    originalLot,
+    originalAgent,
+    resetAgent,
+    clear
   );
-  const result = runPanoramaAutofill(data, () =>
-    clearPanoramaNonMatchingLot(data, { resetAgent })
-  );
-  return result === 'changed'
-    ? confirmPanoramaLotCleanup(data, originalLot, originalAgent, resetAgent)
-    : result || 'review';
+  return onLotCleanup ? confirmation.then(report, fail) : confirmation;
 }
 
 // PrimeFaces can put its default selection back in a replacement widget.
@@ -123,7 +182,8 @@ async function confirmPanoramaLotCleanup(
   data,
   originalLot,
   originalAgent,
-  resetAgent
+  resetAgent,
+  clear
 ) {
   const owner = data._vaxlinkOwner;
   const delivery =
@@ -169,9 +229,7 @@ async function confirmPanoramaLotCleanup(
       (agent !== originalAgent && !(expectBlankAgent && !agent))
     )
       return 'review';
-    runPanoramaAutofill(data, () =>
-      clearPanoramaNonMatchingLot(data, { resetAgent })
-    );
+    runPanoramaAutofill(data, clear);
   }
   return 'review';
 }

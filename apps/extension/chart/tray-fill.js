@@ -304,7 +304,10 @@ async function fillReservedTrayRecord(
       manufacturer: record.manufacturer || '',
       expiryFlag: record.expiry_flag || ''
     });
-    if (owner.gridDetail) owner.carryDetailStarted = true;
+    if (owner.gridDetail) {
+      owner.carryDetailStarted = true;
+      owner.gridDetail.onStarted?.();
+    }
     const result = autoFillPanorama(data);
     keepReservation = isAutofillPending(result);
     if (owner.gridDetail?.scanOrder && keepReservation)

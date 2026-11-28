@@ -221,8 +221,8 @@ function getClearableGridLot(form) {
     !field?.isConnected ||
     !canFillPanoramaControl(field) ||
     field.matches?.(':disabled') ||
-    widget.root?.getAttribute('aria-disabled') === 'true' ||
-    widget.root?.classList.contains('ui-state-disabled') ||
+    widget.root?.getAttribute?.('aria-disabled') === 'true' ||
+    widget.root?.classList?.contains('ui-state-disabled') ||
     !surface?.getBoundingClientRect ||
     !isVisible(surface) ||
     getComputedStyle(surface).visibility !== 'visible'
@@ -279,14 +279,6 @@ function isGridLotLabelVisible(label) {
   );
 }
 
-function canClearGridDetailConflict(match) {
-  return (
-    match.lotEvidence === 'conflicting_selection' &&
-    !match.alias &&
-    (match.uniqueExactIdentity || (match.orderedRepeat && !match.reordered))
-  );
-}
-
 async function clearGridDetailLot(
   session,
   form,
@@ -338,7 +330,7 @@ async function clearGridDetailLot(
     const currentLot = getClearableGridLot(form);
     if (
       match.candidate !== row ||
-      !canClearGridDetailConflict(match) ||
+      !match.canClear ||
       (defaultLot &&
         (!match.uniqueExactIdentity ||
           (navigation && !navigation.resolved) ||

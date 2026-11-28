@@ -40,6 +40,132 @@ function fixture(options) {
   return { ...worker, manage, open, append };
 }
 
+function replayInput() {
+  return {
+    stage: 'detail',
+    step: 1,
+    total: 1,
+    ready: true,
+    identityReady: true,
+    reordered: false,
+    deleting: false,
+    verifiedThrough: 0,
+    rows: [
+      {
+        row: 1,
+        agent: 'exact',
+        date: true,
+        active: true,
+        scanned: true,
+        lotEvidence: 'native_option',
+        blankFinal: false,
+        lotGroup: 1,
+        clearable: false,
+        defaultLot: 'none',
+        visibleLot: false
+      }
+    ],
+    removed: [],
+    review: {
+      expired: false,
+      incoming: false,
+      reported: false,
+      deletePresent: false,
+      staffRetry: false
+    }
+  };
+}
+
+test('Detail Debug exports exact replay observations and marks oversized input without exporting it', async () => {
+  const worker = fixture();
+  const input = replayInput();
+  const sent = [];
+  const { context, storageListeners } = createContentHarness({
+    setTimeout: () => 1,
+    clearTimeout() {}
+  });
+  context.chrome.runtime.sendMessage = (message) => {
+    const reply = worker.sendMessage(message, chart);
+    sent.push(reply);
+    return reply;
+  };
+  for (const listener of storageListeners)
+    listener({ [preference]: { newValue: true } }, 'local');
+  await Promise.all(sent);
+
+  const activity = vm.runInContext('chartActivity', context);
+  const visit = activity.begin('multiple', 'detail');
+  const { chooseNextDetailAction } = context.VaxLinkDetailDecision;
+  const { validDetailReplayEvent } = context.VaxLinkDebugFields;
+  const chosen = chooseNextDetailAction(input);
+  activity.recordDetailAction(visit, input, chosen);
+  activity.recordDetailAction(
+    visit,
+    {
+      ...input,
+      rows: Array(101).fill(input.rows[0])
+    },
+    chosen
+  );
+  activity.recordDetailAction(visit, input, chosen, 'verified');
+  activity.recordDetailAction(
+    activity.begin('multiple', 'detail'),
+    input,
+    chosen
+  );
+  input.rows[0].lotEvidence = 'PRIVATE-LOT';
+  activity.flush();
+  await Promise.all(sent);
+
+  const { rows, overwritten } = await worker.manage('exportRecentActivity');
+  assert.equal(overwritten, 0);
+  assert.deepEqual(
+    Array.from(rows, ({ event, sequence, outcome }) => [
+      event,
+      sequence,
+      outcome
+    ]),
+    [
+      ['detail_action', 1, undefined],
+      ['detail_action_gap', 2, undefined],
+      ['detail_action', 3, 'verified'],
+      ['detail_action', 1, undefined]
+    ]
+  );
+  assert.equal(rows[0].action, 'fill');
+  assert.equal(rows[0].row, 1);
+  assert.equal(rows[1].reason, 'input_unavailable');
+  assert.equal(rows[1].input, undefined);
+  assert.equal(rows[0].operation, rows[2].operation);
+  assert.notEqual(rows[0].operation, rows[3].operation);
+  assert.ok(rows.every((row) => validDetailReplayEvent(row)));
+  assert.deepEqual(JSON.parse(JSON.stringify(rows[0].input)), replayInput());
+  assert.doesNotMatch(JSON.stringify(rows), /PRIVATE-LOT/);
+
+  const ticket = await worker.open();
+  const { receivedAt, ...observation } = rows[0];
+  const request = { ...observation, operation: 1 };
+  for (const invalid of [
+    { ...request, chartId: 'PRIVATE-CHART' },
+    { ...request, row: '1' },
+    { ...request, action: { toString: null, valueOf: null } },
+    { ...request, reason: 'PRIVATE-REASON' },
+    { ...request, outcome: 'PRIVATE-OUTCOME' },
+    { ...request, outcome: 'committed' },
+    { ...request, input: { ...request.input, ready: 'true' } },
+    { ...request, input: { ...request.input, rows: input.rows } }
+  ]) {
+    assert.equal(
+      (await worker.append(ticket, [row(), invalid])).success,
+      false
+    );
+  }
+  assert.equal(
+    (await worker.manage('exportRecentActivity')).retained,
+    rows.length
+  );
+});
+
 test('packaged Alpha defaults on while other builds and an explicit opt-out default off', async () => {
   for (const [manifestName, saved, enabled] of [
     ['VaxLink Alpha', undefined, true],
@@ -517,6 +643,21 @@ test('Debug retains only the newest 3,000 rows across worker restarts', async ()
   const sessionStorage = new Map();
   const worker = fixture({ sessionStorage });
   const ticket = await worker.open();
+  const detail = {
+    event: 'detail_action',
+    operation: 2,
+    mode: 'multiple',
+    stage: 'detail',
+    ms: 0,
+    observedAt: Date.now(),
+    version: 1,
+    sequence: 1,
+    input: replayInput(),
+    action: 'fill',
+    reason: 'candidate_ready',
+    row: 1
+  };
+  assert.equal((await worker.append(ticket, [detail])).success, true);
   for (let start = 0; start < 3040; start += 32) {
     assert.equal(
       (
@@ -528,12 +669,23 @@ test('Debug retains only the newest 3,000 rows across worker restarts', async ()
       true
     );
   }
+  assert.equal(
+    (await worker.append(ticket, [{ ...detail, sequence: 2 }])).success,
+    true
+  );
   const reopened = fixture({ sessionStorage });
   const exported = await reopened.manage('exportRecentActivity');
   assert.equal(exported.retained, 3000);
-  assert.equal(exported.overwritten, 40);
-  assert.equal(exported.rows[0].ms, 40);
-  assert.equal(exported.rows.at(-1).ms, 3039);
+  assert.equal(exported.overwritten, 42);
+  assert.equal(exported.rows[0].ms, 41);
+  assert.equal(exported.rows.at(-2).ms, 3039);
+  const decisions = exported.rows.filter(
+    ({ event }) => event === 'detail_action'
+  );
+  assert.deepEqual(
+    Array.from(decisions, ({ sequence }) => sequence),
+    [2]
+  );
   assert.equal((await reopened.manage('getRecentActivity')).retained, 3000);
 });
 
@@ -819,15 +971,25 @@ test('detailed Debug checks retain statuses under the byte cap and reject field 
     );
   }
   const exported = await worker.manage('exportRecentActivity');
-  const bytes = Buffer.byteLength(
-    JSON.stringify([...sessionStorage.values()][0])
-  );
+  const saved = [...sessionStorage.values()][0];
+  const bytes = Buffer.byteLength(JSON.stringify(saved));
   assert.ok(
     exported.retained < 3000,
     'the byte cap evicts rows before the count cap'
   );
   assert.equal(exported.retained + exported.overwritten, 3000);
   assert.ok(bytes <= 1024 * 1024);
+  assert.ok(
+    Buffer.byteLength(
+      JSON.stringify({
+        ...saved,
+        rows: [saved.rows[0], ...saved.rows],
+        overwritten: saved.overwritten - 1
+      })
+    ) >
+      1024 * 1024,
+    'the byte cap keeps as many rows as fit'
+  );
 });
 
 test('Debug keeps the observed routing reason when a chart has no delivery token', async () => {
