@@ -25,7 +25,16 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
       await chrome.storage.local.set({
         nvc_bundle_override: bundle,
         vaxlink_workflow_mode_v1: 'inventory',
-        [INVENTORY_BATCH_KEY]: [{ id: 'existing', lot: 'EXISTING' }],
+        [INVENTORY_BATCH_KEY]: [
+          {
+            id: 'existing',
+            lot: '=1+1',
+            tradename: '=UPPER("sample")',
+            name: '+SUM(A1:A9)',
+            manufacturer: '@sample',
+            expiry_days_remaining: -5
+          }
+        ],
         [ANALYTICS_STORAGE_KEY]: {
           version: 1,
           deviceId: 'sample-device',
@@ -117,7 +126,16 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
   try {
     await ui('inventoryTrayMenu').locator('summary').click();
     const csv = await download('exportCsvBtn', /^vaxlink-inventory-.*\.csv$/);
-    assert.match(csv, /EXISTING/);
+    // Text must open as text in a spreadsheet, while negative day counts stay numeric.
+    for (const cell of [
+      `"'=1+1"`,
+      `"'=UPPER(""sample"")"`,
+      `"'+SUM(A1:A9)"`,
+      `"'@sample"`,
+      '"-5"'
+    ]) {
+      assert.ok(csv.includes(cell), cell);
+    }
     assert.doesNotMatch(csv, /UNLISTEDLOT/);
   } finally {
     await worker.evaluate(() => globalThis.resumeInventorySave());
