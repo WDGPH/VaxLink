@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
-import {
-  createBackgroundHarness,
-  createContentHarness,
-  makeTestNvcBundle
-} from './helpers/clinic-sim.js';
+import { createContentHarness } from './helpers/clinic-sim.js';
+import { connectMultipleTray } from './helpers/panorama-multiple-fixture.js';
 
 const tray = 'multiple_inject_queue_v1';
 const recent = 'vaxlink_skipped_dose_history_v1';
 
 async function grid(scenario) {
   const { context } = createContentHarness();
-  const url = context.location.href;
-  const tab = { id: 42, url, active: true };
   const multi = ['three choices', 'interrupted'].includes(scenario);
   const agents = {
     first: 'MMR',
@@ -24,25 +19,13 @@ async function grid(scenario) {
   const ids = Object.keys(agents);
   const scanned = ids.filter((id) => id !== 'manual');
   const secondLot = scenario === 'same lot' ? 'LOT-first' : 'LOT-second';
-  const worker = createBackgroundHarness(makeTestNvcBundle(), {
-    tabs: [tab],
-    storage: {
-      [tray]: scanned.map((id) => ({
-        id,
-        lot: id === 'second' ? secondLot : `LOT-${id}`,
-        generic_name: agents[id],
-        dose_tracking: 'single_use',
-        remaining_doses: 1
-      }))
-    }
-  });
-  const sender = {
-    id: 'vaxlink-test',
-    frameId: 0,
-    documentId: 'grid-chart',
-    url,
-    tab
-  };
+  const records = scanned.map((id) => ({
+    id,
+    lot: id === 'second' ? secondLot : `LOT-${id}`,
+    generic_name: agents[id],
+    dose_tracking: 'single_use',
+    remaining_doses: 1
+  }));
   const requests = [];
   const warnings = [];
   const feedback = [];
@@ -148,10 +131,12 @@ async function grid(scenario) {
           }
         };
   let poll = 0;
-  context.chrome.runtime.sendMessage = (message, reply) => {
-    if (message.operation) requests.push(message.operation);
-    const send = async () => {
-      const result = await worker.sendMessage(message, sender);
+  const { worker } = connectMultipleTray(
+    context,
+    records,
+    async (message, send) => {
+      if (message.operation) requests.push(message.operation);
+      const result = await send(message);
       if (
         message.action === 'checkScannerChart' &&
         scenario === 'worker outdated'
@@ -171,11 +156,8 @@ async function grid(scenario) {
           };
       }
       return result;
-    };
-    const result = send();
-    if (reply) void result.then(reply);
-    return result;
-  };
+    }
+  );
   Object.assign(context, {
     Event,
     notices: { notice, skipped },

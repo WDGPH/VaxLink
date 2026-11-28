@@ -6,10 +6,36 @@ import { fixture, shown } from './panorama-lot-fixture.js';
 export const storageKey = 'multiple_inject_queue_v1';
 export const date = '2026/11/24';
 
+export function connectMultipleTray(
+  context,
+  records,
+  intercept = (message, send) => send(message)
+) {
+  const url = context.location.href;
+  const tab = { id: 42, url, active: true };
+  const sender = {
+    id: context.chrome.runtime.id,
+    frameId: 0,
+    documentId: 'grid-chart',
+    url,
+    tab
+  };
+  const worker = createBackgroundHarness(makeTestNvcBundle(), {
+    tabs: [tab],
+    storage: { [storageKey]: records }
+  });
+  const send = (message) => worker.sendMessage(message, sender);
+  context.chrome.runtime.sendMessage = (message, reply) => {
+    const result = intercept(message, send);
+    if (reply) void result.then(reply);
+    return result;
+  };
+  return { worker, send };
+}
+
 export async function multipleChart({
   agents = ['MMR', 'HPV', 'HB'],
   singleUse = [],
-  manualRows = [],
   debug = false,
   watchHistory = false,
   orderedScans = false
@@ -28,7 +54,6 @@ export async function multipleChart({
   const { context, state, documentListeners, storageListeners } = chart;
   const url = context.location.href;
   const form = context.getPanoramaAutofillForm();
-  const tab = { id: 42, url, active: true };
   const records = agents.map((agent, index) => ({
     id: String(index),
     lot: 'SAMPLE-' + index,
@@ -37,18 +62,7 @@ export async function multipleChart({
       ? { dose_tracking: 'single_use' }
       : { remaining_doses: 2 })
   }));
-  const worker = createBackgroundHarness(makeTestNvcBundle(), {
-    tabs: [tab],
-    storage: { [storageKey]: records }
-  });
   const saved = () => worker.storageData.get(storageKey);
-  const sender = {
-    id: 'vaxlink-test',
-    frameId: 0,
-    documentId: 'grid-chart',
-    url,
-    tab
-  };
   const newReservations = [];
   const holds = {
     route: null,
@@ -56,34 +70,33 @@ export async function multipleChart({
     confirmRelease: true,
     blockedRoutes: 0
   };
-  context.chrome.runtime.sendMessage = (message, reply) => {
-    if (
-      watchHistory &&
-      message.operation === 'reserve_dose' &&
-      !message.payload.requireReservation
-    )
-      newReservations.push(message.payload.id);
-    if (
-      holds.route &&
-      message.action === 'checkScannerChart' &&
-      message.scannerRoute
-    ) {
-      holds.blockedRoutes++;
-      return holds.route.promise.then(() =>
-        worker.sendMessage(message, sender)
-      );
-    }
-    const result =
-      holds.release && message.operation === 'stop_dose'
+  const { worker, send } = connectMultipleTray(
+    context,
+    records,
+    (message, send) => {
+      if (
+        watchHistory &&
+        message.operation === 'reserve_dose' &&
+        !message.payload.requireReservation
+      )
+        newReservations.push(message.payload.id);
+      if (
+        holds.route &&
+        message.action === 'checkScannerChart' &&
+        message.scannerRoute
+      ) {
+        holds.blockedRoutes++;
+        return holds.route.promise.then(() => send(message));
+      }
+      return holds.release && message.operation === 'stop_dose'
         ? holds.release.promise.then(() =>
             holds.confirmRelease
-              ? worker.sendMessage(message, sender)
+              ? send(message)
               : { success: true, rows: saved() }
           )
-        : worker.sendMessage(message, sender);
-    if (reply) void result.then(reply);
-    return result;
-  };
+        : send(message);
+    }
+  );
 
   const gridAgents = agents.map(() => '');
   const gridRows = records.map(({ id }) => ({
@@ -187,14 +200,8 @@ export async function multipleChart({
   }
   const gridToken = orderedScans && context.getScannerDeliveryContext(kind);
   const route =
-    orderedScans &&
-    (await worker.sendMessage({ action: 'checkScannerChart' }, sender))
-      .scannerRoute;
-  for (const [index, { id }] of records.entries()) {
-    if (manualRows.includes(index)) {
-      gridAgents[index] = agents[index];
-      continue;
-    }
+    orderedScans && (await send({ action: 'checkScannerChart' })).scannerRoute;
+  for (const { id } of records) {
     const result = await context.useTrayVaccine(
       id,
       gridToken || context.getScannerDeliveryContext(kind, true),
@@ -257,6 +264,7 @@ export async function multipleChart({
 
   return {
     ...chart,
+    worker,
     form,
     detail,
     agents,

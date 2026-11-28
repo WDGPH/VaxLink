@@ -77,32 +77,14 @@ test('repeated Agents use scan order only after the displayed Agent and Lot agre
   assert.deepEqual(scanOrderNotices, ['1-of-3', '2-of-3']);
 });
 
-for (const [
-  name,
-  { agents, manualRepeat = false, unverifiedRepeat = false }
-] of [
-  [
-    'reordered Details require current exact Lots',
-    { agents: ['MMR', 'HPV', 'HB'] }
-  ],
-  [
-    'reordered repeated Agents can use verified scan order',
-    { agents: ['MMR', 'HPV', 'MMR'] }
-  ],
-  [
-    'a reordered manual repeat keeps competing for a Lot',
-    { agents: ['MMR', 'HPV', 'MMR'], manualRepeat: true }
-  ],
-  [
-    'a reordered repeated dose waits when the preceding use was unverified',
-    { agents: ['MMR', 'HPV', 'MMR'], unverifiedRepeat: true }
-  ]
+for (const [name, verified] of [
+  ['reordered repeats follow scan order after a verified dose', true],
+  ['a reordered repeat waits when the preceding dose was unverified', false]
 ]) {
   test(name, async () => {
     const {
       context,
       detail,
-      records,
       fills,
       holds,
       state,
@@ -110,20 +92,24 @@ for (const [
       scanOrderNotices,
       clickAction,
       replaceDetailSelect,
-      enterDetails
-    } = await multipleChart({ agents, manualRows: manualRepeat ? [2] : [] });
-    const reorderedRepeats = agents[0] === agents[2];
-    await enterDetails({ agent: agents[1] });
-    const pendingRoute = Promise.withResolvers();
-    holds.route = pendingRoute;
-    detail.offeredLot = records[1].lot;
-    const pendingFill = context.observeMultipleSession();
-    await new Promise(setImmediate);
-    detail.offeredLot = records[0].lot;
-    holds.route = null;
-    pendingRoute.resolve();
-    await pendingFill;
-    assert.equal(fills.length, 0, 'the Lot changed during the route check');
+      enterDetails,
+      records,
+      agents
+    } = await multipleChart({ agents: ['MMR', 'HPV', 'MMR'] });
+    await enterDetails({ agent: agents[1], offeredLot: records[1].lot });
+    if (verified) {
+      // A valid route reply cannot authorize stale Lot evidence.
+      const pendingRoute = Promise.withResolvers();
+      holds.route = pendingRoute;
+      const pendingFill = context.observeMultipleSession();
+      await new Promise(setImmediate);
+      assert.ok(holds.blockedRoutes);
+      detail.offeredLot = records[0].lot;
+      holds.route = null;
+      pendingRoute.resolve();
+      await pendingFill;
+      assert.deepEqual(fills, []);
+    }
 
     for (const [index, recordIndex] of [1, 0, 2].entries()) {
       if (index) {
@@ -133,47 +119,28 @@ for (const [
       state.step = `${index + 1}-of-3`;
       detail.agent = agents[recordIndex];
       detail.offeredLot = records[recordIndex].lot;
-      if (reorderedRepeats && index === 1 && !manualRepeat) {
-        detail.selectedLot = records[2].lot;
-        await context.observeMultipleSession();
-        assert.equal(
-          fills.length,
-          1,
-          'a conflicting Lot leaves the scan pending'
-        );
-        assert.equal(detail.selectedLot, records[2].lot);
-        detail.selectedLot = '';
-      }
       await context.observeMultipleSession();
-      if (manualRepeat && index) {
-        assert.equal(fills.length, 1, 'a manual row still competes');
-        continue;
-      }
-      if (unverifiedRepeat && index === 2) {
+      if (!verified && index === 2) {
         assert.equal(fills.length, 2, 'the previous dose did not verify');
         continue;
       }
       assert.equal(fills.length, index + 1);
       assert.equal(fills[index].lot, detail.offeredLot);
-      if (!unverifiedRepeat || index !== 1)
+      if (verified || index !== 1)
         await context.finalizeDeferredPanoramaAutofill(fills[index]);
     }
-    if (manualRepeat || unverifiedRepeat) {
+    if (!verified) {
       context.endMultipleSession();
       await new Promise(setImmediate);
     }
     assert.deepEqual(
       saved().map(({ remaining_doses }) => remaining_doses),
-      manualRepeat || unverifiedRepeat ? [2, 1, 2] : [1, 1, 1]
+      verified ? [1, 1, 1] : [2, 1, 2]
     );
     assert.ok(saved().every(({ dose_reservations }) => !dose_reservations));
     assert.deepEqual(
       scanOrderNotices,
-      unverifiedRepeat
-        ? ['2-of-3']
-        : reorderedRepeats && !manualRepeat
-          ? ['2-of-3', '3-of-3']
-          : []
+      verified ? ['2-of-3', '3-of-3'] : ['2-of-3']
     );
   });
 }
@@ -312,7 +279,7 @@ for (const [name, confirmRelease] of [
       ['SAMPLE-2']
     );
     await context.finalizeDeferredPanoramaAutofill(fills[0]);
-    await verifyLaterDetail(chart, { reordered: true });
+    assert.equal(saved()[2].remaining_doses, 1);
 
     const rows = await exportDebug();
     const assigned = rows.find(

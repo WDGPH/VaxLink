@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
-import {
-  createBackgroundHarness,
-  createContentHarness,
-  makeTestNvcBundle
-} from './helpers/clinic-sim.js';
+import { createContentHarness } from './helpers/clinic-sim.js';
+import { connectMultipleTray } from './helpers/panorama-multiple-fixture.js';
 
 const tray = 'multiple_inject_queue_v1';
 const recent = 'vaxlink_skipped_dose_history_v1';
@@ -23,22 +20,12 @@ test('confirmed Delete archives only the exact unused scan', async () => {
     'ordered wrong default with changed route',
     'overview',
     'notice',
-    'untrusted notice',
-    'stale notice',
     'one detail',
     'wrong form',
     'stale date'
   ]) {
     const { context } = createContentHarness();
     const ordered = outcome.startsWith('ordered wrong default');
-    const tab = { id: 42, url: context.location.href, active: true };
-    const sender = {
-      id: 'vaxlink-test',
-      frameId: 0,
-      documentId: 'sample-chart',
-      url: tab.url,
-      tab
-    };
     const records = ['outgoing', 'keep'].map((id) => ({
       id,
       lot,
@@ -46,37 +33,31 @@ test('confirmed Delete archives only the exact unused scan', async () => {
       dose_tracking: 'single_use',
       remaining_doses: 1
     }));
-    const worker = createBackgroundHarness(makeTestNvcBundle(), {
-      tabs: [tab],
-      storage: { [tray]: records }
-    });
-    const token = context.crypto.randomUUID();
-    const reserved = await worker.sendMessage(
-      {
-        action: 'mutateQueue',
-        storageKey: tray,
-        operation: 'reserve_dose',
-        payload: { id: 'outgoing', token }
-      },
-      sender
+    const { worker, send } = connectMultipleTray(
+      context,
+      records,
+      async (message, sendToWorker) => {
+        const reply = await sendToWorker(message);
+        if (
+          outcome.endsWith('without release proof') &&
+          message.operation === 'stop_dose'
+        )
+          return {
+            ...reply,
+            rows: reply.rows.map(({ unused_dose_release, ...row }) => row)
+          };
+        return reply;
+      }
     );
+    const token = context.crypto.randomUUID();
+    const reserved = await send({
+      action: 'mutateQueue',
+      storageKey: tray,
+      operation: 'reserve_dose',
+      payload: { id: 'outgoing', token }
+    });
     assert.equal(reserved.reserved, true);
-    const route = (
-      await worker.sendMessage({ action: 'checkScannerChart' }, sender)
-    ).scannerRoute;
-    context.chrome.runtime.sendMessage = (message, reply) => {
-      const result = worker.sendMessage(message, sender).then((reply) =>
-        outcome.endsWith('without release proof') &&
-        message.operation === 'stop_dose'
-          ? {
-              ...reply,
-              rows: reply.rows.map(({ unused_dose_release, ...row }) => row)
-            }
-          : reply
-      );
-      if (reply) void result.then(reply);
-      return result;
-    };
+    const { scannerRoute: route } = await send({ action: 'checkScannerChart' });
 
     const oldTable = { id: 'form:immsDetails_dataTable', isConnected: true };
     const overview = {
@@ -219,68 +200,16 @@ test('confirmed Delete archives only the exact unused scan', async () => {
     }
 
     if (outcome.includes('notice')) {
-      const routeCheck = Promise.withResolvers();
-      let clicks = 0;
-      let listener;
-      const deleteAction = context.createDetailLotDelete(
+      const remove = context.createDetailLotDelete(
         nonterminal ? { row: outgoing } : { owner }
       );
-      const noticeButton = {
-        addEventListener(_type, callback) {
-          listener = callback;
-        }
-      };
-      const checkRoute = context.checkPanoramaScannerRoute;
-      context.checkPanoramaScannerRoute = async (delivery) => {
-        await routeCheck.promise;
-        return checkRoute(delivery);
-      };
+      let clicks = 0;
       button.click = () => {
-        clicks += 1;
+        clicks++;
         assert.equal(handoff.navigation?.deleting, true);
       };
-      if (outcome === 'notice') {
-        const findNotice = missSlot.querySelector.bind(missSlot);
-        missSlot.querySelector = (selector) =>
-          selector === '[data-delete-detail]'
-            ? noticeButton
-            : findNotice(selector);
-        missSlot.contains = (node) => node === noticeButton;
-        context.VaxLinkNvcLotReport = {
-          hasCatalogueMatch: () => false,
-          makeDraft: () => ''
-        };
-        context.showVaxlinkToast({
-          _vaxlinkOwner: owner,
-          _fillFeedback: 'lot_not_matched'
-        });
-        assert.match(missSlot.innerHTML, /vl-toast info persistent show/);
-        assert.match(missSlot.innerHTML, /data-delete-detail>Delete</);
-        assert.doesNotMatch(missSlot.innerHTML, /Dismiss/);
-      } else {
-        context.attachDetailDelete(
-          {
-            querySelector: () => noticeButton,
-            contains: (node) => node === noticeButton
-          },
-          deleteAction
-        );
-      }
-      const pending = listener({
-        currentTarget: noticeButton,
-        isTrusted: outcome !== 'untrusted notice'
-      });
-      await new Promise(setImmediate);
-      assert.equal(clicks, 0, 'wait for route verification');
-      if (outcome === 'stale notice') select = {};
-      routeCheck.resolve();
-      await pending;
-      if (outcome === 'untrusted notice' || outcome === 'stale notice') {
-        assert.equal(clicks, 0, outcome);
-        assert.equal(worker.storageData.has(recent), false, outcome);
-        continue;
-      }
-      assert.equal(clicks, 1, outcome);
+      assert.equal(await remove(), true);
+      assert.equal(clicks, 1);
     } else context.handleMultipleFormClick({ isTrusted: true, target: button });
     await context.observeMultipleSession();
     assert.equal(

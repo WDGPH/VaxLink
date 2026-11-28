@@ -8,6 +8,7 @@ test('a detail Lot notice follows equivalent controls on the same detail', async
     'equivalent',
     'changed lot',
     'changed agent',
+    'changed during route check',
     'takeover'
   ]) {
     const { context } = createContentHarness();
@@ -93,7 +94,28 @@ test('a detail Lot notice follows equivalent controls on the same detail', async
     });
     const original = noticeButton;
     const oldListener = listener;
-    assert.doesNotMatch(slot.innerHTML, /choose Delete in Panorama/);
+    assert.match(slot.innerHTML, /vl-toast info persistent show/);
+    assert.match(slot.innerHTML, /data-delete-detail>Delete</);
+    assert.doesNotMatch(slot.innerHTML, /Dismiss|choose Delete in Panorama/);
+    if (change === 'changed during route check') {
+      const checking = Promise.withResolvers();
+      const route = Promise.withResolvers();
+      context.checkPanoramaScannerRoute = () => {
+        checking.resolve();
+        return route.promise;
+      };
+      await listener({ currentTarget: original, isTrusted: false });
+      assert.deepEqual(clicks, []);
+      const pending = listener({ currentTarget: original, isTrusted: true });
+      await checking.promise;
+      assert.deepEqual(clicks, []);
+      select = { value: 'replacement' };
+      route.resolve(true);
+      await pending;
+      assert.deepEqual(clicks, []);
+      assert.equal(original.textContent, 'Use Delete in Panorama');
+      continue;
+    }
     if (change === 'equivalent') {
       native = { click: () => clicks.push('replacement') };
       select = { value: 'original' };

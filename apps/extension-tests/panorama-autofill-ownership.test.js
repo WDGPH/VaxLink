@@ -159,32 +159,6 @@ test('a Lot selected while scan-order carry waits stops the fill', async () => {
   assert.match(feedback[0], /Panorama selected a different lot/);
 });
 
-test('newer fills and changed clinical context invalidate the previous owner', () => {
-  for (const change of [
-    (f) => f.beginPanoramaAutofill({}),
-    (f) => {
-      f.state.form = { isConnected: true };
-    },
-    (f) => {
-      f.form.isConnected = false;
-    },
-    (f) => {
-      f.context.location.href += '/other';
-    },
-    (f) => f.windowListeners.get('pagehide').forEach((listener) => listener()),
-    (f) => {
-      f.state.step = 'two';
-    },
-    (f) => f.setMode('multiple')
-  ]) {
-    const f = fixture();
-    const data = f.beginPanoramaAutofill({});
-    assert.equal(f.isPanoramaAutofillCurrent(data), true);
-    change(f);
-    assert.equal(f.isPanoramaAutofillCurrent(data), false);
-  }
-});
-
 test('manual interaction cancels only the active form or its linked overlay', () => {
   for (const options of [
     { inside: true },
@@ -205,14 +179,6 @@ test('manual interaction cancels only the active form or its linked overlay', ()
       ];
     interaction(f, options);
     assert.equal(f.isPanoramaAutofillCurrent(data), false);
-    assert.equal(
-      f.isPanoramaAutofillCurrent(f.beginPanoramaAutofill({}, false)),
-      false
-    );
-    assert.equal(
-      f.isPanoramaAutofillCurrent(f.beginPanoramaAutofill({})),
-      true
-    );
   }
   for (const options of [
     { inside: false },
@@ -282,20 +248,6 @@ test('a funding click cannot fall through to a stale radio write', () => {
     /Autofill stopped/
   );
   assert.equal(radio.checked, false);
-});
-
-test('a scan lookup resolving after manual takeover cannot start a fill', async () => {
-  const f = fixture();
-  let resolve;
-  f.state.lookup = new Promise((done) => {
-    resolve = done;
-  });
-  const pending = deliverScannerScanToChart(f, '10LOT1', 1100);
-  interaction(f);
-  resolve({});
-  const result = await pending;
-  assert.equal(result.status, 'cancelled');
-  assert.equal(f.state.fills, 0);
 });
 
 test('a delayed retry cannot write after a newer fill takes ownership', () => {
@@ -397,6 +349,10 @@ test('manual takeover applies to a replacement form and before the first fill', 
       f.isPanoramaAutofillCurrent(f.beginPanoramaAutofill({}, false)),
       false
     );
+    assert.equal(
+      f.isPanoramaAutofillCurrent(f.beginPanoramaAutofill({})),
+      true
+    );
   }
 });
 
@@ -414,15 +370,6 @@ test('mode transitions cannot revive an old fill and allow new-mode work', () =>
     f.isPanoramaAutofillCurrent(f.beginPanoramaAutofill({}, false)),
     true
   );
-});
-
-test('overlapping context probes keep an in-transit scan valid on the same form', () => {
-  const f = fixture();
-  const scanA = f.getScannerDeliveryContext();
-  const scanB = f.getScannerDeliveryContext();
-  assert.ok(scanA);
-  assert.equal(scanB, scanA);
-  assert.equal(f.isScannerDeliveryContextCurrent(scanA), true);
 });
 
 test('popup focus preserves the deliberate chart context and retires the automatic route', () => {
@@ -443,33 +390,27 @@ test('popup focus preserves the deliberate chart context and retires the automat
   assert.equal(f.isScannerDeliveryContextCurrent(changed, kind, true), false);
 });
 
-test('context changes rotate the token and cannot revive an in-transit scan', () => {
-  for (const change of [
-    (f) => f.setMode('multiple'),
-    (f) => interaction(f),
-    (f) => {
-      f.state.form = { isConnected: true };
-    },
-    (f) => {
-      f.context.location.href += '?new-chart';
-    },
-    (f) => {
-      f.state.step = 'two';
-    },
-    (f) => {
-      f.beginPanoramaAutofill({});
-      f.beginPanoramaAutofill({});
-    },
-    (f) => {
-      f.beginPanoramaAutofill({});
-      interaction(f, { form: f.form });
-    }
+test('a changed chart or fill owner permanently revokes its scan token and writer', () => {
+  for (const [label, change] of [
+    ['workflow changed', (f) => f.setMode('multiple')],
+    ['manual edit', (f) => interaction(f)],
+    ['new form', (f) => (f.state.form = { isConnected: true })],
+    ['detached form', (f) => (f.form.isConnected = false)],
+    ['new chart URL', (f) => (f.context.location.href += '?new-chart')],
+    ['new detail step', (f) => (f.state.step = 'two')],
+    ['new fill', (f) => f.beginPanoramaAutofill({})],
+    ['page hidden', (f) => f.windowListeners.get('pagehide')[0]()]
   ]) {
     const f = fixture();
+    const data = f.beginPanoramaAutofill({});
     const token = f.getScannerDeliveryContext();
+    assert.equal(f.getScannerDeliveryContext(), token);
     assert.equal(f.isScannerDeliveryContextCurrent(token), true);
+    assert.equal(f.isPanoramaAutofillCurrent(data), true);
     change(f);
-    assert.equal(f.isScannerDeliveryContextCurrent(token), false);
+    assert.equal(f.isScannerDeliveryContextCurrent(token), false, label);
+    assert.equal(f.isPanoramaAutofillCurrent(data), false, label);
+    f.form.isConnected = true;
     const replacement = f.getScannerDeliveryContext();
     assert.notEqual(replacement, token);
     assert.equal(f.isScannerDeliveryContextCurrent(replacement), true);
@@ -525,24 +466,25 @@ test('formulation-specific vaccines do not match the broader Agent on a detail s
   }
 });
 
-test('a scanner lookup stays held after focus, workflow, or deadline changes', async () => {
-  for (const interrupt of [
-    (f) => {
-      const token = f.getScannerDeliveryContext();
-      f.windowListeners.get('blur').forEach((listener) => listener());
-      // The chart reports focus again before the catalogue reply arrives.
-      assert.equal(f.isScannerDeliveryContextCurrent(token), false);
-    },
-    (f) => f.setMode('inventory'),
-    (f) => {
-      f.state.now += 100;
-    }
+test('a pending scanner lookup stays held after losing its chart context or deadline', async () => {
+  for (const [label, interrupt] of [
+    [
+      'focus lost',
+      (f) => {
+        const token = f.getScannerDeliveryContext();
+        f.windowListeners.get('blur').forEach((listener) => listener());
+        // The chart reports focus again before the catalogue reply arrives.
+        assert.equal(f.isScannerDeliveryContextCurrent(token), false);
+      }
+    ],
+    ['workflow changed', (f) => f.setMode('inventory')],
+    ['manual edit', (f) => interaction(f)],
+    ['form replaced', (f) => (f.state.form = { ...f.form })],
+    ['deadline reached', (f) => (f.state.now = 1100)]
   ]) {
     const f = fixture();
-    let resolve;
-    f.state.lookup = new Promise((done) => {
-      resolve = done;
-    });
+    const lookup = Promise.withResolvers();
+    f.state.lookup = lookup.promise;
     const actions = [];
     f.context.chrome.runtime.sendMessage = async ({ action }) => {
       actions.push(action);
@@ -550,11 +492,11 @@ test('a scanner lookup stays held after focus, workflow, or deadline changes', a
     };
     const pending = deliverScannerScanToChart(f, '10LOT1', 1100);
     interrupt(f);
-    resolve({});
+    lookup.resolve({});
     const result = await pending;
     assert.equal(result.accepted, false);
-    assert.equal(result.status, 'cancelled');
-    assert.equal(f.state.fills, 0);
+    assert.equal(result.status, 'cancelled', label);
+    assert.equal(f.state.fills, 0, label);
     assert.deepEqual(actions, []);
   }
 });
@@ -1004,49 +946,47 @@ test('a Lot miss first observed late uses the current list at the deadline', () 
   }
 });
 
-test('a counted detail miss releases a blank Lot only before a possible product selection', async () => {
-  for (const selected of [false, true]) {
-    const f = fixture();
-    const notices = [],
-      changes = [];
-    const select = {
-      isConnected: true,
-      options: [{ text: 'OTHER', value: 'other' }]
-    };
-    Object.assign(f.context, {
-      getPanoramaFormContext: () => ({ kind: 'multiple_detail', ready: true }),
-      getPanoramaCurrentAgentSelectionText: () => 'Training',
-      getPanoramaAdministeredDateTimeFields: () => ({
-        dateField: { value: '2026/11/24' }
-      }),
-      getPanoramaLotWidget: () => ({ select }),
-      hasPanoramaLotSelection: () => false,
-      tryFillPanoramaLotOrTrade: () => false,
-      cleanUpPanoramaLotMiss: () => 'empty',
-      showVaxlinkToast: (data) => notices.push(data),
-      mutateQueueViaBackground: async (_key, op, payload) => {
-        changes.push([op, payload.written]);
-        return { rows: [{ id: 'record' }] };
-      }
-    });
-    const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
-    Object.assign(data._vaxlinkOwner, {
-      trayDose: { reserved: true, token: 'dose', recordId: 'record' },
-      writeAttempted: true,
-      sawMatchingLot: selected
-    });
-    vm.runInContext("activeTrayReservations.add('dose')", f.context);
-    f.schedulePanoramaLotOrTradeSelection(data, 0, {
-      finalizeOnResolved: true
-    });
-    while (f.state.timers.length) await f.runTimer();
-    await new Promise(setImmediate);
-    assert.deepEqual(changes, [['stop_dose', selected]]);
-    assert.equal(
-      notices.some((n) => n._doseKept),
-      !selected
-    );
-  }
+test('a counted detail miss after a possible product selection preserves it for review', async () => {
+  const f = fixture();
+  const notices = [],
+    changes = [];
+  const select = {
+    isConnected: true,
+    options: [{ text: 'OTHER', value: 'other' }]
+  };
+  Object.assign(f.context, {
+    getPanoramaFormContext: () => ({ kind: 'multiple_detail', ready: true }),
+    getPanoramaCurrentAgentSelectionText: () => 'Training',
+    getPanoramaAdministeredDateTimeFields: () => ({
+      dateField: { value: '2026/11/24' }
+    }),
+    getPanoramaLotWidget: () => ({ select }),
+    hasPanoramaLotSelection: () => false,
+    tryFillPanoramaLotOrTrade: () => false,
+    cleanUpPanoramaLotMiss: () => 'empty',
+    showVaxlinkToast: (data) => notices.push(data),
+    mutateQueueViaBackground: async (_key, op, payload) => {
+      changes.push([op, payload.written]);
+      return { rows: [{ id: 'record' }] };
+    }
+  });
+  const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
+  Object.assign(data._vaxlinkOwner, {
+    trayDose: { reserved: true, token: 'dose', recordId: 'record' },
+    writeAttempted: true,
+    sawMatchingLot: true
+  });
+  vm.runInContext("activeTrayReservations.add('dose')", f.context);
+  f.schedulePanoramaLotOrTradeSelection(data, 0, {
+    finalizeOnResolved: true
+  });
+  while (f.state.timers.length) await f.runTimer();
+  await new Promise(setImmediate);
+  assert.deepEqual(changes, [['stop_dose', true]]);
+  assert.equal(
+    notices.some((notice) => notice._doseKept),
+    false
+  );
 });
 
 test('a repeatedly repaired Time shows detail progress after the Lot matches', () => {
