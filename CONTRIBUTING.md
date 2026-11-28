@@ -138,7 +138,7 @@ npx playwright-core install chromium
 npm run test:browser
 ```
 
-The browser check loads the unpacked extension in a new profile and serves a local chart on the Training address. It exercises a repeated scan, a wrong default Lot, Delete, a delayed replacement control, and leaving the chart. The worker receives sample barcode text and an active workstation state. Physical scanner acceptance and reconciling a record saved in Panorama are covered in `docs/scanner-acceptance.md`.
+The browser checks load the unpacked extension in fresh profiles. The popup check holds the scanner status reply while staff select Inventory. The chart checks serve a local chart on the Training address and exercise a repeated scan, a wrong default Lot, Delete, a delayed replacement control, and leaving the chart. The worker receives sample barcode text and an active workstation state. Physical scanner acceptance and reconciling a record saved in Panorama are covered in `docs/scanner-acceptance.md`.
 
 To check a packaged build, extract the Alpha ZIP and set `VAXLINK_EXTENSION_DIR` to the folder containing its manifest before running `npm run test:browser`. Extension CI runs this check against the Alpha ZIP it produces.
 

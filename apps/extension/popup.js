@@ -75,7 +75,10 @@ let inventoryQueueCount;
 let multipleInjectManager;
 let inventoryManager;
 let activeMode = 'immunization';
+let workflowChosen = false;
+let panelChosen = false;
 let scannerStatusSnapshot = normalizeScannerStatusSnapshot(null);
+let scannerStatusRequest = 0;
 let scannerCaptureError = false;
 const HELD_SCANS_KEY = 'vaxlink_pending_scan_inbox_v1';
 
@@ -155,38 +158,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     exportFilenamePrefix: 'vaxlink-inventory'
   });
 
-  await Promise.all([multipleInjectManager.load(), inventoryManager.load()]);
-  bindTrayTransfer(moveToInventory, multipleInjectManager, 'Inventory');
-  bindTrayTransfer(moveToImmunization, inventoryManager, 'Immunization');
-  await loadWorkflowMode();
   refreshRecentActivity = setupRecentActivityControls(carrySupportPage);
-  await loadSettingsPanelState();
-  await loadAutofillSettings();
-  await loadAnalyticsSummary();
-  await loadScannerStatus();
-  logAnalyticsEvent('popup_open', { workflow: activeMode, source: 'popup' });
-  chrome.runtime.onMessage.addListener(handleRuntimeMessage);
-  chrome.storage.onChanged.addListener(handlePopupStorageChanged);
-
-  for (const id of ['immunizationTrayMenu', 'inventoryTrayMenu']) {
-    const menu = document.getElementById(id);
-    if (!menu) continue;
-    const summary = menu.querySelector('summary');
-    menu.addEventListener('click', (event) => {
-      if (event.target.closest('button')) {
-        if (menu.contains(document.activeElement)) summary.focus();
-        menu.open = false;
-      }
-    });
-    menu.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && menu.open) {
-        event.preventDefault();
-        menu.open = false;
-        summary.focus();
-      }
-    });
-  }
-
+  // Navigation is available while the saved trays and preferences load.
   if (immunizationModeBtn) {
     immunizationModeBtn.addEventListener('click', () =>
       setActiveMode('immunization')
@@ -238,6 +211,41 @@ document.addEventListener('DOMContentLoaded', async () => {
           : document.getElementById('inventoryEntryToggleBtn');
       target?.focus();
     });
+
+  const preferencesReady = Promise.all([
+    loadWorkflowMode(),
+    loadSettingsPanelState()
+  ]);
+  await Promise.all([multipleInjectManager.load(), inventoryManager.load()]);
+  bindTrayTransfer(moveToInventory, multipleInjectManager, 'Inventory');
+  bindTrayTransfer(moveToImmunization, inventoryManager, 'Immunization');
+  await preferencesReady;
+  await loadAutofillSettings();
+  await loadAnalyticsSummary();
+  await loadScannerStatus();
+  logAnalyticsEvent('popup_open', { workflow: activeMode, source: 'popup' });
+  chrome.runtime.onMessage.addListener(handleRuntimeMessage);
+  chrome.storage.onChanged.addListener(handlePopupStorageChanged);
+
+  for (const id of ['immunizationTrayMenu', 'inventoryTrayMenu']) {
+    const menu = document.getElementById(id);
+    if (!menu) continue;
+    const summary = menu.querySelector('summary');
+    menu.addEventListener('click', (event) => {
+      if (event.target.closest('button')) {
+        if (menu.contains(document.activeElement)) summary.focus();
+        menu.open = false;
+      }
+    });
+    menu.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && menu.open) {
+        event.preventDefault();
+        menu.open = false;
+        summary.focus();
+      }
+    });
+  }
+
   bindAutofillSettings();
   document
     .getElementById('acknowledgeScannerErrorBtn')
@@ -355,6 +363,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 function handleRuntimeMessage(request) {
   if (request?.action === SCANNER_DAEMON_ACTIONS.STATUS_CHANGED) {
+    scannerStatusRequest += 1;
     applyScannerStatus(request.status);
     return false;
   }
@@ -401,10 +410,12 @@ function renderMultipleModeCount(count) {
 }
 
 async function loadScannerStatus() {
+  const request = ++scannerStatusRequest;
   try {
     const response = await sendRuntimeMessage({
       action: SCANNER_DAEMON_ACTIONS.GET_STATUS
     });
+    if (request !== scannerStatusRequest) return;
     if (response && response.success && response.status) {
       scannerCaptureError = response.captureError === true;
       applyScannerStatus(response.status);
@@ -413,7 +424,7 @@ async function loadScannerStatus() {
   } catch (_) {
     // Leave the last known UI in place if the daemon status is temporarily unavailable.
   }
-  renderScannerStatusUi();
+  if (request === scannerStatusRequest) renderScannerStatusUi();
 }
 
 function applyScannerStatus(status) {
@@ -438,15 +449,17 @@ function renderScannerStatusUi() {
 }
 
 async function loadSettingsPanelState() {
-  try {
-    const stored = await getLocalStorage([SETTINGS_PANEL_OPEN_KEY]);
-    applyPopupPanel(stored[SETTINGS_PANEL_OPEN_KEY] ? 'settings' : 'workflow');
-  } catch (_) {
-    applyPopupPanel('workflow');
-  }
+  const stored = await getLocalStorage([SETTINGS_PANEL_OPEN_KEY]).catch(
+    () => null
+  );
+  if (!panelChosen && !workflowChosen)
+    applyPopupPanel(
+      stored?.[SETTINGS_PANEL_OPEN_KEY] ? 'settings' : 'workflow'
+    );
 }
 
 async function setPopupPanel(panel) {
+  panelChosen = true;
   applyPopupPanel(panel);
   if (panel !== 'workflow') document.getElementById('closePanelBtn')?.focus();
   try {
@@ -492,25 +505,33 @@ function applyPopupPanel(panel) {
   );
 }
 
-// Each old combined switch remains the default until its fields are set separately.
 async function loadWorkflowMode() {
+  const stored = await getLocalStorage([
+    WORKFLOW_MODE_KEY,
+    LEGACY_POPUP_MODE_KEY
+  ]).catch(() => null);
+  if (!workflowChosen) applyWorkflowMode(normalizeWorkflowMode(stored));
+}
+
+async function setActiveMode(mode) {
+  workflowChosen = true;
+  const previousMode = activeMode;
+  applyWorkflowMode(mode);
   try {
-    const stored = await getLocalStorage([
-      WORKFLOW_MODE_KEY,
-      LEGACY_POPUP_MODE_KEY
-    ]);
-    await setActiveMode(normalizeWorkflowMode(stored), {
-      persist: false,
-      track: false
-    });
+    await setLocalStorage({ [WORKFLOW_MODE_KEY]: mode });
   } catch (_) {
-    await setActiveMode('immunization', { persist: false, track: false });
+    return;
+  }
+  if (previousMode !== mode) {
+    logAnalyticsEvent('workflow_mode_set', {
+      workflow: mode,
+      source: 'popup_tab'
+    });
   }
 }
 
-async function setActiveMode(mode, options = {}) {
-  const previousMode = activeMode;
-  activeMode = mode === 'inventory' ? 'inventory' : 'immunization';
+function applyWorkflowMode(mode) {
+  activeMode = mode;
   toggleModeButton(immunizationModeBtn, activeMode === 'immunization');
   toggleModeButton(inventoryModeBtn, activeMode === 'inventory');
   if (multipleModeSection)
@@ -518,16 +539,6 @@ async function setActiveMode(mode, options = {}) {
   if (inventoryModeSection)
     inventoryModeSection.hidden = activeMode !== 'inventory';
   renderScannerStatusUi();
-
-  if (options.persist !== false) {
-    await setLocalStorage({ [WORKFLOW_MODE_KEY]: activeMode });
-  }
-  if (options.track !== false && previousMode !== activeMode) {
-    logAnalyticsEvent('workflow_mode_set', {
-      workflow: activeMode,
-      source: 'popup_tab'
-    });
-  }
 }
 
 function toggleModeButton(button, isActive) {

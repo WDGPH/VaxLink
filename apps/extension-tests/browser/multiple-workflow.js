@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { openExtensionProfile } from './extension.js';
 import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
 import {
   agents,
@@ -14,9 +13,6 @@ import {
 
 const url =
   'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/workflow';
-const extension =
-  process.env.VAXLINK_EXTENSION_DIR ||
-  fileURLToPath(new URL('../../extension', import.meta.url));
 
 async function until(description, read) {
   const deadline = Date.now() + 15000;
@@ -130,16 +126,7 @@ for (const scenario of ['ordered', 'reordered', 'leave chart']) {
       : `keep a grid scan, clear the wrong Lot, delete it and fill the following dose (${scenario})`,
     { timeout: 90_000 },
     async (t) => {
-      const context = await chromium.launchPersistentContext('', {
-        channel: 'chromium',
-        headless: true,
-        args: [
-          '--disable-extensions-except=' + extension,
-          '--load-extension=' + extension,
-          '--disable-background-networking',
-          '--host-resolver-rules=MAP * ~NOTFOUND'
-        ]
-      });
+      const context = await openExtensionProfile();
       t.after(() => context.close());
       const worker =
         context.serviceWorkers()[0] ||
