@@ -16,6 +16,7 @@ test('confirmed Delete archives only the exact unused scan', async () => {
   for (const outcome of [
     'reordered',
     'reordered notice',
+    'reordered obsolete page',
     'ordered wrong default',
     'ordered wrong default with repeated identity',
     'ordered wrong default without release proof',
@@ -34,7 +35,7 @@ test('confirmed Delete archives only the exact unused scan', async () => {
     const sender = {
       id: 'vaxlink-test',
       frameId: 0,
-      documentId: 'synthetic-chart',
+      documentId: 'sample-chart',
       url: tab.url,
       tab
     };
@@ -144,14 +145,11 @@ test('confirmed Delete archives only the exact unused scan', async () => {
     const outgoing = { index: '0', agent: 'mmr', date };
     const kept = { index: '1', agent: 'hpv', date };
     const rows = outcome === 'one detail' ? [outgoing] : [outgoing, kept];
-    const handoff = {
-      rows,
-      deletedRows: [],
-      form,
-      url: tab.url,
-      step: 1,
-      observer: { disconnect() {} }
+    context.MutationObserver = class {
+      observe() {}
+      disconnect() {}
     };
+    const handoff = context.beginMultipleSession({ rows, form, step: 1 });
     const missSlot = {
       innerHTML: '<div data-vl-lot-miss></div>',
       replaceChildren() {
@@ -167,7 +165,6 @@ test('confirmed Delete archives only the exact unused scan', async () => {
     Object.assign(context, { handoff, token, missSlot });
     vm.runInContext(
       `
-      gridDetailHandoff = handoff;
       toastCarrySlot = missSlot;
       activeTrayReservations.add(token);
       toastSkippedDoseSlot = { replaceChildren(child) { this.firstElementChild = child; } };
@@ -284,8 +281,8 @@ test('confirmed Delete archives only the exact unused scan', async () => {
         continue;
       }
       assert.equal(clicks, 1, outcome);
-    } else context.startGridHandoff({ isTrusted: true, target: button });
-    await context.advanceGridHandoff();
+    } else context.handleMultipleFormClick({ isTrusted: true, target: button });
+    await context.observeMultipleSession();
     assert.equal(
       worker.storageData.has(recent),
       false,
@@ -295,14 +292,30 @@ test('confirmed Delete archives only the exact unused scan', async () => {
     assert.ok(missSlot.querySelector('[data-vl-lot-miss]'), outcome);
     position = nonterminal ? '2-of-2' : '';
     if (ordered) {
-      await context.advanceGridHandoff();
+      await context.observeMultipleSession();
       assert.equal(handoff.navigation.resolved, undefined, 'counter alone');
       assert.equal(worker.storageData.has(recent), false, 'counter alone');
       if (outcome.endsWith('with changed route'))
         context.checkPanoramaScannerRoute = async () => false;
     }
     select = {};
-    await context.advanceGridHandoff();
+    if (outcome === 'reordered obsolete page') {
+      const routeStarted = Promise.withResolvers();
+      const routeCheck = Promise.withResolvers();
+      const checkRoute = context.checkPanoramaScannerRoute;
+      context.checkPanoramaScannerRoute = async (delivery) => {
+        routeStarted.resolve();
+        await routeCheck.promise;
+        return checkRoute(delivery);
+      };
+      await context.observeMultipleSession();
+      await routeStarted.promise;
+      // Change the visible detail before the observer processes the new page.
+      position = '1-of-2';
+      routeCheck.resolve();
+    } else {
+      await context.observeMultipleSession();
+    }
     await new Promise(setImmediate);
     assert.equal(
       !!missSlot.querySelector('[data-vl-lot-miss]'),
@@ -313,6 +326,7 @@ test('confirmed Delete archives only the exact unused scan', async () => {
     const removed =
       outcome !== 'wrong form' &&
       outcome !== 'stale date' &&
+      outcome !== 'reordered obsolete page' &&
       !outcome.endsWith('with repeated identity') &&
       !outcome.endsWith('without release proof') &&
       !outcome.endsWith('with changed route');

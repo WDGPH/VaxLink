@@ -19,42 +19,10 @@ function getQueueStorageKeyForWorkflow(mode) {
   return '';
 }
 
-function getPositiveInt(value, fallback = null) {
-  if (value === null || value === undefined || value === '') return fallback;
-  const parsed = Number.parseInt(String(value).trim(), 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
-function mergeVaccineInfoIntoParsed(parsed, vaccineInfo) {
-  if (!parsed || !vaccineInfo) return;
-  parsed.nvc_lot_matched = true;
-  parsed.tradename = vaccineInfo.tradename;
-  parsed.generic_name = vaccineInfo.generic_name;
-  parsed.disease = vaccineInfo.disease;
-  parsed.antigen = vaccineInfo.antigen;
-  parsed.manufacturer = vaccineInfo.manufacturer;
-  parsed.nvc_lot_expiry = vaccineInfo.lot_expiry;
-  parsed.din = vaccineInfo.din;
-  parsed.route = vaccineInfo.route;
-  parsed.strength = vaccineInfo.strength;
-  parsed.dose_value = vaccineInfo.dose_value;
-  parsed.dose_unit = vaccineInfo.dose_unit;
-  parsed.drug_code = vaccineInfo.din;
-  parsed.nvc_override = vaccineInfo.nvc_override || null;
-  parsed.name =
-    vaccineInfo.generic_name || vaccineInfo.tradename || vaccineInfo.din;
-
-  if (!parsed.lot && vaccineInfo.lot_number) {
-    parsed.lot = vaccineInfo.lot_number;
-  }
-  if (!parsed.expiry && vaccineInfo.lot_expiry) {
-    parsed.expiry = vaccineInfo.lot_expiry || parsed.expiry;
-  }
-}
-
 function buildQueueRecordFromParsed(data, rawBarcode, context = {}) {
-  const totalDoses = getPositiveInt(data.total_doses, null);
-  const fallbackDose = getPositiveInt(totalDoses, null);
+  const { queueRecordVaccineFields } = globalThis.VaxLinkScanData;
+  const { positiveDoseCount } = globalThis.VaxLinkTrayDoses;
+  const totalDoses = positiveDoseCount(data.total_doses);
   const inventoryExpiry =
     data.inventory_expiry || data.expiry || data.nvc_lot_expiry || '';
   const expiryStatus =
@@ -70,34 +38,16 @@ function buildQueueRecordFromParsed(data, rawBarcode, context = {}) {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     scanned_at: data.scanned_at || new Date().toISOString(),
     raw_barcode: rawBarcode || '',
-    name: data.name || data.generic_name || data.tradename || data.din || '',
-    tradename: data.tradename || '',
-    generic_name: data.generic_name || '',
-    disease: data.disease || '',
-    antigen: data.antigen || '',
-    manufacturer: data.manufacturer || '',
-    gtin: data.gtin || '',
-    lot: data.lot || '',
-    serial: data.serial || '',
+    ...queueRecordVaccineFields(data, data.din),
     barcode_expiry: barcodeExpiry,
     inventory_expiry: inventoryExpiry,
     nvc_lot_expiry: data.nvc_lot_expiry || '',
     expiry_flag: expiryStatus.flag || '',
     expiry_days_remaining: expiryStatus.daysRemaining ?? '',
     expiry_source: expirySource,
-    route: data.route || '',
-    strength: data.strength || '',
-    dose_value: data.dose_value || '',
-    dose_unit: data.dose_unit || '',
     total_doses: totalDoses,
-    remaining_doses: getPositiveInt(data.remaining_doses, fallbackDose),
-    dose_tracking: data.dose_tracking || 'manual',
-    din: data.din || '',
-    drug_code: data.drug_code || data.din || '',
-    lookup_error: data.lookup_error || '',
-    lookup_error_category: data.lookup_error_category || '',
-    nvc_catalogue_version: data.nvc_catalogue_version || '',
-    nvc_lot_matched: data.nvc_lot_matched === true,
+    remaining_doses:
+      positiveDoseCount(data.remaining_doses) ?? positiveDoseCount(totalDoses),
     ...context
   };
 }
@@ -143,14 +93,7 @@ async function prepareScannerQueueRecord(scan, mode, options) {
       gtin: parsed.gtin,
       waitForDownload: immunization && options.reviewOnly !== true
     });
-    parsed.nvc_catalogue_version = vaccineInfo.catalogueVersion;
-    if (!vaccineInfo.error) {
-      mergeVaccineInfoIntoParsed(parsed, vaccineInfo);
-    } else {
-      parsed.lookup_error = vaccineInfo.error;
-      parsed.lookup_error_category = vaccineInfo.errorCategory;
-      parsed.nvc_lot_expiry = vaccineInfo.lot_expiry;
-    }
+    globalThis.VaxLinkScanData.applyScannerLookup(parsed, vaccineInfo);
   }
 
   const draft = buildQueueRecordFromParsed(

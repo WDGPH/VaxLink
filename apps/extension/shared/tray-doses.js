@@ -47,6 +47,7 @@
   }
 
   globalThis.VaxLinkTrayDoses = Object.freeze({
+    positiveDoseCount,
     getTrayRemainingDoses,
     trayDoseNeedsReview,
     getTrayDoseFields,

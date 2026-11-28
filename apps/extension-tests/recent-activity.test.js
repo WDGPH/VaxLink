@@ -838,7 +838,12 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
       vaxlink_workflow_mode_v1: 'single',
       vaxlink_administered_datetime_autofill_v1: false,
       vaxlink_administered_time_autofill_v1: true,
-      vaxlink_grid_scan_autofill_v1: false
+      vaxlink_grid_scan_autofill_v1: false,
+      vaxlink_grid_detail_autofill_v1: null,
+      vaxlink_reason_consent_autofill_v1: false,
+      vaxlink_reason_autofill_v1: null,
+      vaxlink_consent_autofill_v1: true,
+      vaxlink_auto_resolve_funding_v1: false
     },
     tabs: [{ id: 4, active: true, url: chartUrl }],
     tabResponse: {
@@ -878,12 +883,16 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
     gridAutofill: false
   });
   assert.equal(exported.settingsAtExport.workflow, 'inventory');
-  assert.equal(
-    exported.settingsAtExport.autofill.multipleImmunizationsGrid,
-    false
-  );
-  assert.equal(exported.settingsAtExport.autofill.administrationDate, false);
-  assert.equal(exported.settingsAtExport.autofill.administrationTime, true);
+  assert.deepEqual(structuredClone(exported.settingsAtExport.autofill), {
+    singleImmunization: true,
+    multipleImmunizationsGrid: false,
+    multipleImmunizationsDetails: true,
+    administrationDate: false,
+    administrationTime: true,
+    routineReason: false,
+    consentObtained: true,
+    autoResolveFunding: false
+  });
   assert.doesNotMatch(JSON.stringify(exported.rows), /TRAINING|ehealthontario/);
 });
 

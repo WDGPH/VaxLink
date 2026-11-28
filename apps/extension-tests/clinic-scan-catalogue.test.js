@@ -7,7 +7,7 @@ import {
   createContentHarness,
   extractCatalogueLots,
   loadNvcBundle,
-  makeSyntheticGtin14
+  makeSampleGtin14
 } from './helpers/clinic-sim.js';
 
 const bundle = loadNvcBundle();
@@ -53,7 +53,7 @@ test(
     const failures = [];
     for (const { lotNumber, expiryIso, tradenameRefs } of lots.values()) {
       const barcode = {
-        gtin: makeSyntheticGtin14(7),
+        gtin: makeSampleGtin14(7),
         expiryIso,
         lot: lotNumber
       };

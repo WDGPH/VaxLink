@@ -49,12 +49,9 @@ function fixture() {
     },
     isHandsFreeSupportedPage: () => true,
     handleVaxlinkCommand: () => false,
-    parseGS1BarcodeFromScanner: () => ({ lot: 'LOT1' }),
     lookupVaccineInfoByLot: () => state.lookup,
-    mergeVaccineInfoIntoParsed: () => {},
     getExpiryStatus: () => ({ flag: 'valid' }),
     logAnalyticsEvent: () => {},
-    vlog: () => {},
     playAudioCue: () => {},
     autoFillPanorama: () => {
       state.fills++;
@@ -153,7 +150,7 @@ test('a Lot selected while scan-order carry waits stops the fill', async () => {
   data._vaxlinkOwner.gridDetail = { scanOrder: true };
   f.context.showCarryProblem = (message) => feedback.push(message);
   f.schedulePanoramaLotOrTradeSelection(data);
-  f.context.readGridDetailLotEvidence = () => 'conflicting_selection';
+  f.context.readMultipleLot = () => ({ nativeOptions: [], displayed: 'OTHER' });
 
   await f.runTimer();
 
@@ -293,7 +290,7 @@ test('a scan lookup resolving after manual takeover cannot start a fill', async 
   f.state.lookup = new Promise((done) => {
     resolve = done;
   });
-  const pending = deliverScannerScanToChart(f, 'scan', 1100);
+  const pending = deliverScannerScanToChart(f, '10LOT1', 1100);
   interaction(f);
   resolve({});
   const result = await pending;
@@ -551,7 +548,7 @@ test('a scanner lookup stays held after focus, workflow, or deadline changes', a
       actions.push(action);
       return { success: true };
     };
-    const pending = deliverScannerScanToChart(f, 'scan', 1100);
+    const pending = deliverScannerScanToChart(f, '10LOT1', 1100);
     interrupt(f);
     resolve({});
     const result = await pending;

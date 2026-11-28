@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 
 import {
   createBackgroundHarness,
@@ -19,30 +18,14 @@ const PANORAMA_HOSTS = [
   TRAINING_HOST
 ];
 
-// Evaluate the actual runtime predicates, not a copy of their matching logic.
-function loadPredicate(file, name, globals = {}) {
-  const source = readFileSync(new URL(file, extension), 'utf8');
-  const definition = source.match(
-    new RegExp(`^function ${name}\\([^]*?^}`, 'm')
-  );
-  assert.ok(definition, `Missing runtime predicate: ${name}`);
-  return vm.runInNewContext(`(${definition[0]})`, { URL, ...globals });
-}
-
-const supportsChart = loadPredicate('background.js', 'isSupportedChartUrl');
-
 function pagePredicates(url, { iframe = false } = {}) {
-  const window = { location: new URL(url) };
-  window.self = window;
-  window.top = iframe ? {} : window;
-  return {
-    handsFree: loadPredicate('content.js', 'isHandsFreeSupportedPage', {
-      window
-    })(),
-    panoramaHud: loadPredicate('content.js', 'isPanoramaRecordImmsPage', {
-      window
-    })()
-  };
+  const { context } = createContentHarness({ location: new URL(url) });
+  if (iframe) context.window.top = {};
+  return [
+    context.isSupportedChartUrl(url),
+    context.isHandsFreeSupportedPage(),
+    context.isPanoramaRecordImmsPage()
+  ];
 }
 
 test('manifest limits page integration to Panorama immunization entry paths', () => {
@@ -69,7 +52,7 @@ test('manifest limits page integration to Panorama immunization entry paths', ()
   }
 });
 
-test('runtime gates recognize supported URLs and preserve the hands-free frame boundary', () => {
+test('chart entry checks recognize supported URLs and preserve the hands-free frame boundary', () => {
   // Expected columns: scanner routing, hands-free, Panorama HUD.
   const cases = [
     ...PANORAMA_HOSTS.flatMap((host) =>
@@ -99,9 +82,8 @@ test('runtime gates recognize supported URLs and preserve the hands-free frame b
     ].map((url) => [url, [false, false, false]])
   ];
   for (const [url, expected, iframe = false] of cases) {
-    const { handsFree, panoramaHud } = pagePredicates(url, { iframe });
     assert.deepEqual(
-      [supportsChart(url), handsFree, panoramaHud],
+      pagePredicates(url, { iframe }),
       expected,
       `${url} (iframe=${iframe})`
     );

@@ -6,262 +6,130 @@ import {
   createContentHarness,
   makeTestNvcBundle
 } from './helpers/clinic-sim.js';
+import { fixture, id, shown } from './helpers/panorama-lot-fixture.js';
 
-const id =
-  'recordImmsForm:immsDetailssection_LotInfo:lotNumberSelect:selectOneMenu';
-const shown = () => ({ width: 100, height: 20 });
-
-function fixture(browserWindow) {
-  const state = {
-    controls: [],
-    funding: [],
-    trade: [],
-    nodes: new Map(),
-    extraPanels: [],
-    step: 'first'
-  };
-  const form = {
-    isConnected: true,
-    querySelectorAll(selector) {
-      if (selector.includes('LotInfo:lotNumberSelect:')) return state.controls;
-      if (selector.includes('createImms_tradenameinput:')) return state.trade;
-      if (selector.includes('fundedRadio:selectOneRadio')) return state.funding;
-      return [];
-    },
-    contains: (node) => node?.form === form
-  };
-  class FormEvent {
-    constructor(type) {
-      this.type = type;
-    }
-  }
-  const { context, windowListeners, documentListeners, storageListeners } =
-    createContentHarness({
-      window: browserWindow,
-      MouseEvent: FormEvent,
-      Event: FormEvent,
-      getComputedStyle: () => ({ visibility: 'visible' })
-    });
-  context.window.confirm = () => true;
-  Object.assign(context, {
-    getPanoramaAutofillForm: () => form,
-    getPanoramaFormContext: () => ({ kind: 'provider_single' }),
-    getPanoramaMultiStepIndicatorKey: () => state.step
-  });
-  context.document.getElementById = (id) => state.nodes.get(id);
-  context.document.querySelectorAll = (selector) =>
-    selector.includes('_panel')
-      ? [...state.nodes.values(), ...state.extraPanels].filter((node) =>
-          node.id.endsWith('_panel')
-        )
-      : [];
-  const label = { id: `${id}_label`, form, textContent: 'Select' };
-  state.nodes.set(label.id, label);
-  const run = (lot, options) => {
-    const owner = context.beginPanoramaAutofill({ lot });
-    return context.runPanoramaAutofill(owner, () =>
-      context.tryFillPanoramaLot(lot, options)
-    );
-  };
-  const root = {
-    id,
-    form,
-    contains: (node) => state.controls.includes(node),
-    querySelector: () => null,
-    querySelectorAll: (selector) => (selector.includes('_label') ? [label] : [])
-  };
-
-  function select(text, value = '') {
-    const options = [
-      { text: 'Select', value: '' },
-      { text, value: 'lot-option' }
-    ];
-    return {
-      id: `${id}_input`,
-      tagName: 'SELECT',
-      isConnected: true,
-      options,
-      value,
-      get selectedIndex() {
-        return options.findIndex((option) => option.value === this.value);
-      },
-      focus() {},
-      blur() {},
-      dispatchEvent() {}
-    };
-  }
-
-  function panel(panelId, text) {
-    const item = {
-      isConnected: true,
-      textContent: text,
-      clicks: 0,
-      getAttribute: () => null,
-      getBoundingClientRect: shown,
-      classList: { contains: () => false },
-      dispatchEvent() {},
-      click() {
-        this.clicks++;
-      }
-    };
-    state.nodes.set(panelId, {
-      id: panelId,
-      isConnected: true,
-      contains: (el) => el === item,
-      getBoundingClientRect: shown,
-      querySelectorAll: () => [item]
-    });
-    return item;
-  }
-  return {
-    context,
-    state,
-    select,
-    run,
-    panel,
-    label,
-    root,
-    windowListeners,
-    documentListeners,
-    storageListeners
-  };
-}
-
-test('the last reordered assignment can enter an empty detail after reservation is checked again', () => {
-  const f = fixture();
-  const { context } = f;
-  const field = f.select('OTHER');
-  f.state.controls = [f.root, field];
-  context.getPanoramaCurrentAgentSelectionText = () => 'RSV';
-  context.getPanoramaAdministeredDateTimeFields = () => ({
-    dateField: { value: '2026/11/24' }
-  });
-  const entry = {
-    agent: 'rsv',
-    lot: 'TARGET',
-    date: '2026/11/24',
-    dose: { record: { generic_name: 'RSV' } }
-  };
-  const rows = [
-    { agent: 'rsv', date: entry.date, entry },
-    { agent: 'other' },
-    { agent: 'third' }
-  ];
-  const match = context.identifyGridDetail(
-    { rows },
-    context.getPanoramaAutofillForm(),
-    2,
-    2
-  );
-  assert.equal(match.allowEmptyFinalLot, true);
-  assert.equal(context.matchesGridDetail({ ...entry, ...match }), true);
-  field.value = 'lot-option';
-  assert.equal(context.matchesGridDetail({ ...entry, ...match }), false);
-});
-
-test('scan order can distinguish repeats after Delete when the detail count agrees', () => {
-  const { context, state, root, select } = fixture();
+test('a final reordered assignment may use the Lot search, but a conflicting selection prevents carry', () => {
+  const { context } = createContentHarness();
   const date = '2026/11/24';
-  context.getPanoramaCurrentAgentSelectionText = () => 'MMR';
-  context.getPanoramaAdministeredDateTimeFields = () => ({
-    dateField: { value: date }
-  });
-  const rows = ['SAMPLE-1', 'SAMPLE-2'].map((lot) => ({
-    agent: 'mmr',
+  const row = { agent: 'rsv', date, entry: { lot: 'TARGET' } };
+  const session = { rows: [row, { agent: 'other' }, { agent: 'third' }] };
+  const lot = {
+    canSearchBlankLot: true,
+    nativeOptions: [{ value: 'other', lot: 'OTHER', enabled: true }]
+  };
+
+  const blank = context.matchMultipleDetail(session, {
+    agent: 'RSV',
     date,
-    entry: { lot }
-  }));
-  const field = select('SAMPLE-1');
-  field.options.push({ text: 'SAMPLE-2', value: 'other-lot' });
-  state.controls = [root, field];
-  const form = context.getPanoramaAutofillForm();
-
-  const afterDelete = { rows, deletedRows: [{ agent: 'hb', date }] };
-  const first = context.identifyGridDetail(afterDelete, form, 1, 2);
-  assert.equal(first.row, rows[0]);
-  assert.equal(first.scanOrder, true);
-
-  field.value = 'other-lot';
-  assert.equal(
-    context.identifyGridDetail(afterDelete, form, 1, 2).reason,
-    'detail_lot_unconfirmed',
-    'the selected Lot conflicts with scan order'
-  );
-  field.value = '';
-  assert.equal(
-    context.identifyGridDetail(afterDelete, form, 1, 1).reason,
-    'duplicate_agent',
-    'a missing row makes the remaining order uncertain'
-  );
-
-  rows[1].date = '2026/11/25';
-  const distinct = context.identifyGridDetail(afterDelete, form, 1, 2);
-  assert.equal(distinct.row, rows[0]);
-  assert.equal(distinct.scanOrder, false);
+    step: 2,
+    total: 2,
+    lot
+  });
+  assert.equal(blank.row, row);
+  assert.equal(blank.lotEvidence, 'blank_final');
+  const conflict = context.matchMultipleDetail(session, {
+    agent: 'RSV',
+    date,
+    step: 2,
+    total: 2,
+    lot: { ...lot, selection: 'other' }
+  });
+  assert.equal(conflict.row, undefined);
+  assert.equal(conflict.lotEvidence, 'conflicting_selection');
 });
 
-test('same-count reorder requires exact Lot evidence and uses scan order for tracked repeats', () => {
-  const { context, state, root, select } = fixture();
+test('Multiple detail matching uses the grid order only when the remaining identity is supported', () => {
+  const { context } = createContentHarness();
   const date = '2026/11/24';
-  let detailAgent = 'HPV';
-  context.getPanoramaCurrentAgentSelectionText = () => detailAgent;
-  context.getPanoramaAdministeredDateTimeFields = () => ({
-    dateField: { value: '2026-11-24' }
-  });
-  const entry = { agent: 'hpv', date, lot: 'SAMPLE-1', dose: { record: {} } };
-  const row = { agent: entry.agent, date, entry };
-  const rows = [
-    row,
-    { agent: 'mmr', date },
-    { agent: 'hpv', date: '2026/11/25' }
+  const first = { agent: 'hpv', date, entry: { lot: 'SAMPLE-1' }, record: {} };
+  const second = { agent: 'hpv', date, entry: { lot: 'SAMPLE-2' }, record: {} };
+  const mmr = { agent: 'mmr', date };
+  const otherDate = { ...second, date: '2026/11/25' };
+  const lot = {
+    nativeOptions: [
+      { value: 'first', lot: 'SAMPLE-1', enabled: true },
+      { value: 'second', lot: 'SAMPLE-2', enabled: true }
+    ]
+  };
+  const detail = { agent: 'HPV', date: '2026-11-24', step: 1, total: 2, lot };
+  const afterDelete = { rows: [first, second], deletedRows: [mmr] };
+  const cases = [
+    ['order agrees after Delete', afterDelete, {}, first, undefined, true],
+    [
+      'a competing Lot is selected',
+      afterDelete,
+      { lot: { ...lot, selection: 'second' } },
+      undefined,
+      'detail_lot_unconfirmed'
+    ],
+    [
+      'the remaining count differs',
+      afterDelete,
+      { total: 1 },
+      undefined,
+      'duplicate_agent'
+    ],
+    [
+      'the other row has a different date',
+      { ...afterDelete, rows: [first, otherDate] },
+      {},
+      first,
+      undefined,
+      false
+    ],
+    [
+      'same-count reorder has an exact Lot',
+      { rows: [mmr, first, otherDate] },
+      { total: 3 },
+      first,
+      undefined,
+      false
+    ],
+    [
+      'same-count reorder has only a similar Lot',
+      { rows: [mmr, first, otherDate] },
+      {
+        total: 3,
+        lot: {
+          nativeOptions: [{ value: 'similar', lot: 'SAMPLE1', enabled: true }]
+        }
+      },
+      undefined,
+      'detail_lot_unconfirmed'
+    ],
+    [
+      'a manual repeat can compete',
+      { rows: [mmr, first, { agent: 'hpv', date }], verifiedThrough: 0 },
+      { total: 3 },
+      undefined,
+      'duplicate_agent'
+    ],
+    [
+      'the first reordered repeat can follow the original order',
+      { rows: [mmr, first, second], verifiedThrough: 0 },
+      { total: 3 },
+      first,
+      undefined,
+      true
+    ],
+    [
+      'a missed detail invalidates scan order',
+      { rows: [mmr, first, second], detailReordered: true, verifiedThrough: 1 },
+      { step: 3, total: 3 },
+      undefined,
+      'duplicate_agent'
+    ]
   ];
-  const field = select('SAMPLE-1');
-  state.controls = [root, field];
-  const form = context.getPanoramaAutofillForm();
-  const match = () => context.identifyGridDetail({ rows }, form, 3, 3);
-
-  assert.equal(match().row, row);
-  assert.equal(match().requireLotEvidence, true);
-  assert.equal(match().allowEmptyFinalLot, false);
-  const carried = { ...entry, ...match() };
-  assert.equal(context.matchesGridDetail(carried), true);
-  detailAgent = 'HPV alias';
-  context.queueRecordMatchesPanoramaAgentText = () => true;
-  assert.equal(context.matchesGridDetail(carried), false);
-  detailAgent = 'HPV';
-  context.queueRecordMatchesPanoramaAgentText = () => false;
-
-  field.options[1].disabled = true;
-  assert.equal(match().lotEvidence, 'disabled');
-  field.options[1].disabled = false;
-  field.options[1].text = 'SAMPLE1';
-  assert.equal(match().lotEvidence, 'native_no_match');
-  field.options[1].text = 'SAMPLE-1';
-
-  rows[1] = { agent: 'hpv', date };
-  assert.equal(match().reason, 'duplicate_agent', 'a manual row can compete');
-  rows[1].entry = { lot: 'OTHER' };
-  assert.equal(match().reason, 'duplicate_agent', 'even with different Lots');
-  row.record = {};
-  rows[1].record = {};
-  const opening = context.identifyGridDetail(
-    { rows: [rows[2], row, rows[1]], verifiedThrough: 0 },
-    form,
-    1,
-    3
-  );
-  assert.equal(opening.row, row);
-  assert.equal(opening.scanOrder, true);
-  assert.equal(
-    context.identifyGridDetail(
-      { rows, detailReordered: true, verifiedThrough: 1 },
-      form,
-      3,
-      3
-    ).reason,
-    'duplicate_agent',
-    'scan order cannot fill after a missed detail'
-  );
+  for (const [label, session, changes, row, reason, scanOrder] of cases) {
+    const result = context.matchMultipleDetail(session, {
+      ...detail,
+      ...changes
+    });
+    assert.equal(result.row, row, label);
+    assert.equal(result.reason, reason, label);
+    if (scanOrder !== undefined)
+      assert.equal(result.scanOrder, scanOrder, label);
+  }
 });
 
 test('grid carry uses exact enabled Lot evidence on the current widget', () => {
@@ -269,7 +137,11 @@ test('grid carry uses exact enabled Lot evidence on the current widget', () => {
   const lot = 'SAMPLE-1';
   const field = select(lot, 'lot-option');
   state.controls = [root, field];
-  const evidence = () => context.readGridDetailLotEvidence(lot, false);
+  const evidence = () =>
+    context.classifyMultipleLot(
+      context.readMultipleLot(context.getPanoramaAutofillForm()),
+      lot
+    );
 
   assert.equal(evidence(), 'selected');
   label.textContent = 'DIFFERENT';
@@ -776,6 +648,7 @@ test('Entering or advancing Details clears a server-default wrong Lot only on a 
     'target available',
     'staff takeover',
     'Lot replaced',
+    'step changes before the clear route returns',
     'route changed'
   ]) {
     const { context, state, select, label, root } = fixture();
@@ -828,6 +701,11 @@ test('Entering or advancing Details clears a server-default wrong Lot only on a 
     const date = '2026/11/24';
     const entry = { lot: 'INTENDED', date, route: {} };
     const row = { agent: 'mmr', date, entry };
+    const releaseReasons = [];
+    Object.assign(entry, {
+      log: (reason) => releaseReasons.push(reason),
+      dose: { reserved: false }
+    });
     const handoff = {
       form,
       url: context.location.href,
@@ -856,7 +734,10 @@ test('Entering or advancing Details clears a server-default wrong Lot only on a 
     };
     if (first) handoff.rows = [handoff.rows[1], row, handoff.rows[2]];
     Object.assign(context, {
-      testHandoff: handoff,
+      MutationObserver: class {
+        observe() {}
+        disconnect() {}
+      },
       getPanoramaFormContext: () => ({ kind: 'multiple_detail', ready: true }),
       getPanoramaCurrentAgentSelectionText: () => 'MMR',
       getPanoramaAdministeredDateTimeFields: () => ({
@@ -875,10 +756,15 @@ test('Entering or advancing Details clears a server-default wrong Lot only on a 
         if (deleteDetail) deletes.push(deleteDetail);
       }
     });
-    vm.runInContext('gridDetailHandoff = testHandoff', context);
+    const session = context.beginMultipleSession(handoff);
+    Object.assign(session, {
+      position: handoff.position,
+      initialDetail: handoff.initialDetail,
+      navigation: handoff.navigation
+    });
 
     if (delayed) {
-      await context.advanceGridHandoff();
+      await context.observeMultipleSession();
       assert.equal(routeChecks, 0);
       assert.deepEqual(writes, [], 'wait for the visible label to agree');
       assert.equal(deletes.length, 0, 'no Delete tied to the changing Lot');
@@ -888,10 +774,23 @@ test('Entering or advancing Details clears a server-default wrong Lot only on a 
         context.cancelPanoramaAutofill();
       label.textContent = 'WRONG';
     }
-    const advance = context.advanceGridHandoff();
+    const advance = context.observeMultipleSession();
     await new Promise(setImmediate);
+    if (scenario === 'step changes before the clear route returns') {
+      assert.equal(routeChecks, 1);
+      state.step = '3-of-3';
+      await context.observeMultipleSession();
+      assert.deepEqual(releaseReasons, ['detail_navigation_changed']);
+      assert.match(notices[0], /could not confirm the next immunization/);
+      routeCheck.resolve(true);
+      await advance;
+      assert.deepEqual(writes, []);
+      assert.equal(deletes.length, 0);
+      assert.equal(notices.length, 1);
+      continue;
+    }
     if (shouldClear) {
-      await context.advanceGridHandoff();
+      await context.observeMultipleSession();
       assert.equal(deletes.length, 0, 'wait for the clear route');
     }
     if (scenario === 'staff takeover') context.cancelPanoramaAutofill();
@@ -906,7 +805,7 @@ test('Entering or advancing Details clears a server-default wrong Lot only on a 
       ]);
       assert.equal(label.textContent, 'Select');
       assert.equal(notices.length, 0, 'wait for Panorama to settle');
-      await context.advanceGridHandoff();
+      await context.observeMultipleSession();
       assert.equal(deletes.length, 0, 'blank readback alone is not settled');
       if (scenario === 'restored default') {
         field.value = 'lot-option';
@@ -1138,14 +1037,14 @@ test('Enter Details carries only the exact grid row and foreground route', async
       f.documentListeners.get('visibilitychange')[0]();
       context.document.visibilityState = 'visible';
     }
-    context.startGridHandoff({
+    context.handleMultipleFormClick({
       isTrusted: true,
       target: { closest: () => ({ textContent: 'Enter Details', form }) }
     });
     if (scenario === 'blur_after_click') f.windowListeners.get('blur')[0]();
     if (scenario === 'replace_during') {
       rows = [makeRow(0)];
-      await context.advanceGridHandoff();
+      await context.observeMultipleSession();
     }
     if (scenario === 'lock_cycle') {
       worker.setIdleState('locked');
@@ -1153,7 +1052,7 @@ test('Enter Details carries only the exact grid row and foreground route', async
     }
     if (scenario === 'duplicate_during_transition') {
       rows.push(makeRow(1));
-      await context.advanceGridHandoff();
+      await context.observeMultipleSession();
     }
     kind = 'multiple_detail';
     if (['sole_lot', 'navigate_during_cleanup'].includes(scenario))
@@ -1167,7 +1066,7 @@ test('Enter Details carries only the exact grid row and foreground route', async
         'pending'
       );
     }
-    const advancement = context.advanceGridHandoff();
+    const advancement = context.observeMultipleSession();
     if (scenario === 'manual_takeover_while_waiting') {
       const lotControl = { form };
       context.handlePanoramaAutofillUserInteraction({
@@ -1218,7 +1117,7 @@ test('Enter Details carries only the exact grid row and foreground route', async
     }
     if (scenario === 'different_date') {
       assert.equal(saved().dose_reservations[0].token, token);
-      context.clearGridCarry();
+      context.endMultipleSession();
       await new Promise(setImmediate);
     }
     if (['sole_lot', 'navigate_during_cleanup'].includes(scenario)) {
@@ -1358,1201 +1257,4 @@ test('manual repeated Agents warn and guard both native Enter Details buttons', 
   assert.equal(warning.innerHTML, '');
   context.window.confirm = () => assert.fail('a unique grid needs no prompt');
   assert.equal(enter('_btnNextPage'), true);
-});
-
-test('Enter Details keeps skipped and ambiguous doses available while later matches can fill', async () => {
-  const storageKey = 'multiple_inject_queue_v1';
-  const date = '2026/11/24';
-  for (const scenario of [
-    'skipped_step',
-    'shorter_list',
-    'ambiguous_agent',
-    'ordered_duplicates',
-    'next_then_delete',
-    'slow_next',
-    'reset_grid',
-    'repeated_recovery',
-    'repeated_recovery_ambiguous',
-    'repeated_recovery_later',
-    'repeat_after_delete',
-    'second_delete_with_repeats',
-    'reordered_after_delete',
-    'reordered_after_delete_missing_lot',
-    'browser_history',
-    'history_expired',
-    'resolved_navigation_late',
-    'anchor_before_detail',
-    'anchor_after_writer',
-    'anchor_without_witness',
-    'back_after_anchor',
-    'reordered_rows',
-    'reordered_same_count',
-    'reordered_same_count_repeats',
-    'reordered_same_count_manual_repeat',
-    'reordered_same_count_unverified_repeat',
-    'manual_use_after_lot_wait',
-    'unconfirmed_release'
-  ]) {
-    const backAfterAnchor = scenario === 'back_after_anchor';
-    const silentAnchor = scenario === 'anchor_without_witness';
-    const anchor = scenario.startsWith('anchor_') || backAfterAnchor;
-    const navigationListeners = [];
-    const {
-      context,
-      state,
-      root,
-      select,
-      storageListeners,
-      windowListeners,
-      documentListeners
-    } = fixture(
-      anchor && {
-        navigation: {
-          addEventListener(type, listener) {
-            assert.equal(type, 'navigate');
-            navigationListeners.push(listener);
-          }
-        }
-      }
-    );
-    const url = context.location.href;
-    const form = context.getPanoramaAutofillForm();
-    const tab = { id: 42, url, active: true };
-    const repeatedDelete = scenario === 'second_delete_with_repeats';
-    const repeatAfterDelete = scenario === 'repeat_after_delete';
-    const sameCountReorder = scenario.startsWith('reordered_same_count');
-    const manualRepeat = scenario === 'reordered_same_count_manual_repeat';
-    const unverifiedRepeat =
-      scenario === 'reordered_same_count_unverified_repeat';
-    const reorderedRepeats =
-      manualRepeat ||
-      unverifiedRepeat ||
-      scenario === 'reordered_same_count_repeats';
-    const recovery = scenario.startsWith('repeated_recovery');
-    const ambiguousRecovery = scenario === 'repeated_recovery_ambiguous';
-    const laterRecovery = scenario === 'repeated_recovery_later';
-    const deleteFirst =
-      repeatedDelete ||
-      repeatAfterDelete ||
-      scenario.startsWith('reordered_after_delete');
-    const agents = recovery
-      ? [
-          'MMR',
-          'HPV',
-          'MMR',
-          ...(laterRecovery ? [] : [ambiguousRecovery ? 'MMR' : 'HPV'])
-        ]
-      : repeatedDelete || repeatAfterDelete
-        ? ['HB', 'MMR', 'MMR']
-        : [
-            scenario.startsWith('reordered_after_delete') ? 'HPV' : 'MMR',
-            scenario === 'ordered_duplicates' || deleteFirst ? 'MMR' : 'HPV',
-            reorderedRepeats
-              ? 'MMR'
-              : ['ambiguous_agent', 'next_then_delete'].includes(scenario)
-                ? 'HPV'
-                : 'HB'
-          ];
-    const records = agents.map((agent, index) => ({
-      id: String(index),
-      lot: `SAMPLE-${index}`,
-      generic_name: agent,
-      ...(repeatAfterDelete && index === 0
-        ? { dose_tracking: 'single_use' }
-        : { remaining_doses: 2 })
-    }));
-    const worker = createBackgroundHarness(makeTestNvcBundle(), {
-      tabs: [tab],
-      storage: { [storageKey]: records }
-    });
-    const saved = () => worker.storageData.get(storageKey);
-    const sender = {
-      id: 'vaxlink-test',
-      frameId: 0,
-      documentId: 'grid-chart',
-      url,
-      tab
-    };
-    const newReservations = [];
-    let blockedRoutes = 0;
-    let release;
-    let routeGate;
-    context.chrome.runtime.sendMessage = (message, reply) => {
-      if (
-        anchor &&
-        message.operation === 'reserve_dose' &&
-        !message.payload.requireReservation
-      )
-        newReservations.push(message.payload.id);
-      if (
-        routeGate &&
-        message.action === 'checkScannerChart' &&
-        message.scannerRoute
-      ) {
-        blockedRoutes++;
-        return routeGate.promise.then(() =>
-          worker.sendMessage(message, sender)
-        );
-      }
-      const result =
-        release && message.operation === 'stop_dose'
-          ? release.promise.then(() =>
-              scenario === 'unconfirmed_release'
-                ? { success: true, rows: saved() }
-                : worker.sendMessage(message, sender)
-            )
-          : worker.sendMessage(message, sender);
-      if (reply) void result.then(reply);
-      return result;
-    };
-
-    const gridAgents = agents.map(() => '');
-    const gridRows = records.map(({ id }) => ({
-      form,
-      isConnected: true,
-      getAttribute: (key) => ({ 'data-ri': id, 'data-rk': `row-${id}` })[key],
-      getBoundingClientRect: shown
-    }));
-    let kind = 'multiple_grid';
-    let visibleRows = gridRows;
-    const manualUse = [
-      'manual_use_after_lot_wait',
-      'unconfirmed_release'
-    ].includes(scenario);
-    const reordered = scenario === 'reordered_rows' || manualUse;
-    let detailAgent = sameCountReorder ? agents[1] : agents[reordered ? 2 : 0];
-    let detailDate = reordered ? '2026-11-24' : date;
-    let offeredLot = manualUse ? 'OTHER' : 'SAMPLE-2';
-    let selectedLot = '';
-    let retry;
-    let navigationTimeout;
-    let detailReady = true;
-    let observeHandoff;
-    const fills = [];
-    const scanOrderNotices = [];
-    const skippedNotices = [];
-    const realFill = context.autoFillPanorama;
-    const realLotWidget = context.getPanoramaLotWidget;
-    let detailSelect;
-    const replaceDetailSelect = () => {
-      if (detailSelect) {
-        detailSelect.isConnected = false;
-        detailSelect.form = null;
-      }
-      detailSelect = {
-        form,
-        tagName: 'SELECT',
-        isConnected: true,
-        get value() {
-          return selectedLot ? 'chosen' : '';
-        },
-        get selectedIndex() {
-          return selectedLot ? 2 : -1;
-        },
-        get options() {
-          return [
-            { text: offeredLot, value: 'pf' },
-            { text: `N-${offeredLot}`, value: 'npf' },
-            ...(selectedLot ? [{ text: selectedLot, value: 'chosen' }] : [])
-          ];
-        }
-      };
-    };
-    replaceDetailSelect();
-    Object.assign(context, {
-      getPanoramaFormContext: () => ({ kind, ready: detailReady }),
-      getPanoramaMultipleGridRows: () => visibleRows,
-      getPanoramaMultipleGridRowState: (index) => ({
-        agentText: gridAgents[index],
-        dateText: date
-      }),
-      fillPanoramaMultipleGridAgent(index, data) {
-        context.assertPanoramaAutofillWrite();
-        gridAgents[index] = data.generic_name;
-        return true;
-      },
-      getPanoramaCurrentAgentSelectionText: () => detailAgent,
-      getPanoramaAdministeredDateTimeFields: () => ({
-        dateField: { value: detailDate }
-      }),
-      getPanoramaLotWidget: () => ({
-        label: { textContent: selectedLot },
-        select: detailSelect
-      }),
-      autoFillPanorama(data) {
-        fills.push(data);
-        return { status: 'pending' };
-      },
-      showVaxlinkToast(data) {
-        if (data._carryScanOrder) scanOrderNotices.push(state.step);
-      },
-      handleUnusedSkippedDose(record, canRemove, token) {
-        skippedNotices.push({ ...record, canRemove, token });
-      },
-      setTimeout(callback, delay) {
-        if (delay === 500) retry = callback;
-        if (delay === 10000) navigationTimeout = callback;
-        return 1;
-      },
-      clearTimeout() {},
-      MutationObserver: class {
-        constructor(callback) {
-          observeHandoff = callback;
-        }
-        observe() {}
-        disconnect() {}
-      }
-    });
-
-    if (manualUse || deleteFirst || anchor || scenario === 'reset_grid') {
-      const changes = { vaxlink_recent_activity_enabled: { newValue: true } };
-      for (const listener of storageListeners) listener(changes, 'local');
-      await new Promise(setImmediate);
-    }
-    const orderedScans = scenario === 'ordered_duplicates';
-    const gridToken = orderedScans && context.getScannerDeliveryContext(kind);
-    const route =
-      orderedScans &&
-      (await worker.sendMessage({ action: 'checkScannerChart' }, sender))
-        .scannerRoute;
-    for (const { id } of records) {
-      if (manualRepeat && id === '2') {
-        gridAgents[2] = agents[2];
-        continue;
-      }
-      const result = await context.useTrayVaccine(
-        id,
-        gridToken || context.getScannerDeliveryContext(kind, true),
-        route ? { ...route, startBy: Date.now() + 10000 } : null
-      );
-      assert.equal(result.status, 'grid_added', scenario);
-    }
-    if (orderedScans) {
-      context.cancelPanoramaAutofill();
-      await assert.rejects(
-        context.useTrayVaccine(records[0].id, gridToken, {
-          ...route,
-          startBy: Date.now() + 10000
-        }),
-        /ready for entry/
-      );
-    }
-    const popup = {
-      id: 'vaxlink-test',
-      url: 'chrome-extension://vaxlink-test/popup.html'
-    };
-    if (scenario === 'reset_grid') {
-      const reset = (isTrusted, ownerForm) =>
-        context.startGridHandoff({
-          isTrusted,
-          target: { closest: () => ({ value: 'Reset', form: ownerForm }) }
-        });
-      reset(false, form);
-      reset(true, {});
-      assert.ok(saved().every((row) => row.dose_reservations?.length === 1));
-      reset(true, form);
-      await new Promise(setImmediate);
-      assert.ok(saved().every((row) => !row.dose_reservations));
-      assert.equal(saved().length, 3);
-      assert.equal(fills.length, 0);
-      vm.runInContext('chartActivity.flush()', context);
-      const { rows } = await worker.sendMessage(
-        { action: 'exportRecentActivity' },
-        popup
-      );
-      const actions = rows.filter(
-        ({ event }) => event === 'multiple_form_action'
-      );
-      assert.equal(actions.length, 1);
-      assert.equal(actions[0].action, 'reset');
-      assert.equal(actions[0].result, 'selected');
-      continue;
-    }
-    const clickAction = (textContent, id) => {
-      const target = { closest: () => ({ textContent, id, form }) };
-      let prevented = false;
-      for (const type of ['pointerdown', 'click']) {
-        for (const listener of documentListeners.get(type))
-          listener({
-            type,
-            isTrusted: true,
-            target,
-            preventDefault: () => (prevented = true),
-            stopImmediatePropagation() {}
-          });
-      }
-      return !prevented;
-    };
-    assert.equal(clickAction('Enter Details'), true);
-    if (scenario === 'shorter_list') {
-      visibleRows = [gridRows[0], gridRows[2]];
-      await context.advanceGridHandoff();
-    }
-    kind = 'multiple_detail';
-    state.step = reordered ? '1-of-2' : `1-of-${agents.length}`;
-    if (recovery) {
-      const reservations = saved().map((row) => row.dose_reservations[0].token);
-      const history = () => windowListeners.get('popstate')[0]();
-      let lot = select('OTHER-LOT', 'lot-option');
-      context.getPanoramaLotWidget = () => ({ select: lot });
-      context.document.querySelector = (selector) =>
-        selector.includes('LotInfo:lotNumberSelect:selectOneMenu_input')
-          ? lot
-          : null;
-      await context.advanceGridHandoff();
-      assert.deepEqual(fills, []);
-      assert.equal(lot.value, 'lot-option', 'the current Lot stays selected');
-      assert.equal(clickAction('', 'Bottom_btnRemoveNext'), true);
-      state.step = `1-of-${agents.length - 1}`;
-      await context.advanceGridHandoff();
-      assert.deepEqual(fills, [], 'the counter alone does not confirm Delete');
-      if (laterRecovery) {
-        detailAgent = 'HPV';
-        lot = select('SAMPLE-1', 'lot-option');
-        await context.advanceGridHandoff();
-        assert.equal(fills[0]?.lot, 'SAMPLE-1');
-        await context.finalizeDeferredPanoramaAutofill(fills[0]);
-        assert.equal(clickAction('', '_btnApplyAddNext'), true);
-        state.step = '2-of-2';
-        detailAgent = 'MMR';
-        lot = select('SAMPLE-2');
-        lot.options.push({ text: 'SAMPLE-0', value: 'deleted-lot' });
-        await context.advanceGridHandoff();
-        assert.equal(
-          fills.length,
-          1,
-          'the skipped Lot still competes after Next'
-        );
-        assert.equal(lot.value, '');
-        assert.equal(saved()[2].dose_reservations[0].token, reservations[2]);
-        context.clearGridCarry();
-        continue;
-      }
-      lot = select('SAMPLE-2');
-      lot.options.push({ text: 'SAMPLE-0', value: 'deleted-lot' });
-      await context.advanceGridHandoff();
-      assert.deepEqual(fills, [], 'both offered Lots leave the row ambiguous');
-      lot.value = 'lot-option';
-      await context.advanceGridHandoff();
-      await new Promise(setImmediate);
-      assert.equal(skippedNotices[0]?.canRemove, false);
-      assert.ok(saved().some(({ id }) => id === '0'));
-      if (ambiguousRecovery) {
-        assert.deepEqual(fills, []);
-        assert.ok(
-          saved()
-            .slice(1)
-            .every(({ dose_reservations }) => dose_reservations?.length === 1)
-        );
-        context.clearGridCarry();
-        continue;
-      }
-      assert.equal(fills[0]?.lot, 'SAMPLE-2');
-      await context.finalizeDeferredPanoramaAutofill(fills[0]);
-
-      assert.equal(clickAction('', 'Bottom_btnApplyAddNext'), true);
-      await new Promise(setImmediate);
-      history();
-      assert.equal(saved()[1].dose_reservations?.length, 1);
-      detailAgent = 'HPV';
-      state.step = '2-of-3';
-      lot = select('OTHER-1');
-      for (const index of [2, 3, 4, 5, 6])
-        lot.options.push({ text: `OTHER-${index}`, value: `other-${index}` });
-      lot.dispatchEvent = () =>
-        assert.fail('missing Lot must leave the chart blank');
-      const timers = new Set();
-      let now = performance.now();
-      Object.assign(context, {
-        autoFillPanorama: realFill,
-        getPanoramaSelectedAgentTexts: () => [detailAgent],
-        getPanoramaAdministeredDateTimeFields: () => ({
-          dateField: { value: detailDate },
-          timeField: { value: '09:30' }
-        }),
-        performance: { now: () => now },
-        setTimeout(callback, delay) {
-          const timer = { callback, at: now + delay };
-          timers.add(timer);
-          return timer;
-        },
-        clearTimeout: (timer) => timers.delete(timer)
-      });
-      const settle = async () => {
-        await context.advanceGridHandoff();
-        for (let attempt = 0; attempt < 40 && timers.size; attempt++) {
-          const timer = [...timers].sort((a, b) => a.at - b.at)[0];
-          timers.delete(timer);
-          now = timer.at;
-          await timer.callback();
-          await new Promise(setImmediate);
-        }
-      };
-      await settle();
-      assert.equal(saved()[1].dose_reservations, undefined);
-      assert.equal(saved()[1].remaining_doses, 2);
-      assert.equal(lot.value, '');
-      const unused = vm.runInContext(
-        'panoramaAutofillOwner.unusedDose',
-        context
-      );
-      assert.equal((await unused)?.id, '1');
-      assert.equal(clickAction('', '_btnRemoveNext'), true);
-      lot = select('SAMPLE-3', 'lot-option');
-      state.step = '2-of-2';
-      await context.advanceGridHandoff();
-      await new Promise(setImmediate);
-      history();
-      await settle();
-      assert.deepEqual(
-        skippedNotices.map(({ id, canRemove, token }) => [
-          id,
-          canRemove,
-          token
-        ]),
-        [
-          ['0', false, reservations[0]],
-          ['1', true, reservations[1]]
-        ]
-      );
-      assert.deepEqual(
-        saved().map(({ remaining_doses }) => remaining_doses),
-        [2, 2, 1, 1]
-      );
-      assert.ok(saved().every(({ dose_reservations }) => !dose_reservations));
-      continue;
-    }
-    if (deleteFirst) {
-      if (!repeatAfterDelete)
-        await context.releaseGridDetailStep('staff_input');
-      assert.equal(clickAction('Delete'), true);
-      assert.equal(skippedNotices.length, 0);
-      windowListeners.get('popstate')[0]();
-      state.step = '1-of-2';
-      detailAgent = agents[2];
-      replaceDetailSelect();
-      if (repeatedDelete) selectedLot = 'SAMPLE-2';
-      if (repeatAfterDelete) {
-        detailReady = false;
-        await context.advanceGridHandoff();
-        assert.equal(skippedNotices.length, 0);
-        await assert.rejects(
-          context.mutateQueueViaBackground(storageKey, 'remove', {
-            id: '0',
-            expectedSingleUseLot: 'SAMPLE-0'
-          }),
-          /original chart/
-        );
-        detailReady = true;
-      }
-      await context.advanceGridHandoff();
-      if (repeatAfterDelete) {
-        await new Promise(setImmediate);
-        assert.deepEqual(
-          skippedNotices.map(({ id }) => id),
-          ['0']
-        );
-        assert.ok(saved().some(({ id }) => id === '0'));
-        assert.equal(fills[0]?.lot, 'SAMPLE-1');
-        await context.finalizeDeferredPanoramaAutofill(fills[0]);
-        assert.equal(clickAction('Next'), true);
-        state.step = '2-of-2';
-        replaceDetailSelect();
-        await context.advanceGridHandoff();
-        assert.equal(fills[1]?.lot, 'SAMPLE-2');
-        await context.finalizeDeferredPanoramaAutofill(fills[1]);
-        assert.deepEqual(scanOrderNotices, ['1-of-2', '2-of-2']);
-        const remove = (lot) =>
-          context.mutateQueueViaBackground(storageKey, 'remove', {
-            id: '0',
-            expectedSingleUseLot: lot
-          });
-        await assert.rejects(remove('DIFFERENT'), /dose changed/);
-        await assert.rejects(
-          context.mutateQueueViaBackground(storageKey, 'remove', {
-            id: '1',
-            expectedSingleUseLot: 'SAMPLE-1'
-          }),
-          /dose changed/
-        );
-        await remove('SAMPLE-0');
-        assert.deepEqual(
-          saved().map((dose) => [dose.id, dose.remaining_doses]),
-          [
-            ['1', 1],
-            ['2', 1]
-          ]
-        );
-        vm.runInContext('chartActivity.flush()', context);
-        const { rows } = await worker.sendMessage(
-          { action: 'exportRecentActivity' },
-          popup
-        );
-        assert.deepEqual(
-          rows
-            .filter(
-              ({ action, result }) =>
-                action === 'delete' &&
-                ['selected', 'step_changed'].includes(result)
-            )
-            .map(({ result, total }) => [result, total]),
-          [
-            ['selected', 3],
-            ['step_changed', 2]
-          ]
-        );
-        assert.ok(
-          rows.some(
-            ({ event, scanOrder }) =>
-              event === 'grid_detail_decision' && scanOrder
-          )
-        );
-        continue;
-      }
-      if (repeatedDelete) {
-        assert.equal(fills.length, 0);
-        assert.equal(saved()[0].dose_reservations, undefined);
-        assert.equal(clickAction('Delete'), true);
-        state.step = '1-of-1';
-        replaceDetailSelect();
-        selectedLot = '';
-        await context.advanceGridHandoff();
-        assert.equal(fills.length, 0);
-        for (const dose of saved().slice(1)) {
-          assert.equal(dose.remaining_doses, 2);
-          assert.equal(dose.dose_reservations.length, 1);
-        }
-        context.clearGridCarry();
-        await new Promise(setImmediate);
-        continue;
-      }
-      assert.deepEqual(
-        fills.map(({ lot }) => lot),
-        ['SAMPLE-2']
-      );
-      await context.finalizeDeferredPanoramaAutofill(fills[0]);
-      assert.equal(clickAction('Next'), true);
-      state.step = '2-of-2';
-      detailAgent = agents[1];
-      replaceDetailSelect();
-
-      // Panorama returned an enabled, blank Lot select containing other lots.
-      // The grid can match this detail without proving the dose can be filled.
-      const lot = select('OTHER-1 - Exp. 2099-01-31');
-      for (const index of [2, 3, 4, 5, 6]) {
-        lot.options.push({
-          text: `${index === 6 ? 'N-' : ''}OTHER-${index} - Exp. 2099-01-31`,
-          value: `other-${index}`
-        });
-      }
-      const writes = [];
-      lot.dispatchEvent = (event) => writes.push([event.type, lot.value]);
-      let currentLot = lot;
-      let ajaxBusy = false;
-      state.controls = [root, lot];
-      context.document.querySelector = (selector) =>
-        selector.includes('LotInfo:lotNumberSelect:selectOneMenu_input')
-          ? currentLot
-          : null;
-      const fundingClicks = [];
-      state.funding = [
-        'SHOW_ALL',
-        'PUBLICLY_FUNDED',
-        'NON_PUBLICLY_FUNDED'
-      ].map((value) => ({
-        value,
-        checked: false,
-        closest: () => ({
-          querySelector: () => ({ click: () => fundingClicks.push(value) })
-        })
-      }));
-      const feedback = [];
-      const timers = new Set();
-      let now = performance.now();
-      Object.assign(context, {
-        autoFillPanorama: realFill,
-        getPanoramaLotWidget: realLotWidget,
-        getPanoramaSelectedAgentTexts: () => [detailAgent],
-        isPrimeFacesAjaxBusy: () => ajaxBusy,
-        getPanoramaAdministeredDateTimeFields: () => ({
-          dateField: { value: detailDate },
-          timeField: { value: '09:30' }
-        }),
-        showVaxlinkToast: (data) => feedback.push(data),
-        performance: { now: () => now },
-        setTimeout(callback, delay) {
-          const timer = { callback, at: now + delay };
-          timers.add(timer);
-          return timer;
-        },
-        clearTimeout: (timer) => timers.delete(timer)
-      });
-      const tick = async () => {
-        const timer = [...timers].sort((a, b) => a.at - b.at)[0];
-        assert.ok(timer, 'the Lot watcher should still be running');
-        timers.delete(timer);
-        now = timer.at;
-        await timer.callback();
-        await new Promise(setImmediate);
-      };
-      assert.equal(context.getPanoramaLotWidget()?.select, lot);
-      assert.equal(
-        context.readGridDetailLotEvidence('SAMPLE-1', true),
-        'blank_final'
-      );
-      await context.advanceGridHandoff();
-      await tick();
-      assert.deepEqual(writes, []);
-      assert.equal(saved()[1].remaining_doses, 2);
-      assert.equal(saved()[1].dose_reservations.length, 1);
-
-      const missingLot = scenario === 'reordered_after_delete_missing_lot';
-      if (!missingLot) {
-        // Panorama's partial response can replace the whole detail widget.
-        ajaxBusy = true;
-        lot.isConnected = false;
-        currentLot = select('SAMPLE-1 - Exp. 2099-01-31');
-        currentLot.options[1].value = 'requested-lot';
-        currentLot.dispatchEvent = (event) =>
-          writes.push([event.type, currentLot.value]);
-        state.controls = [root, currentLot];
-        await tick();
-        assert.deepEqual(writes, []);
-        assert.equal(saved()[1].remaining_doses, 2);
-        ajaxBusy = false;
-      }
-      for (let attempt = 0; attempt < 40 && timers.size; attempt++)
-        await tick();
-
-      assert.deepEqual(fundingClicks, []);
-      assert.deepEqual(
-        writes,
-        missingLot
-          ? []
-          : [
-              ['input', 'requested-lot'],
-              ['change', 'requested-lot']
-            ]
-      );
-      assert.deepEqual(
-        saved().map(({ remaining_doses }) => remaining_doses),
-        [2, missingLot ? 2 : 1, 1]
-      );
-      assert.equal(saved()[1].dose_reservations, undefined);
-      assert.equal(lot.value, '', 'the original Lot select stays untouched');
-      if (missingLot) {
-        const notice = feedback.find(
-          ({ _fillFeedback }) => _fillFeedback === 'lot_not_matched'
-        );
-        assert.equal(notice?._doseKept, true);
-      }
-
-      vm.runInContext('chartActivity.flush()', context);
-      const { rows } = await worker.sendMessage(
-        { action: 'exportRecentActivity' },
-        {
-          id: 'vaxlink-test',
-          url: 'chrome-extension://vaxlink-test/popup.html'
-        }
-      );
-      const decision = rows.find(
-        ({ event, step, reordered }) =>
-          event === 'grid_detail_decision' && step === 2 && reordered
-      );
-      assert.equal(decision?.row, 2);
-      assert.equal(decision.lotEvidence, 'blank_final');
-      const operation = rows.filter(
-        ({ operation }) => operation === decision.operation
-      );
-      const end = operation.find(({ event }) => event === 'lot_search_end');
-      const release = operation.find(
-        ({ event }) => event === 'lot_tray_release'
-      );
-      if (missingLot) {
-        const { result, control, count, funding, site } = end;
-        assert.deepEqual(
-          [result, control, count, funding, site],
-          ['target_absent', 'select', 6, '', 'training']
-        );
-        assert.equal(release?.result, 'released');
-        assert.doesNotMatch(JSON.stringify([end, release]), /SAMPLE-1|OTHER-/);
-      } else {
-        assert.equal(end, undefined);
-        assert.equal(release, undefined);
-        assert.ok(
-          operation.some(
-            ({ event, reason }) => event === 'stop' && reason === 'settled'
-          )
-        );
-      }
-      continue;
-    }
-
-    if (scenario === 'ordered_duplicates') {
-      // A different Agent and a conflicting Lot cannot select a reservation.
-      detailAgent = agents[2];
-      selectedLot = 'SAMPLE-0';
-      await context.advanceGridHandoff();
-      assert.equal(fills.length, 0);
-      detailAgent = agents[0];
-      selectedLot = '';
-      for (const [index, { lot }] of records.entries()) {
-        state.step = `${index + 1}-of-3`;
-        detailAgent = agents[index];
-        if (index === 1) {
-          selectedLot = 'SAMPLE-0';
-          await context.advanceGridHandoff();
-          assert.equal(fills.length, 1);
-          assert.equal(saved()[1].remaining_doses, 2);
-          assert.equal(selectedLot, 'SAMPLE-0');
-          selectedLot = '';
-        }
-        await context.advanceGridHandoff();
-        await context.advanceGridHandoff();
-        assert.equal(fills.length, index + 1);
-        assert.equal(fills[index].lot, lot);
-        await context.finalizeDeferredPanoramaAutofill(fills[index]);
-      }
-      assert.deepEqual(
-        saved().map(({ remaining_doses }) => remaining_doses),
-        [1, 1, 1]
-      );
-      assert.deepEqual(scanOrderNotices, ['1-of-3', '2-of-3']);
-      continue;
-    }
-    if (sameCountReorder) {
-      const pendingRoute = Promise.withResolvers();
-      routeGate = pendingRoute;
-      offeredLot = records[1].lot;
-      const pendingFill = context.advanceGridHandoff();
-      await new Promise(setImmediate);
-      offeredLot = records[0].lot;
-      routeGate = null;
-      pendingRoute.resolve();
-      await pendingFill;
-      assert.equal(fills.length, 0, 'the Lot changed during the route check');
-
-      for (const [index, recordIndex] of [1, 0, 2].entries()) {
-        if (index) {
-          assert.equal(clickAction('Next'), true);
-          replaceDetailSelect();
-        }
-        state.step = `${index + 1}-of-3`;
-        detailAgent = agents[recordIndex];
-        offeredLot = records[recordIndex].lot;
-        if (reorderedRepeats && index === 1 && !manualRepeat) {
-          selectedLot = records[2].lot;
-          await context.advanceGridHandoff();
-          assert.equal(
-            fills.length,
-            1,
-            'a conflicting Lot leaves the scan pending'
-          );
-          assert.equal(selectedLot, records[2].lot);
-          selectedLot = '';
-        }
-        await context.advanceGridHandoff();
-        if (manualRepeat && index) {
-          assert.equal(fills.length, 1, 'a manual row still competes');
-          continue;
-        }
-        if (unverifiedRepeat && index === 2) {
-          assert.equal(fills.length, 2, 'the previous dose did not verify');
-          continue;
-        }
-        assert.equal(fills.length, index + 1);
-        assert.equal(fills[index].lot, offeredLot);
-        if (!unverifiedRepeat || index !== 1)
-          await context.finalizeDeferredPanoramaAutofill(fills[index]);
-      }
-      if (manualRepeat || unverifiedRepeat) {
-        context.clearGridCarry();
-        await new Promise(setImmediate);
-      }
-      assert.deepEqual(
-        saved().map(({ remaining_doses }) => remaining_doses),
-        manualRepeat || unverifiedRepeat ? [2, 1, 2] : [1, 1, 1]
-      );
-      assert.ok(saved().every(({ dose_reservations }) => !dose_reservations));
-      assert.deepEqual(
-        scanOrderNotices,
-        unverifiedRepeat
-          ? ['2-of-3']
-          : reorderedRepeats && !manualRepeat
-            ? ['2-of-3', '3-of-3']
-            : []
-      );
-      continue;
-    }
-    if (reordered) {
-      selectedLot = 'SAMPLE-0';
-      await context.advanceGridHandoff();
-      assert.equal(
-        fills.length,
-        0,
-        'a different Lot cannot authorize a reordered detail'
-      );
-      selectedLot = '';
-      if (manualUse) {
-        await context.advanceGridHandoff();
-        const pendingToken = saved()[2].dose_reservations[0].token;
-        assert.equal(fills.length, 0);
-        release = Promise.withResolvers();
-        void context.releaseGridDetailStep('staff_input');
-        const token = context.getScannerDeliveryContext(kind, true);
-        const using = context.useTrayVaccine('2', token);
-        await new Promise(setImmediate);
-        assert.equal(saved()[2].dose_reservations.length, 1);
-        assert.equal(saved()[2].dose_reservations[0].token, pendingToken);
-        release.resolve();
-        if (scenario === 'unconfirmed_release') {
-          await assert.rejects(using, /Check the original chart/);
-          assert.equal(fills.length, 0);
-          assert.equal(saved()[2].dose_reservations[0].token, pendingToken);
-          continue;
-        }
-        assert.equal((await using).status, 'pending');
-        assert.notEqual(saved()[2].dose_reservations[0].token, pendingToken);
-      } else {
-        // Both funding categories offer the target, neither is selected.
-        retry();
-        await new Promise(setImmediate);
-      }
-    } else await context.advanceGridHandoff();
-    assert.deepEqual(
-      fills.map(({ lot }) => lot),
-      [reordered ? 'SAMPLE-2' : 'SAMPLE-0'],
-      scenario
-    );
-    await context.finalizeDeferredPanoramaAutofill(fills[0]);
-
-    if (anchor) {
-      const settled = () => new Promise(setImmediate);
-      const reservations = () =>
-        saved()
-          .slice(1)
-          .map((row) => row.dose_reservations?.[0]?.token);
-      const held = reservations();
-      assert.ok(held.every(Boolean));
-      const outgoing = detailSelect;
-      const event = (type, urls) => {
-        for (const listener of windowListeners.get(type))
-          listener({ type, isTrusted: true, ...urls });
-      };
-      const navigate = (
-        destinationUrl,
-        navigationType = 'push',
-        hashChange = true
-      ) => {
-        for (const listener of navigationListeners)
-          listener({
-            isTrusted: true,
-            hashChange,
-            navigationType,
-            destination: { sameDocument: true, url: destinationUrl }
-          });
-        context.location.href = destinationUrl;
-      };
-      const anchorUrl = new URL('#topPageAnchor', url).href;
-      const anchorEvents = () => {
-        event('popstate');
-        event('hashchange', { oldURL: url, newURL: context.location.href });
-      };
-      const installIncoming = () => {
-        offeredLot = records[1].lot;
-        replaceDetailSelect();
-        observeHandoff();
-      };
-
-      assert.equal(clickAction('', 'Bottom_btnApplyAddNext'), true);
-      state.step = '2-of-3';
-      detailAgent = agents[1];
-      observeHandoff();
-      await settled();
-      assert.equal(fills.length, 1, 'the outgoing Lot still belongs to step 1');
-      assert.equal(outgoing.isConnected, true);
-      assert.equal(form.contains(outgoing), true);
-
-      if (scenario === 'anchor_before_detail') {
-        navigate(anchorUrl);
-        anchorEvents();
-        await settled();
-        assert.deepEqual(reservations(), held, 'wait for the replacement Lot');
-        assert.equal(fills.length, 1);
-      }
-      if (backAfterAnchor) {
-        routeGate = Promise.withResolvers();
-      }
-      if (backAfterAnchor || silentAnchor) {
-        navigate(anchorUrl, 'push', !silentAnchor);
-      }
-      installIncoming();
-      await settled();
-      if (silentAnchor) {
-        assert.equal(
-          fills.length,
-          1,
-          'a silent URL change cannot authorize a fill'
-        );
-        event('popstate');
-        await settled();
-        assert.equal(
-          fills.length,
-          1,
-          'history without a native anchor witness cannot authorize a fill'
-        );
-        assert.deepEqual(reservations(), [undefined, undefined]);
-        assert.deepEqual(
-          newReservations,
-          records.map(({ id }) => id)
-        );
-        continue;
-      }
-      if (scenario !== 'anchor_before_detail') {
-        if (scenario === 'anchor_after_writer') {
-          assert.equal(fills[1]?.lot, records[1].lot);
-          navigate(anchorUrl);
-        }
-        anchorEvents();
-        await settled();
-      }
-
-      if (backAfterAnchor) {
-        assert.equal(blockedRoutes, 1);
-        assert.deepEqual(reservations(), held);
-        const oldURL = context.location.href;
-        navigate(url, 'traverse');
-        event('popstate');
-        event('hashchange', { oldURL, newURL: url });
-        await settled();
-        assert.deepEqual(reservations(), [undefined, undefined]);
-        routeGate.resolve();
-        routeGate = null;
-        await settled();
-        assert.equal(fills.length, 1, 'Back revokes the pending route reply');
-        assert.deepEqual(reservations(), [undefined, undefined]);
-      } else {
-        assert.deepEqual(
-          fills.map(({ lot }) => lot),
-          [records[0].lot, records[1].lot]
-        );
-        assert.deepEqual(reservations(), held);
-        assert.equal(
-          context.isPanoramaAutofillCurrent(fills[1]),
-          true,
-          scenario
-        );
-        await context.finalizeDeferredPanoramaAutofill(fills[1]);
-        assert.deepEqual(reservations(), [undefined, held[1]], scenario);
-      }
-      assert.equal(outgoing.isConnected, false);
-      assert.deepEqual(
-        saved().map(({ remaining_doses }) => remaining_doses),
-        backAfterAnchor ? [1, 2, 2] : [1, 1, 2]
-      );
-      assert.deepEqual(
-        newReservations,
-        records.map(({ id }) => id)
-      );
-      vm.runInContext('chartActivity.flush()', context);
-      const { rows } = await worker.sendMessage(
-        { action: 'exportRecentActivity' },
-        popup
-      );
-      const results = rows
-        .filter(({ action }) => action === 'next')
-        .map(({ result }) => result);
-      assert.deepEqual(
-        results.filter((result) => result.startsWith('anchor_')),
-        ['anchor_popstate', 'anchor_hashchange']
-      );
-      assert.equal(
-        results.filter((result) => result === 'step_changed').length,
-        1
-      );
-      assert.equal(results.includes('marker_armed'), true);
-      assert.equal(results.includes('history_rejected'), backAfterAnchor);
-      assert.equal(
-        rows.filter(
-          ({ event, result }) =>
-            event === 'grid_handoff' && result === 'reservation_released'
-        ).length,
-        backAfterAnchor ? 2 : 0
-      );
-      continue;
-    }
-
-    if (
-      [
-        'next_then_delete',
-        'slow_next',
-        'browser_history',
-        'history_expired',
-        'resolved_navigation_late'
-      ].includes(scenario)
-    ) {
-      const history = () => windowListeners.get('popstate')[0]();
-      if (scenario !== 'browser_history')
-        assert.equal(clickAction('', 'Bottom_btnApplyAddNext'), true);
-      history();
-      if (scenario === 'history_expired')
-        context.performance = { now: () => Number.MAX_SAFE_INTEGER };
-      state.step = '2-of-3';
-      detailAgent = agents[1];
-      replaceDetailSelect();
-      if (scenario === 'slow_next') {
-        let now = performance.now();
-        context.performance = { now: () => now };
-        const pendingRoute = Promise.withResolvers();
-        routeGate = pendingRoute;
-        const pendingFill = context.advanceGridHandoff();
-        await new Promise(setImmediate);
-        const pending = saved()[1].dose_reservations[0].token;
-        assert.equal(clickAction('', 'Bottom_btnApplyAddNext'), true);
-        // The route reply arrives while Panorama still shows the form we submitted.
-        routeGate = null;
-        pendingRoute.resolve();
-        await pendingFill;
-        assert.equal(saved()[1].dose_reservations[0].token, pending);
-        assert.equal(saved()[1].remaining_doses, 2);
-        assert.equal(fills.length, 1);
-        now += 10001;
-        navigationTimeout();
-        await context.advanceGridHandoff();
-        assert.equal(
-          fills.length,
-          1,
-          'a timeout does not authorize an old write'
-        );
-        await new Promise(setImmediate);
-        assert.equal(saved()[1].dose_reservations, undefined);
-
-        state.step = '3-of-3';
-        detailAgent = agents[2];
-        await context.advanceGridHandoff();
-        assert.equal(fills.length, 1, 'a late replacement cannot resume carry');
-        await new Promise(setImmediate);
-        assert.equal(saved()[1].remaining_doses, 2);
-        assert.equal(saved()[1].dose_reservations, undefined);
-        assert.equal(saved()[2].remaining_doses, 2);
-        continue;
-      }
-      await context.advanceGridHandoff();
-      if (scenario === 'resolved_navigation_late') {
-        assert.equal(fills[1]?.lot, 'SAMPLE-1');
-        await context.finalizeDeferredPanoramaAutofill(fills[1]);
-        context.performance = { now: () => performance.now() + 10001 };
-        state.step = '3-of-3';
-        detailAgent = agents[2];
-        await context.advanceGridHandoff();
-        await new Promise(setImmediate);
-        assert.equal(fills.length, 2, 'another step needs a new action');
-        assert.equal(saved()[2].dose_reservations, undefined);
-        continue;
-      }
-      if (scenario !== 'next_then_delete') {
-        assert.equal(fills.length, 1);
-        await new Promise(setImmediate);
-        assert.ok(saved().every(({ dose_reservations }) => !dose_reservations));
-        continue;
-      }
-      assert.equal(fills[1].lot, 'SAMPLE-1');
-      assert.equal(clickAction('', '_btnRemoveNext'), true);
-      // A Delete may leave the old detail on screen until Panorama responds.
-      await context.advanceGridHandoff();
-      assert.equal(fills.length, 2);
-      state.step = '2-of-2';
-      detailAgent = agents[2];
-      replaceDetailSelect();
-      selectedLot = 'SAMPLE-1';
-      await context.advanceGridHandoff();
-      assert.equal(
-        fills.length,
-        2,
-        'a deleted dose still makes a conflicting lot unsafe'
-      );
-      selectedLot = '';
-      await context.advanceGridHandoff();
-      history();
-      assert.equal(fills[2].lot, 'SAMPLE-2');
-      await context.finalizeDeferredPanoramaAutofill(fills[2]);
-      assert.deepEqual(
-        saved().map(({ remaining_doses }) => remaining_doses),
-        [1, 2, 1]
-      );
-      continue;
-    }
-
-    state.step = scenario === 'skipped_step' ? '3-of-3' : '2-of-2';
-    detailAgent = agents[reordered ? 0 : 2];
-    selectedLot = reordered ? 'SAMPLE-0' : '';
-    detailDate = '';
-    detailReady = false;
-    await context.advanceGridHandoff();
-    detailReady = true;
-    await context.advanceGridHandoff();
-    assert.equal(fills.length, 1, scenario);
-
-    detailDate = date;
-    const routeCheck = context.advanceGridHandoff();
-    detailDate = '';
-    await routeCheck;
-    assert.equal(fills.length, 1, scenario);
-
-    detailDate = date;
-    await context.advanceGridHandoff();
-    if (scenario === 'ambiguous_agent') {
-      assert.equal(fills.length, 1, scenario);
-      context.clearGridCarry();
-    } else {
-      assert.deepEqual(
-        fills.map(({ lot }) => lot),
-        reordered ? ['SAMPLE-2', 'SAMPLE-0'] : ['SAMPLE-0', 'SAMPLE-2'],
-        scenario
-      );
-      await context.finalizeDeferredPanoramaAutofill(fills[1]);
-    }
-    await new Promise(setImmediate);
-    assert.deepEqual(
-      saved().map(({ remaining_doses }) => remaining_doses),
-      [1, 2, scenario === 'ambiguous_agent' ? 2 : 1],
-      scenario
-    );
-    assert.ok(
-      saved().every(({ dose_reservations }) => !dose_reservations),
-      scenario
-    );
-    if (manualUse) {
-      vm.runInContext('chartActivity.flush()', context);
-      const trace = await worker.sendMessage(
-        { action: 'exportRecentActivity' },
-        {
-          id: 'vaxlink-test',
-          url: 'chrome-extension://vaxlink-test/popup.html'
-        }
-      );
-      const assigned = trace.rows.find(
-        (row) =>
-          row.event === 'grid_handoff' &&
-          row.row === 3 &&
-          row.result === 'assigned'
-      );
-      const wait = trace.rows.find(
-        (row) =>
-          row.event === 'grid_detail_decision' &&
-          row.lotEvidence === 'native_no_match'
-      );
-      assert.equal(wait.operation, assigned.operation);
-      assert.equal(wait.row, 3);
-      assert.equal(wait.step, 1);
-      assert.equal(wait.total, 2);
-      assert.equal(wait.reordered, true);
-      const takeover = trace.rows.find(
-        (row) => row.event === 'grid_takeover' && row.trigger === 'tray_use'
-      );
-      assert.equal(takeover.operation, assigned.operation);
-      assert.equal(takeover.trigger, 'tray_use');
-      assert.equal(takeover.reservation, 'released');
-    }
-  }
 });

@@ -2,12 +2,14 @@ importScripts(
   'build-info.js',
   'shared/gs1-parser.js',
   'shared/expiry-date.js',
+  'shared/scan-data.js',
   'shared/panorama-page.js',
   'shared/workflow.js',
   'shared/vaccine-label.js',
   'shared/tray-doses.js',
   'scanner/scanner-lock-session.js',
   'scanner/scanner-daemon-protocol.js',
+  'debug/event-fields.js',
   'recent-activity.js'
 );
 
@@ -56,7 +58,6 @@ function startForBrowserEvent(trigger) {
 
 // Register listeners synchronously so a cold worker can receive its first event.
 chrome.runtime.onInstalled.addListener(() => {
-  bgLog('Vaccine Scanner extension installed');
   startForBrowserEvent('install');
 });
 chrome.runtime.onStartup.addListener(() => startForBrowserEvent('startup'));
@@ -69,7 +70,6 @@ chrome.runtime.onMessage.addListener(handleBackgroundMessage);
 registerScannerTestCleanup();
 initializeScannerLockMonitoring();
 
-bgLog('Service worker started, loading saved NVC bundle');
 ensureActionIcon();
 void loadNVCBundle();
 initQueueBadge();

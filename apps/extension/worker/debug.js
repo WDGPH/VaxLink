@@ -62,40 +62,16 @@ async function formatDebugTray(saved, observedAt, reference) {
 }
 
 async function getDebugSettingsAtExport() {
-  const legacyDateTime = 'vaxlink_administered_datetime_autofill_v1';
-  const legacyReasonConsent = 'vaxlink_reason_consent_autofill_v1';
-  const preferences = {
-    singleImmunization: [SINGLE_SCAN_AUTOFILL_KEY],
-    multipleImmunizationsGrid: [GRID_SCAN_AUTOFILL_KEY],
-    multipleImmunizationsDetails: ['vaxlink_grid_detail_autofill_v1'],
-    administrationDate: [
-      'vaxlink_administered_date_autofill_v1',
-      legacyDateTime
-    ],
-    administrationTime: [
-      'vaxlink_administered_time_autofill_v1',
-      legacyDateTime
-    ],
-    routineReason: ['vaxlink_reason_autofill_v1', legacyReasonConsent],
-    consentObtained: ['vaxlink_consent_autofill_v1', legacyReasonConsent]
-  };
+  const { AUTOFILL_STORAGE_KEYS, readAutofillPreferences } =
+    globalThis.VaxLinkWorkflow;
   const stored = await getStorage([
     WORKFLOW_MODE_KEY,
     LEGACY_POPUP_MODE_KEY,
-    'vaxlink_auto_resolve_funding_v1',
-    ...new Set(Object.values(preferences).flat())
+    ...AUTOFILL_STORAGE_KEYS
   ]);
   return {
     workflow: normalizeWorkflowMode(stored),
-    autofill: {
-      ...Object.fromEntries(
-        Object.entries(preferences).map(([name, [key, legacyKey]]) => [
-          name,
-          (stored[key] ?? stored[legacyKey]) !== false
-        ])
-      ),
-      autoResolveFunding: stored.vaxlink_auto_resolve_funding_v1 !== false
-    }
+    autofill: readAutofillPreferences(stored)
   };
 }
 

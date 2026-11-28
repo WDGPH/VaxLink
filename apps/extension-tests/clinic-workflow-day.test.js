@@ -8,7 +8,7 @@ import {
 import {
   buildVialBarcode,
   createBackgroundHarness,
-  makeSyntheticGtin14,
+  makeSampleGtin14,
   makeTestNvcBundle
 } from './helpers/clinic-sim.js';
 
@@ -89,7 +89,7 @@ test('clinic scans preserve vaccine and lot details through queueing, inventory 
 
   for (const [index, { lot, tradename, totalDoses }] of vaccines.entries()) {
     const raw = buildVialBarcode({
-      gtin: makeSyntheticGtin14(index),
+      gtin: makeSampleGtin14(index),
       expiryIso: expiry,
       lot
     });

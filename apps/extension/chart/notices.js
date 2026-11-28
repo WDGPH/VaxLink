@@ -1,0 +1,303 @@
+// ---------------------------------------------------------------------------
+// In-page toast notifications
+// ---------------------------------------------------------------------------
+
+let toastHost = null;
+let toastRoot = null;
+// Keep persistent warnings visible while routine feedback comes and goes.
+let toastWarningSlot = null;
+let toastRepeatedAgentSlot = null;
+let toastCarrySlot = null;
+let toastRoutineSlot = null;
+let toastSkippedDoseSlot = null;
+let toastInventorySlot = null;
+let toastDismissTimer = null;
+let detailLotNoticeObserver = null;
+
+function observeToastActivity(root) {
+  if (!chartActivity || typeof MutationObserver !== 'function') return;
+  const noticeType = globalThis.VaxLinkRecentActivity.noticeType;
+  const visible = new Map();
+  const observer = new MutationObserver(() => {
+    const changes = [];
+    // A render can replace the node without changing the visible notice type.
+    for (const slot of root.children) {
+      const previous = visible.get(slot) ?? null;
+      const element = slot.firstElementChild;
+      const type = element?.getAttribute('data-vl-notice');
+      const notice =
+        !slot.hidden &&
+        !element?.hidden &&
+        element?.classList.contains('show') &&
+        noticeType(type)
+          ? type
+          : null;
+      if (notice === previous) continue;
+      visible.set(slot, notice);
+      changes.push({ notice, previous });
+    }
+    if (!changes.length || !chartActivity.isRecording()) return;
+    const inventory = activeWorkflowMode === 'inventory';
+    let stage = 'none';
+    if (!inventory) {
+      if (getPanoramaMultiStepIndicatorKey({ visibleOnly: true }))
+        stage = 'detail';
+      else if (isPanoramaMultipleImmunizationGridPage({ visibleOnly: true }))
+        stage = 'grid';
+    }
+    const mode = inventory
+      ? 'inventory'
+      : stage === 'none'
+        ? 'single'
+        : 'multiple';
+    const trace = chartActivity.begin(mode, stage);
+    for (const change of changes)
+      chartActivity.record(trace, 'notice_change', change);
+  });
+  observer.observe(root, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['class', 'hidden', 'data-vl-notice']
+  });
+}
+
+function ensureToastHost() {
+  if (toastHost && document.body.contains(toastHost)) return toastRoot;
+  toastHost = document.createElement('div');
+  toastHost.id = 'vaxlink-toast-host';
+  const shadow = toastHost.attachShadow({ mode: 'closed' });
+  const style = document.createElement('style');
+  style.textContent = `
+    :host { all: initial; }
+    .vl-toast-stack {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 2147483647;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .vl-toast {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+      padding: 10px 16px;
+      border-radius: 8px;
+      color: #fff;
+      max-width: 360px;
+      box-shadow: 0 4px 14px rgba(0,0,0,.25);
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity .2s, transform .2s;
+      pointer-events: none;
+    }
+    .vl-carry-slot:empty { display: none; }
+    .vl-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .vl-toast.valid   { background: #047857; }
+    .vl-toast.expiring { background: #b45309; }
+    .vl-toast.expired  { background: #b91c1c; }
+    .vl-toast.info     { background: #0e6575; }
+    .vl-toast.duplicate { background: #52525b; }
+    .vl-toast.persistent { pointer-events: auto; }
+    .vl-toast-dismiss {
+      margin-top: 8px;
+      padding: 4px 10px;
+      border: 1px solid rgba(255,255,255,.6);
+      border-radius: 5px;
+      background: rgba(0,0,0,.25);
+      color: #fff;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .vl-toast-dismiss:hover { background: rgba(0,0,0,.4); }
+    .vl-toast-title { font-weight: 600; margin-bottom: 2px; }
+    .vl-toast-detail { opacity: .9; font-size: 12px; }
+    .vl-toast-undo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px 5px 12px;
+    }
+    .vl-toast-undo .vl-toast-dismiss { margin-top: 0; }
+    .vl-repeated-lot { margin-top: 8px; }
+    .vl-repeated-lot .vl-toast-actions { margin-top: 4px; }
+    .vl-toast-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .vl-toast-action {
+      padding: 5px 10px;
+      border: 1px solid rgba(255,255,255,.65);
+      border-radius: 6px;
+      background: rgba(255,255,255,.14);
+      color: #fff;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .vl-toast-action:hover { background: rgba(255,255,255,.22); }
+    .vl-toast-report { display: inline-block; margin-top: 6px; color: #fff; }
+    .vl-toast-action.secondary {
+      background: rgba(0,0,0,.22);
+      border-color: rgba(255,255,255,.35);
+    }
+  `;
+  shadow.appendChild(style);
+  toastRoot = document.createElement('div');
+  toastRoot.className = 'vl-toast-stack';
+  toastWarningSlot = document.createElement('div');
+  toastRepeatedAgentSlot = document.createElement('div');
+  toastRepeatedAgentSlot.className = 'vl-carry-slot';
+  toastCarrySlot = document.createElement('div');
+  toastCarrySlot.className = 'vl-carry-slot';
+  toastRoutineSlot = document.createElement('div');
+  toastSkippedDoseSlot = document.createElement('div');
+  toastSkippedDoseSlot.className = 'vl-carry-slot';
+  toastInventorySlot = document.createElement('div');
+  toastRoot.appendChild(toastInventorySlot);
+  toastRoot.appendChild(toastWarningSlot);
+  toastRoot.appendChild(toastRepeatedAgentSlot);
+  toastRoot.appendChild(toastSkippedDoseSlot);
+  toastRoot.appendChild(toastCarrySlot);
+  toastRoot.appendChild(toastRoutineSlot);
+  shadow.appendChild(toastRoot);
+  document.body.appendChild(toastHost);
+  observeToastActivity(toastRoot);
+  return toastRoot;
+}
+
+function updateInventoryModeNotice() {
+  if (activeWorkflowMode !== 'inventory') {
+    toastInventorySlot?.replaceChildren();
+    return;
+  }
+  if (!document.body || !isHandsFreeSupportedPage()) return;
+  ensureToastHost();
+  toastInventorySlot.innerHTML = `<div class="vl-toast info show" role="status" data-vl-notice="inventory_mode">
+    <div class="vl-toast-title">Inventory mode</div>
+    <div class="vl-toast-detail">Scans go to Inventory. Select Immunization in VaxLink to fill a chart.</div>
+  </div>`;
+}
+
+async function handleUnusedSkippedDose(
+  record,
+  canRemove,
+  releaseToken,
+  overviewCurrent,
+  { quiet = false, scannerRoute, archiveSource, gridRow } = {}
+) {
+  const url = location.href;
+  const form = getPanoramaAutofillForm();
+  const currentChart = () =>
+    isPanoramaChartActive() &&
+    activeWorkflowMode === 'immunization' &&
+    location.href === url &&
+    (overviewCurrent
+      ? overviewCurrent()
+      : form?.isConnected && form === getPanoramaAutofillForm());
+  if (!isHandsFreeSupportedPage() || !currentChart()) return;
+  if (!quiet) ensureToastHost();
+  const slot = toastSkippedDoseSlot;
+  const notice = quiet ? null : document.createElement('div');
+  if (notice) slot.replaceChildren(notice);
+  const currentNotice = () =>
+    notice && notice === slot.firstElementChild && currentChart();
+  let timer;
+  const show = (type, title, detail = '', undo = false) => {
+    if (!currentNotice()) return;
+    notice.className = `vl-toast info persistent show${undo ? ' vl-toast-undo' : ''}`;
+    notice.setAttribute('role', 'status');
+    notice.setAttribute('data-vl-notice', type);
+    notice.innerHTML = undo
+      ? `<span class="vl-toast-detail">${title}${detail ? ` · ${detail}` : ''}</span>
+        <button class="vl-toast-dismiss" type="button" aria-label="Undo previous tray removal">Undo</button>`
+      : `<div class="vl-toast-title">${title}</div>
+      ${detail ? `<div class="vl-toast-detail">${detail}</div>` : ''}
+      `;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (notice === slot.firstElementChild) notice.remove();
+    }, 10000);
+  };
+  const { id, lot, dose_tracking: tracking } = record;
+  if (
+    !canRemove ||
+    !releaseToken ||
+    tracking !== 'single_use' ||
+    typeof lot !== 'string' ||
+    !lot.trim()
+  ) {
+    show(
+      'scan_kept',
+      'Dose kept in the Immunization tray',
+      'Review the tray if you need to adjust the count.'
+    );
+    return;
+  }
+  if (
+    scannerRoute &&
+    !(await ensureSkippedDoseWorkerSupport(scannerRoute, currentNotice))
+  )
+    return false;
+
+  const showUnconfirmed = () =>
+    show(
+      'tray_unconfirmed',
+      'Tray change unconfirmed',
+      'Check the Immunization tray and Recent Scans.'
+    );
+  try {
+    await mutateQueueViaBackground(
+      MULTIPLE_INJECT_QUEUE_KEY,
+      'remove_skipped_dose',
+      { id, expectedSingleUseLot: lot, releaseToken },
+      archiveSource
+    );
+    if (!quiet)
+      show(
+        'scan_removed',
+        gridRow
+          ? `Previous removal · Row ${gridRow}`
+          : 'Unused scan removed from tray',
+        `Lot ${escapeToastHtml(lot)}`,
+        true
+      );
+    notice
+      ?.querySelector('button')
+      ?.addEventListener('click', async (event) => {
+        if (
+          !event.isTrusted ||
+          event.currentTarget.disabled ||
+          !currentNotice()
+        )
+          return;
+        event.currentTarget.disabled = true;
+        try {
+          await mutateQueueViaBackground(
+            MULTIPLE_INJECT_QUEUE_KEY,
+            'restore_skipped_dose',
+            { id }
+          );
+          clearTimeout(timer);
+          if (notice === slot.firstElementChild) notice.remove();
+        } catch (_) {
+          showUnconfirmed();
+        }
+      });
+    return true;
+  } catch (_) {
+    showUnconfirmed();
+  }
+}

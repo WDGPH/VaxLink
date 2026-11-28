@@ -91,9 +91,9 @@ export function extractCatalogueLots(bundle) {
 
 export const GS = String.fromCharCode(0x1d);
 
-/** Deterministic synthetic GTIN-14 with valid check digit. Uses the unassigned
+/** Sample GTIN-14 with valid check digit. Uses the unassigned
  * GS1 prefix 999 so it can never collide with a real override GTIN. */
-export function makeSyntheticGtin14(seed) {
+export function makeSampleGtin14(seed) {
   const base = `0999900${String(Math.abs(seed) % 1000000).padStart(6, '0')}`;
   let sum = 0;
   for (let i = 0; i < 13; i += 1) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
+import { buildLegacyQueueRecord } from '../extension/queue-record.js';
 import {
   createBackgroundHarness,
   createContentHarness,
@@ -174,10 +175,55 @@ test('a fast expiry result cannot sound before the preceding live scan', async (
   assert.deepEqual(feedback, ['works', 'expired']);
 });
 
-test('failed chart fill still shows the NVC failure and retains barcode fields', async () => {
-  for (const error of [
-    'NVC catalogue is unavailable',
-    'Lot not found in the NVC catalogue'
+test('inventory keeps catalogue expiry separate from barcode expiry', async () => {
+  const expiry = '2099-12-31T00:00:00Z';
+  const bundle = makeTestNvcBundle();
+  bundle.entry[1].resource.concept[0].property.push({
+    code: 'expiryDate',
+    valueDateTime: expiry
+  });
+  const harness = createBackgroundHarness(bundle, {
+    storage: { vaxlink_workflow_mode_v1: 'inventory' }
+  });
+
+  await capture(harness, '10TESTLOT');
+  const [record] = harness.storageData.get('inventory_scan_batch_v1');
+  assert.equal(record.tradename, 'Test vaccine');
+  assert.equal(record.barcode_expiry, '');
+  assert.equal(record.nvc_lot_expiry, expiry);
+  assert.equal(record.inventory_expiry, expiry);
+  assert.equal(record.expiry_source, 'nvc');
+  assert.equal(record.remaining_doses, null);
+
+  const popupRecord = buildLegacyQueueRecord({
+    lot: 'TESTLOT',
+    nvc_lot_expiry: expiry,
+    remaining_doses: 0
+  });
+  assert.equal(popupRecord.barcode_expiry, '');
+  assert.equal(popupRecord.inventory_expiry, expiry);
+  assert.equal(popupRecord.expiry_source, 'nvc');
+  assert.equal(popupRecord.remaining_doses, 0);
+});
+
+test('chart fill retains barcode fields on lookup failure and normalizes a catalogue fallback', async () => {
+  const barcode = '01001234567890121799123110TRAININGLOT';
+  for (const { raw, lookup, expectedExpiry } of [
+    {
+      raw: barcode,
+      lookup: { error: 'NVC catalogue is unavailable' },
+      expectedExpiry: '12/31/2099'
+    },
+    {
+      raw: barcode,
+      lookup: { error: 'Lot not found in the NVC catalogue' },
+      expectedExpiry: '12/31/2099'
+    },
+    {
+      raw: '010012345678901210TRAININGLOT',
+      lookup: { tradename: 'Test vaccine', lot_expiry: '12/31/2099' },
+      expectedExpiry: '2099-12-31'
+    }
   ]) {
     const chart = createContentHarness();
     const { context, storageReads } = chart;
@@ -201,19 +247,22 @@ test('failed chart fill still shows the NVC failure and retains barcode fields',
     });
     context.chrome.runtime.sendMessage = (request, done) => {
       const response =
-        request.action === 'lookupVaccineInfo' ? { error } : { success: true };
+        request.action === 'lookupVaccineInfo' ? lookup : { success: true };
       if (done) done(response);
       return Promise.resolve(response);
     };
-    const result = await deliverScannerScanToChart(
-      chart,
-      '01001234567890121799123110TRAININGLOT'
-    );
+    const result = await deliverScannerScanToChart(chart, raw);
     assert.equal(result.success, false);
     assert.equal(fillPayload.lot, 'TRAININGLOT');
     assert.equal(fillPayload.gtin, '00123456789012');
-    assert.ok(fillPayload.expiry);
-    assert.equal(notices[0].lookup_error, error);
+    assert.equal(fillPayload.expiry, expectedExpiry);
+    if (lookup.error) {
+      assert.equal(notices[0].lookup_error, lookup.error);
+    } else {
+      assert.equal(fillPayload.tradename, 'Test vaccine');
+      assert.equal(fillPayload.barcode_expiry, '');
+      assert.equal(fillPayload.nvc_lot_expiry, '12/31/2099');
+    }
   }
 });
 
