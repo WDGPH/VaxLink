@@ -6,7 +6,6 @@ function buildNVCIndexes(bundle) {
 
   const tradenames = collectTradenameConceptsFromBundle(bundle);
   const lots = collectLotConceptsFromBundle(bundle);
-  const lotAgentRows = collectLotAgentMappingRowsFromBundle(bundle);
 
   // Index tradenames by code and by DIN
   const tradenameByCode = Object.create(null);
@@ -59,7 +58,7 @@ function buildNVCIndexes(bundle) {
     }
   }
 
-  const lotAgentMappingByLot = buildLotAgentMappingIndex(lotAgentRows);
+  const lotAgentMappingByLot = buildLotAgentMappingIndex(bundle);
 
   const lotResource = bundle.entry.find(
     ({ resource }) =>
@@ -89,6 +88,13 @@ function buildNVCIndexes(bundle) {
   };
 }
 
+function* valueSetConcepts(resource) {
+  for (const include of resource.compose?.include || []) {
+    yield* include.concept || [];
+  }
+  yield* resource.expansion?.contains || [];
+}
+
 function collectTradenameConceptsFromBundle(bundle) {
   const concepts = [];
   if (!bundle.entry) return concepts;
@@ -97,12 +103,7 @@ function collectTradenameConceptsFromBundle(bundle) {
     const resource = entry.resource;
     if (!resource || !resource.resourceType) continue;
     if (resource.resourceType === 'ValueSet' && resource.id === 'Tradename') {
-      for (const include of resource.compose?.include || []) {
-        concepts.push(...(include.concept || []));
-      }
-      for (const item of resource.expansion?.contains || []) {
-        concepts.push(item);
-      }
+      for (const concept of valueSetConcepts(resource)) concepts.push(concept);
     } else if (resource.resourceType === 'CodeSystem') {
       const idKey = normalizeCodeKey(resource.id);
       const titleKey = normalizeCodeKey(resource.title);
@@ -135,43 +136,6 @@ function collectLotConceptsFromBundle(bundle) {
     }
   }
   return concepts;
-}
-
-function collectLotAgentMappingRowsFromBundle(bundle) {
-  const rows = [];
-  if (!bundle.entry) return rows;
-
-  for (const entry of bundle.entry) {
-    const resource = entry.resource;
-    if (!resource || !resource.resourceType) continue;
-    const identity = normalizeCodeKey(
-      [resource.id, resource.name, resource.title, resource.url]
-        .filter(Boolean)
-        .join(' ')
-    );
-    if (!identity.includes('lotagentmapping')) {
-      continue;
-    }
-
-    if (resource.resourceType === 'CodeSystem') {
-      for (const concept of resource.concept || []) {
-        rows.push({ concept, sourceType: 'codesystem' });
-      }
-      continue;
-    }
-
-    if (resource.resourceType === 'ValueSet') {
-      for (const include of resource.compose?.include || []) {
-        for (const concept of include.concept || []) {
-          rows.push({ concept, sourceType: 'valueset-compose' });
-        }
-      }
-      for (const concept of resource.expansion?.contains || []) {
-        rows.push({ concept, sourceType: 'valueset-expansion' });
-      }
-    }
-  }
-  return rows;
 }
 
 function normalizeLotMapKey(value) {
@@ -213,7 +177,7 @@ function parseLotAgentMappingConcept(concept) {
   };
 
   const mapped = {
-    tradename: '',
+    tradename: concept.display || '',
     generic_name: '',
     disease: '',
     antigen: '',
@@ -225,22 +189,14 @@ function parseLotAgentMappingConcept(concept) {
     din: ''
   };
 
-  addLotKey(concept.code || '');
-  if (!mapped.tradename && concept.display) {
-    mapped.tradename = concept.display;
-  }
+  addLotKey(concept.code);
 
   for (const prop of concept.property || []) {
     const key = normalizeMappingPropKey(prop.code);
     const value = readPropertyScalar(prop);
     if (!key || !value) continue;
 
-    if (
-      (key.includes('source') || key.includes('lot')) &&
-      key.includes('lot')
-    ) {
-      addLotKey(value);
-    }
+    if (key.includes('lot')) addLotKey(value);
 
     if (key.includes('target') && key.includes('tradename'))
       mapped.tradename = value;
@@ -269,19 +225,37 @@ function parseLotAgentMappingConcept(concept) {
   return { lotKeys, mapped };
 }
 
-function buildLotAgentMappingIndex(rows) {
+function buildLotAgentMappingIndex(bundle) {
   const index = {};
-  for (const row of rows || []) {
-    const parsed = parseLotAgentMappingConcept(row?.concept);
-    if (!parsed) continue;
-    for (const lotKey of parsed.lotKeys) {
-      if (!index[lotKey]) {
-        index[lotKey] = { ...parsed.mapped };
-        continue;
-      }
-      mergeDefinedVaccineFields(index[lotKey], parsed.mapped);
-      if (parsed.mapped.din && !index[lotKey].din) {
-        index[lotKey].din = parsed.mapped.din;
+  for (const { resource } of bundle.entry) {
+    if (
+      resource?.resourceType !== 'CodeSystem' &&
+      resource?.resourceType !== 'ValueSet'
+    ) {
+      continue;
+    }
+    const identity = normalizeCodeKey(
+      [resource.id, resource.name, resource.title, resource.url]
+        .filter(Boolean)
+        .join(' ')
+    );
+    if (!identity.includes('lotagentmapping')) continue;
+    const concepts =
+      resource.resourceType === 'CodeSystem'
+        ? resource.concept || []
+        : valueSetConcepts(resource);
+    for (const concept of concepts) {
+      const parsed = parseLotAgentMappingConcept(concept);
+      if (!parsed) continue;
+      for (const lotKey of parsed.lotKeys) {
+        if (!index[lotKey]) {
+          index[lotKey] = { ...parsed.mapped };
+          continue;
+        }
+        mergeDefinedVaccineFields(index[lotKey], parsed.mapped);
+        if (parsed.mapped.din && !index[lotKey].din) {
+          index[lotKey].din = parsed.mapped.din;
+        }
       }
     }
   }

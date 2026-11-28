@@ -156,3 +156,69 @@ test('lookups follow accepted updates and failed refreshes keep accepted metadat
     'Could not check for updates. The catalogue is unavailable.'
   );
 });
+
+test('lot-agent mappings enrich lookups from CodeSystem and both ValueSet forms', async () => {
+  const text = (code, valueString) => ({ code, valueString });
+  const mapping = (code, property) => ({ code, property });
+  const bundle = makeTestNvcBundle('first-code');
+  const [first] = bundle.entry[1].resource.concept;
+  first.property[0].valueString = 'LOT-ONE';
+  bundle.entry[1].resource.concept.push(
+    mapping('second-code', [text('lotNumber', 'LOT-TWO')])
+  );
+  const composed = mapping('LOTONE', [
+    { code: 'Generic name', valueCodeableConcept: { text: 'Generic name' } },
+    text('DIN', '10000002'),
+    text('route', 'first route')
+  ]);
+  const expanded = mapping('LOT-ONE', [
+    text('route', 'second route'),
+    { code: 'dose quantity', valueDecimal: 0.5 },
+    text('dose UOM', 'mL')
+  ]);
+  bundle.entry.push(
+    {
+      resource: {
+        resourceType: 'CodeSystem',
+        name: 'LotAgentMapping',
+        concept: [
+          mapping('mapping-one', [
+            { code: 'Source Lot', valueCode: 'lot one' },
+            { code: 'manufacturer', valueCoding: { display: 'Maker' } },
+            text('Drug Identification Number', '10000001')
+          ]),
+          mapping('first-code', [text('manufacturer', 'Other maker')]),
+          {
+            code: 'second-code',
+            display: 'Default name',
+            property: [text('target tradename', 'Mapped name')]
+          }
+        ]
+      }
+    },
+    {
+      resource: {
+        resourceType: 'ValueSet',
+        url: 'https://example.test/LotAgentMapping',
+        compose: { include: [{ concept: [composed] }] },
+        expansion: { contains: [expanded] }
+      }
+    }
+  );
+
+  const bg = createBackgroundHarness(bundle);
+  const lookup = (lot) => bg.sendMessage({ action: 'lookupVaccineInfo', lot });
+  const result = await lookup('LOT-ONE');
+  for (const [field, value] of Object.entries({
+    tradename: 'Test vaccine',
+    generic_name: 'Generic name',
+    manufacturer: 'Maker',
+    din: '10000001',
+    route: 'second route',
+    dose_value: '0.5',
+    dose_unit: 'mL'
+  })) {
+    assert.equal(result[field], value, field);
+  }
+  assert.equal((await lookup('LOT-TWO')).tradename, 'Mapped name');
+});
