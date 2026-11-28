@@ -76,7 +76,29 @@ function operateChart(sectionId, lotId) {
       const oldLot = document.getElementById(lotId + '_input');
       window.outgoingLot = oldLot.selectedOptions[0].text;
     }
-    document.getElementById(sectionId).outerHTML = markup;
+    const section = document.getElementById(sectionId);
+    if (action !== 'Delete') {
+      section.outerHTML = markup;
+      return;
+    }
+
+    // Expose the incoming step, Agent, date and Lot options while keeping
+    // the outgoing native select. The final update changes only that node.
+    const template = document.createElement('template');
+    template.innerHTML = markup;
+    const selectId = lotId + '_input';
+    const replacement = template.content.getElementById(selectId);
+    const select = document.getElementById(selectId);
+    select.innerHTML = replacement.innerHTML;
+    select.value = replacement.value;
+    replacement.replaceWith(select);
+    section.replaceWith(template.content);
+    await new Promise((resolve) => {
+      window.installDetailLot = resolve;
+    });
+    const refreshed = select.cloneNode(true);
+    refreshed.value = select.value;
+    select.replaceWith(refreshed);
   });
 }
 

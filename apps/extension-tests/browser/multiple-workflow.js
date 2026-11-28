@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { replayDetailExport } from '../../../scripts/replay-detail.js';
 import { openExtensionProfile } from './extension.js';
 import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
 import {
@@ -117,12 +118,74 @@ function catalogue() {
   return bundle;
 }
 
-for (const scenario of ['ordered', 'reordered', 'leave chart']) {
-  const leaveChart = scenario === 'leave chart';
+function replayVisit(debug, verifiedCount) {
+  const visits = replayDetailExport(debug);
+  assert.equal(visits.length, 1);
+  const [{ gaps, firstDifference, steps }] = visits;
+  assert.deepEqual(gaps, []);
+  assert.equal(firstDifference, null);
+  assert.equal(
+    steps.filter(
+      ({ recorded, outcome }) =>
+        recorded.action === 'fill' && outcome === 'verified'
+    ).length,
+    verifiedCount
+  );
+  assert.ok(
+    steps.some(
+      ({ input, recorded }) =>
+        input.navigation === 'next' &&
+        recorded.action === 'advance' &&
+        recorded.reason === 'step_changed'
+    )
+  );
+  return steps;
+}
+
+function checkReplayDifference(debug, waiting) {
+  const rows = debug.rows.map((row) =>
+    row.event === 'detail_action' && row.sequence === waiting.sequence
+      ? { ...row, action: 'advance', reason: 'step_changed' }
+      : row
+  );
+  const [changed] = replayDetailExport({ ...debug, rows });
+  assert.deepEqual(changed.gaps, []);
+  assert.equal(changed.firstDifference, waiting.sequence);
+}
+
+async function checkReplayViewer(context, debug, observationCount) {
+  await context.unroute('**/*');
+  const viewer = await context.newPage();
+  await viewer.goto(
+    new URL('../../../scripts/detail-replay/index.html', import.meta.url).href
+  );
+  await viewer.getByLabel('Debug JSON file').setInputFiles({
+    name: 'debug.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(debug))
+  });
+  const { operation } = debug.rows.find((row) => row.event === 'detail_action');
+  await viewer.getByLabel('Recorded visit').selectOption({
+    label: `Visit ${operation}`
+  });
+  assert.equal(
+    await viewer.locator('#summary').textContent(),
+    `All ${observationCount} readable observations agree with this checkout.`
+  );
+  assert.equal(await viewer.locator('#gaps').textContent(), '');
+  await viewer
+    .getByText('The worker confirmed that the scan moved to Recent Scans.', {
+      exact: true
+    })
+    .waitFor({ state: 'visible' });
+}
+
+for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
+  const leaveChart = scenario === 'leave chart during Delete';
   const reordered = scenario === 'reordered';
   test(
     leaveChart
-      ? 'changing charts during Next leaves the incoming detail untouched'
+      ? 'returning to the chart does not resume a Delete after leaving it'
       : `keep a grid scan, clear the wrong Lot, delete it and fill the following dose (${scenario})`,
     { timeout: 90_000 },
     async (t) => {
@@ -177,10 +240,9 @@ for (const scenario of ['ordered', 'reordered', 'leave chart']) {
             archived: saved.vaxlink_skipped_dose_history_v1 || []
           };
         });
-      const events = () =>
-        worker.evaluate(
-          async () => (await recentActivity.manage('exportRecentActivity')).rows
-        );
+      const exportDebug = () =>
+        worker.evaluate(() => recentActivity.manage('exportRecentActivity'));
+      const events = async () => (await exportDebug()).rows;
       const settled = (count) =>
         until(
           'verified fill ' + count,
@@ -212,8 +274,6 @@ for (const scenario of ['ordered', 'reordered', 'leave chart']) {
       await settled(1);
       await page.getByRole('button', { name: 'Next', exact: true }).click();
       await page.waitForFunction(() => !!window.installNextDetail);
-      if (leaveChart)
-        await page.evaluate(() => history.pushState({}, '', '?chart=other'));
       await page.evaluate(() => window.installNextDetail());
       assert.equal(
         await page.evaluate(() => window.outgoingLot),
@@ -223,7 +283,73 @@ for (const scenario of ['ordered', 'reordered', 'leave chart']) {
         page
           .locator('[id="' + lotField + '_input"]')
           .evaluate((el) => el.selectedOptions[0]?.text);
+      const lotLabel = () =>
+        page.locator('[id="' + lotField + '_label"]').textContent();
+      await until(
+        'wrong Lot cleared',
+        async () => (await selectedLot()) === 'Select'
+      );
+      assert.equal(await lotLabel(), 'Select');
+      const cleanup = await until('recorded Lot cleanup', async () => {
+        const choices = (await events()).filter(
+          (row) =>
+            row.event === 'detail_action' &&
+            row.action === 'clear' &&
+            row.row === (reordered ? 1 : 2) &&
+            row.input.step === 2 &&
+            row.input.total === 3 &&
+            ((row.input.stage === 'lot_cleanup' &&
+              row.reason === 'cleanup_conflicting_lot') ||
+              (reordered &&
+                row.input.stage === 'detail' &&
+                row.reason === 'incoming_default_lot'))
+        );
+        return choices.some(({ outcome }) => outcome === 'verified') && choices;
+      });
+      assert.deepEqual(
+        cleanup.map(({ outcome }) => outcome),
+        [undefined, 'submitted', 'verified']
+      );
+      const outgoingLot = await page
+        .locator('[id="' + lotField + '_input"]')
+        .elementHandle();
+      await clickNotice(page, session, 'data-delete-detail');
+      await page.waitForFunction(() => !!window.installDetailLot);
+      const installDetailLot = async () => {
+        await page.evaluate(() => window.installDetailLot());
+        await until('outgoing Lot replaced', () =>
+          outgoingLot.evaluate((el) => !el.isConnected)
+        );
+      };
+      await until('Delete waiting for a replacement Lot', async () =>
+        (await events()).some(
+          (row) =>
+            row.event === 'detail_action' &&
+            row.action === 'wait' &&
+            row.reason === 'outgoing_surface' &&
+            row.input.navigation === 'delete'
+        )
+      );
+      assert.equal(await outgoingLot.evaluate((el) => el.isConnected), true);
+      assert.equal(await selectedLot(), 'Select');
+      assert.equal(await lotLabel(), 'Select');
+      const skippedLot = reordered ? lots[0] : lots[1];
+      const pending = await storage();
+      assert.deepEqual(
+        pending.queue.map((row) => row.lot),
+        [skippedLot, lots[2]]
+      );
+      assert.deepEqual(
+        pending.archived.map((row) => row.lot),
+        ['SIMDUP']
+      );
+
       if (leaveChart) {
+        const originalUrl = page.url();
+        await page.evaluate(() => {
+          history.pushState({}, '', '?chart=other');
+          document.querySelector('.pageCounterSpan').append(' ');
+        });
         await until('both unused scans released', async () => {
           const { queue } = await storage();
           return (
@@ -231,20 +357,48 @@ for (const scenario of ['ordered', 'reordered', 'leave chart']) {
             queue.every((row) => !row.dose_reservations?.length)
           );
         });
-        assert.equal(await selectedLot(), 'OTHER');
+        await page.goBack();
+        assert.equal(page.url(), originalUrl);
+        await installDetailLot();
+        assert.equal(await selectedLot(), 'Select');
+        assert.equal(await lotLabel(), 'Select');
+        const { queue, archived } = await storage();
+        assert.deepEqual(
+          queue.map((row) => row.lot),
+          lots.slice(1)
+        );
+        assert.deepEqual(
+          archived.map((row) => row.lot),
+          ['SIMDUP']
+        );
+        const debug = await until('recorded stop on chart change', async () => {
+          const exported = await exportDebug();
+          return (
+            exported.rows.some(
+              (row) =>
+                row.event === 'detail_action' &&
+                row.input.navigation === 'delete' &&
+                row.action === 'stop' &&
+                row.reason === 'chart_url_changed'
+            ) && exported
+          );
+        });
+        const steps = replayVisit(debug, 1);
+        assert.ok(
+          !steps.some(
+            ({ input, recorded }) =>
+              (input.navigation === 'delete' &&
+                recorded.action === 'advance') ||
+              recorded.action === 'archive'
+          )
+        );
         return;
       }
-      await until(
-        'wrong Lot cleared',
-        async () => (await selectedLot()) === 'Select'
-      );
-      assert.equal(
-        await page.locator('[id="' + lotField + '_label"]').textContent(),
-        'Select'
-      );
-      await clickNotice(page, session, 'data-delete-detail');
+
+      await installDetailLot();
       await settled(2);
       assert.equal(await selectedLot(), lots[2]);
+      assert.equal(await lotLabel(), lots[2]);
       const { queue, archived } = await storage();
       assert.equal(queue.length, 0);
       await until('HUD showing no remaining scans', () =>
@@ -257,20 +411,58 @@ for (const scenario of ['ordered', 'reordered', 'leave chart']) {
       );
 
       assert.deepEqual(archived.map((row) => row.lot).sort(), [
-        reordered ? 'SIMAA' : 'SIMBB',
+        skippedLot,
         'SIMDUP'
       ]);
+      await until('recorded archive commit', async () =>
+        (await events()).some(
+          (row) =>
+            row.event === 'detail_action' &&
+            row.action === 'archive' &&
+            row.reason === 'delete_confirmed' &&
+            row.outcome === 'committed'
+        )
+      );
+      const debug = await exportDebug();
+      const steps = replayVisit(debug, 2);
+      const waiting = steps.find(
+        ({ input, recorded }) =>
+          input.navigation === 'delete' &&
+          recorded.reason === 'outgoing_surface'
+      );
+      const advanced = steps.find(
+        ({ input, recorded }) =>
+          input.navigation === 'delete' && recorded.reason === 'step_changed'
+      );
+      assert.ok(
+        waiting && advanced && waiting.sequence < advanced.sequence,
+        'Delete must wait for the Lot replacement before advancing'
+      );
+      assert.deepEqual(advanced.input, { ...waiting.input, replacement: true });
+      assert.ok(
+        steps.some(
+          ({ sequence, recorded, outcome }) =>
+            sequence > advanced.sequence &&
+            recorded.action === 'fill' &&
+            outcome === 'verified'
+        )
+      );
       assert.deepEqual(
-        (await events())
+        debug.rows
           .filter((row) => row.event === 'tray_mutation')
-          .map((row) => [row.action, row.source]),
+          .map(({ action, source, result }) => [action, source, result])
+          .sort(),
         [
-          ['archive', 'grid'],
-          ['consume', 'verified_fill'],
-          ['archive', 'detail'],
-          ['consume', 'verified_fill']
+          ['archive', 'detail', 'archived'],
+          ['archive', 'grid', 'archived'],
+          ['consume', 'verified_fill', 'removed'],
+          ['consume', 'verified_fill', 'removed']
         ]
       );
+      if (!reordered) {
+        checkReplayDifference(debug, waiting);
+        await checkReplayViewer(context, debug, steps.length);
+      }
     }
   );
 }
