@@ -52,21 +52,83 @@ function getPanoramaAdministeredDateTimeValues(data) {
   };
 }
 
+const PANORAMA_AGENT_RULES = Array.isArray(
+  globalThis.VAXLINK_PANORAMA_AGENT_RULES
+)
+  ? globalThis.VAXLINK_PANORAMA_AGENT_RULES
+  : [];
+
+function buildPanoramaAgentSourceText(data) {
+  return normalizeForMatch(
+    [
+      data?.name,
+      data?.generic_name,
+      data?.tradename,
+      data?.disease,
+      data?.antigen,
+      data?.manufacturer,
+      data?.route,
+      data?.strength
+    ]
+      .filter(Boolean)
+      .join(' ')
+  );
+}
+
+function getMappedPanoramaAgents(data) {
+  const source = buildPanoramaAgentSourceText(data);
+  const words = new Set(source.split(' '));
+  function matchesTerm(term) {
+    const phrase = normalizeForMatch(term);
+    if (!phrase) return false;
+    // A short code such as "tig" must match a whole word. Longer
+    // terms also match inside product names in the catalogue.
+    if (phrase.includes(' ') && source.includes(phrase)) return true;
+    return phrase
+      .split(' ')
+      .every((word) =>
+        word.length <= 3 ? words.has(word) : source.includes(word)
+      );
+  }
+  function matchesClause({ any, all, notAny, notAll }) {
+    return (
+      (!any || any.some(matchesTerm)) &&
+      (!all || all.every(matchesTerm)) &&
+      !notAny?.some(matchesTerm) &&
+      !notAll?.every(matchesTerm)
+    );
+  }
+  return PANORAMA_AGENT_RULES.filter((rule) =>
+    rule.clauses?.some(matchesClause)
+  ).flatMap((rule) => rule.outputs || []);
+}
+
+function distinctVaccineNames(values) {
+  const names = new Map();
+  for (const value of values) {
+    const name = String(value || '').trim();
+    const key = normalizeForMatch(name);
+    if (key && !names.has(key)) names.set(key, name);
+  }
+  return [...names.values()];
+}
+
+function getPanoramaAgentCandidates(data) {
+  return distinctVaccineNames([
+    data?.tradename,
+    data?.generic_name,
+    data?.name,
+    ...getMappedPanoramaAgents(data),
+    data?.din
+  ]);
+}
+
 function getPanoramaTradeCandidates(data) {
-  const values = [];
-  const seen = new Set();
-  const add = (value) => {
-    const raw = String(value || '').trim();
-    if (!raw) return;
-    const key = normalizeForMatch(raw);
-    if (!key || seen.has(key)) return;
-    seen.add(key);
-    values.push(raw);
-  };
-  add(data?.tradename);
-  add(data?.name);
-  add(data?.generic_name);
-  return values;
+  return distinctVaccineNames([
+    data?.tradename,
+    data?.name,
+    data?.generic_name
+  ]);
 }
 
 function getPanoramaTradeSelectors() {
