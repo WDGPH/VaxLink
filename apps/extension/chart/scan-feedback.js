@@ -11,81 +11,27 @@ function showVaxlinkToast(data, durationMs = 4000) {
     return;
   }
 
-  if (data._entryWarning) {
-    const slot = data._carrySupport ? toastCarrySlot : toastWarningSlot;
-    const render = ({ clearLot, retryLot, deleteDetail } = {}) => {
-      slot.innerHTML = `<div class="vl-toast ${data._carrySupport ? 'info' : 'expired'} persistent show" role="alert" data-vl-notice="${data._detailLotProblem ? 'detail_lot' : data._carrySupport ? 'carry_warning' : 'entry_warning'}"${data._detailLotProblem ? ' data-vl-lot-miss' : ''}>
-      <div class="vl-toast-detail">${escapeToastHtml(data._entryWarning)}</div>
-      ${clearLot ? `<button class="vl-toast-dismiss" type="button" data-clear-carry-lot>${retryLot ? 'Clear Lot and retry' : 'Clear Lot'}</button>` : ''}
-      ${deleteDetail ? detailDeleteButton : ''}
-      ${data._carrySupport ? '<button class="vl-toast-dismiss" type="button" data-carry-support>Report an autofill issue</button>' : ''}
-      ${data._detailLotProblem ? '' : '<button class="vl-toast-dismiss" type="button" data-dismiss-warning>Dismiss</button>'}
-    </div>`;
-      attachDetailDelete(slot, deleteDetail);
-      slot
-        .querySelector('[data-dismiss-warning]')
-        ?.addEventListener('click', () => {
-          if (data._carrySupport) clearCarryProblem();
-          else dismissToast(slot);
-        });
-      slot
-        .querySelector('[data-clear-carry-lot]')
-        ?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          if (!event.isTrusted || !slot.contains(button) || button.disabled)
-            return;
-          button.disabled = true;
-          const deletion = slot.querySelector('[data-delete-detail]:enabled');
-          if (deletion) deletion.disabled = true;
-          try {
-            const cleared = await clearLot();
-            if (cleared || !slot.contains(button)) return;
-          } catch (_) {
-            if (!slot.contains(button)) return;
-          }
-          button.textContent = 'Check the Lot in Panorama';
-          if (deletion && slot.contains(deletion)) deletion.disabled = false;
-        });
-      slot
-        .querySelector('[data-carry-support]')
-        ?.addEventListener('click', async (event) => {
-          if (!event.isTrusted) return;
-          const button = event.currentTarget;
-          button.disabled = true;
-          try {
-            const reply = await chrome.runtime.sendMessage({
-              action: 'openCarrySupport'
-            });
-            if (!reply?.success) throw new Error('Could not open support');
-            button.textContent = 'Autofill help opened in a new tab';
-          } catch (_) {
-            button.textContent = 'Open Troubleshooting in VaxLink Settings';
-            button.disabled = false;
-          }
-        });
-    };
-    if (data._detailLotProblem) {
-      showDetailLotNotice(render, data._detailLotActions);
-    } else {
-      if (data._carrySupport) clearPreviousDetailLotNotice();
-      render();
-    }
-    return;
+  if (data._entryWarning) return showEntryWarningToast(data);
+  if (showScanStatusToast(data, durationMs)) return;
+  if (data._fillFeedback) return showAutofillReviewToast(data);
+  if (data._fundingChoiceRequired)
+    return showFundingChoiceToast(data, durationMs);
+  showScanReceiptToast(data, durationMs);
+}
+
+// Routine toasts share one slot and one auto-dismiss timer.
+function showRoutineToast(html, ms, options = {}) {
+  if (toastDismissTimer) {
+    clearTimeout(toastDismissTimer);
+    toastDismissTimer = null;
   }
+  toastRoutineSlot.innerHTML = html;
+  if (!options.persistent) {
+    toastDismissTimer = setTimeout(() => dismissToast(toastRoutineSlot), ms);
+  }
+}
 
-  // Routine toasts share one slot and one auto-dismiss timer; the persistent
-  // expired warning lives in its own slot above and is never replaced by them.
-  const showRoutineToast = (html, ms, options = {}) => {
-    if (toastDismissTimer) {
-      clearTimeout(toastDismissTimer);
-      toastDismissTimer = null;
-    }
-    toastRoutineSlot.innerHTML = html;
-    if (!options.persistent) {
-      toastDismissTimer = setTimeout(() => dismissToast(toastRoutineSlot), ms);
-    }
-  };
-
+function showScanStatusToast(data, durationMs) {
   if (data._fillProgress) {
     const message =
       data._fillProgress === 'checking_details'
@@ -98,7 +44,7 @@ function showVaxlinkToast(data, durationMs = 4000) {
       durationMs,
       { persistent: true }
     );
-    return;
+    return true;
   }
 
   if (data._barcodeFeedback) {
@@ -113,7 +59,7 @@ function showVaxlinkToast(data, durationMs = 4000) {
       </div>`,
       durationMs
     );
-    return;
+    return true;
   }
 
   if (data._gridAdded) {
@@ -121,7 +67,7 @@ function showVaxlinkToast(data, durationMs = 4000) {
       '<div class="vl-toast info show" data-grid-added data-vl-notice="grid_added"><div class="vl-toast-title">Added to the grid</div><div class="vl-toast-detail">Select Enter Details to continue.</div></div>',
       durationMs
     );
-    return;
+    return true;
   }
   if (data._commandMode) {
     const modeLabels = {
@@ -139,184 +85,18 @@ function showVaxlinkToast(data, durationMs = 4000) {
     </div>`,
       durationMs
     );
-    return;
+    return true;
   }
+  return false;
+}
 
-  const panoramaMiss =
-    data._fillFeedback === 'lot_not_matched' ||
-    data._fillFeedback === 'funding_exhausted';
-  const trainingMiss =
-    panoramaMiss && location.hostname === PANORAMA_TRAINING_HOST;
-  const catalogueMatched =
-    panoramaMiss && globalThis.VaxLinkNvcLotReport.hasCatalogueMatch(data);
-  const reportUrl =
-    trainingMiss && catalogueMatched
-      ? ''
-      : globalThis.VaxLinkNvcLotReport.makeDraft(data, {
-          panorama: catalogueMatched,
-          training: trainingMiss,
-          bothFundingCategories: data._fillFeedback === 'funding_exhausted'
-        });
-  const reportMarkup = reportUrl
-    ? `<a class="vl-toast-action vl-toast-report" href="${escapeToastHtml(reportUrl)}">${catalogueMatched ? 'Draft email to Panorama support' : 'Draft catalogue report'}</a>`
-    : '';
-
-  const lotReviewMarkup = data._lotNeedsReview
-    ? '<div class="vl-toast-detail">Check the Agent and Lot in Vaccine Details.</div>'
-    : '';
-
-  if (data._fillFeedback) {
-    const catalogueMiss = data.lookup_error_category === 'not_found';
-    let title = 'Autofill needs review';
-    let detail = 'Check the Agent and Lot in Panorama.';
-    if (panoramaMiss) {
-      title = trainingMiss
-        ? 'Lot not found in Panorama training'
-        : 'Lot not found in Panorama';
-      detail = trainingMiss
-        ? 'The training lot list may be incomplete.'
-        : 'Check the lot and funding in Panorama.';
-      if (data._fillFeedback === 'funding_exhausted' && !trainingMiss)
-        title = 'Lot not found in either funding category';
-    } else if (data._fillFeedback === 'deadline_details') {
-      detail = data._reviewFields?.length
-        ? `Check the ${new Intl.ListFormat('en').format(data._reviewFields.map((field) => PANORAMA_DETAIL_FIELD_LABELS[field]))} in Panorama.`
-        : 'Review the autofilled fields in Panorama.';
-    }
-    const multipleDetailMiss =
-      panoramaMiss && data._vaxlinkOwner?.kind === 'multiple_detail';
-    const catalogueStatus = catalogueMiss
-      ? 'The lot was missing from the National Vaccine Catalogue.'
-      : catalogueMatched && trainingMiss
-        ? 'This lot is listed in the vaccine catalogue.'
-        : '';
-    const markup = (deleteDetail) =>
-      `<div class="vl-toast info ${multipleDetailMiss ? 'persistent ' : ''}show" role="status" data-vl-notice="${multipleDetailMiss ? 'detail_lot' : 'autofill_review'}"${multipleDetailMiss ? ' data-vl-lot-miss' : ''}>
-        <div class="vl-toast-title">${escapeToastHtml(title)}</div>
-        <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
-        ${multipleDetailMiss && !deleteDetail ? '<div class="vl-toast-detail">To skip this dose and continue, choose Delete in Panorama.</div>' : ''}
-        ${data._doseKept ? '<div class="vl-toast-detail">Dose is still in the Immunization tray.</div>' : ''}
-        ${data._doseNeedsReview ? '<div class="vl-toast-detail">Before reusing this dose, choose Check original chart in the Immunization tray.</div>' : ''}
-        ${panoramaMiss && data._lotCleanup === 'cleared' ? '<div class="vl-toast-detail">VaxLink cleared the Lot. Check Vaccine Details.</div>' : lotReviewMarkup}
-        ${catalogueStatus ? `<div class="vl-toast-detail">${escapeToastHtml(catalogueStatus)}</div>` : ''}
-        ${deleteDetail ? detailDeleteButton : ''}${reportMarkup}
-      </div>`;
-    if (multipleDetailMiss) {
-      const owner = data._vaxlinkOwner;
-      showDetailLotNotice(
-        ({ deleteDetail }) => {
-          toastCarrySlot.innerHTML = markup(deleteDetail);
-          attachDetailDelete(toastCarrySlot, deleteDetail);
-        },
-        { owner, deleteDetail: createDetailLotDelete({ owner }) }
-      );
-    } else {
-      showRoutineToast(markup(), reportUrl ? 12000 : 9000);
-    }
-    return;
-  }
-
-  if (data._fundingChoiceRequired) {
-    const owner = data._vaxlinkOwner;
-    // Reaching the prompt satisfies the deadline for starting this scan.
-    // Staff can take time to choose. Recheck the chart before writing.
-    owner.startBy = null;
-    const workflow = data._vaxlinkQueueContext?.workflow || owner.mode;
-    const reason = data._fundingChoiceRequired;
-    const options = PANORAMA_FUNDING_CHOICES.filter(
-      (choice) => !owner.fundingBucketsChecked.has(choice)
-    );
-    const title =
-      reason === 'other'
-        ? 'Try the other funding category'
-        : 'Choose vaccine funding';
-    const detail =
-      reason === 'both'
-        ? 'Panorama lists this lot under both funding categories.'
-        : reason === 'other'
-          ? `VaxLink could not verify this lot as ${getPanoramaFundingLabel(data._fundedRadioChoice)}.`
-          : 'Choose the funding category to check in Panorama.';
-    const buttons = options
-      .map(
-        (choice) =>
-          `<button class="vl-toast-action" type="button" data-vl-funded-choice="${choice}">${getPanoramaFundingLabel(choice)}</button>`
-      )
-      .join('');
-    showRoutineToast(
-      `<div class="vl-toast info persistent show" data-vl-notice="funding">
-        <div class="vl-toast-title">${title}</div>
-        <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
-        ${lotReviewMarkup}
-        <div class="vl-toast-actions">${buttons}
-          <button class="vl-toast-action secondary" type="button" data-vl-funded-choice-dismiss>Not now</button>
-        </div>
-      </div>`,
-      durationMs,
-      { persistent: true }
-    );
-    chartActivity?.record(owner.activity, 'funding_prompt', { reason });
-    logAnalyticsEvent('funding_prompt_shown', { workflow });
-    let answered = false;
-    toastRoutineSlot
-      .querySelectorAll('[data-vl-funded-choice]')
-      .forEach((button) => {
-        button.addEventListener('click', async () => {
-          const funding = button.getAttribute('data-vl-funded-choice');
-          if (
-            answered ||
-            !options.includes(funding) ||
-            !isPanoramaAutofillCurrent(data)
-          )
-            return;
-          answered = true;
-          toastRoutineSlot.innerHTML = '';
-          const delivery =
-            owner.scannerDelivery ||
-            (owner.scannerRoute && { scannerRoute: owner.scannerRoute });
-          if (delivery && !(await checkPanoramaScannerRoute(delivery))) {
-            chartActivity?.record(owner.activity, 'stop', {
-              reason: 'route_unavailable'
-            });
-            recordDeferredAutofillResult(data, false);
-            stopPanoramaFillOwner(owner);
-            return;
-          }
-          if (!isPanoramaAutofillCurrent(data)) return;
-          if (blockIneligibleChartUse(data)) {
-            recordDeferredAutofillResult(data, false);
-            stopPanoramaFillOwner(data._vaxlinkOwner);
-            return;
-          }
-          chartActivity?.record(owner.activity, 'funding_choice', { funding });
-          logAnalyticsEvent('funding_choice_made', { workflow });
-          const { _fundingChoiceRequired, _lotNeedsReview, ...rest } = data;
-          const next = { ...rest, _fundedRadioChoice: funding };
-          const result = autoFillPanorama(next);
-          if (!isAutofillPending(result) && isPanoramaAutofillCurrent(next)) {
-            recordDeferredAutofillResult(next, false);
-            stopPanoramaFillOwner(next._vaxlinkOwner);
-          }
-        });
-      });
-    toastRoutineSlot
-      .querySelector('[data-vl-funded-choice-dismiss]')
-      ?.addEventListener('click', () => {
-        answered = true;
-        dismissToast(toastRoutineSlot);
-        if (isPanoramaAutofillCurrent(data)) cancelPanoramaAutofill();
-      });
-    return;
-  }
-
+function showScanReceiptToast(data, durationMs) {
   const label = data.tradename || data.generic_name || data.name || 'Vaccine';
   const lot = data.lot || '';
-  const flag =
-    data.expiry_flag ||
-    VaxLinkExpiryDate.getExpiryStatus(
-      data.inventory_expiry || data.expiry || data.nvc_lot_expiry
-    ).flag;
   const expiry =
     data.inventory_expiry || data.expiry || data.nvc_lot_expiry || '';
+  const flag =
+    data.expiry_flag || VaxLinkExpiryDate.getExpiryStatus(expiry).flag;
 
   let expiryText = '';
   if (expiry) {
@@ -367,6 +147,7 @@ function showVaxlinkToast(data, durationMs = 4000) {
     : flag === 'expiring_soon'
       ? 'expiring'
       : 'scan_feedback';
+  const reportMarkup = getLotReportMarkup(data);
   const toastHtml = `<div class="vl-toast ${cssClass}${isExpired ? ' persistent' : ''} show" data-vl-notice="${notice}">
     <div class="vl-toast-title">${isExpired ? 'Expired vaccine' : escapeToastHtml(label)}</div>
     ${data._chartUseBlocked ? `<div class="vl-toast-detail">${data.reference_only ? 'Saved for reference only.' : 'Autofill stopped. Use an in-date vaccine.'}</div>` : ''}
@@ -379,26 +160,261 @@ function showVaxlinkToast(data, durationMs = 4000) {
   </div>`;
 
   if (isExpired) {
-    // Persistent: own slot, no timer \u2014 stays until the nurse dismisses it
-    // (issue #28). Routine toasts keep flowing in the slot below.
+    // Keep the warning visible while routine feedback continues.
     toastWarningSlot.innerHTML = toastHtml;
+  } else {
+    showRoutineToast(
+      toastHtml,
+      reportMarkup ? Math.max(durationMs, 10000) : durationMs
+    );
+  }
+  if (isExpired || flag === 'expiring_soon')
     logAnalyticsEvent('expiry_notice_shown', {
       workflow: data._vaxlinkQueueContext?.workflow || activeWorkflowMode
     });
+  if (isExpired) {
     if (!data._scannerResultSound) playAudioCue('expiry_warning');
     const dismissBtn = toastWarningSlot.querySelector('.vl-toast-dismiss');
     if (dismissBtn)
       dismissBtn.addEventListener('click', () =>
         dismissToast(toastWarningSlot)
       );
-    return;
   }
-  showRoutineToast(
-    toastHtml,
-    reportUrl ? Math.max(durationMs, 10000) : durationMs
+}
+
+function showEntryWarningToast(data) {
+  const slot = data._carrySupport ? toastCarrySlot : toastWarningSlot;
+  const render = ({ clearLot, retryLot, deleteDetail } = {}) => {
+    slot.innerHTML = `<div class="vl-toast ${data._carrySupport ? 'info' : 'expired'} persistent show" role="alert" data-vl-notice="${data._detailLotProblem ? 'detail_lot' : data._carrySupport ? 'carry_warning' : 'entry_warning'}"${data._detailLotProblem ? ' data-vl-lot-miss' : ''}>
+      <div class="vl-toast-detail">${escapeToastHtml(data._entryWarning)}</div>
+      ${clearLot ? `<button class="vl-toast-dismiss" type="button" data-clear-carry-lot>${retryLot ? 'Clear Lot and retry' : 'Clear Lot'}</button>` : ''}
+      ${deleteDetail ? detailDeleteButton : ''}
+      ${data._carrySupport ? '<button class="vl-toast-dismiss" type="button" data-carry-support>Report an autofill issue</button>' : ''}
+      ${data._detailLotProblem ? '' : '<button class="vl-toast-dismiss" type="button" data-dismiss-warning>Dismiss</button>'}
+    </div>`;
+    attachDetailDelete(slot, deleteDetail);
+    slot
+      .querySelector('[data-dismiss-warning]')
+      ?.addEventListener('click', () => {
+        if (data._carrySupport) clearCarryProblem();
+        else dismissToast(slot);
+      });
+    slot
+      .querySelector('[data-clear-carry-lot]')
+      ?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (!event.isTrusted || !slot.contains(button) || button.disabled)
+          return;
+        button.disabled = true;
+        const deletion = slot.querySelector('[data-delete-detail]:enabled');
+        if (deletion) deletion.disabled = true;
+        try {
+          const cleared = await clearLot();
+          if (cleared || !slot.contains(button)) return;
+        } catch (_) {
+          if (!slot.contains(button)) return;
+        }
+        button.textContent = 'Check the Lot in Panorama';
+        if (deletion && slot.contains(deletion)) deletion.disabled = false;
+      });
+    slot
+      .querySelector('[data-carry-support]')
+      ?.addEventListener('click', async (event) => {
+        if (!event.isTrusted) return;
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          const reply = await chrome.runtime.sendMessage({
+            action: 'openCarrySupport'
+          });
+          if (!reply?.success) throw new Error('Could not open support');
+          button.textContent = 'Autofill help opened in a new tab';
+        } catch (_) {
+          button.textContent = 'Open Troubleshooting in VaxLink Settings';
+          button.disabled = false;
+        }
+      });
+  };
+  if (data._detailLotProblem) {
+    showDetailLotNotice(render, data._detailLotActions);
+  } else {
+    if (data._carrySupport) clearPreviousDetailLotNotice();
+    render();
+  }
+}
+
+function showAutofillReviewToast(data) {
+  const panoramaMiss =
+    data._fillFeedback === 'lot_not_matched' ||
+    data._fillFeedback === 'funding_exhausted';
+  const trainingMiss =
+    panoramaMiss && location.hostname === PANORAMA_TRAINING_HOST;
+  const catalogueMatched =
+    panoramaMiss && globalThis.VaxLinkNvcLotReport.hasCatalogueMatch(data);
+  const reportMarkup = getLotReportMarkup(data, {
+    trainingMiss,
+    catalogueMatched
+  });
+  const lotReviewMarkup = getLotReviewMarkup(data);
+  const catalogueMiss = data.lookup_error_category === 'not_found';
+  let title = 'Autofill needs review';
+  let detail = 'Check the Agent and Lot in Panorama.';
+  if (panoramaMiss) {
+    title = trainingMiss
+      ? 'Lot not found in Panorama training'
+      : 'Lot not found in Panorama';
+    detail = trainingMiss
+      ? 'The training lot list may be incomplete.'
+      : 'Check the lot and funding in Panorama.';
+    if (data._fillFeedback === 'funding_exhausted' && !trainingMiss)
+      title = 'Lot not found in either funding category';
+  } else if (data._fillFeedback === 'deadline_details') {
+    detail = data._reviewFields?.length
+      ? `Check the ${new Intl.ListFormat('en').format(data._reviewFields.map((field) => PANORAMA_DETAIL_FIELD_LABELS[field]))} in Panorama.`
+      : 'Review the autofilled fields in Panorama.';
+  }
+  const multipleDetailMiss =
+    panoramaMiss && data._vaxlinkOwner?.kind === 'multiple_detail';
+  const catalogueStatus = catalogueMiss
+    ? 'The lot was missing from the National Vaccine Catalogue.'
+    : catalogueMatched && trainingMiss
+      ? 'This lot is listed in the vaccine catalogue.'
+      : '';
+  const markup = (deleteDetail) =>
+    `<div class="vl-toast info ${multipleDetailMiss ? 'persistent ' : ''}show" role="status" data-vl-notice="${multipleDetailMiss ? 'detail_lot' : 'autofill_review'}"${multipleDetailMiss ? ' data-vl-lot-miss' : ''}>
+        <div class="vl-toast-title">${escapeToastHtml(title)}</div>
+        <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
+        ${multipleDetailMiss && !deleteDetail ? '<div class="vl-toast-detail">To skip this dose and continue, choose Delete in Panorama.</div>' : ''}
+        ${data._doseKept ? '<div class="vl-toast-detail">Dose is still in the Immunization tray.</div>' : ''}
+        ${data._doseNeedsReview ? '<div class="vl-toast-detail">Before reusing this dose, choose Check original chart in the Immunization tray.</div>' : ''}
+        ${panoramaMiss && data._lotCleanup === 'cleared' ? '<div class="vl-toast-detail">VaxLink cleared the Lot. Check Vaccine Details.</div>' : lotReviewMarkup}
+        ${catalogueStatus ? `<div class="vl-toast-detail">${escapeToastHtml(catalogueStatus)}</div>` : ''}
+        ${deleteDetail ? detailDeleteButton : ''}${reportMarkup}
+      </div>`;
+  if (multipleDetailMiss) {
+    const owner = data._vaxlinkOwner;
+    showDetailLotNotice(
+      ({ deleteDetail }) => {
+        toastCarrySlot.innerHTML = markup(deleteDetail);
+        attachDetailDelete(toastCarrySlot, deleteDetail);
+      },
+      { owner, deleteDetail: createDetailLotDelete({ owner }) }
+    );
+  } else {
+    showRoutineToast(markup(), reportMarkup ? 12000 : 9000);
+  }
+}
+
+function showFundingChoiceToast(data, durationMs) {
+  const owner = data._vaxlinkOwner;
+  // Reaching the prompt satisfies the deadline for starting this scan.
+  // Staff can take time to choose. Recheck the chart before writing.
+  owner.startBy = null;
+  const workflow = data._vaxlinkQueueContext?.workflow || owner.mode;
+  const reason = data._fundingChoiceRequired;
+  const options = PANORAMA_FUNDING_CHOICES.filter(
+    (choice) => !owner.fundingBucketsChecked.has(choice)
   );
-  if (flag === 'expiring_soon')
-    logAnalyticsEvent('expiry_notice_shown', {
-      workflow: data._vaxlinkQueueContext?.workflow || activeWorkflowMode
+  const title =
+    reason === 'other'
+      ? 'Try the other funding category'
+      : 'Choose vaccine funding';
+  const detail =
+    reason === 'both'
+      ? 'Panorama lists this lot under both funding categories.'
+      : reason === 'other'
+        ? `VaxLink could not verify this lot as ${getPanoramaFundingLabel(data._fundedRadioChoice)}.`
+        : 'Choose the funding category to check in Panorama.';
+  const buttons = options
+    .map(
+      (choice) =>
+        `<button class="vl-toast-action" type="button" data-vl-funded-choice="${choice}">${getPanoramaFundingLabel(choice)}</button>`
+    )
+    .join('');
+  showRoutineToast(
+    `<div class="vl-toast info persistent show" data-vl-notice="funding">
+        <div class="vl-toast-title">${title}</div>
+        <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
+        ${getLotReviewMarkup(data)}
+        <div class="vl-toast-actions">${buttons}
+          <button class="vl-toast-action secondary" type="button" data-vl-funded-choice-dismiss>Not now</button>
+        </div>
+      </div>`,
+    durationMs,
+    { persistent: true }
+  );
+  chartActivity?.record(owner.activity, 'funding_prompt', { reason });
+  logAnalyticsEvent('funding_prompt_shown', { workflow });
+  let answered = false;
+  toastRoutineSlot
+    .querySelectorAll('[data-vl-funded-choice]')
+    .forEach((button) => {
+      button.addEventListener('click', async () => {
+        const funding = button.getAttribute('data-vl-funded-choice');
+        if (
+          answered ||
+          !options.includes(funding) ||
+          !isPanoramaAutofillCurrent(data)
+        )
+          return;
+        answered = true;
+        toastRoutineSlot.innerHTML = '';
+        const delivery =
+          owner.scannerDelivery ||
+          (owner.scannerRoute && { scannerRoute: owner.scannerRoute });
+        if (delivery && !(await checkPanoramaScannerRoute(delivery))) {
+          chartActivity?.record(owner.activity, 'stop', {
+            reason: 'route_unavailable'
+          });
+          recordDeferredAutofillResult(data, false);
+          stopPanoramaFillOwner(owner);
+          return;
+        }
+        if (!isPanoramaAutofillCurrent(data)) return;
+        if (blockIneligibleChartUse(data)) {
+          recordDeferredAutofillResult(data, false);
+          stopPanoramaFillOwner(data._vaxlinkOwner);
+          return;
+        }
+        chartActivity?.record(owner.activity, 'funding_choice', { funding });
+        logAnalyticsEvent('funding_choice_made', { workflow });
+        const { _fundingChoiceRequired, _lotNeedsReview, ...rest } = data;
+        const next = { ...rest, _fundedRadioChoice: funding };
+        const result = autoFillPanorama(next);
+        if (!isAutofillPending(result) && isPanoramaAutofillCurrent(next)) {
+          recordDeferredAutofillResult(next, false);
+          stopPanoramaFillOwner(next._vaxlinkOwner);
+        }
+      });
     });
+  toastRoutineSlot
+    .querySelector('[data-vl-funded-choice-dismiss]')
+    ?.addEventListener('click', () => {
+      answered = true;
+      dismissToast(toastRoutineSlot);
+      if (isPanoramaAutofillCurrent(data)) cancelPanoramaAutofill();
+    });
+}
+
+function getLotReportMarkup(
+  data,
+  { trainingMiss = false, catalogueMatched = false } = {}
+) {
+  const reportUrl =
+    trainingMiss && catalogueMatched
+      ? ''
+      : globalThis.VaxLinkNvcLotReport.makeDraft(data, {
+          panorama: catalogueMatched,
+          training: trainingMiss,
+          bothFundingCategories: data._fillFeedback === 'funding_exhausted'
+        });
+  return reportUrl
+    ? `<a class="vl-toast-action vl-toast-report" href="${escapeToastHtml(reportUrl)}">${catalogueMatched ? 'Draft email to Panorama support' : 'Draft catalogue report'}</a>`
+    : '';
+}
+
+function getLotReviewMarkup(data) {
+  return data._lotNeedsReview
+    ? '<div class="vl-toast-detail">Check the Agent and Lot in Vaccine Details.</div>'
+    : '';
 }
