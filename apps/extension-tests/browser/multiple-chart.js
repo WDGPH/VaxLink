@@ -34,11 +34,12 @@ function gridForm() {
     ${button('Bottom_btnNextPage', 'Enter Details')}</section>`;
 }
 
-export function detailForm(action, date) {
+export function detailForm(action, date, reordered) {
   const row = ['Enter Details', 'Next', 'Delete'].indexOf(action);
-  const offered = row === 1 ? 'OTHER' : lots[row];
+  const gridRow = reordered ? [1, 0, 2][row] : row;
+  const offered = row === 1 ? 'OTHER' : lots[gridRow];
   return `<section id="${section}"><span class="pageCounterSpan">${row ? 2 : 1} of ${row === 2 ? 2 : 3} Immunizations</span>
-    ${menu(fields + 'immsDetailssection_recordImms_agentiterm:selectOneMenu', [agents[row]], agents[row])}
+    ${menu(fields + 'immsDetailssection_recordImms_agentiterm:selectOneMenu', [agents[gridRow]], agents[gridRow])}
     <input id="${fields}immsDetailssection_dateAdministedDate:dateInput_input" value="${date}">
     <input id="${fields}immsDetailssection_dateAdministedDate:timeInput:timeInput" value="09:30">
     ${menu(lotField, [offered], row === 1 ? offered : '')}

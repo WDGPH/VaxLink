@@ -26,34 +26,40 @@ async function until(description, read) {
   throw Error('Timed out waiting for ' + description);
 }
 
-// Chrome exposes the extension's closed shadow tree to its debugger. Click the
-// actual button with the mouse so the same trusted action reaches the extension.
-async function clickNotice(page, debuggerSession, attribute, value = '') {
-  const node = await until(attribute, async () => {
-    const { root } = await debuggerSession.send('DOM.getDocument', {
-      depth: -1,
-      pierce: true
-    });
-    function find(node) {
-      const attrs = node.attributes || [];
-      if (
-        node.nodeName === 'BUTTON' &&
-        attrs.some(
-          (name, i) =>
-            i % 2 === 0 && name === attribute && attrs[i + 1] === value
-        )
-      )
-        return node;
-      for (const child of [
-        ...(node.children || []),
-        ...(node.shadowRoots || [])
-      ]) {
-        const match = find(child);
-        if (match) return match;
-      }
-    }
-    return find(root);
+async function findChartNode(debuggerSession, matches) {
+  const { root } = await debuggerSession.send('DOM.getDocument', {
+    depth: -1,
+    pierce: true
   });
+  function find(node) {
+    if (matches(node)) return node;
+    for (const child of [
+      ...(node.children || []),
+      ...(node.shadowRoots || [])
+    ]) {
+      const match = find(child);
+      if (match) return match;
+    }
+  }
+  return find(root);
+}
+
+function hasAttribute(node, name, value) {
+  return node.attributes?.some(
+    (attribute, i) =>
+      i % 2 === 0 && attribute === name && node.attributes[i + 1] === value
+  );
+}
+
+// Click the real button inside the extension's closed shadow tree.
+async function clickNotice(page, debuggerSession, attribute, value = '') {
+  const node = await until(attribute, () =>
+    findChartNode(
+      debuggerSession,
+      (node) =>
+        node.nodeName === 'BUTTON' && hasAttribute(node, attribute, value)
+    )
+  );
   await debuggerSession.send('DOM.scrollIntoViewIfNeeded', {
     nodeId: node.nodeId
   });
@@ -87,11 +93,13 @@ function catalogue() {
   return bundle;
 }
 
-for (const leaveChart of [false, true]) {
+for (const scenario of ['ordered', 'reordered', 'leave chart']) {
+  const leaveChart = scenario === 'leave chart';
+  const reordered = scenario === 'reordered';
   test(
     leaveChart
       ? 'changing charts during Next leaves the incoming detail untouched'
-      : 'keep a grid scan, clear the wrong Lot, delete it and fill the following dose',
+      : `keep a grid scan, clear the wrong Lot, delete it and fill the following dose (${scenario})`,
     async (t) => {
       const context = await chromium.launchPersistentContext('', {
         channel: 'chromium',
@@ -127,7 +135,7 @@ for (const leaveChart of [false, true]) {
           const { action, date } = JSON.parse(route.request().postData());
           return route.fulfill({
             contentType: 'text/html',
-            body: detailForm(action, date)
+            body: detailForm(action, date, reordered)
           });
         }
         return route.abort();
@@ -186,7 +194,10 @@ for (const leaveChart of [false, true]) {
       if (leaveChart)
         await page.evaluate(() => history.pushState({}, '', '?chart=other'));
       await page.evaluate(() => window.installNextDetail());
-      assert.equal(await page.evaluate(() => window.outgoingLot), lots[0]);
+      assert.equal(
+        await page.evaluate(() => window.outgoingLot),
+        reordered ? lots[1] : lots[0]
+      );
       const selectedLot = () =>
         page
           .locator('[id="' + lotField + '_input"]')
@@ -215,8 +226,17 @@ for (const leaveChart of [false, true]) {
       assert.equal(await selectedLot(), lots[2]);
       const { queue, archived } = await storage();
       assert.equal(queue.length, 0);
+      await until('HUD showing no remaining scans', () =>
+        findChartNode(
+          session,
+          (node) =>
+            hasAttribute(node, 'class', 'vl-hud-count') &&
+            node.children?.some((child) => child.nodeValue === '0')
+        )
+      );
+
       assert.deepEqual(archived.map((row) => row.lot).sort(), [
-        'SIMBB',
+        reordered ? 'SIMAA' : 'SIMBB',
         'SIMDUP'
       ]);
       assert.deepEqual(

@@ -7,6 +7,8 @@ on:
       - 'apps/extension/**'
       - 'apps/extension-tests/**'
       - 'scripts/package-extension.sh'
+      - 'scripts/check-source-size.js'
+      - 'package-lock.json'
       - 'scripts/fetch-nvc.sh'
       - 'package.json'
       - '.github/workflows/extension-ci.yml'
@@ -18,6 +20,8 @@ on:
       - 'apps/extension/**'
       - 'apps/extension-tests/**'
       - 'scripts/package-extension.sh'
+      - 'scripts/check-source-size.js'
+      - 'package-lock.json'
       - 'scripts/fetch-nvc.sh'
       - 'package.json'
       - '.github/workflows/extension-ci.yml'
@@ -38,7 +42,8 @@ jobs:
 
       - name: Syntax-check extension sources
         run: |
-          find apps/extension -name '*.js' -exec node --check {} \;
+          find apps/extension -name '*.js' -print0 | xargs -0 -n 1 node --check
+          node scripts/check-source-size.js
 
       # Best-effort: the NVC-dependent suites (clinic catalogue/workflow, HB
       # lots) skip gracefully when the bundle is absent, but run with full
