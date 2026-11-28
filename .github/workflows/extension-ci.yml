@@ -53,13 +53,9 @@ jobs:
         run: ./scripts/fetch-nvc.sh
 
       - name: Run tests
-        run: npm test
-
-      - name: Check Multiple Immunizations in Chromium
         run: |
           npm ci
-          npx playwright-core install --with-deps chromium
-          npm run test:browser
+          npm test
 
       - name: Package channel ZIPs
         run: |
@@ -68,6 +64,12 @@ jobs:
           if [[ "$(node -p "require('./package.json').version")" != *-* ]]; then
             ./scripts/package-extension.sh prod
           fi
+
+      - name: Check packaged Alpha in Chromium
+        run: |
+          unzip -q dist/vaxlink-alpha-*.zip -d "$RUNNER_TEMP/vaxlink-alpha"
+          npx playwright-core install --with-deps chromium
+          VAXLINK_EXTENSION_DIR="$RUNNER_TEMP/vaxlink-alpha" npm run test:browser
 
       - name: Upload packaged extension zips
         uses: actions/upload-artifact@v6

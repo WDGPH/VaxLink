@@ -14,7 +14,9 @@ import {
 
 const url =
   'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/workflow';
-const extension = fileURLToPath(new URL('../../extension', import.meta.url));
+const extension =
+  process.env.VAXLINK_EXTENSION_DIR ||
+  fileURLToPath(new URL('../../extension', import.meta.url));
 
 async function until(description, read) {
   const deadline = Date.now() + 15000;
@@ -53,23 +55,49 @@ function hasAttribute(node, name, value) {
 
 // Click the real button inside the extension's closed shadow tree.
 async function clickNotice(page, debuggerSession, attribute, value = '') {
-  const node = await until(attribute, () =>
-    findChartNode(
+  let previous;
+  const { x, y } = await until(`clickable ${attribute}`, async () => {
+    const node = await findChartNode(
       debuggerSession,
       (node) =>
         node.nodeName === 'BUTTON' && hasAttribute(node, attribute, value)
-    )
-  );
-  await debuggerSession.send('DOM.scrollIntoViewIfNeeded', {
-    nodeId: node.nodeId
+    );
+    if (!node) {
+      previous = undefined;
+      return;
+    }
+    const { backendNodeId } = node;
+    try {
+      await debuggerSession.send('DOM.scrollIntoViewIfNeeded', {
+        backendNodeId
+      });
+      const { model } = await debuggerSession.send('DOM.getBoxModel', {
+        backendNodeId
+      });
+      const box = model.content;
+      const stable =
+        previous?.backendNodeId === backendNodeId &&
+        box.every((coordinate, index) => coordinate === previous.box[index]);
+      previous = { backendNodeId, box };
+      if (!stable) return;
+      const x = Math.floor((box[0] + box[4]) / 2);
+      const y = Math.floor((box[1] + box[5]) / 2);
+      const hit = await debuggerSession.send('DOM.getNodeForLocation', {
+        x,
+        y,
+        includeUserAgentShadowDOM: true
+      });
+      if (hit.backendNodeId === backendNodeId) return { x, y };
+    } catch (error) {
+      // A notice can be rebuilt during a tray update.
+      if (
+        !/find node|detached|compute box model|node found/i.test(error.message)
+      )
+        throw error;
+      previous = undefined;
+    }
   });
-  const { model } = await debuggerSession.send('DOM.getBoxModel', {
-    nodeId: node.nodeId
-  });
-  await page.mouse.click(
-    (model.content[0] + model.content[4]) / 2,
-    (model.content[1] + model.content[5]) / 2
-  );
+  await page.mouse.click(x, y);
 }
 
 function catalogue() {
@@ -100,6 +128,7 @@ for (const scenario of ['ordered', 'reordered', 'leave chart']) {
     leaveChart
       ? 'changing charts during Next leaves the incoming detail untouched'
       : `keep a grid scan, clear the wrong Lot, delete it and fill the following dose (${scenario})`,
+    { timeout: 90_000 },
     async (t) => {
       const context = await chromium.launchPersistentContext('', {
         channel: 'chromium',
@@ -116,6 +145,11 @@ for (const scenario of ['ordered', 'reordered', 'leave chart']) {
         context.serviceWorkers()[0] ||
         (await context.waitForEvent('serviceworker'));
       await worker.evaluate(async (bundle) => {
+        // This visit takes place at an unlocked workstation. A background CI
+        // machine may be locked even while its chart tab has browser focus.
+        chrome.idle.queryState = (_seconds, reply) => reply('active');
+        lastScannerIdleState = 'active';
+        await updateScannerLockState('active');
         await chrome.storage.local.set({
           nvc_bundle_override: bundle,
           nvc_bundle_last_check_at: new Date().toISOString(),
