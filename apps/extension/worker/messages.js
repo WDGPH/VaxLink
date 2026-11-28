@@ -1,0 +1,66 @@
+function handleCarrySupportMessage(request, sender, sendResponse) {
+  if (request?.action === 'openCarrySupport') {
+    if (!isChartMessageSender(sender) || Object.keys(request).length !== 1) {
+      sendResponse({ success: false });
+      return false;
+    }
+    // Keep the chart visible so a later detail can still use its saved dose.
+    chrome.tabs
+      .create({
+        url: chrome.runtime.getURL('popup.html#carry-support'),
+        active: false
+      })
+      .then(
+        () => sendResponse({ success: true }),
+        () => sendResponse({ success: false })
+      );
+    return true;
+  }
+}
+
+function handleBackgroundMessage(request, sender, sendResponse) {
+  const earlyResponse =
+    handleRecentActivityMessage(request, sender, sendResponse) ??
+    handleCarrySupportMessage(request, sender, sendResponse) ??
+    handleScannerPairingMessage(request, sender, sendResponse);
+  if (earlyResponse !== undefined) return earlyResponse;
+  bgLog('Background received message:', request);
+  if (request?.target === SCANNER_DAEMON_TARGET) {
+    return false;
+  }
+  if (
+    request?.action === SCANNER_DAEMON_ACTIONS.STATUS_CHANGED ||
+    request?.action === 'scannerDaemon.scanEcho'
+  ) {
+    return false;
+  }
+
+  if (typeof request?.action === 'string') {
+    for (const handle of backgroundMessageHandlers) {
+      const response = handle(request, sender, sendResponse);
+      if (response !== undefined) return response;
+    }
+  }
+  sendResponse({
+    success: false,
+    error: `Unknown background action: ${request?.action || 'missing'}`
+  });
+  return false;
+}
+
+// A handler returns undefined for other actions and a boolean for the
+// Chrome message channel. False also covers a synchronous rejection.
+const backgroundMessageHandlers = [
+  handleScannerStatusMessage,
+  handleWorkstationHealthMessage,
+  handleScannerHostMessage,
+  handleScannerConnectionMessage,
+  handleCatalogueMessage,
+  handleAnalyticsMessage,
+  handleTrayMessage,
+  handleChartDeliveryMessage,
+  handleScannerResumeMessage,
+  handleScannerCaptureMessage,
+  handleToolbarMessage,
+  handleHeldScannerMessage
+];

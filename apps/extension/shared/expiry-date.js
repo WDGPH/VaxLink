@@ -31,6 +31,15 @@
     return (calendarDay(expiry) - calendarDay(today)) / 86400000;
   }
 
+  function getExpiryStatus(value, today = new Date()) {
+    const expiry = parseDateToLocal(value);
+    if (!expiry) return { flag: 'unknown', daysRemaining: null };
+    const daysRemaining = daysUntil(expiry, today);
+    if (daysRemaining < 0) return { flag: 'expired', daysRemaining };
+    if (daysRemaining <= 30) return { flag: 'expiring_soon', daysRemaining };
+    return { flag: 'valid', daysRemaining };
+  }
+
   function expiredVaccineDate(vaccine, today = new Date()) {
     let earliestDate = '';
     let earliestDays = 0;
@@ -63,6 +72,7 @@
   root.VaxLinkExpiryDate = Object.freeze({
     parseDateToLocal,
     daysUntil,
+    getExpiryStatus,
     expiredVaccineDate,
     isExpiredVaccine,
     blocksChartUse

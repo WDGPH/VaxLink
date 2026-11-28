@@ -38,23 +38,10 @@ test('rejects impossible expiry dates and preserves GS1 month-end dates', () => 
 
 test('counts calendar days across daylight saving time', () => {
   const script = String.raw`
-    import { getExpiryStatus } from './apps/extension/popup-parser.js';
-    import { readFileSync } from 'node:fs';
-    import vm from 'node:vm';
-    const RealDate = Date;
-    globalThis.Date = class extends RealDate {
-      constructor(...args) { super(...(args.length ? args : ['2026-03-08T12:00:00-04:00'])); }
-      static now() { return new RealDate('2026-03-08T12:00:00-04:00').getTime(); }
-    };
-    const statuses = [getExpiryStatus];
-    for (const file of ['background.js', 'content.js']) {
-      const source = readFileSync('./apps/extension/' + file, 'utf8');
-      const fn = source.match(/function getExpiryStatus\(value\) \{[\s\S]*?\n\}/)[0];
-      const context = vm.createContext({ Date });
-      vm.runInContext(readFileSync('./apps/extension/shared/expiry-date.js', 'utf8'), context);
-      statuses.push(vm.runInContext('(' + fn + ')', context));
-    }
-    console.log(JSON.stringify(statuses.map(status => ['2026-03-09', '2026-04-08', '2026-2-30'].map(status))));
+    import './apps/extension/shared/expiry-date.js';
+    const today = new Date('2026-03-08T12:00:00-04:00');
+    const values = ['2026-03-09', '2026-04-08', '2026-2-30'];
+    console.log(JSON.stringify(values.map(value => globalThis.VaxLinkExpiryDate.getExpiryStatus(value, today))));
   `;
   const result = JSON.parse(
     execFileSync(process.execPath, ['--input-type=module', '-e', script], {
@@ -64,14 +51,12 @@ test('counts calendar days across daylight saving time', () => {
     })
   );
   assert.deepEqual(
-    result.map((statuses) =>
-      statuses.map(({ flag, daysRemaining }) => [flag, daysRemaining])
-    ),
-    Array.from({ length: 3 }, () => [
+    result.map(({ flag, daysRemaining }) => [flag, daysRemaining]),
+    [
       ['expiring_soon', 1],
       ['valid', 31],
       ['unknown', null]
-    ])
+    ]
   );
 });
 
