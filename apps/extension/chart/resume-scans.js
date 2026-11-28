@@ -1,3 +1,36 @@
+let lockedScanChart = null;
+let resumeOffer = null;
+let resumeRead = 0;
+let resumeRunning = false;
+let automaticResumeSessionId;
+let declinedResume;
+let scannerLockedForResume = false;
+let lastResumeProbe;
+let lastResumeCapacity;
+
+function watchForLockedScanResume() {
+  let resumeRefreshScheduled = false;
+  const refreshResume = () => {
+    if (resumeRefreshScheduled || !isPanoramaChartActive()) return;
+    resumeRefreshScheduled = true;
+    requestAnimationFrame(() => {
+      resumeRefreshScheduled = false;
+      updateLockedScanResume();
+    });
+  };
+  new MutationObserver(refreshResume).observe(document.body, {
+    childList: true,
+    subtree: true
+  });
+  document.addEventListener('change', (event) => {
+    if (
+      lockedScanChart?.kind === 'multiple_grid' &&
+      lockedScanChart.form.contains(event.target)
+    )
+      refreshResume();
+  });
+}
+
 function availablePanoramaGridRows() {
   return getPanoramaMultipleGridRows().filter((row) => {
     const index = row.getAttribute('data-ri');

@@ -9,16 +9,6 @@ let hudContainer = null;
 let hudQueueWrap = null;
 let hudResumeButton = null;
 let hudResumeStatus = null;
-let lockedScanChart = null;
-let resumeOffer = null;
-let resumeRead = 0;
-let resumeRunning = false;
-let automaticResumeSessionId;
-let declinedResume;
-let scannerLockedForResume = false;
-let lastResumeProbe;
-let lastResumeCapacity;
-let failedGridCarry = null;
 let hudQueueListEl = null;
 let hudClearBtn = null;
 let hudMiniEl = null;
@@ -407,26 +397,7 @@ function initHud() {
   });
 
   window.addEventListener('focus', updateHudState);
-  let resumeRefreshScheduled = false;
-  const refreshResume = () => {
-    if (resumeRefreshScheduled || !isPanoramaChartActive()) return;
-    resumeRefreshScheduled = true;
-    requestAnimationFrame(() => {
-      resumeRefreshScheduled = false;
-      updateLockedScanResume();
-    });
-  };
-  new MutationObserver(refreshResume).observe(document.body, {
-    childList: true,
-    subtree: true
-  });
-  document.addEventListener('change', (event) => {
-    if (
-      lockedScanChart?.kind === 'multiple_grid' &&
-      lockedScanChart.form.contains(event.target)
-    )
-      refreshResume();
-  });
+  watchForLockedScanResume();
   // Restore saved position and hidden state
   chrome.storage.local.get([HUD_POSITION_KEY, HUD_HIDDEN_KEY], (stored) => {
     if (stored && stored[HUD_POSITION_KEY]) {

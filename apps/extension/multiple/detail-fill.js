@@ -1,3 +1,5 @@
+let failedGridCarry = null;
+
 async function fillMultipleDetail(session, detail, row) {
   const { form, step, total, position, navigation } = detail;
   const entry = row.entry;
