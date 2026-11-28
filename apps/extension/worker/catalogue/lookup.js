@@ -92,7 +92,9 @@ function lookupVaccineLot(lotNumber, options = {}) {
     let resolvedTradename = null;
     for (const ref of tradenameRefs) {
       if (!ref.code) continue;
-      const info = lookupTradenameByCode(ref.code, indexes);
+      const info = readTradenameInfo(
+        indexes.tradenameByCode[normalizeCodeKey(ref.code)]
+      );
       if (info) {
         byCodeCandidates.push({ ref, info });
       }
@@ -116,7 +118,9 @@ function lookupVaccineLot(lotNumber, options = {}) {
       for (const ref of tradenameRefs) {
         const label = ref.display || ref.raw || '';
         if (!label) continue;
-        resolvedTradename = lookupTradenameByName(label, indexes);
+        resolvedTradename = readTradenameInfo(
+          indexes.tradenameByName[normalizeNameKey(label)]
+        );
         if (resolvedTradename) {
           break;
         }
@@ -126,7 +130,9 @@ function lookupVaccineLot(lotNumber, options = {}) {
     if (resolvedTradename) {
       mergeDefinedVaccineFields(vaccineInfo, resolvedTradename);
     } else if (vaccineInfo.din) {
-      const tradenameInfo = lookupTradenameByDIN(vaccineInfo.din, indexes);
+      const tradenameInfo = readTradenameInfo(
+        indexes.tradenameByDin[normalizeDinKey(vaccineInfo.din)]
+      );
       if (tradenameInfo) {
         mergeDefinedVaccineFields(vaccineInfo, tradenameInfo);
       }
@@ -139,48 +145,11 @@ function lookupVaccineLot(lotNumber, options = {}) {
   }
 }
 
-function lookupTradenameByCode(code, indexes = nvcIndexes) {
-  const codeKey = normalizeCodeKey(code);
-  const concept = indexes.tradenameByCode[codeKey];
+function readTradenameInfo(concept) {
   if (!concept) return null;
 
   return {
-    tradename: extractTrademenameDisplay(concept),
-    generic_name: extractTradenameGeneric(concept),
-    disease: extractTradenameDisease(concept),
-    antigen: extractTradenameAntigen(concept),
-    manufacturer: extractTradenameManufacturer(concept),
-    route: extractTradenameRoute(concept),
-    strength: extractTradenameStrength(concept),
-    dose_value: extractTradenameDoseValue(concept),
-    dose_unit: extractTradenameDoseUnit(concept)
-  };
-}
-
-function lookupTradenameByName(name, indexes = nvcIndexes) {
-  const nameKey = normalizeNameKey(name);
-  const concept = indexes.tradenameByName[nameKey];
-  if (!concept) return null;
-  return {
-    tradename: extractTrademenameDisplay(concept),
-    generic_name: extractTradenameGeneric(concept),
-    disease: extractTradenameDisease(concept),
-    antigen: extractTradenameAntigen(concept),
-    manufacturer: extractTradenameManufacturer(concept),
-    route: extractTradenameRoute(concept),
-    strength: extractTradenameStrength(concept),
-    dose_value: extractTradenameDoseValue(concept),
-    dose_unit: extractTradenameDoseUnit(concept)
-  };
-}
-
-function lookupTradenameByDIN(din, indexes = nvcIndexes) {
-  const dinKey = normalizeDinKey(din);
-  const concept = indexes.tradenameByDin[dinKey];
-  if (!concept) return null;
-
-  return {
-    tradename: extractTrademenameDisplay(concept),
+    tradename: extractTradenameDisplay(concept),
     generic_name: extractTradenameGeneric(concept),
     disease: extractTradenameDisease(concept),
     antigen: extractTradenameAntigen(concept),

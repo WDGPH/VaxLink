@@ -98,7 +98,7 @@ function extractLotDirectVaccineInfo(concept) {
   };
 }
 
-function extractTrademenameDisplay(concept) {
+function extractTradenameDisplay(concept) {
   // Look for enPublicPicklist designation
   for (const designation of concept.designation || []) {
     const use = designation.use || {};

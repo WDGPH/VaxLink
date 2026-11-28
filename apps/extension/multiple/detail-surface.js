@@ -1,3 +1,28 @@
+function getPanoramaMultiStepIndicatorKey({
+  scope = document,
+  visibleOnly = false,
+  exact = visibleOnly
+} = {}) {
+  const nodes = scope.querySelectorAll('div, span, td, th, strong, label');
+  const pattern = exact
+    ? /^(\d+)\s+of\s+(\d+)\s+immunizations?$/i
+    : /\b(\d+)\s+of\s+(\d+)\s+immunizations?\b/i;
+  for (const node of nodes) {
+    const text = String(node.textContent || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const match = text.match(pattern);
+    if (
+      match &&
+      (!visibleOnly ||
+        (isVisible(node) && getComputedStyle(node).visibility === 'visible'))
+    ) {
+      return `${match[1]}-of-${match[2]}`;
+    }
+  }
+  return '';
+}
+
 function readGridDetailIdentity(form) {
   const { dateField } = getPanoramaAdministeredDateTimeFields({
     _vaxlinkOwner: { form }
@@ -91,4 +116,31 @@ function readMultipleLot(form) {
         item.getAttribute('aria-disabled') !== 'true'
     }));
   return observation;
+}
+
+function matchesGridDetail(entry) {
+  const form = getPanoramaAutofillForm();
+  const detail = readGridDetailIdentity(form);
+  const sameAgent = panoramaAgentIdentity(detail.agent) === entry.agent;
+  const lot =
+    entry.requireLotEvidence || entry.orderedRepeat
+      ? readMultipleLot(form)
+      : null;
+  const lotEvidence = classifyMultipleLot(
+    lot,
+    entry.lot,
+    entry.allowEmptyFinalLot && sameAgent
+  );
+  return (
+    sameGridDate(detail.date, entry.date) &&
+    (sameAgent ||
+      (!entry.beforeDeleteReorder &&
+        queueRecordMatchesPanoramaAgentText(
+          entry.dose.record,
+          detail.agent
+        ))) &&
+    (!entry.orderedRepeat || lotEvidence !== 'conflicting_selection') &&
+    ((!entry.requireLotEvidence && sameAgent) ||
+      multipleLotSupportsCarry(lot, entry.lot, lotEvidence, entry.skippedLots))
+  );
 }
