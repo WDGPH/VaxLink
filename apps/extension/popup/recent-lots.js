@@ -2,7 +2,12 @@ import {
   INVENTORY_BATCH_KEY,
   MULTIPLE_INJECT_QUEUE_KEY
 } from '../popup-inventory.js';
-import { writeOutput, sendRuntimeMessage, getLocalStorage } from './browser.js';
+import {
+  writeOutput,
+  sendRuntimeMessage,
+  getLocalStorage,
+  readDialogChoice
+} from './browser.js';
 import { escapeHtml } from '../popup-ui.js';
 import { logAnalyticsEvent } from './activity.js';
 
@@ -101,15 +106,7 @@ async function addRecentChartLot(row, mode) {
     : '';
   document.getElementById('recentChartLotMessage').textContent =
     `Add ${row.tradename || row.generic_name || row.name}, lot ${row.lot}, to the ${destination} tray?${reference}`;
-  dialog.returnValue = '';
-  const confirmed = await new Promise((resolve) => {
-    dialog.addEventListener(
-      'close',
-      () => resolve(dialog.returnValue === 'add'),
-      { once: true }
-    );
-    dialog.showModal();
-  });
+  const confirmed = (await readDialogChoice(dialog)) === 'add';
   if (!confirmed) return;
   try {
     const response = await sendRuntimeMessage({

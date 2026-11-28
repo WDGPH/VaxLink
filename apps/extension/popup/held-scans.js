@@ -1,4 +1,8 @@
-import { writeOutput, sendRuntimeMessage } from './browser.js';
+import {
+  writeOutput,
+  sendRuntimeMessage,
+  readDialogChoice
+} from './browser.js';
 import { escapeHtml } from '../popup-ui.js';
 import { downloadScanCsv } from '../popup-inventory.js';
 import { parseGS1Barcode } from '../popup-parser.js';
@@ -187,13 +191,7 @@ function confirmHeldScannerAction(operation, count) {
     'button[value]:not([value="cancel"])'
   ))
     button.hidden = clear !== (button.value === 'clear');
-  dialog.returnValue = '';
-  return new Promise((resolve) => {
-    dialog.addEventListener('close', () => resolve(dialog.returnValue), {
-      once: true
-    });
-    dialog.showModal();
-  });
+  return readDialogChoice(dialog);
 }
 
 async function runHeldScannerAction(operation, scans, confirm = false) {

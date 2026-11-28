@@ -1,5 +1,4 @@
-import { sendRuntimeMessage } from './browser.js';
-import { downloadTextFile } from './activity.js';
+import { sendRuntimeMessage, downloadJsonFile } from './browser.js';
 
 function setupRecentActivityControls(carrySupportPage) {
   const section = document.getElementById('recentActivitySettings');
@@ -83,20 +82,15 @@ function setupRecentActivityControls(carrySupportPage) {
           message = 'There are no troubleshooting details to share.';
           return;
         }
-        const log = JSON.stringify(
-          {
-            format,
-            build,
-            settingsAtExport,
-            trayAtExport,
-            retained,
-            overwritten,
-            rows
-          },
-          null,
-          2
-        );
-        downloadTextFile(filename, log, 'application/json;charset=utf-8');
+        downloadJsonFile(filename, {
+          format,
+          build,
+          settingsAtExport,
+          trayAtExport,
+          retained,
+          overwritten,
+          rows
+        });
         if (email) {
           message = `Attach ${filename} from Downloads after reviewing it.`;
           emailLink.hidden = false;

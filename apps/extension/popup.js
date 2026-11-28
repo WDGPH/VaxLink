@@ -137,11 +137,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     transferButton: moveToInventory,
     onCount: renderMultipleModeCount,
     onUseRecord: (record) => useTrayDose(record, activeMode),
-    onNotice: (message) => writeOutput(escapeHtml(message), 'error'),
-    showUseAction: true,
-    useButtonLabel: 'Use',
-    emptySummary: 'Scan a vaccine barcode or choose Add to tray.',
-    emptyMessage: ''
+    onNotice: (message) => writeOutput(escapeHtml(message), 'error')
   });
 
   inventoryManager = new ScanQueueManager({
@@ -153,8 +149,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     onCount: renderInventoryCount,
     exportButton: exportCsvBtn,
     onNotice: (message) => writeOutput(escapeHtml(message), 'error'),
-    emptySummary: 'Scan a vaccine barcode or choose Add to tray.',
-    emptyMessage: '',
     exportFilenamePrefix: 'vaxlink-inventory'
   });
 

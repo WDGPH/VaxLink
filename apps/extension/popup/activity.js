@@ -1,4 +1,8 @@
-import { writeOutput, sendRuntimeMessage } from './browser.js';
+import {
+  writeOutput,
+  sendRuntimeMessage,
+  downloadJsonFile
+} from './browser.js';
 import { escapeHtml } from '../popup-ui.js';
 
 function logAnalyticsEvent(eventType, payload = {}) {
@@ -27,15 +31,13 @@ function renderAnalyticsSummary(summary) {
   const analyticsSummaryDiv = document.getElementById('analyticsSummary');
   if (!summary || !analyticsSummaryDiv) return;
   const metrics = (day) => {
-    const scannerCaptures = ['single', 'multiple', 'inventory'].reduce(
-      (total, workflow) => total + (day.workflows?.[workflow]?.liveScans || 0),
-      0
-    );
-    const manualEntries = ['single', 'multiple', 'inventory'].reduce(
-      (total, workflow) =>
-        total + (day.workflows?.[workflow]?.popupParses || 0),
-      0
-    );
+    let scannerCaptures = 0;
+    let manualEntries = 0;
+    for (const workflow of ['single', 'multiple', 'inventory']) {
+      const stats = day.workflows?.[workflow];
+      scannerCaptures += stats?.liveScans || 0;
+      manualEntries += stats?.popupParses || 0;
+    }
     const funding = day.funding || {};
     const matched = (funding.single || 0) + (funding.both || 0);
     const share = (count) =>
@@ -120,18 +122,6 @@ function formatAnalyticsNumber(value) {
   return num.toLocaleString();
 }
 
-function downloadTextFile(filename, text, mimeType) {
-  const blob = new Blob([text], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 async function exportAnalyticsJson() {
   try {
     const result = await sendRuntimeMessage({ action: 'getAnalyticsExport' });
@@ -139,11 +129,7 @@ async function exportAnalyticsJson() {
       throw new Error(result?.error || 'Could not export analytics');
     const data = result.data;
     const filename = `vaxlink-activity-${data.exportedAt.replace(/[:.]/g, '-')}.json`;
-    downloadTextFile(
-      filename,
-      JSON.stringify(data, null, 2),
-      'application/json;charset=utf-8'
-    );
+    downloadJsonFile(filename, data);
     await loadAnalyticsSummary();
     writeOutput(`Analytics export ready: ${filename}`, 'success');
   } catch (error) {
@@ -155,6 +141,5 @@ export {
   loadAnalyticsSummary,
   renderAnalyticsSummary,
   exportAnalyticsJson,
-  logAnalyticsEvent,
-  downloadTextFile
+  logAnalyticsEvent
 };

@@ -6,6 +6,26 @@ import {
 } from './helpers/clinic-sim.js';
 
 const barcode = (lot) => `01001234567890121727123110${lot}`;
+const trayEntries = [
+  {
+    mode: 'multiple',
+    panel: 'queueEntryPanel',
+    toggle: 'queueEntryToggleBtn',
+    input: 'queueBarcodeInput',
+    cancel: 'cancelQueueEntryBtn',
+    add: 'addQueueBtn',
+    switchMode: 'inventoryModeBtn'
+  },
+  {
+    mode: 'inventory',
+    panel: 'inventoryEntryPanel',
+    toggle: 'inventoryEntryToggleBtn',
+    input: 'inventoryBarcodeInput',
+    cancel: 'cancelInventoryEntryBtn',
+    add: 'addBatchBtn',
+    switchMode: 'immunizationModeBtn'
+  }
+];
 let instance = 0;
 
 async function popup(failSave = false, mode = 'inventory') {
@@ -153,32 +173,23 @@ test('switching modes cannot cancel an in-flight save or replace the new draft',
 });
 
 test('new input survives completion and Add recovers after success or failure', async () => {
-  for (const [button, input, mode] of [
-    ['addBatchBtn', 'inventoryBarcodeInput', 'inventory'],
-    ['addQueueBtn', 'queueBarcodeInput', 'multiple']
-  ]) {
+  for (const { mode, toggle, add, input, panel, switchMode } of trayEntries) {
     for (const fail of [false, true]) {
       const p = await popup(fail, mode);
-      if (mode === 'multiple') p.click('queueEntryToggleBtn');
-      else p.click('inventoryEntryToggleBtn');
-      const adding = p.click(button);
+      p.click(toggle);
+      const adding = p.click(add);
       await p.pending;
-      assert.equal(p.nodes[button].disabled, true);
+      assert.equal(p.nodes[add].disabled, true);
       p.nodes[input].value = barcode('NEXTLOT');
       p.nodes.output.innerHTML = 'Current preview';
-      if (fail)
-        await p.click(
-          mode === 'multiple' ? 'inventoryModeBtn' : 'immunizationModeBtn'
-        );
+      if (fail) await p.click(switchMode);
       p.release();
       await adding;
       assert.equal(p.nodes[input].value, barcode('NEXTLOT'));
-      if (mode === 'multiple')
-        assert.equal(p.nodes.queueEntryPanel.hidden, false);
-      else assert.equal(p.nodes.inventoryEntryPanel.hidden, false);
+      assert.equal(p.nodes[panel].hidden, false);
       assert.equal(p.nodes.output.innerHTML, 'Current preview');
-      assert.equal(p.nodes[button].disabled, false);
-      assert.equal(p.nodes[button].textContent, 'Add');
+      assert.equal(p.nodes[add].disabled, false);
+      assert.equal(p.nodes[add].textContent, 'Add');
       assert.equal(p.nodes.queueSaveNotice.hidden, !fail);
       if (fail) {
         assert.match(
@@ -211,24 +222,7 @@ test('a later confirmed save clears the notice, while an older completion preser
 });
 
 test('both queues keep entry drafts and close only after a confirmed save', async () => {
-  for (const [mode, panel, toggle, input, cancel, add] of [
-    [
-      'multiple',
-      'queueEntryPanel',
-      'queueEntryToggleBtn',
-      'queueBarcodeInput',
-      'cancelQueueEntryBtn',
-      'addQueueBtn'
-    ],
-    [
-      'inventory',
-      'inventoryEntryPanel',
-      'inventoryEntryToggleBtn',
-      'inventoryBarcodeInput',
-      'cancelInventoryEntryBtn',
-      'addBatchBtn'
-    ]
-  ]) {
+  for (const { mode, panel, toggle, input, cancel, add } of trayEntries) {
     for (const fail of [false, true]) {
       const p = await popup(fail, mode);
       assert.equal(p.nodes[panel].hidden, true);
