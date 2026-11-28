@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "input": {
+    "chart": "current",
+    "expired": false,
+    "formChanged": false,
+    "interruption": "none",
+    "navigation": "delete",
+    "position": "incoming",
+    "ready": true,
+    "replacement": false,
+    "reversed": false,
+    "rowCount": 3,
+    "stage": "navigation",
+    "started": true,
+    "step": 2,
+    "surface": "detail",
+    "total": 2
+  },
+  "expected": {
+    "action": "wait",
+    "reason": "outgoing_surface"
+  }
+}

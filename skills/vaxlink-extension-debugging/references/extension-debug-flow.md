@@ -30,6 +30,12 @@ installed build and settings at download. It can contain a vaccine barcode.
 Use fictional data when sharing an example and keep original workstation
 exports out of the repository.
 
+For Multiple details, open `scripts/detail-replay/index.html` locally and select
+the visit. Follow the recorded staff action, Lot control replacement, decision
+and observed result. Compare the first different decision against the same
+input in the checkout. See the contributor guide for the command that extracts
+one observation for a regression test.
+
 Local Activity has separate daily totals. Compare Today or All time in the
 same installation when checking counts. Clearing Debug leaves both counts
 available.

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' file:; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Multiple Immunizations · VaxLink Debug</title>
+    <style>
+      :root {
+        font:
+          16px/1.5 'Source Sans 3',
+          'Segoe UI',
+          sans-serif;
+        color: #172d33;
+        background: #f4f7f6;
+      }
+      body {
+        max-width: 64rem;
+        margin: 2.5rem auto;
+        padding: 0 1.25rem;
+      }
+      h1 {
+        font-size: clamp(1.65rem, 4vw, 2.4rem);
+        line-height: 1.15;
+        margin: 0 0 0.6rem;
+      }
+      h2 {
+        font-size: 1.2rem;
+        margin-bottom: 0.25rem;
+      }
+      label,
+      summary {
+        font-weight: 600;
+      }
+      label {
+        display: block;
+        margin-bottom: 0.3rem;
+      }
+      input,
+      select {
+        font: inherit;
+        max-width: 100%;
+      }
+      section,
+      li {
+        background: white;
+        border: 1px solid #c7d4d2;
+        padding: 1rem;
+        margin: 0.75rem 0;
+        border-radius: 0.4rem;
+      }
+      ol {
+        list-style: none;
+        padding: 0;
+      }
+      li p {
+        margin: 0.3rem 0;
+      }
+      .difference {
+        border-left: 0.35rem solid #a84b16;
+      }
+      .gap {
+        color: #793a0e;
+      }
+      pre {
+        overflow: auto;
+        max-height: 20rem;
+        background: #f4f7f6;
+        padding: 0.7rem;
+      }
+    </style>
+    <script
+      defer
+      src="../../apps/extension/multiple/detail-decision.js"
+    ></script>
+    <script defer src="../../apps/extension/debug/detail-fields.js"></script>
+    <script defer src="../../apps/extension/debug/event-fields.js"></script>
+    <script defer src="./read-visit.js"></script>
+    <script defer src="./viewer.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Multiple Immunizations replay</h1>
+      <p>
+        Open a VaxLink Debug export to compare each recorded choice with the
+        decision made by this checkout. The file stays on this computer.
+      </p>
+      <section>
+        <label for="file">Debug JSON file</label>
+        <input id="file" type="file" accept=".json,application/json" />
+      </section>
+      <p id="status" role="status"></p>
+      <div id="visits" hidden>
+        <label for="visit">Recorded visit</label>
+        <select id="visit"></select>
+        <p id="summary" aria-live="polite"></p>
+        <div id="gaps" class="gap"></div>
+        <ol id="timeline" aria-label="Recorded observations"></ol>
+      </div>
+    </main>
+  </body>
+</html>
