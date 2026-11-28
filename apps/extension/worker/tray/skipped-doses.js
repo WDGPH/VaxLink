@@ -10,7 +10,7 @@ async function changeSkippedDose(
   const removing = operation === 'remove_skipped_dose';
   const action = removing ? 'remove' : 'restore';
   const report = (result) =>
-    recordScannerLockActivity('skipped_dose', {
+    recordWorkerActivity('skipped_dose', {
       action,
       result,
       ...(globalThis.VaxLinkRecentActivity.validScanKey(payload.id) && {

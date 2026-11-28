@@ -110,7 +110,7 @@ function initQueueBadge() {
     if (MULTIPLE_INJECT_QUEUE_KEY in changes) {
       const rows = changes[MULTIPLE_INJECT_QUEUE_KEY].newValue;
       updateQueueBadge(rows);
-      void recordScannerLockActivity(
+      void recordWorkerActivity(
         'tray_storage',
         globalThis.VaxLinkRecentActivity.trayBalance(
           Array.isArray(rows) ? rows : []

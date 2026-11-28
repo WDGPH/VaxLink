@@ -552,6 +552,11 @@ test('Debug accepts bounded Resume and tray actions through their supported send
       ['tray_use', 'blocked', 'popup', 'none']
     ]
   );
+  await worker.manage('setRecentActivity', { enabled: false });
+  assert.equal(
+    (await worker.manage('recordPopupTrayUse', { result: 'selected' })).success,
+    true
+  );
 });
 
 test('Debug keeps readiness reasons alongside a scan-order decision and staff action', async () => {
@@ -715,6 +720,36 @@ test('export and disable are ordered with a delayed append, then old tickets are
     true
   );
   assert.equal((await worker.append(ticket, [row()])).stale, true);
+});
+
+test('Debug export includes popup tray observations requested before it', async () => {
+  const writing = Promise.withResolvers();
+  const wait = Promise.withResolvers();
+  const worker = fixture({
+    async beforeSessionSet() {
+      writing.resolve();
+      await wait.promise;
+    }
+  });
+  const record = (result) => worker.manage('recordPopupTrayUse', { result });
+  const before = record('selected');
+  await writing.promise;
+  const exporting = worker.manage('exportRecentActivity');
+  const after = record('blocked');
+  wait.resolve();
+
+  const results = ({ rows }) =>
+    Array.from(
+      rows.filter(({ event }) => event === 'tray_use'),
+      (row) => row.result
+    );
+  assert.equal((await before).success, true);
+  assert.deepEqual(results(await exporting), ['selected']);
+  assert.equal((await after).success, true);
+  assert.deepEqual(results(await worker.manage('exportRecentActivity')), [
+    'selected',
+    'blocked'
+  ]);
 });
 
 test('Debug exports the tray and committed removal events at the same write boundary', async () => {
@@ -1025,7 +1060,8 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
       }
     },
     beforeSessionSet(values) {
-      if (Object.values(values)[0].rows?.length) logged.resolve();
+      if (Object.values(values)[0].rows?.some(({ event }) => event === 'scan'))
+        logged.resolve();
     }
   });
   const result = await worker.captureScannerScan({ rawText: '(10)TRAINING' });
@@ -1034,7 +1070,8 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
   worker.storageData.set('vaxlink_workflow_mode_v1', 'inventory');
   const exported = await worker.manage('exportRecentActivity');
   assert.equal(exported.build.fingerprint, 'training-build');
-  const routes = JSON.parse(JSON.stringify(exported.rows[0].routing));
+  const scan = exported.rows.find(({ event }) => event === 'scan');
+  const routes = structuredClone(scan?.routing);
   assert.deepEqual(routes, {
     workflow: 'immunization',
     form: 'unknown',

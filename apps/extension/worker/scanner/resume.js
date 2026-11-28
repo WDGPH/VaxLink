@@ -86,7 +86,7 @@ function recordResumeDecision(sessionId, target, event, result, fields = {}) {
   // Keep the first observation for each outcome in this lock session.
   if (lockedResumeActivity.seen.has(key)) return;
   lockedResumeActivity.seen.add(key);
-  recordScannerLockActivity(
+  recordWorkerActivity(
     event,
     { result, ...fields },
     grid ? 'multiple' : 'single',

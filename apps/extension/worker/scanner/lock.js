@@ -102,7 +102,7 @@ async function ensureLockedScannerSession(existing, witness) {
     [SCANNER_LOCK_STATE_KEY]: 'locked',
     [SCANNER_LOCK_SESSION_KEY]: session
   });
-  recordScannerLockActivity('lock_observed', { witness: result });
+  recordWorkerActivity('lock_observed', { witness: result });
   return session;
 }
 
@@ -116,7 +116,7 @@ function updateScannerLockState(state, witness) {
     if (unlocked)
       values[SCANNER_LOCK_SESSION_KEY] = closeLockedScannerSession(existing);
     await setStorage(values);
-    if (unlocked) recordScannerLockActivity('lock_released', {});
+    if (unlocked) recordWorkerActivity('lock_released', {});
   });
 }
 

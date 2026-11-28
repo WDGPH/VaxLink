@@ -6,20 +6,17 @@ const recentActivity = globalThis.VaxLinkRecentActivity.createRecorder(
 );
 
 function recordTrayMutation(storageKey, action, source, result, id) {
-  void recentActivity
-    .recordWorker({
-      event: 'tray_mutation',
-      operation: 1,
-      observedAt: Date.now(),
-      ms: 0,
-      mode: storageKey === INVENTORY_BATCH_KEY ? 'inventory' : 'multiple',
-      stage: source === 'grid' || source === 'detail' ? source : 'none',
+  void recordWorkerActivity(
+    'tray_mutation',
+    {
       action,
       source,
       result,
       ...(globalThis.VaxLinkRecentActivity.validScanKey(id) && { scanKey: id })
-    })
-    .catch(() => {});
+    },
+    storageKey === INVENTORY_BATCH_KEY ? 'inventory' : 'multiple',
+    source === 'grid' || source === 'detail' ? source : 'none'
+  );
 }
 
 function captureDebugTrayForExport(enqueueExport) {
@@ -84,30 +81,22 @@ const traceMessageFields = {
   recordPopupTrayUse: ['result']
 };
 
-function recordScannerLockActivity(
+function recordWorkerActivity(
   event,
   fields,
   mode = 'multiple',
   stage = 'none'
 ) {
-  const observedAt = Date.now();
   return recentActivity
-    .open()
-    .then((ticket) =>
-      ticket?.token
-        ? recentActivity.append(ticket.token, ticket.source, [
-            {
-              operation: 1,
-              mode,
-              stage,
-              ms: 0,
-              observedAt,
-              event,
-              ...fields
-            }
-          ])
-        : undefined
-    )
+    .recordWorker({
+      operation: 1,
+      mode,
+      stage,
+      ms: 0,
+      observedAt: Date.now(),
+      event,
+      ...fields
+    })
     .catch(() => {});
 }
 
@@ -141,10 +130,11 @@ function handleRecentActivityMessage(request, sender, sendResponse) {
   else if (action === 'appendRecentActivity') {
     result = recentActivity.append(request.token, request.source, request.rows);
   } else if (action === 'recordPopupTrayUse') {
-    result = recordScannerLockActivity('tray_use', {
+    // Acknowledge the observation even when Debug is off.
+    result = recordWorkerActivity('tray_use', {
       source: 'popup',
       result: request.result
-    });
+    }).then(() => undefined);
   } else result = recentActivity.manage(action, request.enabled);
 
   result.then(

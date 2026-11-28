@@ -49,8 +49,7 @@ async function saveScannerScanForReview(
       pending_workflow: workflow,
       reviewState: saved.rejection.status
     });
-    if (lockSession)
-      recordScannerLockActivity('locked_capture', { result: 'held' });
+    if (lockSession) recordWorkerActivity('locked_capture', { result: 'held' });
     return {
       ...review,
       queuedToWorkflow: false,
@@ -58,8 +57,7 @@ async function saveScannerScanForReview(
       response: saved?.rejection
     };
   }
-  if (lockSession)
-    recordScannerLockActivity('locked_capture', { result: 'tray' });
+  if (lockSession) recordWorkerActivity('locked_capture', { result: 'tray' });
   return {
     ...review,
     queuedToWorkflow: true,
@@ -105,7 +103,7 @@ async function routeScannerScan(
       return await saveScannerScanForReview(scan, await workflow, lockSession);
     } catch (error) {
       await interruptScannerLock(lockSession.id).catch(() => {});
-      recordScannerLockActivity('locked_capture', { result: 'save_failed' });
+      recordWorkerActivity('locked_capture', { result: 'save_failed' });
       throw error;
     }
   });

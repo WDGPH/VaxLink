@@ -166,9 +166,11 @@
 
     function recordWorker(row) {
       if (!validEvent(row, true)) return Promise.resolve({ success: false });
-      // Queue the committed change in one step so a subsequent export or
-      // disable cannot run between assigning its operation and recording it.
-      return serialize(async () => {
+      // Committed tray changes must reach the writer before the tray snapshot.
+      // Other observations wait for any export already taking that snapshot.
+      const enqueue =
+        row.event === 'tray_mutation' ? serialize : afterTrayCapture;
+      return enqueue(async () => {
         if (!(await enabled())) return { success: false };
         const state = (await load()) ?? empty();
         return appendRows(state, state.nextSource++, [row]);

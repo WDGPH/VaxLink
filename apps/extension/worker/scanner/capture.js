@@ -82,7 +82,7 @@ async function routePhysicalScannerCapture(rawScan, observeRouting) {
       if (lockSession)
         await interruptScannerLock(lockSession.id).catch(() => {});
       if (lockSession)
-        recordScannerLockActivity('locked_capture', { result: 'save_failed' });
+        recordWorkerActivity('locked_capture', { result: 'save_failed' });
       throw error;
     }
   });
