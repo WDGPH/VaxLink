@@ -418,11 +418,6 @@
     stage: choices('grid', 'detail', 'none')
   };
   const detailReplayVersion = 1;
-  const detailReplayOutcome = (value, action) =>
-    action === 'archive'
-      ? choices('committed', 'unavailable')(value)
-      : (action === 'clear' || action === 'fill') &&
-        choices('submitted', 'verified', 'unavailable')(value);
   function validDetailReplayEvent(row, exported = true) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
     const fields = {
@@ -440,29 +435,18 @@
       sequence: integer(1, Number.MAX_SAFE_INTEGER)
     };
     if (exported) fields.receivedAt = integer(1, Number.MAX_SAFE_INTEGER);
-    if (row.event === 'detail_action_gap')
-      fields.reason = choices('input_unavailable');
-    else if (row.event === 'detail_action') {
-      const { validDetailInput, validDetailDecision } =
-        globalThis.VaxLinkDetailFields;
-      fields.input = validDetailInput;
-      fields.action = () => true;
-      fields.reason = () => true;
-      const decision = { action: row.action, reason: row.reason };
-      if (Object.hasOwn(row, 'row')) {
-        fields.row = () => true;
-        decision.row = row.row;
-      }
-      if (!validDetailDecision(decision)) return false;
-      if (Object.hasOwn(row, 'outcome'))
-        fields.outcome = (value) => detailReplayOutcome(value, row.action);
+    const payload = { ...row };
+    for (const [key, valid] of Object.entries(fields)) {
+      if (!Object.hasOwn(row, key) || !valid(row[key])) return false;
+      delete payload[key];
     }
-    return (
-      Object.keys(row).length === Object.keys(fields).length &&
-      Object.entries(fields).every(
-        ([key, valid]) => Object.hasOwn(row, key) && valid(row[key])
-      )
-    );
+    if (row.event === 'detail_action_gap')
+      return (
+        Object.keys(payload).length === 1 &&
+        Object.hasOwn(payload, 'reason') &&
+        payload.reason === 'input_unavailable'
+      );
+    return globalThis.VaxLinkDetailFields.validRecordedAction(payload);
   }
   const scanRouting = {
     workflow: choices('immunization', 'inventory'),
@@ -587,7 +571,6 @@
 
   globalThis.VaxLinkDebugFields = Object.freeze({
     detailReplayVersion,
-    detailReplayOutcome,
     operationRange,
     validEvent,
     validDetailReplayEvent,

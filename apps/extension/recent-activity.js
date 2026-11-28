@@ -5,7 +5,6 @@
   const sessionKey = 'vaxlink_recent_activity_v1';
   const {
     detailReplayVersion,
-    detailReplayOutcome,
     operationRange,
     validEvent,
     validBarcode,
@@ -312,23 +311,22 @@
       },
       recordDetailAction(trace, input, decision, outcome) {
         if (!trace || trace.recording !== recording) return;
-        const { validDetailInput, validDetailDecision } =
-          globalThis.VaxLinkDetailFields;
         const { action, reason, row } = decision ?? {};
-        const result = { action, reason, ...(row !== undefined && { row }) };
+        const result = {
+          input,
+          action,
+          reason,
+          ...(row !== undefined && { row }),
+          ...(outcome !== undefined && { outcome })
+        };
         const sequence = (trace.detailSequence ?? 0) + 1;
         trace.detailSequence = sequence;
         const fields = { version: detailReplayVersion, sequence };
-        if (
-          validDetailInput(input) &&
-          validDetailDecision(result) &&
-          (outcome === undefined || detailReplayOutcome(outcome, action))
-        ) {
+        if (globalThis.VaxLinkDetailFields.validRecordedAction(result)) {
           this.record(trace, 'detail_action', {
             ...fields,
-            input: JSON.parse(JSON.stringify(input)),
             ...result,
-            ...(outcome !== undefined && { outcome })
+            input: JSON.parse(JSON.stringify(input))
           });
         } else {
           this.record(trace, 'detail_action_gap', {

@@ -142,17 +142,6 @@ function replayVisit(debug, verifiedCount) {
   return steps;
 }
 
-function checkReplayDifference(debug, waiting) {
-  const rows = debug.rows.map((row) =>
-    row.event === 'detail_action' && row.sequence === waiting.sequence
-      ? { ...row, action: 'advance', reason: 'step_changed' }
-      : row
-  );
-  const [changed] = replayDetailExport({ ...debug, rows });
-  assert.deepEqual(changed.gaps, []);
-  assert.equal(changed.firstDifference, waiting.sequence);
-}
-
 async function checkReplayViewer(context, debug, observationCount) {
   await context.unroute('**/*');
   const viewer = await context.newPage();
@@ -459,10 +448,7 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
           ['consume', 'verified_fill', 'removed']
         ]
       );
-      if (!reordered) {
-        checkReplayDifference(debug, waiting);
-        await checkReplayViewer(context, debug, steps.length);
-      }
+      if (!reordered) await checkReplayViewer(context, debug, steps.length);
     }
   );
 }

@@ -119,20 +119,20 @@
     resetOwnedAgent: boolean
   };
 
+  const stages = {
+    detail: detailFields,
+    navigation: navigationFields,
+    native: nativeFields,
+    archive: archiveFields,
+    lot_cleanup: lotCleanupFields
+  };
   function validDetailInput(input) {
-    const fields =
-      input?.stage === 'detail'
-        ? detailFields
-        : input?.stage === 'navigation'
-          ? navigationFields
-          : input?.stage === 'native'
-            ? nativeFields
-            : input?.stage === 'archive'
-              ? archiveFields
-              : input?.stage === 'lot_cleanup'
-                ? lotCleanupFields
-                : null;
-    return !!fields && shape(input, fields);
+    const stage = input?.stage;
+    return (
+      typeof stage === 'string' &&
+      Object.hasOwn(stages, stage) &&
+      shape(input, stages[stage])
+    );
   }
 
   const detailReasons = [
@@ -199,24 +199,33 @@
   };
 
   function validDetailDecision(value) {
-    const reasons =
-      value &&
-      typeof value.action === 'string' &&
-      typeof value.reason === 'string' &&
-      Object.hasOwn(actionReasons, value.action) &&
-      actionReasons[value.action];
+    const action = value?.action;
     return (
-      !!reasons &&
+      typeof action === 'string' &&
+      Object.hasOwn(actionReasons, action) &&
       shape(value, {
-        action: oneOf(...Object.keys(actionReasons)),
-        reason: oneOf(...reasons),
+        action: oneOf(action),
+        reason: oneOf(...actionReasons[action]),
         ...(Object.hasOwn(value, 'row') && { row: count })
       })
     );
   }
 
+  function validRecordedAction(fields) {
+    const { input, outcome, ...choice } = fields;
+    if (!validDetailInput(input) || !validDetailDecision(choice)) return false;
+    if (!Object.hasOwn(fields, 'outcome')) return true;
+    if (choice.action === 'archive')
+      return ['committed', 'unavailable'].includes(outcome);
+    return (
+      ['clear', 'fill'].includes(choice.action) &&
+      ['submitted', 'verified', 'unavailable'].includes(outcome)
+    );
+  }
+
   globalThis.VaxLinkDetailFields = Object.freeze({
     validDetailInput,
-    validDetailDecision
+    validDetailDecision,
+    validRecordedAction
   });
 })();
