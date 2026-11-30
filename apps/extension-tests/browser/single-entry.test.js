@@ -58,7 +58,11 @@ function operateChart(wrongLotWidget) {
   });
 }
 
-function chartPage({ nonProvider = false, delayedConsent = false } = {}) {
+function chartPage({
+  nonProvider = false,
+  delayedConsent = false,
+  missingLot = false
+} = {}) {
   const lotWidget = (option, label) => `
     <div class="ui-selectonemenu" id="${lotField}">
       <select id="${lotField}_input"><option value="">Select</option>
@@ -66,7 +70,7 @@ function chartPage({ nonProvider = false, delayedConsent = false } = {}) {
       </select>
       <label id="${lotField}_label">${label}</label>
     </div>`;
-  const wrongLotWidget = nonProvider
+  const wrongLotWidget = missingLot
     ? lotWidget('<option value="wrong" selected>MA7115</option>', 'MA7115')
     : '';
   return `<!doctype html>
@@ -77,7 +81,7 @@ function chartPage({ nonProvider = false, delayedConsent = false } = {}) {
         <option value="staff">Staff-selected Agent</option>
       </select></label>
       <div id="lot-widget">
-        ${nonProvider ? '' : lotWidget(`<option value="sample">${lot} - Exp. 2099/12/31</option>`, 'Select')}
+        ${missingLot ? '' : lotWidget(`<option value="sample">${lot} - Exp. 2099/12/31</option>`, 'Select')}
       </div>
       <label>Date <input id="immsDetailssection_dateAdministedDate:dateInput_input"></label>
       <label>Time <input id="immsDetailssection_dateAdministedDate:timeInput:timeInput" disabled></label>
@@ -216,102 +220,118 @@ test(
   }
 );
 
-test(
-  'unlock resumes one locked Single scan on the original chart without a click',
-  { timeout: 25_000 },
-  async (t) => {
-    const { worker, page } = await openExtensionProfile(t);
-    page.setDefaultTimeout(6000);
-    await page.route(url, (route) =>
-      route.fulfill({
-        contentType: 'text/html',
-        body: chartPage({ delayedConsent: true })
-      })
-    );
-    await prepareScanner(worker, lot);
-    await worker.evaluate(() =>
-      recentActivity.manage('setRecentActivity', true)
-    );
-    await page.goto(url);
-    await page.bringToFront();
-    const witness = await until(
-      'the original Single chart lock witness',
-      () =>
-        worker.evaluate(async () => {
-          const witness = await readScannerResumeWitness();
-          if (witness?.kind === 'provider_single' && !witness.blurredAt)
-            return witness;
-        }),
-      6000
-    );
-    const idle = (state) =>
-      worker.evaluate(async (state) => {
-        // Only the OS idle signal is simulated. Chrome still checks the active
-        // tab and exchanges the original form anchor with the content script.
-        chrome.idle.queryState = (_seconds, reply) => reply(state);
-        chrome.idle.onStateChanged.dispatch(state);
-        await scannerLockStateWrites;
-        const stored = await chrome.storage.local.get(SCANNER_LOCK_SESSION_KEY);
-        return stored[SCANNER_LOCK_SESSION_KEY];
-      }, state);
-    const locked = await idle('locked');
-    assert.equal(locked.state, 'locked');
-    assert.deepEqual(locked.resumeTarget, witness);
-    const { result } = await scan(worker, lot);
-    assert.equal(result.locked, true);
-    assert.equal(result.queuedToWorkflow, true);
-    assert.deepEqual(await page.evaluate(() => window.fieldChanges), []);
+for (const kind of ['provider_single', 'non_provider_single'])
+  test(
+    `unlock on ${kind} waits for required consent before consuming the dose`,
+    { timeout: 25_000 },
+    async (t) => {
+      const { worker, page } = await openExtensionProfile(t);
+      page.setDefaultTimeout(6000);
+      await page.route(url, (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: chartPage({
+            nonProvider: kind === 'non_provider_single',
+            delayedConsent: true
+          })
+        })
+      );
+      await prepareScanner(worker, lot);
+      await worker.evaluate(() =>
+        recentActivity.manage('setRecentActivity', true)
+      );
+      await page.goto(url);
+      await page.bringToFront();
+      const witness = await until(
+        'the original Single chart lock witness',
+        () =>
+          worker.evaluate(async (kind) => {
+            const witness = await readScannerResumeWitness();
+            if (witness?.kind === kind && !witness.blurredAt) return witness;
+          }, kind),
+        6000
+      );
+      const idle = (state) =>
+        worker.evaluate(async (state) => {
+          // Only the OS idle signal is simulated. Chrome still checks the active
+          // tab and exchanges the original form anchor with the content script.
+          chrome.idle.queryState = (_seconds, reply) => reply(state);
+          chrome.idle.onStateChanged.dispatch(state);
+          await scannerLockStateWrites;
+          const stored = await chrome.storage.local.get(
+            SCANNER_LOCK_SESSION_KEY
+          );
+          return stored[SCANNER_LOCK_SESSION_KEY];
+        }, state);
+      const locked = await idle('locked');
+      assert.equal(locked.state, 'locked');
+      assert.deepEqual(locked.resumeTarget, witness);
+      const { result } = await scan(worker, lot);
+      assert.equal(result.locked, true);
+      assert.equal(result.queuedToWorkflow, true);
+      assert.deepEqual(await page.evaluate(() => window.fieldChanges), []);
 
-    const unlocked = await idle('active');
-    assert.equal(unlocked.id, locked.id);
-    assert.equal(unlocked.resumeCaptureCount, 1);
-    await page.waitForFunction(() => !!window.refreshLot, null, {
-      timeout: 8000
-    });
-    await page.evaluate(() => window.refreshLot());
-    await page.waitForFunction(() => !!window.enableAdministrationFields);
-    await page.evaluate(() => window.enableAdministrationFields());
-    await page.waitForFunction(() => window.fieldChanges.includes('time'));
-    await until('required Consent is still pending after the date write', () =>
-      worker.evaluate(async () => {
-        const { rows } = await recentActivity.manage('exportRecentActivity');
-        return rows.some(
-          ({ deferred, deferredCheck }) =>
-            deferred === 'mismatch' &&
-            deferredCheck?.after?.date === 'match' &&
-            deferredCheck.after.consent === 'disabled'
-        );
-      })
-    );
-    assert.equal((await worker.evaluate(() => getRecentChartLots())).length, 0);
-    // The date response replaces Consent after the local Date and Time already match.
-    const consent = page.getByRole('combobox', { name: /Consent/ });
-    await consent.evaluate((field) => {
-      document.querySelector('[id$="consentReadinessText"]').textContent =
-        'Missing';
-      const replacement = field.cloneNode(true);
-      replacement.disabled = false;
-      field.replaceWith(replacement);
-    });
-    assert.equal(
-      await page.locator('#lot-widget select').inputValue(),
-      'sample'
-    );
-    assert.deepEqual(await page.evaluate(() => window.fieldChanges), [
-      'agent:mmr',
-      'lot',
-      'date',
-      'time'
-    ]);
-    await waitForRecentChartLot(worker, lot);
-    assert.equal(await consent.inputValue(), 'obtained');
-    const tray = await worker.evaluate(async () => {
-      const stored = await chrome.storage.local.get(MULTIPLE_INJECT_QUEUE_KEY);
-      return stored[MULTIPLE_INJECT_QUEUE_KEY];
-    });
-    assert.deepEqual(tray, []);
-  }
-);
+      const unlocked = await idle('active');
+      assert.equal(unlocked.id, locked.id);
+      assert.equal(unlocked.resumeCaptureCount, 1);
+      await page.waitForFunction(() => !!window.refreshLot, null, {
+        timeout: 8000
+      });
+      await page.evaluate(() => window.refreshLot());
+      await page.waitForFunction(() => !!window.enableAdministrationFields);
+      await page.evaluate(() => window.enableAdministrationFields());
+      await page.waitForFunction(() => window.fieldChanges.includes('time'));
+      await until(
+        'required Consent is still pending after the date write',
+        () =>
+          worker.evaluate(async () => {
+            const { rows } = await recentActivity.manage(
+              'exportRecentActivity'
+            );
+            return rows.some(
+              ({ deferred, deferredCheck }) =>
+                deferred === 'mismatch' &&
+                deferredCheck?.after?.date === 'match' &&
+                deferredCheck.after.consent === 'disabled'
+            );
+          })
+      );
+      const readTray = () =>
+        worker.evaluate(async () => {
+          const stored = await chrome.storage.local.get(
+            MULTIPLE_INJECT_QUEUE_KEY
+          );
+          return stored[MULTIPLE_INJECT_QUEUE_KEY];
+        });
+      assert.equal((await readTray())[0]?.dose_reservations?.length, 1);
+      assert.equal(
+        (await worker.evaluate(() => getRecentChartLots())).length,
+        0
+      );
+      // The date response replaces Consent after the local Date and Time already match.
+      const consent = page.getByRole('combobox', { name: /Consent/ });
+      await consent.evaluate((field) => {
+        document.querySelector('[id$="consentReadinessText"]').textContent =
+          'Missing';
+        const replacement = field.cloneNode(true);
+        replacement.disabled = false;
+        field.replaceWith(replacement);
+      });
+      assert.equal(
+        await page.locator('#lot-widget select').inputValue(),
+        'sample'
+      );
+      assert.deepEqual(await page.evaluate(() => window.fieldChanges), [
+        'agent:mmr',
+        'lot',
+        'date',
+        'time'
+      ]);
+      await waitForRecentChartLot(worker, lot);
+      assert.equal(await consent.inputValue(), 'obtained');
+      assert.deepEqual(await readTray(), []);
+    }
+  );
 
 test(
   'a Non-Provider Recorded miss clears the sole default Lot and the Agent it locked',
@@ -322,7 +342,7 @@ test(
     await page.route(url, (route) =>
       route.fulfill({
         contentType: 'text/html',
-        body: chartPage({ nonProvider: true })
+        body: chartPage({ nonProvider: true, missingLot: true })
       })
     );
     await prepareScanner(worker, scannedLot);

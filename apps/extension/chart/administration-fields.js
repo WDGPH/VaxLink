@@ -96,7 +96,7 @@ function getPanoramaDeferredDetailFieldsNeedingReview(data, observed) {
       (key === 'consent' &&
         status === 'disabled' &&
         administered.date &&
-        owner?.kind === 'provider_single' &&
+        ['provider_single', 'non_provider_single'].includes(owner?.kind) &&
         consent.length === 1 &&
         !consent[0].value &&
         isPanoramaConsentReadinessPending(scope))
