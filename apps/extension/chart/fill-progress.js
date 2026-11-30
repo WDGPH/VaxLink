@@ -26,6 +26,7 @@ function schedulePanoramaLotOrTradeSelection(
   const minCheckGapMs = 110;
   const fallbackGapMs = 500;
   const stableGapMs = 700;
+  const progressDelayMs = 2000;
   let lastCheckAt = -Infinity;
   let nextFallbackAt = firstCheckAt;
   let stableSince = null;
@@ -461,7 +462,7 @@ function schedulePanoramaLotOrTradeSelection(
         !stopped &&
         hasLot &&
         (!productVerified || shouldFillDeferredFields) &&
-        now - scheduleStartedAt >= 800 &&
+        now - scheduleStartedAt >= progressDelayMs &&
         isPanoramaAutofillCurrent(data)
       ) {
         const progress = productVerified ? 'checking_details' : 'retrying';

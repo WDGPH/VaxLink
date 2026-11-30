@@ -1080,7 +1080,35 @@ test('a counted detail miss after a possible product selection preserves it for 
   );
 });
 
-test('a repeatedly repaired Time shows detail progress after the Lot matches', () => {
+test('a Lot that settles within two seconds skips routine progress', () => {
+  const f = fixture();
+  const notices = [];
+  let verified = 0;
+  let lotMatches = false;
+  Object.assign(f.context, {
+    hasPanoramaLotSelection: () => lotMatches,
+    tryFillPanoramaLotOrTrade: () => false,
+    finalizeDeferredPanoramaAutofill() {
+      verified++;
+    },
+    showVaxlinkToast: (data) => notices.push(data._fillProgress)
+  });
+  f.state.resolved = true;
+  const started = f.state.now;
+  f.schedulePanoramaLotOrTradeSelection(
+    f.beginPanoramaAutofill({ lot: 'TRAIN' }),
+    0,
+    { finalizeOnResolved: true }
+  );
+  f.runTimer();
+  lotMatches = true;
+  while (f.state.timers[0]?.at < started + 2000) f.runTimer();
+
+  assert.equal(verified, 1);
+  assert.deepEqual(notices, []);
+});
+
+test('a long Lot wait shows progress and a repeatedly repaired Time reaches review', () => {
   const f = fixture();
   const notices = [];
   let lotMatches = false;
@@ -1100,10 +1128,12 @@ test('a repeatedly repaired Time shows detail progress after the Lot matches', (
     }
   });
   const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
+  const started = f.state.now;
   f.schedulePanoramaLotOrTradeSelection(data, 0, { finalizeOnResolved: true });
+  while (f.state.timers[0].at < started + 2000) f.runTimer();
+  assert.deepEqual(notices, []);
   f.runTimer();
-  f.runTimer();
-  f.runTimer();
+  assert.equal(f.state.now - started, 2000);
   assert.deepEqual(notices, [['retrying', undefined]]);
 
   lotMatches = true;
