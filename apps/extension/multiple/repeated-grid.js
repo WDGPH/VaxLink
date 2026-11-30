@@ -150,6 +150,7 @@ function watchRepeatedGridAgents() {
         'multiple_grid';
     const form = inGrid ? getPanoramaAutofillForm() : null;
     const rows = inGrid ? visiblePopulatedGridRows() : [];
+    syncGridExpiryNotices(rows);
     const snapshot = gridHasRepeatedAgents(rows)
       ? snapshotGridConfirmation(form, rows)
       : null;

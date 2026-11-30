@@ -248,16 +248,67 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
               (row) => row.event === 'stop' && row.reason === 'settled'
             ).length === count
         );
+      const expiry = await page.evaluate(() => {
+        const today = new Date();
+        const tomorrow = new Date(today);
+        tomorrow.setDate(today.getDate() + 1);
+        const localDate = (date) =>
+          [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+            .map((value) => String(value).padStart(2, '0'))
+            .join('-');
+        return { today: localDate(today), tomorrow: localDate(tomorrow) };
+      });
+      const gridWarning = (row) =>
+        page.locator(`tr[data-ri="${row}"] [data-vl-grid-expiry]`);
       for (const lot of [lots[0], 'SIMDUP', ...lots.slice(1)]) {
+        if (scenario === 'ordered' && lot === lots[2]) {
+          await worker.evaluate(
+            async ({ lot, expiry, agent }) => {
+              const key = 'multiple_inject_queue_v1';
+              const saved = (await chrome.storage.local.get(key))[key];
+              await chrome.storage.local.set({
+                [key]: [
+                  ...saved,
+                  {
+                    id: crypto.randomUUID(),
+                    lot,
+                    generic_name: agent,
+                    inventory_expiry: expiry,
+                    expiry_flag: 'valid',
+                    expiry_days_remaining: 45,
+                    remaining_doses: 1
+                  }
+                ]
+              });
+            },
+            { lot, expiry: expiry.tomorrow, agent: agents[2] }
+          );
+          await clickNotice(
+            page,
+            session,
+            'aria-label',
+            `Use ${agents[2]} · ${lot}`
+          );
+          await gridWarning(2)
+            .filter({ hasText: /^Expires in 1 day$/ })
+            .waitFor();
+          continue;
+        }
+        const date = lot === lots[0] ? expiry.today : '';
+        const expiryAi = date ? '17' + date.slice(2).replaceAll('-', '') : '';
         const result = await worker.evaluate(
-          (lot) =>
+          (rawText) =>
             routePhysicalScannerCapture({
-              rawText: '10' + lot,
+              rawText,
               source: 'web-serial'
             }),
-          lot
+          expiryAi + '10' + lot
         );
         assert.ok(result.routed, JSON.stringify(result));
+        if (lot === lots[0])
+          await gridWarning(0)
+            .filter({ hasText: /^Expires today$/ })
+            .waitFor();
         if (lot === 'SIMDUP') {
           await clickNotice(page, session, 'data-keep-repeated-grid', '0');
           await until('duplicate removed', async () =>
@@ -269,6 +320,13 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
         .getByRole('button', { name: 'Enter Details', exact: true })
         .click();
       await settled(1);
+      assert.equal(await page.locator('[data-vl-grid-expiry]').count(), 0);
+      assert.equal(
+        await findChartNode(session, (node) =>
+          hasAttribute(node, 'data-vl-notice', 'expiring')
+        ),
+        undefined
+      );
       const lotSelect = page.locator('[id="' + lotField + '_input"]');
       const selectedLot = () =>
         lotSelect.evaluate((el) => el.selectedOptions[0]?.text);

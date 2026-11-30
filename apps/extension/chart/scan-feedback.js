@@ -93,13 +93,25 @@ function showScanStatusToast(data, durationMs) {
 function showScanReceiptToast(data, durationMs) {
   const label = data.tradename || data.generic_name || data.name || 'Vaccine';
   const lot = data.lot || '';
+  const gridDetail = data._vaxlinkOwner?.gridDetail;
+  const currentExpiry =
+    gridDetail && VaxLinkExpiryDate.getVaccineExpiryStatus(data);
   const expiry =
-    data.inventory_expiry || data.expiry || data.nvc_lot_expiry || '';
+    currentExpiry?.date ||
+    data.inventory_expiry ||
+    data.expiry ||
+    data.nvc_lot_expiry ||
+    '';
   const flag =
-    data.expiry_flag || VaxLinkExpiryDate.getExpiryStatus(expiry).flag;
+    (data.expiry_flag === 'expired' && 'expired') ||
+    (currentExpiry?.date && currentExpiry.flag) ||
+    data.expiry_flag ||
+    VaxLinkExpiryDate.getExpiryStatus(expiry).flag;
+  const showExpiring =
+    flag === 'expiring_soon' && !gridDetail?.expiryNoticeShown;
 
   let expiryText = '';
-  if (expiry) {
+  if (expiry && (flag !== 'expiring_soon' || showExpiring)) {
     const friendlyDate = expiry.length > 10 ? expiry.slice(0, 10) : expiry;
     const flagLabels = {
       valid: 'Valid',
@@ -125,26 +137,16 @@ function showScanReceiptToast(data, durationMs) {
   }
 
   const cssClass =
-    flag === 'expired'
-      ? 'expired'
-      : flag === 'expiring_soon'
-        ? 'expiring'
-        : 'valid';
+    flag === 'expired' ? 'expired' : showExpiring ? 'expiring' : 'valid';
   const isExpired = flag === 'expired';
-  if (
-    data._vaxlinkOwner?.gridDetail &&
-    !data.lookup_error &&
-    flag !== 'expiring_soon' &&
-    !isExpired
-  )
-    return;
+  if (gridDetail && !data.lookup_error && !showExpiring && !isExpired) return;
   const queuedNote = data._queuedCount
     ? `<div class="vl-toast-detail">Added to tray (${Number(data._queuedCount)} saved)</div>`
     : '';
 
   const notice = isExpired
     ? 'expired'
-    : flag === 'expiring_soon'
+    : showExpiring
       ? 'expiring'
       : 'scan_feedback';
   const reportMarkup = getLotReportMarkup(data);
@@ -168,7 +170,7 @@ function showScanReceiptToast(data, durationMs) {
       reportMarkup ? Math.max(durationMs, 10000) : durationMs
     );
   }
-  if (isExpired || flag === 'expiring_soon')
+  if (isExpired || showExpiring)
     logAnalyticsEvent('expiry_notice_shown', {
       workflow: data._vaxlinkQueueContext?.workflow || activeWorkflowMode
     });

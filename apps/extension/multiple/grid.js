@@ -1,4 +1,5 @@
 const gridAssignments = new Map();
+const gridExpiryNotices = new Map();
 
 function isPanoramaMultipleImmunizationGridPage({ visibleOnly = false } = {}) {
   if (!isHandsFreeSupportedPage()) return false;
@@ -171,6 +172,62 @@ function isGridAssignmentCurrent(assignment, form) {
   );
 }
 
+function gridExpiryNoticeCell(row, index) {
+  const cell = getPanoramaMultipleGridAgentField(index)?.closest('td');
+  return cell && row.contains(cell) ? cell : null;
+}
+
+function showGridExpiryNotice(assignment, data) {
+  const { row, index } = assignment;
+  gridExpiryNotices.get(row)?.notice.remove();
+  gridExpiryNotices.delete(row);
+  const { flag, daysRemaining } =
+    VaxLinkExpiryDate.getVaccineExpiryStatus(data);
+  if (flag !== 'expiring_soon') return false;
+  const cell = gridExpiryNoticeCell(row, index);
+  if (!cell) return false;
+
+  const notice = document.createElement('span');
+  notice.dataset.vlGridExpiry = '';
+  notice.setAttribute('role', 'status');
+  notice.textContent =
+    daysRemaining === 0
+      ? 'Expires today'
+      : `Expires in ${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'}`;
+  Object.assign(notice.style, {
+    display: 'block',
+    color: '#92400e',
+    backgroundColor: '#fffbeb',
+    borderRadius: '3px',
+    padding: '2px 5px',
+    marginTop: '3px',
+    width: 'fit-content',
+    fontWeight: '700'
+  });
+  cell.append(notice);
+  gridExpiryNotices.set(row, { assignment, notice });
+  logAnalyticsEvent('expiry_notice_shown', { workflow: 'multiple' });
+  return true;
+}
+
+function syncGridExpiryNotices(rows) {
+  for (const [row, { assignment, notice }] of gridExpiryNotices) {
+    const current = rows.find((entry) => entry.row === row);
+    const cell =
+      current &&
+      current.index === assignment.index &&
+      current.key === assignment.key &&
+      current.agent === assignment.agent &&
+      gridExpiryNoticeCell(row, current.index);
+    if (!cell) {
+      gridExpiryNotices.delete(row);
+      notice.remove();
+    } else if (notice.parentElement !== cell) {
+      cell.append(notice);
+    }
+  }
+}
+
 function readGridRemovalControls(row, index) {
   const { agentField, agentLabel, dateField } =
     getPanoramaMultipleGridRowState(index);
@@ -214,6 +271,7 @@ function assignTrayVaccineToGrid(data) {
     return null;
   assignment.agent = panoramaAgentIdentity(agentText);
   assignment.date = dateText;
+  assignment.expiryNoticeShown = showGridExpiryNotice(assignment, data);
   if (wasBlank) {
     const controls = readGridRemovalControls(row, index);
     if (sameGridRemovalControls(controls, before))

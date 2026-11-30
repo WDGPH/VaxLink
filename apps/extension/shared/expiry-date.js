@@ -40,24 +40,28 @@
     return { flag: 'valid', daysRemaining };
   }
 
-  function expiredVaccineDate(vaccine, today = new Date()) {
-    let earliestDate = '';
-    let earliestDays = 0;
+  function getVaccineExpiryStatus(vaccine, today = new Date()) {
+    let earliest = { flag: 'unknown', daysRemaining: null, date: '' };
     for (const value of [
       vaccine?.barcode_expiry,
       vaccine?.expiry,
       vaccine?.inventory_expiry,
       vaccine?.nvc_lot_expiry
     ]) {
-      const date = parseDateToLocal(value);
-      if (!date) continue;
-      const days = daysUntil(date, today);
-      if (days < earliestDays) {
-        earliestDate = value;
-        earliestDays = days;
-      }
+      const status = getExpiryStatus(value, today);
+      if (
+        status.daysRemaining !== null &&
+        (earliest.daysRemaining === null ||
+          status.daysRemaining < earliest.daysRemaining)
+      )
+        earliest = { ...status, date: value };
     }
-    return earliestDate;
+    return earliest;
+  }
+
+  function expiredVaccineDate(vaccine, today = new Date()) {
+    const { flag, date } = getVaccineExpiryStatus(vaccine, today);
+    return flag === 'expired' ? date : '';
   }
 
   function isExpiredVaccine(vaccine) {
@@ -73,6 +77,7 @@
     parseDateToLocal,
     daysUntil,
     getExpiryStatus,
+    getVaccineExpiryStatus,
     expiredVaccineDate,
     isExpiredVaccine,
     blocksChartUse
