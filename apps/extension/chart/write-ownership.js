@@ -175,16 +175,15 @@ function handlePanoramaAutofillUserInteraction(event) {
       ));
   if (form.contains(control) || linked) {
     const action = form.contains(control) && getPanoramaMultipleAction(control);
-    if (action !== 'next' && action !== 'delete')
-      clearPreviousDetailLotNotice();
+    const nativeDetailAction = ['next', 'delete', 'finish'].includes(action);
+    if (!nativeDetailAction) clearPreviousDetailLotNotice();
     if (
       activeMultipleSession &&
       getPanoramaFormContext().kind === 'multiple_detail'
     ) {
-      // Next can fail validation and keep this detail open. Leave its pending
-      // assignment in place until Panorama changes the step.
-      if (action !== 'next' && action !== 'delete')
-        void takeOverMultipleDetail('staff_input');
+      // Validation can keep this detail open. Leave its pending assignment in
+      // place when staff use a native detail action.
+      if (!nativeDetailAction) void takeOverMultipleDetail('staff_input');
     }
     beginPanoramaAutofill({}, false);
     cancelPanoramaAutofill();

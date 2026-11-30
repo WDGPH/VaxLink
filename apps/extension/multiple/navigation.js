@@ -27,6 +27,7 @@ function markGridDetailNavigation(button, action) {
       ...position
     });
   report('selected');
+  if (action === 'finish') return;
 
   const session = activeMultipleSession;
   const before = `${step}-of-${total}`;

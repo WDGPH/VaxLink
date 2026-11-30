@@ -294,7 +294,7 @@
       )
     },
     multiple_form_action: {
-      action: choices('reset', 'delete', 'next'),
+      action: choices('reset', 'delete', 'next', 'finish'),
       result: choices(
         'selected',
         'marker_armed',

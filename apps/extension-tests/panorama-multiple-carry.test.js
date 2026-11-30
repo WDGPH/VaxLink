@@ -26,6 +26,48 @@ test('Reset releases reservations only for a trusted action in the grid form', a
   assert.equal(actions[0].result, 'selected');
 });
 
+test('Finish reports selection without starting another Detail or handling Save', async () => {
+  const {
+    context,
+    form,
+    saved,
+    state,
+    fills,
+    enterDetails,
+    clickAction,
+    exportDebug
+  } = await multipleChart({ agents: ['MMR'], debug: true });
+  const top = 'recordImmsForm:_btnApplyAddNext';
+  const bottom = 'recordImmsForm:Bottom_btnApplyAddNext';
+  const click = (isTrusted, id, textContent, ownerForm = form) =>
+    context.handleMultipleFormClick({
+      isTrusted,
+      target: { closest: () => ({ id, textContent, form: ownerForm }) }
+    });
+  click(true, top, 'Finish');
+  await enterDetails();
+  assert.equal(state.step, '1-of-1');
+  const reservations = saved()[0].dose_reservations;
+  click(false, top, 'Finish');
+  click(true, bottom, 'Finish', {});
+  click(true, 'recordImmsForm:btnSave', 'Save');
+  click(true, 'recordImmsForm:unrelatedAction', 'Finish');
+  assert.equal(clickAction('Finish', top), true);
+  assert.equal(clickAction('  Finish\n', bottom), true);
+  const actions = (await exportDebug())
+    .filter(({ event }) => event === 'multiple_form_action')
+    .map(({ action, result, step, total }) => ({
+      action,
+      result,
+      step,
+      total
+    }));
+  const finish = { action: 'finish', result: 'selected', step: 1, total: 1 };
+  assert.deepEqual(actions, [finish, finish]);
+  assert.deepEqual(saved()[0].dose_reservations, reservations);
+  assert.deepEqual(fills, []);
+});
+
 test('repeated Agents use scan order only after the displayed Agent and Lot agree', async () => {
   const {
     context,

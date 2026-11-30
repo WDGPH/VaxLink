@@ -5,8 +5,13 @@ function getPanoramaMultipleAction(button) {
     case 'Bottom_btnNextPage':
       return 'enter details';
     case '_btnApplyAddNext':
-    case 'Bottom_btnApplyAddNext':
-      return 'next';
+    case 'Bottom_btnApplyAddNext': {
+      const label =
+        button.tagName === 'INPUT'
+          ? button.value
+          : (button.innerText ?? button.textContent);
+      return label?.trim().toLowerCase() === 'finish' ? 'finish' : 'next';
+    }
     case '_btnRemoveNext':
     case 'Bottom_btnRemoveNext':
       return 'delete';
@@ -14,6 +19,7 @@ function getPanoramaMultipleAction(button) {
   const label = normalizeLabelText(
     button.textContent || button.value || button.title
   );
+  if (label === 'finish') return;
   return label === 'reset form' ? 'reset' : label;
 }
 
@@ -49,7 +55,7 @@ function handleMultipleFormClick(event) {
     endMultipleSession(`grid_${label}`);
     return;
   }
-  if (label === 'next' || label === 'delete') {
+  if (label === 'next' || label === 'delete' || label === 'finish') {
     markGridDetailNavigation(button, label);
     return;
   }
