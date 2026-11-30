@@ -1,5 +1,16 @@
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
+
+export async function until(description, read, timeout = 15_000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const value = await read();
+    if (value) return value;
+    await delay(50);
+  }
+  throw Error('Timed out waiting for ' + description);
+}
 
 export async function openExtensionProfile(t) {
   const extension =

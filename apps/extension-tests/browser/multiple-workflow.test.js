@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { replayDetailExport } from '../../../scripts/replay-detail.js';
-import { openExtensionProfile } from './extension.js';
+import { openExtensionProfile, until } from './extension.js';
 import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
 import {
   agents,
@@ -16,16 +16,6 @@ import {
 
 const url =
   'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/workflow';
-
-async function until(description, read) {
-  const deadline = Date.now() + 15000;
-  while (Date.now() < deadline) {
-    const value = await read();
-    if (value) return value;
-    await delay(50);
-  }
-  throw Error('Timed out waiting for ' + description);
-}
 
 async function findChartNode(debuggerSession, matches) {
   const { root } = await debuggerSession.send('DOM.getDocument', {

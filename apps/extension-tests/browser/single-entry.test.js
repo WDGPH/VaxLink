@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openExtensionProfile } from './extension.js';
+import { openExtensionProfile, until } from './extension.js';
 import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
 import { lotField } from './multiple-chart.js';
 
@@ -115,24 +115,15 @@ function scan(worker, lot) {
 }
 
 function waitForRecentChartLot(worker, lot) {
-  return worker.evaluate(
-    (lot) =>
-      new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          chrome.storage.onChanged.removeListener(check);
-          reject(new Error('The Single scan was not verified.'));
-        }, 6000);
-        async function check() {
-          if (!(await getRecentChartLots()).some((row) => row.lot === lot))
-            return;
-          clearTimeout(timeout);
-          chrome.storage.onChanged.removeListener(check);
-          resolve();
-        }
-        chrome.storage.onChanged.addListener(check);
-        void check();
-      }),
-    lot
+  return until(
+    `verified Single lot ${lot}`,
+    () =>
+      worker.evaluate(
+        async (lot) =>
+          (await getRecentChartLots()).some((row) => row.lot === lot),
+        lot
+      ),
+    6000
   );
 }
 
@@ -228,26 +219,15 @@ test(
     await prepareScanner(worker, lot);
     await page.goto(url);
     await page.bringToFront();
-    const witness = await worker.evaluate(
+    const witness = await until(
+      'the original Single chart lock witness',
       () =>
-        new Promise((resolve, reject) => {
-          const timeout = setTimeout(() => {
-            chrome.storage.onChanged.removeListener(check);
-            reject(
-              new Error('The Single chart did not register a lock witness.')
-            );
-          }, 6000);
-          async function check() {
-            const witness = await readScannerResumeWitness();
-            if (witness?.kind !== 'provider_single' || witness.blurredAt)
-              return;
-            clearTimeout(timeout);
-            chrome.storage.onChanged.removeListener(check);
-            resolve(witness);
-          }
-          chrome.storage.onChanged.addListener(check);
-          void check();
-        })
+        worker.evaluate(async () => {
+          const witness = await readScannerResumeWitness();
+          if (witness?.kind === 'provider_single' && !witness.blurredAt)
+            return witness;
+        }),
+      6000
     );
     const idle = (state) =>
       worker.evaluate(async (state) => {

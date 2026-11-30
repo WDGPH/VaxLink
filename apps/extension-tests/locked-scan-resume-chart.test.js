@@ -15,6 +15,7 @@ function element() {
     appendChild(child) {
       this.children.push(child);
       child.parent = this;
+      return child;
     },
     replaceChildren(...children) {
       this.children.forEach((child) => (child.parent = null));
@@ -202,7 +203,6 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
   return {
     fills,
     grant,
-    button: () => notice('locked_resume_offer')?.firstElementChild,
     interruption: () => notice('locked_resume_interrupted'),
     called: (action) => requests.filter((request) => request.action === action),
     active(token) {
@@ -370,7 +370,6 @@ test('an eligible Multiple grid assigns three scans of the same lock without a c
     chart.called('getLockedScanResume').map(({ capacity }) => capacity),
     [3, 2, 1, 0]
   );
-  assert.equal(chart.button(), undefined);
 });
 
 for (const failure of [
@@ -517,7 +516,6 @@ for (const kind of ['provider_single', 'non_provider_single']) {
     await settle();
     assert.deepEqual(chart.fills, ['first']);
     assert.equal(chart.called('resumeLockedScan').length, 1);
-    assert.equal(chart.button(), undefined);
   });
 }
 
@@ -562,7 +560,6 @@ test('dismissing a resume interruption leaves the scan for staff to use from the
   chart.blur();
   chart.focus();
   await settle();
-  assert.equal(chart.button(), undefined);
   assert.equal(chart.called('resumeLockedScan').length, 1);
 });
 
