@@ -325,9 +325,11 @@ function panoramaDetailAgentMatches(data) {
   );
 }
 
-function readPanoramaLotList() {
-  const widget = getPanoramaLotWidget();
-  const options = panoramaLotSelectOptions(widget?.select);
+function readPanoramaLotList(
+  widget = getPanoramaLotWidget(),
+  panelOnly = false
+) {
+  const options = panelOnly ? [] : panoramaLotSelectOptions(widget?.select);
   const control = options.length ? widget.select : widget?.panel;
   if (!control) return null;
   const rows = options.length
@@ -339,7 +341,10 @@ function readPanoramaLotList() {
       }))
     : panoramaLotPanelItems(widget.panel).map((item) => ({
         node: item,
-        text: panoramaLotPanelItemText(item)
+        text: panoramaLotPanelItemText(item),
+        disabled:
+          item.classList.contains('ui-state-disabled') ||
+          item.getAttribute('aria-disabled') === 'true'
       }));
   return rows.length ? { control, rows } : null;
 }

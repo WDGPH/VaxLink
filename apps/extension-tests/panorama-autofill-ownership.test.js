@@ -899,6 +899,97 @@ test('an unreadable Lot list does not establish a miss before the ten-second dea
   assert.equal(f.state.timers.length, 0);
 });
 
+test('a fully rendered Lot menu can start rescue early and still waits after it', () => {
+  for (const mode of [
+    'complete',
+    'partial',
+    'disabled native',
+    'late refresh',
+    'replaced panel item'
+  ]) {
+    const f = fixture();
+    const option = { text: 'OTHER', value: 'other' };
+    const item = (text) => ({
+      textContent: text,
+      getAttribute: () => null,
+      classList: { contains: () => false }
+    });
+    const select = {
+      isConnected: true,
+      disabled: mode === 'disabled native',
+      value: '',
+      options: [{ text: 'Select', value: '' }, option]
+    };
+    const items = [item('Select')];
+    if (mode !== 'partial') items.push(item(option.text));
+    const filter = { isConnected: true, value: '', dispatchEvent() {} };
+    let visible = false;
+    let busy = false;
+    const panel = {
+      isConnected: true,
+      contains: (node) => node === filter,
+      getBoundingClientRect: () => ({ width: visible ? 100 : 0, height: 20 }),
+      querySelectorAll: () => items
+    };
+    const widget = {
+      id: 'lot',
+      root: { isConnected: true, querySelector: () => null },
+      select,
+      panel
+    };
+    const started = f.state.now;
+    const rescueTimes = [];
+    const notices = [];
+    f.context.document.getElementById = (id) =>
+      id === 'lot_filter' ? filter : null;
+    Object.assign(f.context, {
+      getPanoramaFormContext: () => ({ kind: 'multiple_detail', ready: true }),
+      getPanoramaCurrentAgentSelectionText: () => 'Training',
+      getPanoramaLotWidget: () => widget,
+      isPrimeFacesAjaxBusy: () => busy,
+      hasPanoramaLotSelection: () => select.value === 'target',
+      tryFillPanoramaLotOrTrade(data, { panelRescue }) {
+        if (select.options.some(({ value }) => value === 'target'))
+          select.value = 'target';
+        if ((panelRescue || select.disabled) && !filter.value) {
+          rescueTimes.push(f.state.now - started);
+          data._vaxlinkOwner.lotSearchFilter = filter;
+          filter.value = data.lot;
+          visible = true;
+        }
+      },
+      clearPanoramaNonMatchingLot: () => 'review',
+      showVaxlinkToast: (data) => {
+        if (data._fillFeedback) notices.push(f.state.now - started);
+      }
+    });
+    f.state.resolved = true;
+    f.schedulePanoramaLotOrTradeSelection(
+      f.beginPanoramaAutofill({ lot: 'TRAIN' })
+    );
+
+    if (mode === 'late refresh' || mode === 'replaced panel item') {
+      while (f.state.now - started < 2500) f.runTimer();
+      if (mode === 'late refresh') busy = true;
+      else items[1] = item(option.text);
+      f.runTimer();
+      assert.deepEqual(notices, []);
+      select.options.push({ text: 'TRAIN', value: 'target' });
+      items.push(item('TRAIN'));
+      busy = false;
+      f.runTimer();
+      assert.equal(select.value, 'target');
+      assert.deepEqual(rescueTimes, [0]);
+      continue;
+    }
+
+    while (f.state.timers.length) f.runTimer();
+    const rescueAt = mode === 'partial' ? 2000 : 0;
+    assert.deepEqual(rescueTimes, [rescueAt], mode);
+    assert.deepEqual(notices, [select.disabled ? 5000 : rescueAt + 3000], mode);
+  }
+});
+
 test('a Lot miss first observed late uses the current list at the deadline', () => {
   for (const replaceAtDeadline of [false, true]) {
     const f = fixture();

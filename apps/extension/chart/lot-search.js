@@ -39,19 +39,82 @@ function recordLotSearchEnd(data, unreadable) {
   });
 }
 
-function readUsableLotList() {
-  const list = readPanoramaLotList();
-  if (!list) return null;
-  const labels = list.rows
-    .filter(
-      ({ disabled, text }) => !disabled && getPanoramaNonemptyLotLabel(text)
-    )
-    .map(({ text, value }) => [text, value]);
+function canRescueMirroredLotMenu(widget, lot) {
+  const { root, select, panel } = widget || {};
+  if (
+    !root?.isConnected ||
+    !select?.isConnected ||
+    !panel?.isConnected ||
+    select.disabled ||
+    select.value ||
+    getPanoramaNonemptyLotLabel(widget.label?.textContent)
+  )
+    return false;
+  const filter = document.getElementById(`${widget.id}_filter`);
+  if (!panel.contains(filter) || filter.disabled || filter.value) return false;
+
+  const options = Array.from(select.options);
+  const items = panoramaLotPanelItems(panel);
+  return (
+    options.length > 1 &&
+    options[0].value === '' &&
+    options.length === items.length &&
+    options.every((option, index) => {
+      const item = items[index];
+      const text = option.text.trim();
+      return (
+        text === item.textContent.trim() &&
+        !option.disabled &&
+        !item.classList.contains('ui-state-disabled') &&
+        !item.classList.contains('ui-helper-hidden') &&
+        item.getAttribute('aria-disabled') !== 'true' &&
+        (index === 0 ||
+          (text === panoramaLotPanelItemText(item) &&
+            !panoramaLotLabelMatches(text, lot)))
+      );
+    })
+  );
+}
+
+function hasPreparedLotSearch(widget, data) {
+  const filter = data._vaxlinkOwner.lotSearchFilter;
+  return (
+    filter?.isConnected &&
+    widget?.panel?.contains(filter) &&
+    filter.value === String(data.lot) &&
+    isVisible(widget.panel)
+  );
+}
+
+function readUsableLotList(data) {
   const widget = getPanoramaLotWidget();
-  return labels.length &&
-    (list.control !== widget?.panel || isVisible(list.control))
-    ? { control: list.control, signature: JSON.stringify(labels) }
-    : null;
+  const list = readPanoramaLotList(widget);
+  if (
+    !list?.rows.some(
+      ({ disabled, text }) => !disabled && getPanoramaNonemptyLotLabel(text)
+    ) ||
+    (list.control === widget?.panel && !isVisible(list.control))
+  )
+    return null;
+  return {
+    ...list,
+    funding: getPanoramaFundedRadioValue(),
+    selection: getPanoramaDisplayedLot(widget),
+    panel: hasPreparedLotSearch(widget, data)
+      ? readPanoramaLotList(widget, true)
+      : null
+  };
+}
+
+function sameUsableLotList(before, after) {
+  return (
+    !!before &&
+    !!after &&
+    before.funding === after.funding &&
+    before.selection === after.selection &&
+    samePanoramaLotList(before, after) &&
+    samePanoramaLotList(before.panel, after.panel)
+  );
 }
 
 function finishLotMiss(data, stop, stopUnverified, unreadable = false) {

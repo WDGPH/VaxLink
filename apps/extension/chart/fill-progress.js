@@ -154,11 +154,28 @@ function schedulePanoramaLotOrTradeSelection(
       }
 
       resolved = hasPanoramaLotOrTradeSelection(data);
-      const panelRescue = now - scheduleStartedAt >= 2000;
+      const normalRescue = now - scheduleStartedAt >= 2000;
+      let earlyRescue = false;
       if (!resolved && !isPrimeFacesAjaxBusy()) {
         if (hasLot) owner.consentReadyAt = undefined;
         stableSince = null;
-        tryFillPanoramaLotOrTrade(data, { panelRescue });
+        // A complete native list mirrored in the linked panel lets us start
+        // the rescue sooner. We still wait for the resulting search to settle.
+        const prepared = hasPreparedLotSearch(widget, data);
+        earlyRescue =
+          !normalRescue &&
+          owner.kind === 'multiple_detail' &&
+          owner.detailAgent &&
+          !owner.filledAgent &&
+          !owner.initialLot &&
+          !choice &&
+          !currentFunding &&
+          ((prepared && usableMiss?.panel?.control === widget.panel) ||
+            canRescueMirroredLotMenu(widget, data.lot));
+        if (usableMiss?.panel && !prepared) usableMiss = undefined;
+        tryFillPanoramaLotOrTrade(data, {
+          panelRescue: normalRescue || earlyRescue
+        });
         resolved = hasPanoramaLotOrTradeSelection(data);
       }
       if (resolved) {
@@ -167,15 +184,20 @@ function schedulePanoramaLotOrTradeSelection(
         if (hasLot) owner.consentReadyAt ??= performance.now() + 700;
         usableMiss = undefined;
         if (funding.length === 1) recordFundingComparison(data, 'single');
-      } else if (hasLot && panelRescue && !isPrimeFacesAjaxBusy()) {
-        const list = readUsableLotList();
-        if (!list) {
+      } else if (hasLot && !isPrimeFacesAjaxBusy()) {
+        const list = readUsableLotList(data);
+        const observedEarlyRescue =
+          earlyRescue &&
+          list?.panel?.control === widget.panel &&
+          list.control.isConnected &&
+          !list.control.disabled &&
+          list.control !== list.panel.control &&
+          !list.funding &&
+          !list.selection;
+        if (!list || (!normalRescue && !observedEarlyRescue)) {
           usableMiss = undefined;
-        } else if (
-          usableMiss?.control !== list.control ||
-          usableMiss.signature !== list.signature
-        ) {
-          usableMiss = { ...list, since: now };
+        } else if (!sameUsableLotList(usableMiss, list)) {
+          usableMiss = { ...list, since: performance.now() };
         } else if (now - usableMiss.since >= 3000) {
           finishLotMiss(data, stop, stopUnverified);
           return;
@@ -391,11 +413,8 @@ function schedulePanoramaLotOrTradeSelection(
               usableMiss &&
               !isPanoramaLotListAwaitingRefresh(data)
             ) {
-              const list = readUsableLotList();
-              if (
-                list?.control === usableMiss.control &&
-                list.signature === usableMiss.signature
-              ) {
+              const list = readUsableLotList(data);
+              if (sameUsableLotList(usableMiss, list)) {
                 finishLotMiss(data, stop, stopUnverified);
                 return null;
               }
