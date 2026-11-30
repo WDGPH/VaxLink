@@ -1,9 +1,31 @@
 # Architecture
 
-The extension has no build step: Chrome loads its JavaScript files directly,
+The extension has no build step. Chrome loads its JavaScript files directly,
 without a bundler or a language conversion step. Its parts run in separate
 places, described below. Each has its own variables. They exchange messages
 through Chrome's extension APIs and use `chrome.storage.local` for saved data.
+
+## Finding the code for a Multiple Immunizations visit
+
+Paths in this table are relative to `apps/extension/`. The manifest lists the chart files in load order. The service worker loads its files from `background.js`.
+
+| Question from the clinic                                   | Where to look                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which scan did the nurse keep in the grid?                 | `multiple/repeated-grid.js` presents the choices. `multiple/repeated-grid-removal.js` verifies the selected grid change and updates the tray.                                                                                                                                 |
+| What happens after Enter Details, Next or Delete?          | `multiple/form-actions.js` and `multiple/navigation.js` capture the native action and its outgoing control. `multiple/session.js` reads the new form and carries out the decision while the same visit owns the detail.                                                       |
+| Why did the scan match this detail?                        | `multiple/detail-match.js` describes how each remaining row relates to the open detail. `chooseNextDetailAction` in `multiple/detail-decision.js` applies the same rules in Panorama and in the local Debug viewer.                                                           |
+| Why is the Lot blank, or why did it stay selected?         | `chart/lot-options.js` reads the available choices. `chart/lot-selection.js` writes and confirms a selection. `chart/lot-search.js` handles the end of a search. `multiple/detail-lot.js` checks whether a conflicting default belongs to the open detail before clearing it. |
+| What stops a late reply from writing to a different chart? | `chart/write-ownership.js` checks which fill owns the form. The Multiple session also checks its current work after a route or reservation reply. A focus change or a new native action can stop that work immediately.                                                       |
+| Was the exact dose removed, and can it be restored?        | `worker/tray/dose-reservations.js` owns reservation changes. `worker/tray/skipped-doses.js` owns removal and restoration of an unused scan. `chart/tray-rows.js` presents the saved rows.                                                                                     |
+| What does Debug tell support?                              | `debug/event-fields.js` lists the allowed event details. `recent-activity.js` records and exports them. `worker/debug.js` joins tray balances and scan references to the export. A verified form fill describes what the chart displayed before staff save in Panorama.       |
+
+The clinic workflow stays within one chart session from Enter Details until the overview returns or staff leave the chart. The session keeps the outgoing detail long enough to identify what Next or Delete acted on. The incoming detail must have a ready replacement control before it can receive a write. The worker serializes tray changes across tabs. The HUD and notices report the resulting dose status.
+
+### How to read a detail decision
+
+A detail observation records facts such as whether the Agent matches visit row 2 or whether the outgoing Lot control is still visible. The chart and the offline viewer run the same decision function on those facts. The chart keeps the live controls and scan identities so it can check ownership again after a wait.
+
+With Debug enabled, the visit records the action, reason and visit row. Readback confirms what appeared in Panorama. A worker reply confirms that a dose moved to Recent Scans. Staff save the clinical record in Panorama. The contributor guide explains how to replay a visit and keep an observation as a regression test.
 
 ## Execution contexts
 
@@ -78,26 +100,17 @@ The [Panorama autofill sequence](#panorama-autofill-sequence) explains how the
 integration verifies the product, stops when chart ownership changes, and
 consumes a confirmed tray dose.
 
-A verified grid assignment keeps its exact saved dose, row, Agent, date and
-foreground route. **Carry a grid dose into Enter Details** lets VaxLink use
-that assignment when the matching detail step opens. If Panorama skips a
-step, its dose stays in the tray. Later steps can still use their assignments
-when the Agent and date identify a single grid row. A detail outside its expected
-position also needs evidence of the scanned Lot. An exact available Lot can open the
-funding prompt before selection when the field is blank. The same Lot
-check applies when a catalogue Agent alias connects the grid and detail labels.
-VaxLink keeps unvisited assignments available for later steps. On the final
-step, the sole remaining assignment with an exact Agent and date can search an
-empty Lot field. A confirmed miss clears VaxLink’s Lot search and closes its
-menu. When NVC recognizes the missing Lot, training explains the gap in its lot list.
-Production offers a draft email to the Panorama Resolution Coordinator. Multiple
-detail also explains that completing the other immunizations may require deleting
-the current entry.
-Changing the grid row, the Lot or the active route stops automatic carry.
-A brief loss of focus can leave assignments pending while the grid stays
-visible. Enter Details still checks the original rows and active route before
-filling. Staff can choose a dose on the detail step. The grid assignment
-itself does not use a dose.
+With **Autofill vaccine details after Enter Details** enabled, the grid holds the exact scan, row, Agent, date and foreground route. Enter Details rechecks the row and route, including after a brief loss of focus. A manual grid row keeps its place. Entering an Agent in the grid reserves the dose until the detail is verified.
+
+**Matching the open detail.** The expected row can follow grid order when count, Agent and date agree, including after Delete. Repeated Agents can follow scan order when supported, with a notice to check the Lot. An out-of-order detail or Agent alias needs Lot evidence. The last remaining exact Agent and date can search a blank Lot. When several assignments still fit, the tray lets staff choose. Unvisited assignments remain available.
+
+**Correcting a Lot.** Panorama can preselect its only Lot. VaxLink can clear a conflicting default when one row matches the Agent and date and the native selection and visible label agree. The scan stays pending. Staff selecting a Lot ends automatic correction. A blank field with an exact available Lot can lead to a funding choice. A confirmed miss closes the Lot search and offers Delete on the current detail. If the local catalogue recognizes a missing Lot, Training explains the gap in its Lot list. Production offers a draft email to the Panorama Resolution Coordinator.
+
+**Following Next and Delete.** Both stop the outgoing fill. Panorama may move to `#topPageAnchor` while replacing the table. VaxLink recognizes that navigation on the original active form, then checks the replacement controls, position, dose identity and worker route. The notice's Delete button rechecks the current detail and native button before submitting. The last Delete may return to the overview.
+
+If Panorama replaces the Lot and Site controls and marks Site as required on the same step, VaxLink keeps the other doses reserved while staff correct Site. A fresh Next click on that form starts the next handoff. Debug records the last detail's **Finish** click separately from **Next**.
+
+**Removing a scan.** Once Panorama confirms Delete, the worker checks the exact scan and release token before archiving an unused single-use dose. An identified scan released after clearing a wrong default can use the same proof as a Lot miss. An uncertain write needs review. Staff can restore an archived scan through Undo or Recent Scans. On the grid, staff can keep one repeated Agent or all rows. VaxLink checks worker archive support first, then confirms each grid clear and tray archive before moving to the next row. The HUD shows which removals are pending.
 
 ### User controls: popup
 
@@ -110,7 +123,7 @@ access to the page in the current tab.
 The header shows the installed version below VaxLink and provides separate
 Settings and Local Activity controls. Each view uses the top bar for its title
 and a close button that returns to the workflow.
-Settings includes Scanner, Autofill, National Vaccine Catalogue, and Debug mode.
+Settings includes Scanner, Autofill, National Vaccine Catalogue, and Troubleshooting.
 `scanner-settings.js` provides connection controls directly within the Scanner
 section. It shows the saved device and gets current connection status from the
 reader. When the reader does not reply, Settings shows the last known capture
@@ -175,23 +188,43 @@ activity and starts downloads. The background worker saves the daily totals and
 prepares the summaries and JSON export. The totals describe extension activity,
 and staff verify and save clinical records in Panorama.
 
-Debug mode keeps a separate session history for troubleshooting. Packaged
+Troubleshooting keeps a separate session history. Packaged
 Alpha starts with Debug on. Production and development start with Debug off.
 A saved preference overrides the starting value. Staff can download the
 retained history in Settings.
 Turning Debug off clears the session details without changing Local Activity. The export
 includes the build, autofill settings at download, and the observed route and
-chart checks. The export groups related events by operation. It can include a
-scanned vaccine barcode. Chart field checks record statuses, and repeated
+chart checks. The export groups related events by operation. For a physical
+scan, barcode and lookup events can identify the scanned product fields and
+the catalogue version that returned a match or miss. For unreadable input,
+Debug records a parser reason and length and can retain a recognized product
+identifier. Chart field checks record statuses, and repeated
 observations are summarized. Detail readbacks record the funding radio, the native
 and visible Reason selections, time completeness, and which controls or Lot options
 changed between samples. Grid handoff events record the Enter Details click,
 the visible step and total, the matching row when known, the Lot evidence,
-and what released the assignment. A tray choice and other staff interaction
-have separate events. The two scheduled late checks record their outcomes if
+and why VaxLink stopped carrying an assignment. Next and Delete record whether
+VaxLink expected the transition and how it handled the history event. A counted
+assignment records whether the worker confirmed its release. A tray choice and
+other staff interaction have separate events. Debug records HUD and popup **Use** selections and
+outcomes, lock and unlock, and why the worker offers or declines a batch.
+The two scheduled late checks record their outcomes if
 the page is still running. A completed request has a source label when the page
 exposes its JSF callback and the source belongs to the observed form. Otherwise
 the cause of a replacement is unknown. The session retains up to 3,000 events and 1 MiB.
+
+The Debug download includes a tray snapshot and the recent-removal list at
+export. A session-specific scan reference links grid assignments and archive
+results to the saved scans. Legacy rows without a recognized scan ID have a
+null reference. The snapshot gives the full tray count and details for up to
+250 rows. The timeline records storage counts, rendered HUD counts, repeat-row
+choices, missing-Lot button actions and field categories that Panorama marks
+invalid. Tray mutation events identify the action and its source, including
+manual removal, tray clear, verified dose use, and skipped-scan archiving.
+Notification changes record categories as notices appear, disappear or replace
+one another. New events carry a worker receipt time and, when recorded at the
+source, an observation time. Field values, reservation tokens and patient
+identifiers are excluded from these additions.
 
 Immunization and Inventory show a Setup Scanner button when no scanner
 is configured or permission needs to be granted again. It opens Settings with
@@ -227,8 +260,16 @@ when a write is uncertain or the original document is confirmed inactive.
 An uninterrupted Multiple detail Lot miss can release a counted dose after
 confirming an empty Lot and no prior target selection. A verified fill updates
 the tray count. Panorama save confirmation is separate.
+After a confirmed Delete, an exact unused single-use scan can move out of the
+tray and into the list of removed scans in one local storage update. Undo and
+Recent Scans restore the same scan once. Other reservations stay available
+for later details on the same chart.
 Debug records the numbered grid row, whether it carried into Enter Details,
 and the matching detail step or the reason the assignment was released.
+It records when scan order was used to match repeats. It also records staff
+selecting Reset, Next or Delete in Multiple Immunizations. For a tracked
+Next or Delete, it can record the observed step change or an unconfirmed
+transition.
 
 A hardware scan travels from the scanner worker through the hidden host to the
 background program. The background saves it to a tray or retains it in the
@@ -387,26 +428,27 @@ stale build, lost focus, unavailable lock check, or unverified result leaves a
 held scan for staff review. If VaxLink cannot identify the Agent for a scanned
 lot, it holds the barcode before any field interaction and shows a warning.
 
-Staff can check the original chart and copy or discard a held barcode in the
-popup. Held scans never replay automatically, including after unlock. Field
-verification reflects what the browser observed. Staff still verify and save
-the record in Panorama.
+Staff can check the original chart, export selected held scans in the Inventory
+CSV format, clear the scans shown, or move selected scans to either tray. The
+worker saves a move to both lists in one storage update. Scans without a readable
+lot and scans awaiting chart verification stay in review during a move. Held
+scans never replay automatically, including after unlock. Field verification
+reflects what the browser observed. Staff still verify and save the record in
+Panorama.
 
-While the workstation is locked, Immunization captures stay held and
-Inventory captures stay in Inventory. Repeated physical scans are kept.
-Lock and unlock changes save in order, and captures retain the session they
-started in even if storage is slow. The popup shows the remaining scans from
-the last lock and warns if capture was interrupted, even when no barcode was
-saved. Unlocking does not start a chart fill. The chart can offer Resume for
-eligible connected scanner captures from the last lock. It confirms the
-original foreground document and form before making the offer and again
-before moving a scan. A move saves the dose and binds it to the original
-document before chart entry begins. Any scan with uncertain delivery stays
-available for review.
-
-Multiple Immunizations uses the regular grid assignments and detail fill.
-Single Immunization requires exactly one eligible capture. Long-range
-arrivals use their receipt time and stay available for review.
+While the workstation is locked, valid captures go straight to the selected
+workflow tray. Repeated physical scans are kept. Captures retain their
+original lock session even if a write finishes after unlock. At lock, the worker checks
+the previously verified document and form in the selected Chrome tab. A recent
+focus loss or a still-focused chart can supply evidence when Chrome already
+reports the window as unfocused. At unlock, the worker checks the foreground
+document and form again before reserving eligible doses in capture order. With
+the form's automatic entry setting on, VaxLink fills available rows on the original
+Multiple grid or fills the original Single form when exactly one eligible dose
+was captured during the lock. Choosing **Use** takes the dose out of automatic
+resume. Long-range arrivals stay in the tray for deliberate
+selection. Rejected captures and scans with uncertain delivery stay available
+under **Scans to review**.
 
 The pending inbox holds up to 250 scans and 1 MiB of JSON data. When either
 limit is reached, VaxLink keeps the existing scans and reports that the new scan
@@ -467,7 +509,7 @@ Staff verify and save the immunization in Panorama.
 
 - `apps/extension/nvc_bundle.json` is in `.gitignore` — never commit raw NVC
   bundle files.
-- If Panorama DOM changes, update selectors in `apps/extension/content.js`.
+- If Panorama changes a control, update the reader or writer responsible for that control in `apps/extension/chart/` or `apps/extension/multiple/`.
   Capture a fresh DOM snapshot locally to diff against (do not commit
   live-session captures — they can contain real patient data; sanitize to
   structural fragments only, as done in

@@ -1,25 +1,15 @@
 import { getExpiryStatus } from './popup-parser.js';
+import './shared/scan-data.js';
+import './shared/tray-doses.js';
+
+const { queueRecordVaccineFields } = globalThis.VaxLinkScanData;
+const { positiveDoseCount } = globalThis.VaxLinkTrayDoses;
 
 function createId() {
   if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
     return globalThis.crypto.randomUUID();
   }
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function nowIso() {
-  return new Date().toISOString();
-}
-
-function normalizePositiveInt(value, fallback = null) {
-  if (value === null || value === undefined || value === '') {
-    return fallback;
-  }
-  const parsed = Number.parseInt(String(value).trim(), 10);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    return fallback;
-  }
-  return parsed;
 }
 
 function normalizeNonNegativeInt(value, fallback = 0) {
@@ -31,10 +21,6 @@ function normalizeNonNegativeInt(value, fallback = 0) {
     return fallback;
   }
   return parsed;
-}
-
-function resolveItemName(data) {
-  return data?.name || data?.generic_name || data?.tradename || data?.lot || '';
 }
 
 function buildExpiryFields(data, inventoryExpiry) {
@@ -58,7 +44,7 @@ function buildExpiryFields(data, inventoryExpiry) {
 }
 
 function normalizeQueueRecord(data = {}) {
-  const totalDoses = normalizePositiveInt(data.total_doses, null);
+  const totalDoses = positiveDoseCount(data.total_doses);
   const remainingDoses = normalizeNonNegativeInt(
     data.remaining_doses,
     totalDoses ?? 1
@@ -72,31 +58,12 @@ function normalizeQueueRecord(data = {}) {
 
   return {
     id: String(data.id || createId()),
-    scanned_at: data.scanned_at || nowIso(),
+    scanned_at: data.scanned_at || new Date().toISOString(),
     raw_barcode: data.raw_barcode || '',
-    name: resolveItemName(data),
-    tradename: data.tradename || '',
-    generic_name: data.generic_name || '',
-    disease: data.disease || '',
-    antigen: data.antigen || '',
-    manufacturer: data.manufacturer || '',
-    gtin: data.gtin || '',
-    lot: data.lot || '',
-    serial: data.serial || '',
+    ...queueRecordVaccineFields(data, data.lot),
     ...buildExpiryFields(data, inventoryExpiry),
-    route: data.route || '',
-    strength: data.strength || '',
-    dose_value: data.dose_value || '',
-    dose_unit: data.dose_unit || '',
     total_doses: totalDoses,
-    remaining_doses: remainingDoses,
-    dose_tracking: data.dose_tracking || 'manual',
-    din: data.din || '',
-    drug_code: data.drug_code || data.din || '',
-    lookup_error: data.lookup_error || '',
-    lookup_error_category: data.lookup_error_category || '',
-    nvc_catalogue_version: data.nvc_catalogue_version || '',
-    nvc_lot_matched: data.nvc_lot_matched === true
+    remaining_doses: remainingDoses
   };
 }
 

@@ -109,6 +109,11 @@ test('reason and consent independently preserve defaults, legacy choices, and ma
     [{ [legacyKey]: false }, false, false],
     [{ [legacyKey]: true }, true, true],
     [{ [legacyKey]: false, [reasonKey]: true }, true, false],
+    [
+      { [legacyKey]: false, [reasonKey]: null, [consentKey]: true },
+      false,
+      true
+    ],
     [{ [legacyKey]: false, [consentKey]: true }, false, true],
     [{ [reasonKey]: false, [consentKey]: true }, false, true],
     [{ [reasonKey]: true, [consentKey]: false }, true, false],

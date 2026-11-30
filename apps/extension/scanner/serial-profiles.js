@@ -61,7 +61,7 @@ const cdcProfiles = [
 ];
 const [zebraCdc] = cdcProfiles;
 
-export const SERIAL_SCANNER_PROFILES = Object.freeze([
+const SERIAL_SCANNER_PROFILES = Object.freeze([
   ...cdcProfiles,
   {
     ...zebraCdc,

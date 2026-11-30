@@ -1,0 +1,641 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { replayDetailExport } from '../../../scripts/replay-detail.js';
+import { openExtensionProfile, until } from './extension.js';
+import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
+import {
+  agents,
+  lots,
+  chartPage,
+  detailForm,
+  lotField,
+  lotText,
+  siteField
+} from './multiple-chart.js';
+
+const url =
+  'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/workflow';
+
+async function findChartNode(debuggerSession, matches) {
+  const { root } = await debuggerSession.send('DOM.getDocument', {
+    depth: -1,
+    pierce: true
+  });
+  function find(node) {
+    if (matches(node)) return node;
+    for (const child of [
+      ...(node.children || []),
+      ...(node.shadowRoots || [])
+    ]) {
+      const match = find(child);
+      if (match) return match;
+    }
+  }
+  return find(root);
+}
+
+function hasAttribute(node, name, value) {
+  return node.attributes?.some(
+    (attribute, i) =>
+      i % 2 === 0 && attribute === name && node.attributes[i + 1] === value
+  );
+}
+
+// Click the real button inside the extension's closed shadow tree.
+async function clickNotice(page, debuggerSession, attribute, value = '') {
+  let previous;
+  const { x, y } = await until(`clickable ${attribute}`, async () => {
+    const node = await findChartNode(
+      debuggerSession,
+      (node) =>
+        node.nodeName === 'BUTTON' && hasAttribute(node, attribute, value)
+    );
+    if (!node) {
+      previous = undefined;
+      return;
+    }
+    const { backendNodeId } = node;
+    try {
+      await debuggerSession.send('DOM.scrollIntoViewIfNeeded', {
+        backendNodeId
+      });
+      const { model } = await debuggerSession.send('DOM.getBoxModel', {
+        backendNodeId
+      });
+      const box = model.content;
+      const stable =
+        previous?.backendNodeId === backendNodeId &&
+        box.every((coordinate, index) => coordinate === previous.box[index]);
+      previous = { backendNodeId, box };
+      if (!stable) return;
+      const x = Math.floor((box[0] + box[4]) / 2);
+      const y = Math.floor((box[1] + box[5]) / 2);
+      const hit = await debuggerSession.send('DOM.getNodeForLocation', {
+        x,
+        y,
+        includeUserAgentShadowDOM: true
+      });
+      if (hit.backendNodeId === backendNodeId) return { x, y };
+    } catch (error) {
+      // A notice can be rebuilt during a tray update.
+      if (
+        !/find node|detached|compute box model|node found/i.test(error.message)
+      )
+        throw error;
+      previous = undefined;
+    }
+  });
+  await page.mouse.click(x, y);
+}
+
+function catalogue() {
+  const bundle = makeTestNvcBundle();
+  const [names, batches] = bundle.entry.map((entry) => entry.resource);
+  const sample = batches.concept[0];
+  names.compose.include[0].concept = [...agents, agents[0]].map(
+    (display, i) => ({ display, code: 'vaccine-' + i })
+  );
+  batches.concept = [...lots, 'SIMDUP'].map((code, i) => ({
+    ...sample,
+    code,
+    property: [{ code: 'lotNumber', valueString: code }],
+    extension: [
+      {
+        ...sample.extension[0],
+        valueCodeableConcept: { coding: [{ code: 'vaccine-' + i }] }
+      }
+    ]
+  }));
+  return bundle;
+}
+
+function replayVisit(debug, verifiedCount) {
+  const visits = replayDetailExport(debug);
+  assert.equal(visits.length, 1);
+  const [{ gaps, firstDifference, steps }] = visits;
+  assert.deepEqual(gaps, []);
+  assert.equal(firstDifference, null);
+  assert.equal(
+    steps.filter(
+      ({ recorded, outcome }) =>
+        recorded.action === 'fill' && outcome === 'verified'
+    ).length,
+    verifiedCount
+  );
+  assert.ok(
+    steps.some(
+      ({ input, recorded }) =>
+        input.navigation === 'next' &&
+        recorded.action === 'advance' &&
+        recorded.reason === 'step_changed'
+    )
+  );
+  return steps;
+}
+
+async function checkReplayViewer(context, debug, observationCount) {
+  await context.unroute('**/*');
+  const viewer = await context.newPage();
+  await viewer.goto(
+    new URL('../../../scripts/detail-replay/index.html', import.meta.url).href
+  );
+  await viewer.getByLabel('Debug JSON file').setInputFiles({
+    name: 'debug.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(debug))
+  });
+  const { operation } = debug.rows.find((row) => row.event === 'detail_action');
+  await viewer.getByLabel('Recorded visit').selectOption({
+    label: `Visit ${operation}`
+  });
+  assert.equal(
+    await viewer.locator('#summary').textContent(),
+    `All ${observationCount} readable observations agree with this checkout.`
+  );
+  assert.equal(await viewer.locator('#gaps').textContent(), '');
+  await viewer
+    .getByText('The worker confirmed that the scan moved to Recent Scans.', {
+      exact: true
+    })
+    .waitFor({ state: 'visible' });
+}
+
+for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
+  const leaveChart = scenario === 'leave chart during Delete';
+  const reordered = scenario === 'reordered';
+  test(
+    leaveChart
+      ? 'returning to the chart does not resume a Delete after leaving it'
+      : `keep a grid scan, clear the wrong Lot, delete it and fill the following dose (${scenario})`,
+    { timeout: 90_000 },
+    async (t) => {
+      const { context, worker, page } = await openExtensionProfile(t);
+      await worker.evaluate(async (bundle) => {
+        // This visit takes place at an unlocked workstation. A background CI
+        // machine may be locked even while its chart tab has browser focus.
+        chrome.idle.queryState = (_seconds, reply) => reply('active');
+        lastScannerIdleState = 'active';
+        await updateScannerLockState('active');
+        await chrome.storage.local.set({
+          nvc_bundle_override: bundle,
+          nvc_bundle_last_check_at: new Date().toISOString(),
+          vaxlink_administered_time_autofill_v1: false,
+          vaxlink_reason_autofill_v1: false,
+          vaxlink_consent_autofill_v1: false
+        });
+        await loadNVCBundle();
+        bundleLoadPromise = null;
+        await loadNVCBundle();
+        await recentActivity.manage('setRecentActivity', true);
+      }, catalogue());
+      await context.route('**/*', (route) => {
+        if (route.request().url() === url)
+          return route.fulfill({
+            contentType: 'text/html',
+            body: chartPage(reordered)
+          });
+        if (route.request().url() === new URL('details', url).href) {
+          const { action, date, lot, site } = JSON.parse(
+            route.request().postData()
+          );
+          const rejected = action === 'Next' && site === '';
+          return route.fulfill({
+            contentType: 'text/html',
+            body: detailForm(
+              rejected ? 'Enter Details' : action,
+              date,
+              reordered,
+              rejected ? lot : undefined
+            )
+          });
+        }
+        return route.abort();
+      });
+      page.on('dialog', (dialog) => dialog.accept());
+      await page.goto(url);
+      await page.bringToFront();
+      const session = await context.newCDPSession(page);
+      const storage = () =>
+        worker.evaluate(async () => {
+          const saved = await chrome.storage.local.get([
+            'multiple_inject_queue_v1',
+            'vaxlink_skipped_dose_history_v1'
+          ]);
+          return {
+            queue: saved.multiple_inject_queue_v1 || [],
+            archived: saved.vaxlink_skipped_dose_history_v1 || []
+          };
+        });
+      const exportDebug = () =>
+        worker.evaluate(() => recentActivity.manage('exportRecentActivity'));
+      const events = async () => (await exportDebug()).rows;
+      const settled = (count) =>
+        until(
+          'verified fill ' + count,
+          async () =>
+            (await events()).filter(
+              (row) => row.event === 'stop' && row.reason === 'settled'
+            ).length === count
+        );
+      const expiry = await page.evaluate(() => {
+        const today = new Date();
+        const tomorrow = new Date(today);
+        tomorrow.setDate(today.getDate() + 1);
+        const localDate = (date) =>
+          [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+            .map((value) => String(value).padStart(2, '0'))
+            .join('-');
+        return { today: localDate(today), tomorrow: localDate(tomorrow) };
+      });
+      const checkExpiryNotice = async (title, lot) => {
+        await until(title, async () => {
+          const notice = await findChartNode(session, (node) =>
+            hasAttribute(node, 'data-vl-notice', 'expiring')
+          );
+          return (
+            notice?.children?.some((child) =>
+              child.children?.some((text) => text.nodeValue === title)
+            ) &&
+            notice.children.some((child) =>
+              child.children?.some((text) => text.nodeValue.includes(lot))
+            )
+          );
+        });
+        assert.equal(
+          await page.getByRole('row').getByText(title, { exact: true }).count(),
+          0
+        );
+      };
+      for (const lot of [lots[0], 'SIMDUP', ...lots.slice(1)]) {
+        if (scenario === 'ordered' && lot === lots[2]) {
+          await worker.evaluate(
+            async ({ lot, expiry, agent }) => {
+              const key = 'multiple_inject_queue_v1';
+              const saved = (await chrome.storage.local.get(key))[key];
+              await chrome.storage.local.set({
+                [key]: [
+                  ...saved,
+                  {
+                    id: crypto.randomUUID(),
+                    lot,
+                    generic_name: agent,
+                    inventory_expiry: expiry,
+                    expiry_flag: 'valid',
+                    expiry_days_remaining: 45,
+                    remaining_doses: 1
+                  }
+                ]
+              });
+            },
+            { lot, expiry: expiry.tomorrow, agent: agents[2] }
+          );
+          await clickNotice(
+            page,
+            session,
+            'aria-label',
+            `Use ${agents[2]} · ${lot}`
+          );
+          await checkExpiryNotice('Expires in 1 day', lot);
+          continue;
+        }
+        const date = lot === lots[0] ? expiry.today : '';
+        const expiryAi = date ? '17' + date.slice(2).replaceAll('-', '') : '';
+        const result = await worker.evaluate(
+          (rawText) =>
+            routePhysicalScannerCapture({
+              rawText,
+              source: 'web-serial'
+            }),
+          expiryAi + '10' + lot
+        );
+        assert.ok(result.routed, JSON.stringify(result));
+        if (lot === lots[0]) await checkExpiryNotice('Expires today', lot);
+        if (lot === 'SIMDUP') {
+          await clickNotice(page, session, 'data-keep-repeated-grid', '0');
+          await until('duplicate removed', async () =>
+            (await storage()).archived.some((row) => row.lot === 'SIMDUP')
+          );
+        }
+      }
+      await page
+        .getByRole('button', { name: 'Enter Details', exact: true })
+        .click();
+      await settled(1);
+      const lotSelect = page.locator('[id="' + lotField + '_input"]');
+      const selectedLot = () =>
+        lotSelect.evaluate((el) => el.selectedOptions[0]?.text);
+      const lotLabel = () =>
+        page.locator('[id="' + lotField + '_label"]').textContent();
+      const next = page.getByRole('button', { name: 'Next', exact: true });
+      if (reordered) {
+        const site = page.locator('[id="' + siteField + '_input"]');
+        const submittedLot = await lotSelect.elementHandle();
+        const submittedSite = await site.elementHandle();
+        const submittedNext = await next.elementHandle();
+        const { queue: reserved } = await storage();
+        assert.deepEqual(
+          reserved.map((row) => row.lot),
+          [lots[0], lots[2]]
+        );
+        assert.ok(reserved.every((row) => row.dose_reservations?.length === 1));
+
+        await next.click();
+        await page
+          .getByText('Site is a required field', { exact: true })
+          .waitFor();
+        await until('rejected Next observed on the same step', async () =>
+          (await events()).some(
+            ({ event, field, step, total }) =>
+              event === 'detail_validation' &&
+              field === 'site' &&
+              step === 1 &&
+              total === 3
+          )
+        );
+        // Cross the 10-second navigation deadline before staff correct Site.
+        await delay(11_000);
+
+        assert.equal(
+          await page.locator('#pageCounterSpan').textContent(),
+          '1 of 3 Immunizations'
+        );
+        assert.equal(page.url(), url);
+        for (const control of [submittedLot, submittedSite, submittedNext]) {
+          assert.equal(await control.evaluate((el) => el.isConnected), false);
+        }
+        assert.equal(await selectedLot(), lotText(lots[1]));
+        assert.equal(await lotLabel(), lotText(lots[1]));
+        assert.equal(await site.inputValue(), '');
+        assert.deepEqual((await storage()).queue, reserved);
+        assert.equal(
+          (await events()).filter(
+            (row) =>
+              row.event === 'detail_action' &&
+              row.action === 'fill' &&
+              row.outcome === 'verified'
+          ).length,
+          1
+        );
+        await site.press('ArrowDown');
+        assert.equal(
+          await site.evaluate((el) => el.selectedOptions[0]?.text),
+          'Left arm'
+        );
+      }
+      const firstLot = await lotSelect.elementHandle();
+      await next.click();
+      await page.waitForFunction(() => !!window.installNextDetail);
+      await page.evaluate(() => window.installNextDetail());
+      assert.equal(
+        await page.evaluate(() => window.outgoingLot),
+        lotText(reordered ? lots[1] : lots[0])
+      );
+      if (reordered) {
+        await page.waitForFunction(() => !!window.installNextAnchor);
+        assert.equal(page.url(), url);
+        assert.equal(await firstLot.evaluate((el) => el.isConnected), false);
+        await until('Next advanced before the chart anchor', async () =>
+          (await events()).some(
+            ({ event, action, reason, input }) =>
+              event === 'detail_action' &&
+              action === 'advance' &&
+              reason === 'step_changed' &&
+              input.navigation === 'next'
+          )
+        );
+        await page.evaluate(() => window.installNextAnchor());
+        await until('Next recognized the chart anchor', async () =>
+          (await events()).some(
+            ({ event, action, result }) =>
+              event === 'multiple_form_action' &&
+              action === 'next' &&
+              result === 'anchor_hashchange'
+          )
+        );
+      }
+      await until(
+        'wrong Lot cleared',
+        async () => (await selectedLot()) === ''
+      );
+      assert.equal(await lotLabel(), '');
+      const cleanup = await until('recorded Lot cleanup', async () => {
+        const choices = (await events()).filter(
+          (row) =>
+            row.event === 'detail_action' &&
+            row.action === 'clear' &&
+            row.row === (reordered ? 1 : 2) &&
+            row.input.step === 2 &&
+            row.input.total === 3 &&
+            ((row.input.stage === 'lot_cleanup' &&
+              row.reason === 'cleanup_conflicting_lot') ||
+              (reordered &&
+                row.input.stage === 'detail' &&
+                row.reason === 'incoming_default_lot'))
+        );
+        return choices.some(({ outcome }) => outcome === 'verified') && choices;
+      });
+      assert.deepEqual(
+        cleanup.map(({ outcome }) => outcome),
+        [undefined, 'submitted', 'verified']
+      );
+      if (reordered) {
+        await until(
+          'Training lot notice after the wrong default was cleared',
+          () =>
+            findChartNode(
+              session,
+              (node) => node.nodeValue === 'Lot not found in Panorama training'
+            )
+        );
+        assert.ok(
+          await findChartNode(
+            session,
+            (node) =>
+              node.nodeValue === 'This lot is listed in the vaccine catalogue.'
+          )
+        );
+        assert.equal(
+          await findChartNode(
+            session,
+            (node) => node.nodeValue === 'Report an autofill issue'
+          ),
+          undefined
+        );
+      }
+      const outgoingLot = await lotSelect.elementHandle();
+      await clickNotice(page, session, 'data-delete-detail');
+      await page.waitForFunction(() => !!window.installDetailLot);
+      const installDetailLot = async () => {
+        await page.evaluate(() => window.installDetailLot());
+        await until('outgoing Lot replaced', () =>
+          outgoingLot.evaluate((el) => !el.isConnected)
+        );
+      };
+      await until('Delete waiting for a replacement Lot', async () =>
+        (await events()).some(
+          (row) =>
+            row.event === 'detail_action' &&
+            row.action === 'wait' &&
+            row.reason === 'outgoing_surface' &&
+            row.input.navigation === 'delete'
+        )
+      );
+      assert.equal(await outgoingLot.evaluate((el) => el.isConnected), true);
+      assert.equal(await selectedLot(), '');
+      assert.equal(await lotLabel(), '');
+      assert.equal(await lotSelect.locator('option').count(), 7);
+      const skippedLot = reordered ? lots[0] : lots[1];
+      const pending = await storage();
+      assert.deepEqual(
+        pending.queue.map((row) => row.lot),
+        [skippedLot, lots[2]]
+      );
+      assert.deepEqual(
+        pending.archived.map((row) => row.lot),
+        ['SIMDUP']
+      );
+
+      if (leaveChart) {
+        const originalUrl = page.url();
+        await page.evaluate(() => {
+          history.pushState({}, '', '?chart=other');
+          document.getElementById('pageCounterSpan').append(' ');
+        });
+        await until('both unused scans released', async () => {
+          const { queue } = await storage();
+          return (
+            queue.length === 2 &&
+            queue.every((row) => !row.dose_reservations?.length)
+          );
+        });
+        await page.goBack();
+        assert.equal(page.url(), originalUrl);
+        await installDetailLot();
+        assert.equal(await selectedLot(), '');
+        assert.equal(await lotLabel(), '');
+        const { queue, archived } = await storage();
+        assert.deepEqual(
+          queue.map((row) => row.lot),
+          lots.slice(1)
+        );
+        assert.deepEqual(
+          archived.map((row) => row.lot),
+          ['SIMDUP']
+        );
+        const debug = await until('recorded stop on chart change', async () => {
+          const exported = await exportDebug();
+          return (
+            exported.rows.some(
+              (row) =>
+                row.event === 'detail_action' &&
+                row.input.navigation === 'delete' &&
+                row.action === 'stop' &&
+                row.reason === 'chart_url_changed'
+            ) && exported
+          );
+        });
+        const steps = replayVisit(debug, 1);
+        assert.ok(
+          !steps.some(
+            ({ input, recorded }) =>
+              (input.navigation === 'delete' &&
+                recorded.action === 'advance') ||
+              recorded.action === 'archive'
+          )
+        );
+        return;
+      }
+
+      await installDetailLot();
+      await settled(2);
+      assert.equal(await selectedLot(), lotText(lots[2]));
+      assert.equal(await lotLabel(), lotText(lots[2]));
+      const { queue, archived } = await storage();
+      assert.equal(queue.length, 0);
+      await until('HUD showing no remaining scans', () =>
+        findChartNode(
+          session,
+          (node) =>
+            hasAttribute(node, 'class', 'vl-hud-count') &&
+            node.children?.some((child) => child.nodeValue === '0')
+        )
+      );
+
+      assert.deepEqual(archived.map((row) => row.lot).sort(), [
+        skippedLot,
+        'SIMDUP'
+      ]);
+      await until('recorded archive commit', async () =>
+        (await events()).some(
+          (row) =>
+            row.event === 'detail_action' &&
+            row.action === 'archive' &&
+            row.reason === 'delete_confirmed' &&
+            row.outcome === 'committed'
+        )
+      );
+      const debug = await exportDebug();
+      const steps = replayVisit(debug, 2);
+      assert.deepEqual(
+        debug.rows
+          .filter((event) => event.expiryNoticeShown)
+          .map((event) => event.row),
+        reordered ? [1] : [1, 3]
+      );
+      if (reordered) {
+        assert.deepEqual(
+          steps
+            .filter(
+              ({ recorded, outcome }) =>
+                recorded.action === 'fill' && outcome === 'verified'
+            )
+            .map(({ input }) => [input.step, input.total]),
+          [
+            [1, 3],
+            [2, 2]
+          ]
+        );
+        assert.equal(
+          debug.rows.filter((row) => row.event === 'tray_use').length,
+          0
+        );
+      }
+      const waiting = steps.find(
+        ({ input, recorded }) =>
+          input.navigation === 'delete' &&
+          recorded.reason === 'outgoing_surface'
+      );
+      const advanced = steps.find(
+        ({ input, recorded }) =>
+          input.navigation === 'delete' && recorded.reason === 'step_changed'
+      );
+      assert.ok(
+        waiting && advanced && waiting.sequence < advanced.sequence,
+        'Delete must wait for the Lot replacement before advancing'
+      );
+      assert.deepEqual(advanced.input, { ...waiting.input, replacement: true });
+      assert.ok(
+        steps.some(
+          ({ sequence, recorded, outcome }) =>
+            sequence > advanced.sequence &&
+            recorded.action === 'fill' &&
+            outcome === 'verified'
+        )
+      );
+      assert.deepEqual(
+        debug.rows
+          .filter((row) => row.event === 'tray_mutation')
+          .map(({ action, source, result }) => [action, source, result])
+          .sort(),
+        [
+          ['archive', 'detail', 'archived'],
+          ['archive', 'grid', 'archived'],
+          ['consume', 'verified_fill', 'removed'],
+          ['consume', 'verified_fill', 'removed']
+        ]
+      );
+      if (!reordered) await checkReplayViewer(context, debug, steps.length);
+    }
+  );
+}

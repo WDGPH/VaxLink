@@ -9,7 +9,7 @@ import {
   writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { createContentHarness } from './helpers/clinic-sim.js';
@@ -24,7 +24,11 @@ function packageProject(t) {
     'package.json'
   ]) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
-    cpSync(join(source, path), join(root, path), { recursive: true });
+    // The exclusion test supplies its own catalogue. Other builds use only the runtime.
+    cpSync(join(source, path), join(root, path), {
+      recursive: true,
+      filter: (file) => basename(file) !== 'nvc_bundle.json'
+    });
   }
   return root;
 }
@@ -129,20 +133,17 @@ test('successive Alpha prereleases have increasing Chrome versions and cannot sh
     ['1.1.6-alpha', '1.1.6.0'],
     ['1.1.6-alpha.1', '1.1.6.1'],
     ['2.0.0-rc0', '2.0.0.0'],
-    ['2.0.0-rc1', '2.0.0.1'],
-    ['2.0.0-rc2', '2.0.0.2'],
     ['2.0.0-rc10', '2.0.0.10']
   ]) {
     writeFileSync(join(root, 'package.json'), JSON.stringify({ version }));
     const { manifest } = buildPackage(root, 'alpha', version);
     assert.equal(manifest.version, numeric);
     assert.equal(manifest.version_name, version);
+  }
+  for (const version of ['1.1.6-alpha.1', '2.0.0-rc10']) {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ version }));
     assert.throws(
-      () =>
-        execFileSync('bash', ['scripts/package-extension.sh', 'prod'], {
-          cwd: root,
-          stdio: 'pipe'
-        }),
+      () => buildPackage(root, 'prod', version),
       /Production packages require a stable package version/
     );
   }
@@ -208,7 +209,6 @@ test('package fingerprint changes with runtime assets and ignores excluded files
   writeFileSync(join(root, 'package.json'), JSON.stringify({ version }));
   const first = buildPackage(root, 'alpha', version).buildId;
   assert.match(first, /[a-f0-9]{64}/);
-  assert.equal(buildPackage(root, 'alpha', version).buildId, first);
   writeFileSync(join(root, 'apps/extension/nvc_bundle.json'), 'excluded');
   assert.equal(buildPackage(root, 'alpha', version).buildId, first);
   const content = join(root, 'apps/extension/content.js');

@@ -1,0 +1,231 @@
+const { getTrayRemainingDoses } = globalThis.VaxLinkTrayDoses;
+
+const DOSE_RESERVATION_OPERATIONS = [
+  'reserve_dose',
+  'stop_dose',
+  'review_dose'
+];
+const DOSE_IN_USE = 'This dose is already in use in another chart.';
+const DOSE_REVIEW =
+  'The chart may already contain this scan. Check the original chart before using it again.';
+
+function doseReservations(row) {
+  return Array.isArray(row?.dose_reservations) ? row.dose_reservations : [];
+}
+
+function withDoseReservations(row, reservations) {
+  const updated = { ...row };
+  delete updated.unused_dose_release;
+  if (reservations.length) updated.dose_reservations = reservations;
+  else delete updated.dose_reservations;
+  return updated;
+}
+
+// Called inside the tray writer after reading the current rows.
+async function changeTrayDose(
+  storageKey,
+  rows,
+  operation,
+  payload,
+  popup,
+  chart,
+  inactiveDose
+) {
+  const index = rows.findIndex((row) => row?.id === payload.id);
+  const current = rows[index];
+  const reservations = doseReservations(current);
+  const reservation =
+    typeof payload.token === 'string'
+      ? reservations.find(({ token }) => token === payload.token)
+      : null;
+  const ownsReservation =
+    chart &&
+    reservation?.tabId === chart.tab.id &&
+    reservation.documentId === chart.documentId;
+
+  if (operation === 'consume') {
+    if (
+      index >= 0 &&
+      (reservations.length || payload.token !== undefined) &&
+      (!ownsReservation || reservation.review)
+    )
+      throw new Error(DOSE_IN_USE);
+    const source = ownsReservation
+      ? 'verified_fill'
+      : popup
+        ? 'popup'
+        : 'chart';
+    return consumeTrayDose(storageKey, rows, index, reservation, source);
+  }
+
+  if (
+    storageKey !== MULTIPLE_INJECT_QUEUE_KEY ||
+    typeof chart?.documentId !== 'string' ||
+    !chart.documentId ||
+    typeof payload.token !== 'string' ||
+    !/^[a-f0-9-]{36}$/.test(payload.token)
+  )
+    throw new Error('Open the chart again before using a tray dose.');
+
+  if (operation === 'reserve_dose') {
+    if (
+      ![
+        current?.lot,
+        current?.tradename,
+        current?.name,
+        current?.generic_name
+      ].some((value) => typeof value === 'string' && value.trim()) ||
+      rows.findLastIndex((row) => row?.id === payload.id) !== index
+    )
+      throw new Error('This vaccine is unavailable. Choose a tray item again.');
+    if (globalThis.VaxLinkExpiryDate.blocksChartUse(current))
+      throw new Error(
+        'This lot is expired or saved for reference. Choose another tray item.'
+      );
+    if (
+      (payload.requireReservation === true && !reservation) ||
+      (reservation && (!ownsReservation || reservation.review))
+    )
+      throw new Error(DOSE_REVIEW);
+    const remaining = getTrayRemainingDoses(current);
+    if (remaining === null) return { record: current, reserved: false };
+    if (reservation) return { record: current, reserved: true };
+    if (reservations.length >= remaining)
+      throw new Error(
+        reservations.some((dose) => !dose.review) ? DOSE_IN_USE : DOSE_REVIEW
+      );
+
+    rows = rows.slice();
+    rows[index] = withDoseReservations(current, [
+      ...reservations,
+      {
+        token: payload.token,
+        tabId: chart.tab.id,
+        documentId: chart.documentId
+      }
+    ]);
+    // A dose staff chose directly should not be offered by Resume later.
+    delete rows[index].locked_resume_order;
+    await setStorage({ [storageKey]: rows });
+    return { record: current, reserved: true };
+  }
+
+  if (operation === 'stop_dose') {
+    if (
+      typeof payload.written !== 'boolean' ||
+      (reservation && !ownsReservation)
+    )
+      throw new Error('Only the original chart can stop using this dose.');
+    if (!reservation || reservation.review) return { rows };
+  } else {
+    const inactiveOriginal =
+      inactiveDose?.token === reservation?.token &&
+      inactiveDose?.tabId === reservation?.tabId &&
+      inactiveDose?.documentId === reservation?.documentId;
+    if (
+      typeof payload.used !== 'boolean' ||
+      !reservation ||
+      (!reservation.review && !inactiveOriginal)
+    )
+      throw new Error('Check the original chart before resolving this dose.');
+    if (payload.used)
+      return consumeTrayDose(
+        storageKey,
+        rows,
+        index,
+        reservation,
+        'chart_review'
+      );
+  }
+
+  // A possible write holds the dose until staff verify the original chart.
+  const saved =
+    operation === 'stop_dose' && payload.written
+      ? reservations.map((dose) =>
+          dose === reservation ? { ...dose, review: true } : dose
+        )
+      : reservations.filter((dose) => dose !== reservation);
+  const updated = withDoseReservations(current, saved);
+  if (
+    operation === 'stop_dose' &&
+    payload.written === false &&
+    current.dose_tracking === 'single_use' &&
+    !saved.length
+  ) {
+    // Delete may use only the release from its original document.
+    const { token, tabId, documentId } = reservation;
+    updated.unused_dose_release = { token, tabId, documentId };
+  }
+  rows = rows.slice();
+  rows[index] = updated;
+  await setStorage({ [storageKey]: rows });
+  return { rows };
+}
+
+async function consumeTrayDose(storageKey, rows, index, reservation, source) {
+  const consumed = rows[index] ?? null;
+  let record = null;
+  if (consumed) {
+    const remaining = getTrayRemainingDoses(consumed);
+    if (remaining === null) record = consumed;
+    else if (remaining > 1)
+      record = withDoseReservations(
+        { ...consumed, remaining_doses: remaining - 1 },
+        doseReservations(consumed).filter((dose) => dose !== reservation)
+      );
+    rows = rows.slice();
+    if (record) rows[index] = record;
+    else rows.splice(index, 1);
+  }
+  await setStorage({ [storageKey]: rows });
+  if (consumed && record !== consumed) {
+    recordTrayMutation(
+      storageKey,
+      'consume',
+      source,
+      record ? 'decremented' : 'removed',
+      consumed.id
+    );
+    if (source === 'verified_fill' && !record)
+      await rememberVerifiedChartLot(consumed).catch(() => {});
+  }
+  return { rows, record, consumed };
+}
+
+async function findInactiveDoseDocument(storageKey, payload) {
+  if (
+    storageKey !== MULTIPLE_INJECT_QUEUE_KEY ||
+    typeof payload?.id !== 'string' ||
+    typeof payload.token !== 'string'
+  )
+    return null;
+  const stored = await getStorage([storageKey]);
+  const rows = Array.isArray(stored[storageKey]) ? stored[storageKey] : [];
+  const row = rows.find((row) => row?.id === payload.id);
+  const reservation = doseReservations(row).find(
+    ({ token }) => token === payload.token
+  );
+  if (!reservation || reservation.review) return null;
+
+  // Ask the original document outside the queue writer. An inactive or frozen
+  // tab cannot delay an unrelated capture.
+  const inactive = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), 900);
+    chrome.tabs.sendMessage(
+      reservation.tabId,
+      { action: 'isDoseReservationActive', token: reservation.token },
+      { documentId: reservation.documentId },
+      (response) => {
+        clearTimeout(timer);
+        const error = chrome.runtime.lastError;
+        // An absent reply does not tell us whether the original chart is done.
+        resolve(
+          error
+            ? /No (?:tab|document) with id/i.test(error.message)
+            : response?.active === false
+        );
+      }
+    );
+  });
+  return inactive ? reservation : null;
+}

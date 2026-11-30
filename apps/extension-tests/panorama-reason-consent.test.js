@@ -1,244 +1,222 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import test from 'node:test';
+import vm from 'node:vm';
+import { createContentHarness } from './helpers/clinic-sim.js';
 
-// Mirrors the reason-for-immunization / consent defaulting and "already satisfied"
-// logic added to apps/extension/content.js. Kept as a self-contained reimplementation
-// so the suite needs no DOM/jsdom, matching the rest of these tests.
+const prefix =
+  'recordImmsForm:immsDetails_dataTable:immsDetails_Factory:immsDetailssection_';
+const reasonWidget = 'reasonForImmunizationSelect:iTermSelectOneMenu';
+const consentWidget = 'consentReadinessReasonSelect:iTermSelectOneMenu';
+const size = { width: 40, height: 20 };
 
-function normalizeForMatch(value) {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function getPanoramaReasonForImmunizationValue(data) {
-  const explicit = String(data?.reason_for_immunization || '').trim();
-  return explicit || 'Routine';
-}
-
-function getPanoramaConsentReasonValue(data) {
-  const explicit = String(data?.consent_reason || '').trim();
-  return explicit || 'Consent obtained';
-}
-
-// select mocks: { options: [{value,text}], selectedIndex, disabled }
-function canFillPanoramaControl(field) {
-  return !!field && !field.disabled;
-}
-
-function hasDesiredSelection(fields, desiredText) {
-  const desiredNorm = normalizeForMatch(desiredText);
-  if (!desiredNorm) return true;
-  return fields.some((field) => {
-    const opt =
-      field.options && field.selectedIndex >= 0
-        ? field.options[field.selectedIndex]
-        : null;
-    return !!opt && normalizeForMatch(opt.text) === desiredNorm;
-  });
-}
-
-function autofillSatisfied(fields, desiredText) {
-  if (!fields.length) return true;
-  if (!fields.some(canFillPanoramaControl)) return true;
-  return hasDesiredSelection(fields, desiredText);
-}
-
-test('reason defaults to Routine and consent to "Consent obtained"', () => {
-  assert.equal(getPanoramaReasonForImmunizationValue({}), 'Routine');
-  assert.equal(
-    getPanoramaReasonForImmunizationValue({
-      reason_for_immunization: 'Travel'
-    }),
-    'Travel'
-  );
-  assert.equal(getPanoramaConsentReasonValue({}), 'Consent obtained');
-  assert.equal(
-    getPanoramaConsentReasonValue({ consent_reason: 'Consent refused' }),
-    'Consent refused'
-  );
-});
-
-test('a control is "satisfied" when absent, still disabled, or already set', () => {
-  const routine = [{ value: '1327349', text: 'Routine' }];
-  const empty = [{ value: '', text: '' }, ...routine];
-
-  // absent -> nothing to do
-  assert.equal(autofillSatisfied([], 'Routine'), true);
-  // present but disabled (consent before the lot is chosen) -> leave to Panorama
-  assert.equal(
-    autofillSatisfied(
-      [{ options: empty, selectedIndex: 0, disabled: true }],
-      'Routine'
-    ),
-    true
-  );
-  // enabled and unset -> scheduler should keep retrying
-  assert.equal(
-    autofillSatisfied(
-      [{ options: empty, selectedIndex: 0, disabled: false }],
-      'Routine'
-    ),
-    false
-  );
-  // enabled and already showing the desired option -> done
-  assert.equal(
-    autofillSatisfied(
-      [{ options: empty, selectedIndex: 1, disabled: false }],
-      'Routine'
-    ),
-    true
-  );
-});
-
-// Mirrors the spaced stable-pass gate in schedulePanoramaLotOrTradeSelection.
-// Right after a funding-radio AJAX the consent select is momentarily DISABLED
-// (which counts as "satisfied") while the lot is already re-filled. Attempts
-// fire ~110ms apart, so two un-spaced stable passes could land inside that
-// transient window and stop the scheduler — then consent re-enables empty with
-// nothing left running to fill it.
-function createStablePassGate(gapMs = 700) {
-  let passes = 0;
-  let lastAt = 0;
-  return {
-    // returns true when the scheduler would stop
-    observe(now, stable) {
-      if (!stable) {
-        passes = 0;
-        return false;
-      }
-      if (now - lastAt >= gapMs) {
-        lastAt = now;
-        passes += 1;
-      }
-      return passes >= 2;
+function detailFields() {
+  const changes = [];
+  const option = (value, text) => ({ value, text });
+  const select = (widget, options) => ({
+    id: `${prefix}${widget}_input`,
+    tagName: 'SELECT',
+    value: '',
+    options: [option('', ''), ...options],
+    focus() {},
+    blur() {},
+    dispatchEvent(event) {
+      if (event.type === 'change') changes.push(this.value);
     }
+  });
+  const reason = select(reasonWidget, [
+    option('1327349', 'Routine'),
+    option('1328452', 'Travel')
+  ]);
+  const consent = select(consentWidget, [
+    option('1328318', 'Consent obtained')
+  ]);
+  consent.disabled = true;
+
+  let panelOpen = false;
+  const panel = {
+    id: `${prefix}${consentWidget}_panel`,
+    getBoundingClientRect: () => (panelOpen ? size : { width: 0, height: 0 }),
+    querySelectorAll: () => [
+      {
+        textContent: 'Consent obtained',
+        getAttribute: () => null,
+        getBoundingClientRect: () => size,
+        classList: { contains: () => false },
+        click() {
+          consent.value = '1328318';
+          changes.push(consent.value);
+          panelOpen = false;
+        }
+      }
+    ]
+  };
+  const trigger = {
+    getBoundingClientRect: () => size,
+    click() {
+      panelOpen = true;
+    }
+  };
+  consent.closest = (selector) =>
+    selector === '.ui-selectonemenu' ? { querySelector: () => trigger } : null;
+
+  const selectors = new Map([
+    [`select[id*="${reasonWidget}_input"]`, reason],
+    [`select[id*="${consentWidget}_input"]`, consent],
+    [`[id$="${consentWidget}_panel"]`, panel]
+  ]);
+  const reasonLabel = {
+    setAttribute(name, value) {
+      this[name] = value;
+    }
+  };
+  const readiness = { textContent: '', required: true };
+  const form = {
+    querySelector(selector) {
+      if (selector.includes('consentReadinessReason_label_requiredIndicator'))
+        return readiness.required ? { textContent: '*' } : null;
+      return selector.includes('consentReadinessText') ? readiness : null;
+    },
+    querySelectorAll(selector) {
+      return selectors.has(selector) ? [selectors.get(selector)] : [];
+    },
+    getElementById(id) {
+      return id === `${prefix}${reasonWidget}_label` ? reasonLabel : null;
+    }
+  };
+  const clock = { now: 1000 };
+  const { context } = createContentHarness({
+    Event,
+    document: form,
+    performance: { now: () => clock.now }
+  });
+  return {
+    context,
+    owner: { form },
+    clock,
+    reason,
+    reasonLabel,
+    readiness,
+    consent,
+    changes
   };
 }
 
-test('a transient disabled-consent window cannot stop the fill scheduler', () => {
-  const gate = createStablePassGate();
-  // radio AJAX cleared the lot section: consent disabled -> looks "satisfied"
-  assert.equal(gate.observe(1000, true), false);
-  assert.equal(gate.observe(1110, true), false); // burst pass: not counted
-  assert.equal(gate.observe(1300, true), false);
-  // consent re-enables empty -> not satisfied -> counter resets, consent refilled
-  assert.equal(gate.observe(1500, false), false);
-  // genuine stability across spaced passes still stops the scheduler
-  assert.equal(gate.observe(2000, true), false);
-  assert.equal(gate.observe(2800, true), true);
-});
+test('reason fills the Routine default or the supplied choice on an empty chart field', () => {
+  const { context, reason, reasonLabel, changes } = detailFields();
+  context.fillPanoramaReasonForImmunization({});
+  assert.equal(reason.value, '1327349');
+  assert.equal(reasonLabel.textContent, 'Routine');
 
-// Mirrors fillPanoramaAdministeredDateTimeFields: a field whose value already
-// matches the target must NOT be rewritten. Rewriting is not a no-op in
-// Panorama — the change event fires an AJAX refresh that clears the consent
-// select (enabled only once a date is present) and it never re-populates. The
-// PF/NPF chooser answer re-runs the whole fill, which is where this bites.
-function administeredDateTimeWrites(administered, dateField, timeField) {
-  const writes = [];
-  if (
-    administered.date &&
-    String(dateField?.value || '').trim() !== administered.date
-  ) {
-    writes.push('date');
-  }
-  if (
-    administered.time &&
-    String(timeField?.value || '').trim() !== administered.time
-  ) {
-    writes.push('time');
-  }
-  return writes;
-}
-
-test('a re-fill pass leaves an already-correct Date Administered untouched', () => {
-  const administered = { date: '2026/07/15', time: '10:30' };
-
-  // First pass: both fields empty -> both written.
-  assert.deepEqual(
-    administeredDateTimeWrites(administered, { value: '' }, { value: '' }),
-    ['date', 'time']
-  );
-
-  // PF/NPF answer re-fill: values already correct -> zero writes, so the
-  // date change AJAX never fires and consent stays selected.
-  assert.deepEqual(
-    administeredDateTimeWrites(
-      administered,
-      { value: '2026/07/15' },
-      { value: '10:30' }
-    ),
-    []
-  );
-
-  // A genuinely different value is still corrected.
-  assert.deepEqual(
-    administeredDateTimeWrites(
-      administered,
-      { value: '2026/07/14' },
-      { value: '10:30' }
-    ),
-    ['date']
-  );
-});
-
-// Inline reproductions of the two PrimeFaces select elements Panorama renders for
-// this form (field IDs, reason/consent option codes only — no patient data). Pre-lot:
-// consent select is rendered but disabled. Post-lot: it's enabled with a value selected.
-const REASON_SELECT =
-  '<select id="recordImmsForm:immsDetails_dataTable:immsDetails_Factory:immsDetailssection_reasonForImmunizationSelect:iTermSelectOneMenu_input" name="recordImmsForm:immsDetails_dataTable:immsDetails_Factory:immsDetailssection_reasonForImmunizationSelect:iTermSelectOneMenu_input" tabindex="-1" onchange="">' +
-  '<option value=""></option><option value="1327906">Contact Management</option><option value="1327348">High Risk</option>' +
-  '<option value="1328451">Occupational Risk</option><option value="1329225">Post-exposure Prophylaxis</option>' +
-  '<option value="1329224">Pre-exposure Prophylaxis</option><option value="1327349">Routine</option>' +
-  '<option value="1328452">Travel</option></select>';
-
-const CONSENT_SELECT_PRE_LOT =
-  '<select id="recordImmsForm:immsDetails_dataTable:immsDetails_Factory:immsDetailssection_consentReadinessReasonSelect:iTermSelectOneMenu_input" name="recordImmsForm:immsDetails_dataTable:immsDetails_Factory:immsDetailssection_consentReadinessReasonSelect:iTermSelectOneMenu_input" tabindex="-1" disabled="disabled" onchange="">' +
-  '<option value=""></option><option value="1328318">Consent obtained</option></select>';
-
-const CONSENT_SELECT_POST_LOT =
-  '<select id="recordImmsForm:immsDetails_dataTable:immsDetails_Factory:immsDetailssection_consentReadinessReasonSelect:iTermSelectOneMenu_input" name="recordImmsForm:immsDetails_dataTable:immsDetails_Factory:immsDetailssection_consentReadinessReasonSelect:iTermSelectOneMenu_input" tabindex="-1" onchange="">' +
-  '<option value=""></option><option value="1328318" selected="selected">Consent obtained</option></select>';
-
-const FIXTURES = {
-  'pre-lot (consent select disabled)': REASON_SELECT + CONSENT_SELECT_PRE_LOT,
-  'post-lot (consent select enabled)': REASON_SELECT + CONSENT_SELECT_POST_LOT
-};
-
-for (const [stateName, html] of Object.entries(FIXTURES)) {
-  test(`default targets resolve to exactly one option in the ${stateName} state`, () => {
-    const optionsFor = (idFrag) => {
-      const m = html.match(
-        new RegExp(
-          'id="[^"]*' +
-            idFrag +
-            ':iTermSelectOneMenu_input"[^>]*>(.*?)</select>'
-        )
-      );
-      if (!m) return [];
-      return [
-        ...m[1].matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)
-      ]
-        .map((o) => ({ value: o[1], text: o[2] }))
-        .filter((o) => o.value !== '');
-    };
-
-    const matches = (options, desired) =>
-      options.filter((o) => o.text.trim() === desired);
-
-    assert.deepEqual(
-      matches(optionsFor('reasonForImmunizationSelect'), 'Routine').map(
-        (o) => o.value
-      ),
-      ['1327349']
-    );
-    assert.deepEqual(
-      matches(
-        optionsFor('consentReadinessReasonSelect'),
-        'Consent obtained'
-      ).map((o) => o.value),
-      ['1328318']
-    );
+  reason.value = '';
+  context.fillPanoramaReasonForImmunization({
+    reason_for_immunization: ' Travel '
   });
-}
+  assert.equal(reason.value, '1328452');
+  assert.equal(reasonLabel.textContent, 'Travel');
+  context.fillPanoramaReasonForImmunization({});
+  assert.deepEqual(changes, ['1327349', '1328452']);
+});
+
+test('reason leaves an ambiguous Routine option unset', () => {
+  const { context, reason, changes } = detailFields();
+  reason.options.push({ value: '999999', text: 'Routine' });
+  context.fillPanoramaReasonForImmunization({});
+  assert.equal(reason.value, '');
+  assert.deepEqual(changes, []);
+});
+
+test('consent waits for the select to enable and uses the visible Panorama menu', () => {
+  const { context, owner, clock, consent, changes } = detailFields();
+  const fill = () =>
+    context.fillPanoramaConsentReason({ _vaxlinkOwner: owner });
+  fill();
+  assert.equal(consent.value, '');
+
+  consent.disabled = false;
+  fill();
+  assert.equal(consent.value, '1328318');
+
+  // The chart can clear consent while refreshing the other fields.
+  consent.value = '';
+  clock.now += 110;
+  fill();
+  assert.equal(consent.value, '');
+  clock.now += 700;
+  fill();
+  assert.equal(consent.value, '1328318');
+  assert.deepEqual(changes, ['1328318', '1328318']);
+});
+
+test('consent does not apply its default when the request specifies a different value', () => {
+  const { context, owner, consent, changes } = detailFields();
+  consent.disabled = false;
+  context.fillPanoramaConsentReason({
+    consent_reason: 'Consent refused',
+    _vaxlinkOwner: owner
+  });
+  assert.equal(consent.value, '');
+  assert.deepEqual(changes, []);
+});
+
+test('Single waits for required blank consent while date readiness is pending', () => {
+  const { context, owner, readiness, reason, consent, changes } =
+    detailFields();
+  owner.kind = 'provider_single';
+  reason.value = '1327349';
+  const date = { value: '2026/11/30', getBoundingClientRect: () => size };
+  const getFields = context.getFields;
+  context.getFields = (selectors, scope) =>
+    selectors.some((selector) => selector.includes('dateInput_input'))
+      ? [date]
+      : getFields(selectors, scope);
+  context.getPanoramaAdministeredDateTimeValues = () => ({
+    date: date.value,
+    time: ''
+  });
+  const data = { _vaxlinkOwner: owner };
+  const reviewFields = () => [
+    ...context.getPanoramaDeferredDetailFieldsNeedingReview(data)
+  ];
+  assert.deepEqual(reviewFields(), ['consent']);
+  assert.equal(context.fillPanoramaConsentReason(data), 0);
+  assert.deepEqual(changes, []);
+
+  consent.value = 'existing';
+  assert.deepEqual(reviewFields(), []);
+  assert.equal(context.fillPanoramaConsentReason(data), 0);
+  assert.equal(consent.value, 'existing');
+  consent.value = '';
+
+  readiness.required = false;
+  assert.deepEqual(reviewFields(), []);
+  readiness.required = true;
+  readiness.textContent = 'Complete';
+  assert.deepEqual(reviewFields(), []);
+
+  readiness.textContent = 'Missing';
+  consent.disabled = false;
+  assert.deepEqual(reviewFields(), ['consent']);
+  context.fillPanoramaConsentReason(data);
+  assert.deepEqual(reviewFields(), []);
+  assert.deepEqual(changes, ['1328318']);
+});
+
+test('Multiple Debug identifies Consent separately from Reason for Immunization', () => {
+  const { context } = detailFields();
+  const activity = vm.runInContext('chartActivity', context);
+  const fields = [];
+  activity.isCurrent = () => true;
+  activity.record = (_trace, _event, { field }) => fields.push(field);
+  context.recordGridDetailValidation(
+    {},
+    {
+      querySelectorAll: () => [
+        { id: `${prefix}${consentWidget}` },
+        { id: `${prefix}${reasonWidget}` }
+      ]
+    },
+    1,
+    2
+  );
+  assert.deepEqual(fields, ['consent', 'reason']);
+});

@@ -4,7 +4,8 @@ import { LONG_RANGE_PROFILE_ID } from '../extension/scanner/scanner-daemon-share
 
 import {
   createBackgroundHarness,
-  makeTestNvcBundle
+  makeTestNvcBundle,
+  popupSender
 } from './helpers/clinic-sim.js';
 
 const EMPTY_BUNDLE = makeTestNvcBundle();
@@ -21,7 +22,7 @@ function makeScan(capturedAt) {
   };
 }
 
-test('locked captures from a saved Multiple preference are held once per barcode', async () => {
+test('locked captures from a saved Multiple preference each go straight to the tray', async () => {
   const harness = createBackgroundHarness(EMPTY_BUNDLE, {
     idleState: 'locked',
     storage: { vaxlink_workflow_mode_v1: 'multiple' },
@@ -47,20 +48,20 @@ test('locked captures from a saved Multiple preference are held once per barcode
   assert.equal(first.locked, true);
   assert.equal(first.pinnedTabId, 44);
   assert.equal(
-    second.pendingCount,
+    second.queueSizeAfter,
     2,
     'two deliberate identical scans must both survive lock capture'
   );
 
-  const rows = harness.storageData.get(PENDING_KEY);
+  const rows = harness.storageData.get(MULTIPLE_KEY);
   assert.equal(rows.length, 2);
   assert.equal(rows[0].captured_while_locked, true);
   assert.equal(rows[0].lock_session_tab_id, 44);
   assert.equal(rows[0].lock_session_id, rows[1].lock_session_id);
-  assert.equal(harness.storageData.has(MULTIPLE_KEY), false);
+  assert.equal(harness.storageData.has(PENDING_KEY), false);
 });
 
-test('scans captured while Windows is locked in Single mode remain held', async () => {
+test('scans captured while Windows is locked in Single mode go to the tray', async () => {
   const harness = createBackgroundHarness(EMPTY_BUNDLE, {
     idleState: 'locked',
     storage: { vaxlink_workflow_mode_v1: 'single' },
@@ -82,12 +83,14 @@ test('scans captured while Windows is locked in Single mode remain held', async 
   assert.equal(response.success, true);
   assert.equal(response.locked, true);
   assert.equal(response.workflow, 'immunization');
-  assert.equal(response.pendingCount, 1);
-  assert.equal(harness.storageData.get(MULTIPLE_KEY), undefined);
-  assert.equal(harness.storageData.get(PENDING_KEY).length, 1);
+  assert.equal(response.queueSizeAfter, 1);
+  assert.equal(harness.storageData.has(PENDING_KEY), false);
+  assert.equal(harness.storageData.get(MULTIPLE_KEY)[0].remaining_doses, 1);
   assert.equal(
-    harness.storageData.get(PENDING_KEY)[0].pending_workflow,
-    'immunization'
+    harness.tabMessages.some(
+      ({ message }) => message.action === 'vaxlinkScanCaptured'
+    ),
+    false
   );
 });
 
@@ -138,7 +141,7 @@ test('an upgraded Multiple preference goes to the tray unless there is a confirm
   );
 });
 
-test('a rapid locked scanner burst cannot lose held rows to storage races', async () => {
+test('a rapid locked scanner burst cannot lose tray rows to storage races', async () => {
   const harness = createBackgroundHarness(EMPTY_BUNDLE, {
     idleState: 'locked',
     storage: { vaxlink_workflow_mode_v1: 'multiple' }
@@ -155,7 +158,7 @@ test('a rapid locked scanner burst cannot lose held rows to storage races', asyn
     responses.every((response) => response.success && response.locked),
     true
   );
-  const rows = harness.storageData.get(PENDING_KEY);
+  const rows = harness.storageData.get(MULTIPLE_KEY);
   assert.equal(rows.length, 20);
   assert.equal(new Set(rows.map((row) => row.lock_session_id)).size, 1);
 });
@@ -196,7 +199,7 @@ function delayFirstLock() {
 }
 
 for (const [workflow, storageKey] of [
-  ['immunization', PENDING_KEY],
+  ['immunization', MULTIPLE_KEY],
   ['inventory', INVENTORY_KEY]
 ]) {
   test(`${workflow} preserves repeated captures when unlock overtakes lock storage`, async () => {
@@ -294,9 +297,15 @@ function resumeFixture(kind = 'multiple_grid', extra = {}) {
     sender,
     capture: (data = {}) =>
       worker.captureScannerScan({ ...makeScan(), ...data }),
-    offer: (capacity = 3, from = sender) =>
+    offer: (capacity = 3, from = sender, retrySessionId) =>
       worker.sendMessage(
-        { action: 'getLockedScanResume', anchor, kind, capacity },
+        {
+          action: 'getLockedScanResume',
+          anchor,
+          kind,
+          capacity,
+          retrySessionId
+        },
         from
       ),
     claim: ({ sessionId, captureId }, from = sender) =>
@@ -319,10 +328,7 @@ test('three locked grid captures hand off individually, even with identical barc
   await offer();
   worker.setIdleState('locked');
   await Promise.all([capture(), capture(), capture()]);
-  const ids = Array.from(
-    worker.storageData.get(PENDING_KEY),
-    (row) => row.captureId
-  );
+  const ids = Array.from(worker.storageData.get(MULTIPLE_KEY), (row) => row.id);
   assert.equal(new Set(ids).size, 3);
   worker.setIdleState('active');
   const first = await offer(2);
@@ -346,8 +352,45 @@ test('three locked grid captures hand off individually, even with identical barc
     assert.equal(record.dose_reservations[0].documentId, sender.documentId);
     assert.equal(record.remaining_doses, 1);
   }
-  assert.equal(worker.storageData.get(PENDING_KEY).length, 0);
+  assert.equal(worker.storageData.has(PENDING_KEY), false);
   assert.equal((await offer()).count, 0);
+});
+
+test('ordinary Use and Resume cannot reserve the same locked dose', async () => {
+  const { worker, sender, capture, offer, claim } = resumeFixture();
+  await offer();
+  worker.setIdleState('locked');
+  await capture();
+  worker.setIdleState('active');
+  const selection = await offer();
+  const token = crypto.randomUUID();
+  const mutation = {
+    action: 'mutateQueue',
+    storageKey: MULTIPLE_KEY,
+    payload: { id: selection.captureId, token }
+  };
+  const [use, resumed] = await Promise.all([
+    worker.sendMessage({ ...mutation, operation: 'reserve_dose' }, sender),
+    claim(selection)
+  ]);
+  assert.equal(Number(use.success) + Number(resumed.success), 1);
+  const stop = await worker.sendMessage(
+    {
+      ...mutation,
+      operation: 'stop_dose',
+      payload: {
+        ...mutation.payload,
+        token: resumed.token || token,
+        written: false
+      }
+    },
+    sender
+  );
+  assert.equal(stop.success, true);
+  assert.equal((await offer()).count, 0);
+  const [dose] = worker.storageData.get(MULTIPLE_KEY);
+  assert.equal(dose.remaining_doses, 1);
+  assert.equal(dose.dose_reservations, undefined);
 });
 
 test('a Single offer waits for a locked second capture when unlock overtakes its write', async () => {
@@ -356,7 +399,7 @@ test('a Single offer waits for a locked second capture when unlock overtakes its
   const secondStarted = new Promise((resolve) => (started = resolve));
   const { worker, capture, offer } = resumeFixture('provider_single', {
     delayStorageSet(values, resume) {
-      if (values[PENDING_KEY]?.length !== 2 || finishSecond) return false;
+      if (values[MULTIPLE_KEY]?.length !== 2 || finishSecond) return false;
       finishSecond = resume;
       started();
       return true;
@@ -372,17 +415,89 @@ test('a Single offer waits for a locked second capture when unlock overtakes its
   finishSecond();
   await second;
   assert.equal((await afterUnlock).count, 0);
-  assert.equal(worker.storageData.get(PENDING_KEY).length, 2);
-  assert.equal(worker.storageData.has(MULTIPLE_KEY), false);
+  assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 2);
+  assert.equal(worker.storageData.has(PENDING_KEY), false);
 });
 
-test('a Single handoff persists both sides before granting the reservation', async () => {
+test('only the original eligible lock session can recheck a delayed window focus', async () => {
+  let focused = true;
+  const { worker, sender, capture, offer } = resumeFixture('provider_single', {
+    windows: {
+      async getLastFocused() {
+        return { focused, tabs: [sender.tab] };
+      }
+    }
+  });
+  await offer();
+  worker.setIdleState('locked');
+  await capture();
+  focused = false;
+  worker.setIdleState('active');
+
+  const first = await offer();
+  assert.equal(first.count, 0);
+  assert.equal(
+    first.retrySessionId,
+    worker.storageData.get(LOCK_SESSION_KEY).id
+  );
+  assert.equal(
+    (await offer(1, sender, first.retrySessionId)).retrySessionId,
+    undefined
+  );
+  assert.equal(
+    (await offer(1, { ...sender, documentId: 'changed-document' }))
+      .retrySessionId,
+    undefined
+  );
+
+  focused = true;
+  assert.equal((await offer(1, sender, first.retrySessionId)).count, 1);
+  assert.equal(
+    worker.storageData.get(MULTIPLE_KEY)[0].dose_reservations,
+    undefined
+  );
+  worker.setIdleState('locked');
+  await capture();
+  worker.setIdleState('active');
+  assert.equal((await offer(1, sender, first.retrySessionId)).count, 0);
+  assert.equal((await offer(1)).count, 1);
+
+  const { rows } = await worker.sendMessage(
+    { action: 'exportRecentActivity' },
+    popupSender
+  );
+  const reasons = rows
+    .filter(({ event }) => event === 'locked_resume_offer')
+    .map(({ result }) => result);
+  assert.ok(reasons.includes('inactive_chart'));
+  assert.ok(reasons.includes('lock_session_changed'));
+});
+
+test('a Single lock claim checks the Single autofill preference again before reserving', async () => {
+  const { worker, capture, offer, claim } = resumeFixture('provider_single');
+  await offer(1);
+  worker.setIdleState('locked');
+  await capture();
+  worker.setIdleState('active');
+  const selection = await offer(1);
+  assert.equal(selection.count, 1);
+
+  worker.storageData.set('vaxlink_single_scan_autofill_v1', false);
+  assert.equal((await claim(selection)).success, false);
+  assert.equal((await offer(1)).count, 0);
+  const [scan] = worker.storageData.get(MULTIPLE_KEY);
+  assert.equal(scan.id, selection.captureId);
+  assert.equal(scan.dose_reservations, undefined);
+});
+
+test('Resume leaves the tray dose available if saving its reservation fails', async () => {
   let failHandoff = true;
   const { worker, sender, capture, offer, claim } = resumeFixture(
     'provider_single',
     {
       failStorageSet: (values) =>
-        failHandoff && PENDING_KEY in values && MULTIPLE_KEY in values
+        failHandoff &&
+        values[MULTIPLE_KEY]?.some((row) => row.dose_reservations)
     }
   );
   await offer(1);
@@ -392,8 +507,11 @@ test('a Single handoff persists both sides before granting the reservation', asy
   const selection = await offer(1);
   assert.equal(selection.count, 1);
   assert.equal((await claim(selection)).success, false);
-  assert.equal(worker.storageData.get(PENDING_KEY).length, 1);
-  assert.equal(worker.storageData.has(MULTIPLE_KEY), false);
+  assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 1);
+  assert.equal(
+    worker.storageData.get(MULTIPLE_KEY)[0].dose_reservations,
+    undefined
+  );
   failHandoff = false;
   const moved = await claim(selection);
   assert.equal(moved.recordId, selection.captureId);
@@ -416,6 +534,7 @@ test('a Single handoff persists both sides before granting the reservation', asy
     ).success,
     true
   );
+  assert.equal((await offer(1)).count, 0);
   const adoption = await worker.sendMessage(
     {
       ...mutation,
@@ -431,7 +550,7 @@ test('a Single handoff persists both sides before granting the reservation', asy
   );
 });
 
-test('an unfocused chart can supply a lock witness only after recent focus loss', async () => {
+test('old Chrome focus loss vetoes a focused chart until foreground is verified again', async () => {
   for (const elapsed of [10, 60000]) {
     const sessionStorage = new Map();
     const { sender, offer } = resumeFixture('provider_single', {
@@ -449,27 +568,257 @@ test('an unfocused chart can supply a lock witness only after recent focus loss'
         }
       }
     });
+    const recent = elapsed === 10;
+    locked.reply.focused = !recent;
     locked.worker.setIdleState('locked');
     await locked.capture();
     focused = true;
     locked.worker.setIdleState('active');
-    assert.equal((await locked.offer()).count, elapsed < 5000 ? 1 : 0);
+    assert.equal((await locked.offer()).count, recent ? 1 : 0);
+    if (!recent) {
+      // The offer above confirmed focus again and replaced the old witness.
+      focused = false;
+      locked.worker.setIdleState('locked');
+      await locked.capture();
+      focused = true;
+      locked.worker.setIdleState('active');
+      assert.equal((await locked.offer()).count, 1);
+    }
   }
 });
 
+test('lock checks Chrome and the original chart for foreground evidence', async () => {
+  for (const [scenario, expectedWitness, expectedFocus] of [
+    ['focus loss first', 'matched', 'recent_blur'],
+    ['lock first', 'matched', 'late_blur'],
+    ['chart still focused', 'matched', 'chart_focused'],
+    ['chart blur first', 'matched', 'chart_blur'],
+    ['chart blur after lock', 'matched', 'chart_blur'],
+    ['earlier app switch', 'focus_lost', 'blur_outside_grace'],
+    ['old chart blur and new Chrome blur', 'focus_lost', 'blur_outside_grace'],
+    ['tab switch', 'foreground_changed', undefined],
+    ['window switch', 'foreground_changed', undefined],
+    ['unlock while waiting', 'foreground_changed', undefined],
+    ['missing focus loss', 'focus_lost', 'blur_missing']
+  ]) {
+    let focused = true;
+    let reportFocus;
+    const firstLockAnchor = Promise.withResolvers();
+    const unfocusedWindowRead = Promise.withResolvers();
+    const { worker, sender, capture, offer, reply } = resumeFixture(
+      'multiple_grid',
+      {
+        windows: {
+          async getLastFocused() {
+            if (!focused) unfocusedWindowRead.resolve();
+            return { focused, tabs: [sender.tab] };
+          },
+          onFocusChanged: {
+            addListener(listener) {
+              reportFocus = listener;
+            }
+          }
+        },
+        delayTabMessage(_tabId, message) {
+          if (!focused && message.action === 'getLockedScanAnchor')
+            firstLockAnchor.resolve();
+          return false;
+        }
+      }
+    );
+    await offer();
+    focused = false;
+    if (scenario === 'chart still focused') reply.focused = true;
+    if (scenario === 'chart blur first') reply.blurredAt = Date.now() - 1000;
+    if (
+      ['earlier app switch', 'old chart blur and new Chrome blur'].includes(
+        scenario
+      )
+    )
+      reply.blurredAt = Date.now() - 5000;
+    if (
+      ['focus loss first', 'old chart blur and new Chrome blur'].includes(
+        scenario
+      )
+    )
+      reportFocus(-1);
+    const lockedAt = Date.now();
+    worker.setIdleState('locked');
+    const scans = [capture(), capture()];
+    await unfocusedWindowRead.promise;
+    if (scenario === 'tab switch') {
+      worker.activateTab(sender.tab.id + 1);
+      worker.activateTab(sender.tab.id);
+    }
+    if (scenario === 'window switch') reportFocus(sender.tab.windowId + 1);
+    if (scenario === 'unlock while waiting') worker.setIdleState('active');
+    if (scenario === 'lock first') reportFocus(-1);
+    if (scenario === 'chart blur after lock') {
+      await firstLockAnchor.promise;
+      await new Promise(setImmediate);
+      reply.blurredAt = lockedAt + 1;
+    }
+    const receipts = await Promise.all(scans);
+    assert.ok(
+      receipts.every((receipt) => receipt.locked),
+      scenario
+    );
+    assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 2, scenario);
+    focused = true;
+    worker.setIdleState('active');
+    assert.equal(
+      (await offer()).count,
+      expectedWitness === 'matched' ? 2 : 0,
+      scenario
+    );
+
+    await new Promise(setImmediate);
+    const { rows } = await worker.sendMessage(
+      { action: 'exportRecentActivity' },
+      { id: 'vaxlink-test', url: 'chrome-extension://vaxlink-test/popup.html' }
+    );
+    const lock = rows.find(({ event }) => event === 'lock_observed');
+    assert.equal(lock?.witness, expectedWitness, scenario);
+    assert.equal(lock?.focus, expectedFocus, scenario);
+    assert.ok(
+      worker.tabMessages
+        .filter(({ message }) => message.action === 'getLockedScanAnchor')
+        .every(({ options }) => options.documentId === sender.documentId),
+      scenario
+    );
+  }
+});
+
+test('switching away revokes a lock witness before the worker saves the session', async () => {
+  let focused = true;
+  let reportFocus;
+  let locking = false;
+  let readHeld = false;
+  const lockRead = Promise.withResolvers();
+  const anchorRead = Promise.withResolvers();
+  const { worker, sender, capture, offer } = resumeFixture('multiple_grid', {
+    windows: {
+      async getLastFocused() {
+        return { focused, tabs: [sender.tab] };
+      },
+      onFocusChanged: {
+        addListener(listener) {
+          reportFocus = listener;
+        }
+      }
+    },
+    delayStorageGet(keys, release) {
+      if (!locking || readHeld || keys[0] !== LOCK_SESSION_KEY) return false;
+      readHeld = true;
+      lockRead.resolve(release);
+      return true;
+    },
+    delayTabMessage(_tabId, message) {
+      if (locking && message.action === 'getLockedScanAnchor')
+        anchorRead.resolve();
+      return false;
+    }
+  });
+  await offer();
+  focused = false;
+  locking = true;
+  worker.setIdleState('locked');
+  reportFocus(-1);
+  const [finishRead] = await Promise.all([
+    lockRead.promise,
+    anchorRead.promise
+  ]);
+  // Let the anchor reply settle before leaving and returning to this tab.
+  await new Promise(setImmediate);
+  worker.activateTab(sender.tab.id + 1);
+  worker.activateTab(sender.tab.id);
+  const captured = capture();
+  finishRead();
+  assert.equal((await captured).locked, true);
+  assert.equal(
+    worker.storageData.get(LOCK_SESSION_KEY).resumeTarget,
+    undefined
+  );
+  focused = true;
+  worker.setIdleState('active');
+  assert.equal((await offer()).count, 0);
+  assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 1);
+});
+
 test('a captured barcode without a lot remains available for review', async () => {
-  const { worker, capture, offer, claim } = resumeFixture('provider_single');
+  const { worker, capture, offer } = resumeFixture('provider_single');
   await offer();
   worker.setIdleState('locked');
   await capture({ rawText: '0100123456789012' });
   worker.setIdleState('active');
-  assert.equal((await claim(await offer())).reason, 'missing_lot');
   assert.equal((await offer()).count, 0);
   assert.equal(
     worker.storageData.get(PENDING_KEY)[0].reviewState,
     'missing_lot'
   );
   assert.equal(worker.storageData.has(MULTIPLE_KEY), false);
+});
+
+test('Debug explains the latest lock and deduplicates repeated offer and claim probes', async () => {
+  const popup = {
+    id: 'vaxlink-test',
+    url: 'chrome-extension://vaxlink-test/popup.html'
+  };
+  for (const witness of ['missing', 'matched']) {
+    const { worker, capture, offer, claim } = resumeFixture();
+    if (witness === 'matched') await offer();
+    worker.setIdleState('locked');
+    await capture();
+    await capture({ rawText: '0100123456789012' });
+    worker.setIdleState('active');
+    const result = await offer();
+    await offer();
+    const matched = witness === 'matched';
+    assert.equal(result.count, matched ? 1 : 0);
+    if (matched) {
+      assert.equal((await claim(result)).success, true);
+      assert.equal((await claim(result)).success, false);
+      await offer();
+      await offer();
+    }
+    await new Promise(setImmediate);
+    const { rows } = await worker.sendMessage(
+      { action: 'exportRecentActivity' },
+      popup
+    );
+    assert.equal(
+      rows.find(({ event }) => event === 'lock_observed').witness,
+      witness
+    );
+    assert.equal(
+      rows.filter(({ event }) => event === 'lock_released').length,
+      1
+    );
+    assert.deepEqual(
+      Array.from(
+        rows.filter(({ event }) => event === 'locked_resume_offer'),
+        ({ result, eligible, count }) => [result, eligible, count]
+      ),
+      matched
+        ? [
+            ['available', 1, 1],
+            ['no_eligible_scans', 0, 0]
+          ]
+        : [['no_lock_witness', 0, 0]]
+    );
+    assert.deepEqual(
+      Array.from(
+        rows.filter(({ event }) => event === 'locked_resume_claim'),
+        ({ result }) => result
+      ),
+      matched ? ['reserved', 'scan_unavailable'] : []
+    );
+    assert.doesNotMatch(JSON.stringify(rows), /captureId|sessionId|documentId/);
+    assert.doesNotMatch(
+      JSON.stringify(rows.filter(({ event }) => event.startsWith('lock'))),
+      /LOCKLOT1/
+    );
+  }
 });
 
 test('no Resume is offered without pre-lock evidence, after a form change, or after interruption', async () => {
@@ -483,7 +832,7 @@ test('no Resume is offered without pre-lock evidence, after a form change, or af
     const { worker, reply, capture, offer } = resumeFixture('provider_single', {
       storage: { [STATUS_KEY]: { state: 'connected' } },
       failStorageSet: (values) =>
-        scenario === 'capture_failure' && values[PENDING_KEY]?.length === 2
+        scenario === 'capture_failure' && values[MULTIPLE_KEY]?.length === 2
     });
     if (scenario !== 'no_witness') await offer();
     worker.setIdleState('locked');
@@ -505,7 +854,7 @@ test('no Resume is offered without pre-lock evidence, after a form change, or af
     }
     worker.setIdleState('active');
     assert.equal((await offer()).count, 0, scenario);
-    assert.equal(worker.storageData.get(PENDING_KEY).length, 1, scenario);
-    assert.equal(worker.storageData.has(MULTIPLE_KEY), false, scenario);
+    assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 1, scenario);
+    assert.equal(worker.storageData.has(PENDING_KEY), false, scenario);
   }
 });

@@ -1,6 +1,6 @@
 ---
 name: vaxlink-nvc-maintenance
-description: Maintain VaxLink GS1 barcode parsing, vaccine metadata lookup, NVC bundle refresh, and inventory mapping. Use when working on `popup-parser.js`, `background.js`, `lookupVaccineInfo`, bundle fetches, expiry logic, or barcode-to-lot enrichment in `apps/extension`.
+description: Maintain VaxLink GS1 barcode parsing, vaccine metadata lookup, NVC bundle refresh, and inventory mapping. Use when working on `popup-parser.js`, `worker/catalogue/`, `lookupVaccineInfo`, bundle fetches, expiry logic, or barcode-to-lot enrichment in `apps/extension`.
 ---
 
 # VaxLink NVC Maintenance
@@ -22,7 +22,7 @@ The goal is a fast, predictable mapping from barcode to structured vaccine metad
 
 - `apps/extension/popup-parser.js`
 - `apps/extension/popup.js`
-- `apps/extension/background.js`
+- `apps/extension/worker/catalogue/`
 - `apps/extension/popup-inventory.js`
 - `apps/extension/queue-record.js`
 - `scripts/fetch-nvc.sh`

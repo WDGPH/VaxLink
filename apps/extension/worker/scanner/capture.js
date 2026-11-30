@@ -1,0 +1,229 @@
+let scannerWorkflowReceipts = Promise.resolve();
+let longRangeScanWrites = Promise.resolve();
+let liveScannerFeedbackWrites = Promise.resolve();
+
+function getScannerWorkflowCommand(rawText) {
+  const text = String(rawText || '')
+    .trim()
+    .toUpperCase();
+  if (!text.startsWith('VAXLINK:')) return undefined;
+  const command = text.slice('VAXLINK:'.length).trim();
+  if (command === 'INVENTORY') return 'inventory';
+  if (['IMMUNIZATION', 'SINGLE', 'MULTIPLE'].includes(command))
+    return 'immunization';
+  return null;
+}
+
+function inScannerWorkflowOrder(action) {
+  // Commands and the settings snapshots that follow them stay in frame order.
+  // Catalogue, queue and chart work runs outside this lane.
+  const receipt = scannerWorkflowReceipts.then(action);
+  scannerWorkflowReceipts = receipt.catch(() => {});
+  return receipt;
+}
+
+function showScannerWorkflowCommand(destination, snapshot, mode) {
+  void destination
+    .then((tab) => {
+      if (!tab || snapshot !== scannerChartRoute) return;
+      chrome.tabs.sendMessage(
+        tab.id,
+        { action: 'showScannerWorkflowCommand', mode },
+        { frameId: 0 },
+        () => void chrome.runtime.lastError
+      );
+    })
+    .catch(() => {});
+}
+
+function readScannerWorkflowAtCapture() {
+  return inScannerWorkflowOrder(() =>
+    getStorage([WORKFLOW_MODE_KEY, LEGACY_POPUP_MODE_KEY]).then(
+      normalizeWorkflowMode
+    )
+  );
+}
+
+async function routePhysicalScannerCapture(rawScan, observeRouting) {
+  const scan = {
+    ...normalizeScanEvent(rawScan),
+    captureId: newWorkerId()
+  };
+  const command = getScannerWorkflowCommand(scan.rawText);
+  if (command !== undefined) {
+    if (command) {
+      const snapshot = observeScannerChartRoute();
+      const destination = getFocusedScannerTab();
+      await inScannerWorkflowOrder(() =>
+        setStorage({ [WORKFLOW_MODE_KEY]: command })
+      );
+      void logAnalyticsEvent('workflow_mode_set', {
+        workflow: command,
+        source: 'scanner_command'
+      }).catch(() => {});
+      showScannerWorkflowCommand(destination, snapshot, command);
+    }
+    return { commandHandled: true, workflow: command || undefined };
+  }
+
+  if (scan.device?.profileId !== LONG_RANGE_PROFILE_ID)
+    return routeScanToActiveSupportedTab(scan, observeRouting);
+
+  const receipt = Promise.all([
+    readScannerWorkflowAtCapture(),
+    observeScannerLockAtCapture()
+  ]);
+  // Start both snapshots at receipt, even while an earlier frame is saving.
+  const write = longRangeScanWrites.then(async () => {
+    const [workflow, { lockSession }] = await receipt;
+    try {
+      return await saveScannerScanForReview(scan, workflow, lockSession, true);
+    } catch (error) {
+      if (lockSession)
+        await interruptScannerLock(lockSession.id).catch(() => {});
+      if (lockSession)
+        recordWorkerActivity('locked_capture', { result: 'save_failed' });
+      throw error;
+    }
+  });
+  void receipt.catch(() => {});
+  longRangeScanWrites = write.catch(() => {});
+  return write;
+}
+
+async function assessLiveScannerCapture(rawText) {
+  const parser = globalThis.VaxLinkGS1Parser;
+  const { isExpiredVaccine, parseDateToLocal } = globalThis.VaxLinkExpiryDate;
+  try {
+    if (parser.isRetailBarcode(rawText)) return 'attention';
+    const parsed = parser.parseGS1Barcode(rawText);
+    const expiry = { barcode_expiry: parsed.expiry };
+    if (isExpiredVaccine(expiry)) return 'expired';
+    if (!String(parsed.lot || '').trim()) return 'attention';
+
+    const info = await lookupVaccineInfo(parsed.lot, {
+      gtin: parsed.gtin,
+      waitForDownload: false
+    });
+    expiry.nvc_lot_expiry = info?.lot_expiry;
+    if (isExpiredVaccine(expiry)) return 'expired';
+    if (info?.lot_expiry && !parseDateToLocal(info.lot_expiry))
+      return 'attention';
+    return !info?.error && hasNVCVaccineIdentity(info) ? 'works' : 'attention';
+  } catch {
+    return 'attention';
+  }
+}
+
+function sendLiveScannerFeedback(scan, feedbackToken) {
+  if (
+    scan?.device?.profileId !== LIVE_SSI_PROFILE_ID ||
+    typeof feedbackToken !== 'string' ||
+    !feedbackToken ||
+    getScannerWorkflowCommand(scan.rawText) !== undefined
+  ) {
+    return;
+  }
+  const assessment = assessLiveScannerCapture(scan.rawText);
+  // A fast expiry check must not sound before an earlier catalogue lookup.
+  // The port owner discards old tokens while chart and tray work continues.
+  liveScannerFeedbackWrites = liveScannerFeedbackWrites
+    .then(async () => {
+      const result = await assessment;
+      void sendRuntimeMessage({
+        target: SCANNER_DAEMON_TARGET,
+        action: SCANNER_DAEMON_ACTIONS.FEEDBACK,
+        feedbackToken,
+        result
+      }).catch(() => undefined);
+    })
+    .catch(() => undefined);
+}
+
+function handleScannerCaptureMessage(request, sender, sendResponse) {
+  if (request.action === 'scannerScanCaptured') {
+    if (
+      sender.id !== chrome.runtime.id ||
+      sender.url !== chrome.runtime.getURL(SCANNER_DAEMON_OFFSCREEN_PATH)
+    ) {
+      sendResponse({
+        success: false,
+        error: 'Capture requires the scanner host.'
+      });
+      return false;
+    }
+    sendLiveScannerFeedback(request.scan, request.feedbackToken);
+    const started = performance.now();
+    const traceTicket = recentActivity.open().catch(() => null);
+    let routing;
+    routePhysicalScannerCapture(
+      request.scan || null,
+      (observed) => (routing = observed)
+    )
+      .then((result) => {
+        sendResponse({ success: true, ...result });
+        if (
+          result.commandHandled ||
+          result.response?.activityRecording === true
+        )
+          return;
+        const ms = Math.round(performance.now() - started);
+        // Capture acknowledgement depends on the saved scan, not Debug.
+        void traceTicket
+          .then((ticket) => {
+            if (!ticket?.token) return;
+            const status = result.response?.status;
+            const accepted =
+              result.queuedToWorkflow ||
+              (!result.locked &&
+                (result.routed ||
+                  result.duplicate_ignored ||
+                  (!result.pendingCount &&
+                    ['expired', 'missing_lot', 'parse_error'].includes(
+                      status
+                    ))));
+            const stage =
+              status === 'grid_added'
+                ? 'grid'
+                : result.response?.activityStage === 'detail'
+                  ? 'detail'
+                  : 'none';
+            const operation = {
+              operation: 1,
+              ms,
+              mode:
+                result.workflow === 'inventory'
+                  ? 'inventory'
+                  : result.queuedToWorkflow ||
+                      request.scan?.device?.profileId ===
+                        LONG_RANGE_PROFILE_ID ||
+                      stage === 'grid' ||
+                      routing?.form === 'multiple_grid'
+                    ? 'multiple'
+                    : 'single',
+              stage
+            };
+            const rows = [
+              {
+                ...operation,
+                event: 'scan',
+                ...(routing ? { routing } : {}),
+                decision: accepted ? 'accepted' : 'held'
+              }
+            ];
+            if (status === 'expired')
+              rows.push({ ...operation, event: 'stop', reason: 'expired' });
+            return recentActivity.append(ticket.token, ticket.source, rows);
+          })
+          .catch(() => {});
+      })
+      .catch((error) => {
+        void recordCaptureWarning().catch(() => undefined);
+        sendResponse({
+          success: false,
+          error: error?.message || 'Scan routing failed'
+        });
+      });
+    return true;
+  }
+}

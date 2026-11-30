@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
+import { LONG_RANGE_PROFILE_ID } from '../extension/scanner/scanner-daemon-shared.js';
 import {
   createBackgroundHarness,
   createContentHarness,
@@ -30,8 +31,10 @@ const row = (ms = 0) => ({
   decision: 'accepted'
 });
 
-function fixture(options) {
-  const worker = createBackgroundHarness(makeTestNvcBundle(), options);
+function fixture({ catalogueVersion, ...options } = {}) {
+  const catalogue = makeTestNvcBundle();
+  if (catalogueVersion) catalogue.entry[1].resource.version = catalogueVersion;
+  const worker = createBackgroundHarness(catalogue, options);
   const manage = (action, payload = {}, sender = popup) =>
     worker.sendMessage({ action, ...payload }, sender);
   const open = () => manage('openRecentActivity', {}, chart);
@@ -39,6 +42,132 @@ function fixture(options) {
     manage('appendRecentActivity', { token, source, rows }, chart);
   return { ...worker, manage, open, append };
 }
+
+function replayInput() {
+  return {
+    stage: 'detail',
+    step: 1,
+    total: 1,
+    ready: true,
+    identityReady: true,
+    reordered: false,
+    deleting: false,
+    verifiedThrough: 0,
+    rows: [
+      {
+        row: 1,
+        agent: 'exact',
+        date: true,
+        active: true,
+        scanned: true,
+        lotEvidence: 'native_option',
+        blankFinal: false,
+        lotGroup: 1,
+        clearable: false,
+        defaultLot: 'none',
+        visibleLot: false
+      }
+    ],
+    removed: [],
+    review: {
+      expired: false,
+      incoming: false,
+      reported: false,
+      deletePresent: false,
+      staffRetry: false
+    }
+  };
+}
+
+test('Detail Debug exports exact replay observations and marks oversized input without exporting it', async () => {
+  const worker = fixture();
+  const input = replayInput();
+  const sent = [];
+  const { context, storageListeners } = createContentHarness({
+    setTimeout: () => 1,
+    clearTimeout() {}
+  });
+  context.chrome.runtime.sendMessage = (message) => {
+    const reply = worker.sendMessage(message, chart);
+    sent.push(reply);
+    return reply;
+  };
+  for (const listener of storageListeners)
+    listener({ [preference]: { newValue: true } }, 'local');
+  await Promise.all(sent);
+
+  const activity = vm.runInContext('chartActivity', context);
+  const visit = activity.begin('multiple', 'detail');
+  const { chooseNextDetailAction } = context.VaxLinkDetailDecision;
+  const { validDetailReplayEvent } = context.VaxLinkDebugFields;
+  const chosen = chooseNextDetailAction(input);
+  activity.recordDetailAction(visit, input, chosen);
+  activity.recordDetailAction(
+    visit,
+    {
+      ...input,
+      rows: Array(101).fill(input.rows[0])
+    },
+    chosen
+  );
+  activity.recordDetailAction(visit, input, chosen, 'verified');
+  activity.recordDetailAction(
+    activity.begin('multiple', 'detail'),
+    input,
+    chosen
+  );
+  input.rows[0].lotEvidence = 'PRIVATE-LOT';
+  activity.flush();
+  await Promise.all(sent);
+
+  const { rows, overwritten } = await worker.manage('exportRecentActivity');
+  assert.equal(overwritten, 0);
+  assert.deepEqual(
+    Array.from(rows, ({ event, sequence, outcome }) => [
+      event,
+      sequence,
+      outcome
+    ]),
+    [
+      ['detail_action', 1, undefined],
+      ['detail_action_gap', 2, undefined],
+      ['detail_action', 3, 'verified'],
+      ['detail_action', 1, undefined]
+    ]
+  );
+  assert.equal(rows[0].action, 'fill');
+  assert.equal(rows[0].row, 1);
+  assert.equal(rows[1].reason, 'input_unavailable');
+  assert.equal(rows[1].input, undefined);
+  assert.equal(rows[0].operation, rows[2].operation);
+  assert.notEqual(rows[0].operation, rows[3].operation);
+  assert.ok(rows.every((row) => validDetailReplayEvent(row)));
+  assert.deepEqual(JSON.parse(JSON.stringify(rows[0].input)), replayInput());
+  assert.doesNotMatch(JSON.stringify(rows), /PRIVATE-LOT/);
+
+  const ticket = await worker.open();
+  const { receivedAt, ...observation } = rows[0];
+  const request = { ...observation, operation: 1 };
+  for (const invalid of [
+    { ...request, chartId: 'PRIVATE-CHART' },
+    { ...request, row: '1' },
+    { ...request, action: { toString: null, valueOf: null } },
+    { ...request, reason: 'PRIVATE-REASON' },
+    { ...request, outcome: 'PRIVATE-OUTCOME' },
+    { ...request, outcome: 'committed' },
+    { ...request, input: { ...request.input, ready: 'true' } },
+    { ...request, input: { ...request.input, rows: input.rows } }
+  ]) {
+    assert.equal(
+      (await worker.append(ticket, [row(), invalid])).success,
+      false
+    );
+  }
+  assert.equal(
+    (await worker.manage('exportRecentActivity')).retained,
+    rows.length
+  );
+});
 
 test('packaged Alpha defaults on while other builds and an explicit opt-out default off', async () => {
   for (const [manifestName, saved, enabled] of [
@@ -74,6 +203,27 @@ test('Debug rejects unexpected fields and requires a chart sender to append and 
     (await worker.append(ticket, [{ ...row(), patient: 'FICTIONAL' }])).success,
     false
   );
+  const malformed = {
+    event: 'barcode',
+    operation: 1,
+    ms: 0,
+    mode: 'single',
+    stage: 'none',
+    result: 'malformed',
+    reason: 'invalid_expiry',
+    inputLength: 30,
+    identifiers: { gtin: '00012345600012', lot: null, expiry: null }
+  };
+  for (const invalid of [
+    { ...malformed, barcode: '0100012345600012PRIVATE' },
+    { ...malformed, identifiers: { ...malformed.identifiers, lot: 'PRIVATE' } },
+    {
+      ...malformed,
+      identifiers: { ...malformed.identifiers, gtin: '00012345600013' }
+    }
+  ]) {
+    assert.equal((await worker.append(ticket, [invalid])).success, false);
+  }
   assert.equal((await worker.append(ticket, [row()])).success, true);
   const exported = await worker.manage('exportRecentActivity');
   assert.equal(exported.retained, 1);
@@ -81,33 +231,472 @@ test('Debug rejects unexpected fields and requires a chart sender to append and 
   assert.equal(exported.token, undefined);
 });
 
-test('Debug records locked capture outcomes and an identifier-free popup summary', async () => {
-  const worker = fixture({ idleState: 'locked' });
+test('Debug records the locked capture destination and the catalogue used by the tray', async () => {
+  const worker = fixture({ idleState: 'locked', catalogueVersion: '1.138' });
   const rawText = '01001234567890121729123110SAMPLE-LOCK';
   assert.equal((await worker.captureScannerScan({ rawText })).locked, true);
-  const summary = { held: 1, inventory: 0, interrupted: false };
-  assert.equal(
-    (await worker.manage('recordLockSummary', summary, chart)).success,
-    false
-  );
-  assert.equal(
-    (await worker.manage('recordLockSummary', summary)).success,
-    true
-  );
+  await new Promise(setImmediate);
   const exported = await worker.manage('exportRecentActivity');
   assert.ok(exported.rows.some(({ event }) => event === 'lock_observed'));
   assert.equal(
     exported.rows.find(({ event }) => event === 'locked_capture').result,
-    'held'
+    'tray'
   );
   assert.equal(
-    exported.rows.find(({ event }) => event === 'lock_summary').held,
-    1
+    exported.rows.find(({ event }) => event === 'scan').decision,
+    'accepted'
   );
+  const lookup = exported.rows.find(({ event }) => event === 'nvc_lookup');
+  assert.equal(lookup.result, 'not_found');
+  assert.equal(lookup.catalogueVersion, '1.138');
+  assert.deepEqual(structuredClone(lookup.identifiers), {
+    gtin: '00123456789012',
+    lot: 'SAMPLE-LOCK',
+    expiry: '12/31/2029'
+  });
+  assert.doesNotMatch(JSON.stringify(exported), /lockedAt|captureId/);
+});
+
+test('Debug records safe fields for unreadable tray scans and looks up held scans during review', async () => {
+  const worker = fixture({ catalogueVersion: '1.138', idleError: true });
+  const rawText = '01000123456000121729PRIVATE🙂';
+  const trayCapture = await worker.captureScannerScan({
+    rawText,
+    device: { profileId: LONG_RANGE_PROFILE_ID }
+  });
+  assert.equal(trayCapture.response?.status, 'parse_error');
+  const known = await worker.captureScannerScan({
+    rawText: '(01)00012345600012(17)991231(10)TESTLOT'
+  });
+  assert.equal(known.pendingCount, 2);
+  let { rows } = await worker.manage('exportRecentActivity');
+  const barcode = rows.find(({ event }) => event === 'barcode');
+  assert.equal(barcode.reason, 'invalid_expiry');
+  assert.equal(barcode.inputLength, rawText.length);
+  assert.deepEqual(structuredClone(barcode.identifiers), {
+    gtin: '00012345600012',
+    lot: null,
+    expiry: null
+  });
+  assert.equal(
+    rows.find(
+      ({ event, operation }) =>
+        event === 'nvc_lookup' && operation === barcode.operation
+    ).result,
+    'not_attempted'
+  );
+  assert.equal(
+    rows.some(({ result }) => result === 'found'),
+    false
+  );
+  const { scans } = await worker.manage('getHeldScannerScans');
+  assert.equal(
+    (
+      await worker.manage('actOnHeldScannerScans', {
+        operation: 'export',
+        scans
+      })
+    ).success,
+    true
+  );
+  ({ rows } = await worker.manage('exportRecentActivity'));
+  const found = rows.find(({ result }) => result === 'found');
+  assert.equal(found.catalogueVersion, '1.138');
+  assert.deepEqual(structuredClone(found.identifiers), {
+    gtin: '00012345600012',
+    lot: 'TESTLOT',
+    expiry: '12/31/2099'
+  });
+  assert.doesNotMatch(JSON.stringify(rows), /PRIVATE|🙂/u);
+});
+
+test('workflow Debug links the kept scan to the saved tray without exporting identifiers', async () => {
+  const kept = '1795816890000-kept01';
+  const removed = '1795816890001-drop02';
+  const worker = fixture({
+    storage: {
+      multiple_inject_queue_v1: [
+        {
+          id: kept,
+          lot: 'PRIVATE-LOT',
+          dose_tracking: 'single_use',
+          dose_reservations: [{ token: 'PRIVATE-TOKEN', review: true }]
+        }
+      ],
+      vaxlink_skipped_dose_history_v1: [{ id: removed, lot: 'PRIVATE-LOT' }]
+    }
+  });
+  const ticket = await worker.open();
+  const base = { operation: 1, ms: 0, mode: 'multiple', stage: 'grid' };
+  const archived = {
+    ...base,
+    event: 'skipped_dose',
+    action: 'remove',
+    result: 'removed',
+    scanKey: removed
+  };
+  const timeline = [
+    {
+      ...base,
+      event: 'grid_handoff',
+      row: 1,
+      step: 0,
+      result: 'assigned',
+      scanKey: kept
+    },
+    {
+      ...base,
+      event: 'grid_keep_choice',
+      row: 1,
+      alternatives: 1,
+      result: 'selected'
+    },
+    archived,
+    { ...base, event: 'hud_render', rows: 1, displayed: 1, removing: 0 },
+    {
+      ...base,
+      event: 'detail_notice_action',
+      action: 'delete',
+      result: 'submitted',
+      step: 1,
+      total: 2
+    }
+  ];
+  assert.equal((await worker.append(ticket, timeline)).success, true);
+  assert.equal(
+    (await worker.append(ticket, [{ ...archived, scanKey: 'patient-name' }]))
+      .success,
+    false
+  );
+  const log = await worker.manage('exportRecentActivity');
+  assert.equal(log.trayAtExport.rows, 1);
+  assert.equal(log.trayAtExport.review, 1);
+  assert.match(log.rows[0].scanRef, /^[0-9a-f]{16}$/);
+  assert.equal(log.trayAtExport.scans[0].scanRef, log.rows[0].scanRef);
+  assert.equal(log.trayAtExport.recentlyRemoved[0], log.rows[2].scanRef);
+  assert.notEqual(log.rows[0].scanRef, log.rows[2].scanRef);
+  assert(log.rows.every((row) => Number.isSafeInteger(row.receivedAt)));
+  assert.doesNotMatch(
+    JSON.stringify(log),
+    /kept01|drop02|PRIVATE-LOT|PRIVATE-TOKEN|patient-name/
+  );
+});
+
+test('Debug attributes committed tray changes to the worker and links their anonymous scan references', async () => {
+  const queue = 'multiple_inject_queue_v1';
+  const owner = { ...chart, documentId: 'sample-chart' };
+  const [grid, detail, verified, hud, removed, cleared] = Array.from(
+    { length: 6 },
+    (_, index) => ({
+      id: `179581689000${index}-scan${index}`,
+      lot: 'SAMPLE-LOT',
+      dose_tracking: 'single_use'
+    })
+  );
+  const reservation = {
+    token: crypto.randomUUID(),
+    tabId: owner.tab.id,
+    documentId: owner.documentId
+  };
+  for (const scan of [grid, detail]) scan.unused_dose_release = reservation;
+  verified.dose_reservations = [reservation];
+  let failWrite = false;
+  const worker = fixture({
+    storage: { [queue]: [grid, detail, verified, hud, removed, cleared] },
+    failStorageSet: (values) => failWrite && Object.hasOwn(values, queue)
+  });
+  await worker.open();
+  const initial = await worker.manage('exportRecentActivity');
+  const change = (operation, payload, sender, extra) =>
+    worker.manage(
+      'mutateQueue',
+      { storageKey: queue, operation, payload, ...extra },
+      sender
+    );
+  const archive = (scan, archiveSource) =>
+    change(
+      'remove_skipped_dose',
+      {
+        id: scan.id,
+        expectedSingleUseLot: scan.lot,
+        releaseToken: reservation.token
+      },
+      owner,
+      { archiveSource }
+    );
+  assert.equal((await archive(grid, 'invalid')).success, false);
+  assert.equal((await archive(grid, 'grid')).success, true);
+  assert.equal((await archive(detail, 'detail')).success, true);
+  assert.equal(
+    (
+      await change(
+        'consume',
+        { id: verified.id, token: reservation.token },
+        owner
+      )
+    ).success,
+    true
+  );
+  failWrite = true;
+  assert.equal((await change('remove', { id: hud.id }, owner)).success, false);
+  failWrite = false;
+  const removedRows = await Promise.all([
+    change('remove', { id: hud.id }, owner),
+    change('remove', { id: removed.id }, popup)
+  ]);
+  assert(removedRows.every(({ success }) => success));
+  assert.equal((await change('remove', { id: hud.id }, owner)).success, true);
+  assert.equal((await change('clear', {}, popup)).success, true);
+  assert.equal((await change('clear', {}, popup)).success, true);
+  assert.equal(
+    (await change('restore_skipped_dose', { id: grid.id }, popup)).success,
+    true
+  );
+  assert.equal((await change('clear', {}, owner)).success, true);
+
+  const exported = await worker.manage('exportRecentActivity');
+  const mutations = exported.rows.filter(
+    ({ event }) => event === 'tray_mutation'
+  );
+  const references = Array.from(
+    initial.trayAtExport.scans,
+    ({ scanRef }) => scanRef
+  );
+  assert.deepEqual(
+    Array.from(mutations, ({ action, source, result, scanRef }) => [
+      action,
+      source,
+      result,
+      scanRef
+    ]),
+    [
+      ['archive', 'grid', 'archived', references[0]],
+      ['archive', 'detail', 'archived', references[1]],
+      ['consume', 'verified_fill', 'removed', references[2]],
+      ['remove', 'hud', 'removed', references[3]],
+      ['remove', 'popup', 'removed', references[4]],
+      ['clear', 'popup', 'cleared', undefined],
+      ['restore', 'popup', 'restored', references[0]],
+      ['clear', 'hud', 'cleared', undefined]
+    ]
+  );
+  assert.equal(
+    new Set(mutations.map(({ operation }) => operation)).size,
+    mutations.length
+  );
+  assert.equal(exported.trayAtExport.rows, 0);
   assert.doesNotMatch(
     JSON.stringify(exported),
-    /SAMPLE-LOCK|lockedAt|captureId/
+    /SAMPLE-LOT|scan[0-5]|sample-chart/
   );
+  const forged = { ...mutations[0], operation: 1 };
+  delete forged.receivedAt;
+  delete forged.scanRef;
+  assert.equal(
+    (await worker.append(await worker.open(), [forged])).success,
+    false
+  );
+});
+
+test('Debug records visible notice changes without duplicating a category or reading its text', async () => {
+  const worker = fixture();
+  let observe;
+  const integration = createContentHarness({
+    location: new URL(chartUrl),
+    MutationObserver: class {
+      constructor(callback) {
+        observe = callback;
+      }
+      observe() {}
+    },
+    setTimeout: () => 1,
+    clearTimeout() {}
+  });
+  const { context, storageListeners } = integration;
+  const sent = [];
+  context.chrome.runtime.sendMessage = (message) => {
+    const reply = worker.sendMessage(message, chart);
+    sent.push(reply);
+    return reply;
+  };
+  context.getPanoramaMultiStepIndicatorKey = () => 'sample-detail';
+  const notice = (type, shown = true) => ({
+    getAttribute: () => type,
+    classList: { contains: () => shown },
+    get textContent() {
+      throw new Error('Debug must not read notice text');
+    }
+  });
+  const detail = { firstElementChild: null };
+  const undo = { firstElementChild: null };
+  const unclassified = { firstElementChild: null };
+  context.observeToastActivity({ children: [detail, undo, unclassified] });
+  detail.firstElementChild = notice('carry_warning');
+  observe();
+  for (const listener of storageListeners)
+    listener({ [preference]: { newValue: true } }, 'local');
+  await Promise.all(sent);
+
+  unclassified.firstElementChild = notice('SAMPLE-LOT');
+  observe();
+  detail.firstElementChild = notice('detail_lot');
+  observe();
+  detail.firstElementChild = notice('detail_lot');
+  undo.firstElementChild = notice('scan_removed');
+  observe();
+  detail.firstElementChild = notice('funding');
+  observe();
+  detail.firstElementChild = notice('funding', false);
+  observe();
+  detail.firstElementChild = null;
+  observe();
+
+  vm.runInContext('chartActivity.flush()', context);
+  await Promise.all(sent);
+  const { rows } = await worker.manage('exportRecentActivity');
+  assert.deepEqual(
+    Array.from(rows, ({ event, notice, previous, stage }) => [
+      event,
+      notice,
+      previous,
+      stage
+    ]),
+    [
+      ['notice_change', 'detail_lot', 'carry_warning', 'detail'],
+      ['notice_change', 'scan_removed', null, 'detail'],
+      ['notice_change', 'funding', 'detail_lot', 'detail'],
+      ['notice_change', null, 'funding', 'detail']
+    ]
+  );
+  const ticket = await worker.open();
+  for (const notice of ['SAMPLE-LOT', 'funding'])
+    assert.equal(
+      (
+        await worker.append(ticket, [
+          {
+            event: 'notice_change',
+            operation: 1,
+            ms: 0,
+            mode: 'multiple',
+            stage: 'detail',
+            notice,
+            previous: 'funding'
+          }
+        ])
+      ).success,
+      false
+    );
+});
+
+test('Debug accepts bounded Resume and tray actions through their supported senders', async () => {
+  const worker = fixture();
+  const ticket = await worker.open();
+  const base = { operation: 1, ms: 0, mode: 'multiple', stage: 'grid' };
+  const resume = {
+    ...base,
+    event: 'locked_resume',
+    trigger: 'automatic',
+    result: 'started',
+    count: 2
+  };
+  const use = { ...base, event: 'tray_use', source: 'hud', result: 'selected' };
+  assert.equal((await worker.append(ticket, [resume, use])).success, true);
+  assert.equal(
+    (await worker.append(ticket, [{ ...resume, trigger: 'unknown' }])).success,
+    false
+  );
+  for (const [payload, sender] of [
+    [{ result: 'selected' }, chart],
+    [{ result: 'selected' }, { ...popup, url: `${popup.url}#carry-support` }],
+    [{ result: 'unknown' }, popup],
+    [{ result: 'selected', recordId: 'FIXTURE' }, popup]
+  ]) {
+    assert.equal(
+      (await worker.manage('recordPopupTrayUse', payload, sender)).success,
+      false
+    );
+  }
+  assert.equal(
+    (await worker.manage('recordPopupTrayUse', { result: 'blocked' })).success,
+    true
+  );
+  const { rows } = await worker.manage('exportRecentActivity');
+  assert.deepEqual(
+    Array.from(rows, ({ event, result, source, stage }) => [
+      event,
+      result,
+      source,
+      stage
+    ]),
+    [
+      ['locked_resume', 'started', undefined, 'grid'],
+      ['tray_use', 'selected', 'hud', 'grid'],
+      ['tray_use', 'blocked', 'popup', 'none']
+    ]
+  );
+  await worker.manage('setRecentActivity', { enabled: false });
+  assert.equal(
+    (await worker.manage('recordPopupTrayUse', { result: 'selected' })).success,
+    true
+  );
+});
+
+test('Debug keeps readiness reasons alongside a scan-order decision and staff action', async () => {
+  const worker = fixture();
+  const ticket = await worker.open();
+  const routing = {
+    workflow: 'immunization',
+    form: 'multiple_grid',
+    chartReady: true,
+    formReady: false,
+    singleAutofill: true,
+    gridAutofill: true
+  };
+  const blocked = ['agent_control_unavailable', 'date_control_unavailable'].map(
+    (formBlockedBy) => ({ ...row(), routing: { ...routing, formBlockedBy } })
+  );
+  const detail = { operation: 2, ms: 0, mode: 'multiple', stage: 'detail' };
+  const decision = {
+    ...detail,
+    event: 'grid_detail_decision',
+    row: 2,
+    step: 1,
+    total: 2,
+    reason: 'candidate_ready',
+    waitExpired: false,
+    alias: false,
+    reordered: false,
+    lotEvidence: 'native_option',
+    funding: ''
+  };
+  const action = {
+    ...detail,
+    event: 'multiple_form_action',
+    action: 'delete',
+    result: 'step_changed',
+    step: 1,
+    total: 2
+  };
+  const batch = [
+    ...blocked,
+    decision,
+    { ...decision, scanOrder: true },
+    action,
+    { ...action, result: 'marker_declined' },
+    {
+      ...detail,
+      event: 'grid_handoff',
+      row: 2,
+      step: 1,
+      result: 'release_unconfirmed'
+    }
+  ];
+  const reply = await worker.append(ticket, batch);
+  assert.equal(reply.success, true);
+  const exported = await worker.manage('exportRecentActivity');
+  assert.equal(exported.retained, batch.length);
+  assert.equal(exported.rows[3].scanOrder, true);
+  assert.equal(exported.rows[4].result, 'step_changed');
 });
 
 test('a carry report opens Debug in the background and only the extension page can export', async () => {
@@ -141,6 +730,21 @@ test('Debug retains only the newest 3,000 rows across worker restarts', async ()
   const sessionStorage = new Map();
   const worker = fixture({ sessionStorage });
   const ticket = await worker.open();
+  const detail = {
+    event: 'detail_action',
+    operation: 2,
+    mode: 'multiple',
+    stage: 'detail',
+    ms: 0,
+    observedAt: Date.now(),
+    version: 1,
+    sequence: 1,
+    input: replayInput(),
+    action: 'fill',
+    reason: 'candidate_ready',
+    row: 1
+  };
+  assert.equal((await worker.append(ticket, [detail])).success, true);
   for (let start = 0; start < 3040; start += 32) {
     assert.equal(
       (
@@ -152,12 +756,23 @@ test('Debug retains only the newest 3,000 rows across worker restarts', async ()
       true
     );
   }
+  assert.equal(
+    (await worker.append(ticket, [{ ...detail, sequence: 2 }])).success,
+    true
+  );
   const reopened = fixture({ sessionStorage });
   const exported = await reopened.manage('exportRecentActivity');
   assert.equal(exported.retained, 3000);
-  assert.equal(exported.overwritten, 40);
-  assert.equal(exported.rows[0].ms, 40);
-  assert.equal(exported.rows.at(-1).ms, 3039);
+  assert.equal(exported.overwritten, 42);
+  assert.equal(exported.rows[0].ms, 41);
+  assert.equal(exported.rows.at(-2).ms, 3039);
+  const decisions = exported.rows.filter(
+    ({ event }) => event === 'detail_action'
+  );
+  assert.deepEqual(
+    Array.from(decisions, ({ sequence }) => sequence),
+    [2]
+  );
   assert.equal((await reopened.manage('getRecentActivity')).retained, 3000);
 });
 
@@ -187,6 +802,94 @@ test('export and disable are ordered with a delayed append, then old tickets are
     true
   );
   assert.equal((await worker.append(ticket, [row()])).stale, true);
+});
+
+test('Debug export includes popup tray observations requested before it', async () => {
+  const writing = Promise.withResolvers();
+  const wait = Promise.withResolvers();
+  const worker = fixture({
+    async beforeSessionSet() {
+      writing.resolve();
+      await wait.promise;
+    }
+  });
+  const record = (result) => worker.manage('recordPopupTrayUse', { result });
+  const before = record('selected');
+  await writing.promise;
+  const exporting = worker.manage('exportRecentActivity');
+  const after = record('blocked');
+  wait.resolve();
+
+  const results = ({ rows }) =>
+    Array.from(
+      rows.filter(({ event }) => event === 'tray_use'),
+      (row) => row.result
+    );
+  assert.equal((await before).success, true);
+  assert.deepEqual(results(await exporting), ['selected']);
+  assert.equal((await after).success, true);
+  assert.deepEqual(results(await worker.manage('exportRecentActivity')), [
+    'selected',
+    'blocked'
+  ]);
+});
+
+test('Debug exports the tray and committed removal events at the same write boundary', async () => {
+  const queue = 'multiple_inject_queue_v1';
+  const firstScan = '1795816890000-first';
+  const secondScan = '1795816890001-second';
+  const savingFirst = Promise.withResolvers();
+  const formatting = Promise.withResolvers();
+  let holdWrite = true;
+  let holdExport = true;
+  const worker = fixture({
+    storage: { [queue]: [{ id: firstScan }, { id: secondScan }] },
+    delayStorageSet(values, resume) {
+      if (!holdWrite || !Object.hasOwn(values, queue)) return false;
+      savingFirst.resolve(resume);
+      return true;
+    },
+    delayStorageGet(keys, resume) {
+      if (!holdExport || !keys?.includes('vaxlink_auto_resolve_funding_v1'))
+        return false;
+      formatting.resolve(resume);
+      return true;
+    }
+  });
+  const remove = (id) =>
+    worker.manage('mutateQueue', {
+      storageKey: queue,
+      operation: 'remove',
+      payload: { id }
+    });
+  const first = remove(firstScan);
+  const finishFirst = await savingFirst.promise;
+  const exporting = worker.manage('exportRecentActivity');
+  const second = remove(secondScan);
+  const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+  const beganDuringWrite = await Promise.race([formatting.promise, nextTurn()]);
+  holdWrite = false;
+  finishFirst();
+  const finishExport = await formatting.promise;
+  const secondWhileFormatting = await Promise.race([second, nextTurn()]);
+  holdExport = false;
+  finishExport();
+  const exported = await exporting;
+
+  assert.equal(beganDuringWrite, undefined);
+  assert.equal((await first).success, true);
+  assert.equal(secondWhileFormatting?.success, true);
+  const mutations = (output) =>
+    output.rows.filter(({ event }) => event === 'tray_mutation');
+  assert.equal(mutations(exported).length, 1);
+  assert.equal(exported.trayAtExport.rows, 1);
+  const laterExport = await worker.manage('exportRecentActivity');
+  assert.equal(laterExport.trayAtExport.rows, 0);
+  assert.equal(mutations(laterExport).length, 2);
+  assert.equal(
+    exported.trayAtExport.scans[0].scanRef,
+    mutations(laterExport)[1].scanRef
+  );
 });
 
 test('Debug storage can fail without delaying capture, and disabling preserves Local Activity', async () => {
@@ -230,7 +933,7 @@ test('Debug storage can fail without delaying capture, and disabling preserves L
   assert.equal(worker.storageData.get('inventory_scan_batch_v1').length, 2);
 });
 
-test('a missing-lot lookup and funding prompt can be retained without adding identifiers to Local Activity', async () => {
+test('barcode problems and a funding prompt stay in Debug while Local Activity stays identifier-free', async () => {
   const worker = fixture({ storage: { [preference]: false } });
   const requests = [];
   const integration = createContentHarness({
@@ -255,12 +958,16 @@ test('a missing-lot lookup and funding prompt can be retained without adding ide
     getPanoramaFormContext: () => ({ kind: 'provider_single', ready: true }),
     getPanoramaMultiStepIndicatorKey: () => '',
     getPanoramaAgentCandidates: () => ['Training vaccine'],
+    showChartCatalogueNotice() {},
     ensureToastHost() {},
     escapeToastHtml: (text) => text,
     playAudioCue() {},
     isPanoramaImmunizationPage: () => true
   });
-  vm.runInContext('toastRoutineSlot = toast;', context);
+  vm.runInContext(
+    'toastRoutineSlot = { querySelector: () => null }; toastFundingSlot = toast;',
+    context
+  );
   context.chrome.runtime.sendMessage = (message, done) => {
     if (message.action === 'checkScannerChart')
       return Promise.resolve({ success: true });
@@ -276,16 +983,27 @@ test('a missing-lot lookup and funding prompt can be retained without adding ide
     await Promise.all(requests);
   };
 
+  const malformed = ']d2(01)00012345600012(17)29SECRET';
+  const lotless = '(01)00012345600012(21)SECRET-SERIAL';
   for (const [enabled, lot] of [
     [false, 'TRAIN-OFF'],
     [true, 'TRAIN-ON']
   ]) {
     await setDebug(enabled);
+    if (enabled) {
+      for (const [raw, status] of [
+        [malformed, 'parse_error'],
+        [lotless, 'missing_lot']
+      ]) {
+        const rejected = await deliverScannerScanToChart(integration, raw);
+        assert.equal(rejected.status, status);
+      }
+    }
     const result = await deliverScannerScanToChart(
       integration,
-      `01001234567890121799123110${lot}`
+      `01001234567890121799123110${lot}\x1d21VALID-SERIAL`
     );
-    assert.equal(result.activityRecording, enabled);
+    assert.equal(result.activityRecording, enabled, result.error);
     assert.equal(result.pending, true, result.error);
     assert.match(toast.innerHTML, /Choose vaccine funding/);
     if (!enabled)
@@ -294,17 +1012,29 @@ test('a missing-lot lookup and funding prompt can be retained without adding ide
   for (const listener of windowListeners.get('pagehide')) listener();
   await Promise.all(requests);
   const exported = await worker.manage('exportRecentActivity');
+  const [badBarcode, noLookup, , missingLot, noLot, , ...funding] =
+    exported.rows;
+  assert.equal(badBarcode.reason, 'invalid_expiry');
+  assert.equal(badBarcode.inputLength, malformed.length);
+  assert.equal(badBarcode.identifiers.gtin, '00012345600012');
+  assert.equal(noLookup.result, 'not_attempted');
+  assert.equal(missingLot.reason, 'missing_lot');
+  assert.equal(missingLot.inputLength, lotless.length);
+  assert.equal(noLot.result, 'no_lot');
+  assert.doesNotMatch(JSON.stringify(exported), /SECRET/);
   assert.deepEqual(
-    Array.from(exported.rows, (row) => row.event),
+    Array.from(funding, (row) => row.event),
     ['barcode', 'nvc_lookup', 'detail_readback', 'funding_prompt', 'scan']
   );
-  assert.equal(
-    new Set(Array.from(exported.rows, (row) => row.operation)).size,
-    1
-  );
-  assert.equal(exported.rows[1].result, 'not_found');
-  assert.equal(exported.rows[2].visible, 'missing');
-  assert.match(exported.rows[0].barcode, /00123456789012.*TRAIN-ON/);
+  assert.equal(new Set(Array.from(funding, (row) => row.operation)).size, 1);
+  assert.equal(funding[1].result, 'not_found');
+  assert.equal(funding[2].visible, 'missing');
+  assert.deepEqual(structuredClone(funding[0].identifiers), {
+    gtin: '00123456789012',
+    lot: 'TRAIN-ON',
+    expiry: '12/31/2099'
+  });
+  assert.match(funding[0].barcode, /TRAIN-ON\x1d21VALID-SERIAL$/);
   await setDebug(false);
   const { data } = await worker.sendMessage({ action: 'getAnalyticsExport' });
   assert.equal(data.rollup.funding.prompts, 2);
@@ -385,15 +1115,25 @@ test('detailed Debug checks retain statuses under the byte cap and reject field 
     );
   }
   const exported = await worker.manage('exportRecentActivity');
-  const bytes = Buffer.byteLength(
-    JSON.stringify([...sessionStorage.values()][0])
-  );
+  const saved = [...sessionStorage.values()][0];
+  const bytes = Buffer.byteLength(JSON.stringify(saved));
   assert.ok(
     exported.retained < 3000,
     'the byte cap evicts rows before the count cap'
   );
   assert.equal(exported.retained + exported.overwritten, 3000);
   assert.ok(bytes <= 1024 * 1024);
+  assert.ok(
+    Buffer.byteLength(
+      JSON.stringify({
+        ...saved,
+        rows: [saved.rows[0], ...saved.rows],
+        overwritten: saved.overwritten - 1
+      })
+    ) >
+      1024 * 1024,
+    'the byte cap keeps as many rows as fit'
+  );
 });
 
 test('Debug keeps the observed routing reason when a chart has no delivery token', async () => {
@@ -404,7 +1144,12 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
       vaxlink_workflow_mode_v1: 'single',
       vaxlink_administered_datetime_autofill_v1: false,
       vaxlink_administered_time_autofill_v1: true,
-      vaxlink_grid_scan_autofill_v1: false
+      vaxlink_grid_scan_autofill_v1: false,
+      vaxlink_grid_detail_autofill_v1: null,
+      vaxlink_reason_consent_autofill_v1: false,
+      vaxlink_reason_autofill_v1: null,
+      vaxlink_consent_autofill_v1: true,
+      vaxlink_auto_resolve_funding_v1: false
     },
     tabs: [{ id: 4, active: true, url: chartUrl }],
     tabResponse: {
@@ -424,7 +1169,8 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
       }
     },
     beforeSessionSet(values) {
-      if (Object.values(values)[0].rows?.length) logged.resolve();
+      if (Object.values(values)[0].rows?.some(({ event }) => event === 'scan'))
+        logged.resolve();
     }
   });
   const result = await worker.captureScannerScan({ rawText: '(10)TRAINING' });
@@ -433,7 +1179,8 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
   worker.storageData.set('vaxlink_workflow_mode_v1', 'inventory');
   const exported = await worker.manage('exportRecentActivity');
   assert.equal(exported.build.fingerprint, 'training-build');
-  const routes = JSON.parse(JSON.stringify(exported.rows[0].routing));
+  const scan = exported.rows.find(({ event }) => event === 'scan');
+  const routes = structuredClone(scan?.routing);
   assert.deepEqual(routes, {
     workflow: 'immunization',
     form: 'unknown',
@@ -444,13 +1191,17 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
     gridAutofill: false
   });
   assert.equal(exported.settingsAtExport.workflow, 'inventory');
-  assert.equal(
-    exported.settingsAtExport.autofill.multipleImmunizationsGrid,
-    false
-  );
-  assert.equal(exported.settingsAtExport.autofill.administrationDate, false);
-  assert.equal(exported.settingsAtExport.autofill.administrationTime, true);
-  assert.doesNotMatch(JSON.stringify(exported.rows), /TRAINING|ehealthontario/);
+  assert.deepEqual(structuredClone(exported.settingsAtExport.autofill), {
+    singleImmunization: true,
+    multipleImmunizationsGrid: false,
+    multipleImmunizationsDetails: true,
+    administrationDate: false,
+    administrationTime: true,
+    routineReason: false,
+    consentObtained: true,
+    autoResolveFunding: false
+  });
+  assert.doesNotMatch(JSON.stringify(scan), /TRAINING|ehealthontario/);
 });
 
 test('an expired scan on the Multiple grid is traced before chart entry', async () => {
@@ -464,7 +1215,8 @@ test('an expired scan on the Multiple grid is traced before chart entry', async 
       formContext: { kind: 'multiple_grid', ready: true }
     },
     beforeSessionSet(values) {
-      if (Object.values(values)[0].rows?.length) logged.resolve();
+      if (Object.values(values)[0].rows?.some(({ event }) => event === 'stop'))
+        logged.resolve();
     }
   });
   const result = await worker.captureScannerScan({
@@ -473,8 +1225,16 @@ test('an expired scan on the Multiple grid is traced before chart entry', async 
   assert.equal(result.response?.status, 'expired');
   await logged.promise;
   const { rows } = await worker.manage('exportRecentActivity');
-  assert.equal(rows[0].routing.form, 'multiple_grid');
-  assert.equal(rows[1].reason, 'expired');
-  assert.equal(rows[1].mode, 'multiple');
-  assert.equal(rows[1].stage, 'none');
+  assert.equal(
+    rows.find(({ event }) => event === 'scan').routing.form,
+    'multiple_grid'
+  );
+  assert.equal(
+    rows.find(({ event }) => event === 'nvc_lookup').result,
+    'skipped_expired'
+  );
+  const stop = rows.find(({ event }) => event === 'stop');
+  assert.equal(stop.reason, 'expired');
+  assert.equal(stop.mode, 'multiple');
+  assert.equal(stop.stage, 'none');
 });

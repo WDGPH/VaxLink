@@ -128,3 +128,40 @@ release commits used for versioned manuals. When an older stable tag is
 corrected or deleted, run **Notify documentation hub** on `main`, then review the
 hub's release-lock PR and build. Keep historical manuals tied to their release
 sources. The first release with a MkDocs manual was `v1.1.2`.
+
+## Checking a chart change
+
+Run `npm ci` and `npm test` from the repository root. For changes to Multiple Immunizations, also run:
+
+```bash
+npx playwright-core install chromium
+npm run test:browser
+```
+
+The browser checks load the extension in fresh profiles. Popup checks cover scanner setup, moving and restoring scans, Local Activity and Debug downloads, and exporting Inventory while a save is in progress. Chart checks use local pages on the Training address. They exercise Single Agent selection, repeated Multiple scans, a wrong default Lot, Delete, replacement controls and leaving the chart. The worker receives sample barcode text and workstation state. For physical scanner acceptance and reconciling a record saved in Panorama, see `docs/scanner-acceptance.md`.
+
+To check a packaged build, extract the Alpha ZIP and set `VAXLINK_EXTENSION_DIR` to the folder containing its manifest before running `npm run test:browser`. Extension CI runs this check against the Alpha ZIP it produces.
+
+See `docs/architecture.md` to locate the chart, session, tray, and Debug code for each step.
+
+## Replaying a Multiple detail visit
+
+From a local checkout, open `scripts/detail-replay/index.html` in a browser. Choose the JSON downloaded from **Settings → Troubleshooting** and select the visit. Each observation shows the choice the installed build made. The viewer runs this checkout's decision code on the recorded facts and highlights the first difference in action, reason or visit row. Visit rows are numbered in the order of the populated grid at Enter Details and keep their numbers through a reorder or Delete. Expand **Decision inputs** to see which facts were available.
+
+Follow the results as well as the choices. A submitted fill can still be interrupted. A verified fill describes the chart readback. A committed archive confirms the worker moved that scan to Recent Scans. Staff confirm a saved immunization in Panorama.
+
+To check the same export from a terminal, run:
+
+```sh
+node scripts/replay-detail.js "path/to/debug.json"
+```
+
+Pass a visit number to limit the report. Add an observation number to print a small JSON fixture with its validated input and recorded choice. For example, if the report shows visit 1000017 and observation 12:
+
+```sh
+node scripts/replay-detail.js "path/to/debug.json" 1000017 12
+```
+
+Save the printed JSON under `apps/extension-tests/detail-cases/` with a name that describes the case. Review `expected` and set it to the clinically intended action, reason and row. The recorded choice used to populate it can be the bug being fixed. Run `node --test apps/extension-tests/detail-replay.test.js` to check every saved case against `chooseNextDetailAction`. The cases also run in `npm test`. Keep the original export outside the repository.
+
+The report covers the observations retained at export. It marks missing, unreadable and unsupported observations as gaps. Earlier exports may have no replayable visits. A difference describes what this checkout would decide at that point. Only a browser run can show what Panorama would display after that different action.

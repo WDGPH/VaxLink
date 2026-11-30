@@ -23,14 +23,14 @@ VaxLink looks up product barcodes on the workstation. Privacy teams can trace wh
 
 ## Get started
 
-First test VaxLink in the Panorama training environment using synthetic training
+First test VaxLink in the Panorama training environment using fictional training
 records. After installing or updating the extension, reload the training page
 and open an immunization record. Check single forms, the Multiple Immunizations
 grid and detail step, Inventory, and how held scans appear after unlock.
 
 [Staff scanner guide](scanner-quick-guide.md) · [Workstation setup](workstation-setup.md)
 
-In Settings, **Debug mode** keeps troubleshooting details for the current
+In Settings, **Troubleshooting** keeps details for the current
 browser session. It starts on in packaged Alpha and off in production and
 development unless you save a different choice. Turning it off clears the
 details. Local Activity counts are separate.

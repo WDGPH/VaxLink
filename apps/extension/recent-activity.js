@@ -3,370 +3,17 @@
   const debugEnabled = (value) =>
     value ?? chrome.runtime.getManifest().name === 'VaxLink Alpha';
   const sessionKey = 'vaxlink_recent_activity_v1';
-  const operationRange = 1000000;
+  const {
+    detailReplayVersion,
+    operationRange,
+    validEvent,
+    validScanKey,
+    trayUseResult,
+    noticeType
+  } = globalThis.VaxLinkDebugFields;
   const maxRows = 3000;
   const maxBytes = 1024 * 1024;
   const maxBatch = 32;
-  const choices =
-    (...values) =>
-    (value) =>
-      values.includes(value);
-  const integer = (min, max) => (value) =>
-    Number.isSafeInteger(value) && value >= min && value <= max;
-  const outcome = choices('match', 'mismatch', 'not_requested', 'not_checked');
-  const deferredFieldNames = ['date', 'time', 'reason', 'consent'];
-  const deferredOutcome = choices(
-    'match',
-    'mismatch',
-    'not_requested',
-    'missing',
-    'disabled'
-  );
-  const deferredFields = (fields) =>
-    fields &&
-    Object.keys(fields).length === deferredFieldNames.length &&
-    deferredFieldNames.every(
-      (key) => Object.hasOwn(fields, key) && deferredOutcome(fields[key])
-    );
-  const funding = choices(
-    '',
-    'SHOW_ALL',
-    'PUBLICLY_FUNDED',
-    'NON_PUBLICLY_FUNDED'
-  );
-  const validBarcode = (value) =>
-    typeof value === 'string' &&
-    value.length <= 128 &&
-    (/^(?:01\d{14}|17\d{6}|10[!-~]|21[!-~])[!-~\x1d]*$/.test(value) ||
-      globalThis.VaxLinkGS1Parser.isRetailBarcode(value));
-  const catalogueVersion = (value) =>
-    value === null ||
-    (typeof value === 'string' &&
-      /^\d+(?:\.\d+)*$/.test(value) &&
-      value.length <= 32);
-  const wake = choices(
-    'initial',
-    'timer',
-    'fallback',
-    'dom',
-    'stability',
-    'late'
-  );
-  const details = {
-    scan: { decision: choices('accepted', 'held', 'workflow_mismatch') },
-    lock_observed: {},
-    locked_capture: { result: choices('held', 'tray', 'save_failed') },
-    lock_summary: {
-      held: integer(0, 250),
-      inventory: integer(0, 100000),
-      interrupted: choices(true, false)
-    },
-    locked_resume: {
-      result: choices(
-        'assigned',
-        'chart_changed',
-        'no_grid_rows',
-        'resume_unavailable',
-        'missing_lot',
-        'parse_error',
-        'expired',
-        'unknown_agent',
-        'fill_stopped',
-        'error'
-      ),
-      count: integer(0, 250)
-    },
-    barcode: {
-      result: choices('parsed', 'malformed', 'missing_lot'),
-      barcode: (value) => value === '' || validBarcode(value)
-    },
-    nvc_lookup: {
-      result: choices(
-        'found',
-        'not_found',
-        'incomplete',
-        'initializing',
-        'unavailable',
-        'no_lot'
-      ),
-      catalogueVersion
-    },
-    options: {
-      target: choices(true, false),
-      count: integer(0, 100000),
-      funding,
-      control: choices('select', 'panel', 'missing'),
-      site: choices('training', 'production')
-    },
-    lot_miss: { funding: choices('PUBLICLY_FUNDED', 'NON_PUBLICLY_FUNDED') },
-    lot_cleanup: { result: choices('empty', 'cleared', 'review') },
-    funding_comparison: { outcome: choices('single', 'both', 'unmatched') },
-    funding_prompt: { reason: choices('manual', 'both', 'other') },
-    funding_choice: {
-      funding: choices('PUBLICLY_FUNDED', 'NON_PUBLICLY_FUNDED')
-    },
-    grid_handoff: {
-      row: integer(1, 100000),
-      step: integer(0, 100000),
-      result: choices(
-        'date_missing',
-        'detail_disabled',
-        'assigned',
-        'superseded',
-        'route_changed',
-        'context_changed',
-        'row_replaced',
-        'row_changed',
-        'duplicate_agent',
-        'enter_details',
-        'row_missing',
-        'detail_timeout',
-        'manual_use',
-        'skipped',
-        'detail_identity_unmatched',
-        'detail_fields_loading',
-        'detail_agent_unmatched',
-        'detail_unassigned',
-        'detail_date_unmatched',
-        'detail_lot_unconfirmed',
-        'detail_not_ready',
-        'detail_matched',
-        'grid_blurred',
-        'window_blur',
-        'tab_hidden',
-        'pagehide',
-        'popstate',
-        'hashchange',
-        'workflow_changed',
-        'grid_cancel',
-        'grid_close',
-        'grid_reset',
-        'chart_inactive',
-        'chart_url_changed',
-        'grid_form_changed',
-        'grid_returned',
-        'single_form_opened',
-        'detail_step_reversed',
-        'unexpected_step_total',
-        'detail_form_changed'
-      )
-    },
-    grid_click: {
-      result: choices(
-        'accepted',
-        'no_assignments',
-        'button_outside_form',
-        'chart_inactive',
-        'grid_not_open',
-        'no_matching_rows'
-      )
-    },
-    grid_detail_decision: {
-      row: integer(0, 100000),
-      step: integer(1, 100000),
-      total: integer(1, 100000),
-      reason: choices(
-        'candidate_ready',
-        'detail_not_ready',
-        'detail_fields_loading',
-        'detail_agent_unmatched',
-        'duplicate_agent',
-        'detail_unassigned',
-        'detail_date_unmatched',
-        'detail_lot_unconfirmed'
-      ),
-      waitExpired: choices(true, false),
-      alias: choices(true, false),
-      reordered: choices(true, false),
-      lotEvidence: choices(
-        'not_checked',
-        'not_required',
-        'selected',
-        'native_option',
-        'panel_option',
-        'blank_final',
-        'missing',
-        'conflicting_selection',
-        'disabled',
-        'refreshing',
-        'native_no_match',
-        'panel_unlinked',
-        'panel_hidden',
-        'panel_unavailable',
-        'panel_no_match'
-      ),
-      funding
-    },
-    grid_takeover: {
-      row: integer(0, 100000),
-      step: integer(1, 100000),
-      total: integer(1, 100000),
-      trigger: choices('staff_input', 'tray_use'),
-      reservation: choices(
-        'no_matching_assignment',
-        'not_reserved',
-        'released',
-        'unconfirmed'
-      )
-    },
-    detail_position: { step: integer(1, 9999), total: integer(1, 9999) },
-    detail_readback: {
-      funding,
-      native: choices('missing', 'blank', 'requested', 'other'),
-      visible: choices('missing', 'blank', 'requested', 'other'),
-      time: choices('missing', 'blank', 'partial', 'complete'),
-      changed: (names) =>
-        Array.isArray(names) &&
-        names.length <= 6 &&
-        new Set(names).size === names.length &&
-        names.every(
-          choices('lot', 'reason', 'label', 'time', 'date', 'consent')
-        )
-    },
-    ajax_complete: { source: choices('funding', 'lot', 'consent', 'unknown') },
-    late_readback: {
-      delay: choices(1500, 3500),
-      result: choices(
-        'still_populated',
-        'restored',
-        'needs_review',
-        'detail_changed',
-        'product_changed',
-        'route_unavailable',
-        'expired',
-        'busy',
-        'error'
-      )
-    },
-    check: {
-      wake,
-      agent: outcome,
-      lot: outcome,
-      trade: outcome,
-      deferred: outcome
-    },
-    stop: {
-      reason: choices(
-        'settled',
-        'deadline',
-        'takeover',
-        'context',
-        'replaced',
-        'route_unavailable',
-        'funding',
-        'funding_exhausted',
-        'lot_not_matched',
-        'different_lot_selected',
-        'expired',
-        'error'
-      )
-    }
-  };
-  const common = {
-    operation: integer(1, operationRange - 1),
-    ms: integer(0, 24 * 60 * 60 * 1000),
-    mode: choices('single', 'multiple', 'inventory'),
-    stage: choices('grid', 'detail', 'none')
-  };
-  const scanRouting = {
-    workflow: choices('immunization', 'inventory'),
-    form: choices(
-      null,
-      'unknown',
-      'provider_single',
-      'non_provider_single',
-      'multiple_grid',
-      'multiple_detail'
-    ),
-    formBlockedBy: choices(
-      null,
-      'form_missing_or_ambiguous',
-      'conflicting_controls',
-      'detail_controls_not_visible',
-      'conflicting_titles',
-      'unrecognized_title',
-      'controls_unavailable',
-      'panorama_busy',
-      'no_grid_rows',
-      'already_has_vaccine'
-    ),
-    chartReady: choices(true, false),
-    formReady: choices(true, false),
-    singleAutofill: choices(true, false),
-    gridAutofill: choices(true, false)
-  };
-
-  function validEvent(row) {
-    if (
-      !row ||
-      typeof row.event !== 'string' ||
-      !Object.hasOwn(details, row.event)
-    )
-      return false;
-    if (
-      row.event === 'barcode' &&
-      row.result === 'malformed' &&
-      row.barcode !== ''
-    )
-      return false;
-    const fields = { ...common, ...details[row.event] };
-    if (row.event === 'scan' && Object.hasOwn(row, 'routing')) {
-      fields.routing = (routing) =>
-        routing &&
-        Object.keys(routing).length === Object.keys(scanRouting).length &&
-        Object.entries(scanRouting).every(
-          ([key, valid]) => Object.hasOwn(routing, key) && valid(routing[key])
-        );
-    }
-    if (
-      row.event === 'check' &&
-      row.stage === 'detail' &&
-      Object.hasOwn(row, 'deferredCheck')
-    )
-      fields.deferredCheck = (check) =>
-        check &&
-        Object.keys(check).length === 2 &&
-        Object.hasOwn(check, 'before') &&
-        deferredFields(check.before) &&
-        Object.hasOwn(check, 'after') &&
-        deferredFields(check.after);
-    if (row.event === 'stop' && Object.hasOwn(row, 'repeatedChecks'))
-      fields.repeatedChecks = integer(1, 100000);
-    if (
-      row.event === 'stop' &&
-      row.reason === 'deadline' &&
-      Object.hasOwn(row, 'lastDeferredFields')
-    ) {
-      fields.lastDeferredFields = (names) =>
-        Array.isArray(names) &&
-        names.length > 0 &&
-        names.length <= deferredFieldNames.length &&
-        new Set(names).size === names.length &&
-        names.every((name) => deferredFieldNames.includes(name));
-    }
-    return (
-      Object.keys(row).length === Object.keys(fields).length + 1 &&
-      Object.entries(fields).every(
-        ([key, valid]) => Object.hasOwn(row, key) && valid(row[key])
-      )
-    );
-  }
-
-  function scannedBarcode(value) {
-    const barcode = globalThis.VaxLinkGS1Parser.normalizeGS1BarcodeText(value);
-    return validBarcode(barcode) ? barcode : '';
-  }
-
-  function lookupResult(lookup) {
-    if (lookup && !lookup.error) return 'found';
-    if (
-      ['not_found', 'incomplete', 'initializing'].includes(
-        lookup?.errorCategory
-      )
-    )
-      return lookup.errorCategory;
-    return 'unavailable';
-  }
 
   function buildDetails() {
     const manifest = chrome.runtime.getManifest();
@@ -378,13 +25,37 @@
     };
   }
 
+  function trayBalance(rows) {
+    const balance = { rows: rows.length, reservations: 0, review: 0 };
+    for (const row of rows) {
+      const doses = Array.isArray(row?.dose_reservations)
+        ? row.dose_reservations
+        : [];
+      balance.reservations += doses.length;
+      balance.review += doses.filter((dose) => dose?.review === true).length;
+    }
+    return balance;
+  }
+
+  async function scanRef(token, id) {
+    if (!token || !validScanKey(id)) return null;
+    const bytes = new TextEncoder().encode(token + ':' + id);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return Array.from(digest.subarray(0, 8), (v) =>
+      v.toString(16).padStart(2, '0')
+    ).join('');
+  }
+
   function createRecorder(
     getLocal,
     setLocal,
-    getSettingsAtExport = async () => null
+    getSettingsAtExport = async () => null,
+    captureTrayForExport = async (enqueueExport) =>
+      enqueueExport(async () => null)
   ) {
     const session = chrome.storage.session;
     let queue = Promise.resolve();
+    let trayCapture = null;
     const empty = () => ({
       token: crypto.randomUUID(),
       nextSource: 1,
@@ -409,8 +80,15 @@
       return result;
     }
 
+    function afterTrayCapture(work) {
+      // Preserve request order across export, preference changes and chart
+      // batches. A tray writer can enqueue its own event during capture.
+      const enqueue = () => serialize(work);
+      return trayCapture ? trayCapture.then(enqueue, enqueue) : enqueue();
+    }
+
     function open() {
-      return serialize(async () => {
+      return afterTrayCapture(async () => {
         if (!(await enabled())) return {};
         const state = (await load()) ?? empty();
         const source = state.nextSource++;
@@ -423,42 +101,69 @@
       if (
         typeof token !== 'string' ||
         token.length !== 36 ||
-        !integer(
-          1,
-          Math.floor(Number.MAX_SAFE_INTEGER / operationRange) - 1
-        )(source) ||
+        !Number.isSafeInteger(source) ||
+        source < 1 ||
+        source >= Math.floor(Number.MAX_SAFE_INTEGER / operationRange) ||
         !Array.isArray(rows) ||
         rows.length === 0 ||
         rows.length > maxBatch ||
-        !rows.every(validEvent)
+        !rows.every((row) => validEvent(row))
       )
         return Promise.resolve({ success: false });
 
-      return serialize(async () => {
+      return afterTrayCapture(async () => {
         const state = (await enabled()) ? await load() : null;
         if (token !== state?.token || source >= state.nextSource)
           return { success: false, stale: true };
-        const appended = rows.map((row) => ({
+        return appendRows(state, source, rows);
+      });
+    }
+
+    async function appendRows(state, source, rows) {
+      const receivedAt = Date.now();
+      const appended = await Promise.all(
+        rows.map(async ({ scanKey, ...row }) => ({
           ...row,
-          operation: source * operationRange + row.operation
-        }));
-        state.rows.push(...appended);
-        const excess = Math.max(0, state.rows.length - maxRows);
-        state.rows.splice(0, excess);
-        state.overwritten += excess;
-        while (
-          new TextEncoder().encode(JSON.stringify(state)).length > maxBytes
-        ) {
-          state.rows.shift();
-          state.overwritten += 1;
-        }
-        await save(state);
-        return { success: true };
+          receivedAt,
+          operation: source * operationRange + row.operation,
+          ...(scanKey && { scanRef: await scanRef(state.token, scanKey) })
+        }))
+      );
+      state.rows.push(...appended);
+      const excess = Math.max(0, state.rows.length - maxRows);
+      state.rows.splice(0, excess);
+      state.overwritten += excess;
+      const encoder = new TextEncoder();
+      let bytes = encoder.encode(JSON.stringify(state)).length;
+      let evicted = 0;
+      while (bytes > maxBytes && evicted < state.rows.length) {
+        bytes -= encoder.encode(JSON.stringify(state.rows[evicted])).length;
+        if (++evicted < state.rows.length) bytes -= 1; // The following comma.
+        const previous = state.overwritten++;
+        bytes += String(state.overwritten).length - String(previous).length;
+      }
+      state.rows.splice(0, evicted);
+      await save(state);
+      return { success: true };
+    }
+
+    function recordWorker(row, ...related) {
+      const rows = [row, ...related];
+      if (!rows.every((entry) => validEvent(entry, true)))
+        return Promise.resolve({ success: false });
+      // Committed tray changes must reach the writer before the tray snapshot.
+      // Other observations wait for any export already taking that snapshot.
+      const enqueue =
+        row.event === 'tray_mutation' ? serialize : afterTrayCapture;
+      return enqueue(async () => {
+        if (!(await enabled())) return { success: false };
+        const state = (await load()) ?? empty();
+        return appendRows(state, state.nextSource++, rows);
       });
     }
 
     function manage(action, nextEnabled) {
-      return serialize(async () => {
+      const manageRequest = async (getTrayAtExport) => {
         const wasEnabled = await enabled();
         if (action === 'setRecentActivity' && nextEnabled !== wasEnabled) {
           if (nextEnabled) await save(empty());
@@ -478,16 +183,32 @@
         return action === 'exportRecentActivity'
           ? {
               ...status,
-              format: 3,
+              format: 4,
               build: buildDetails(),
               settingsAtExport: await getSettingsAtExport().catch(() => null),
+              trayAtExport: await getTrayAtExport((id) =>
+                scanRef(state?.token, id)
+              ).catch(() => null),
               rows: state?.rows ?? []
             }
           : status;
+      };
+      if (action !== 'exportRecentActivity')
+        return afterTrayCapture(manageRequest);
+
+      let exporting;
+      const capturing = captureTrayForExport((getTrayAtExport) => {
+        exporting = serialize(() => manageRequest(getTrayAtExport));
       });
+      trayCapture = capturing;
+      return capturing
+        .finally(() => {
+          if (trayCapture === capturing) trayCapture = null;
+        })
+        .then(() => exporting);
     }
 
-    return { open, append, manage };
+    return { open, append, recordWorker, manage };
   }
 
   function createChartRecorder() {
@@ -557,6 +278,9 @@
 
     return {
       flush,
+      isRecording() {
+        return !!recording;
+      },
       begin(mode, stage) {
         if (!recording || recording.operation >= operationRange - 1)
           return null;
@@ -571,6 +295,32 @@
       },
       isCurrent(trace) {
         return !!trace && trace.recording === recording;
+      },
+      recordDetailAction(trace, input, decision, outcome) {
+        if (!trace || trace.recording !== recording) return;
+        const { action, reason, row } = decision ?? {};
+        const result = {
+          input,
+          action,
+          reason,
+          ...(row !== undefined && { row }),
+          ...(outcome !== undefined && { outcome })
+        };
+        const sequence = (trace.detailSequence ?? 0) + 1;
+        trace.detailSequence = sequence;
+        const fields = { version: detailReplayVersion, sequence };
+        if (globalThis.VaxLinkDetailFields.validRecordedAction(result)) {
+          this.record(trace, 'detail_action', {
+            ...fields,
+            ...result,
+            input: JSON.parse(JSON.stringify(input))
+          });
+        } else {
+          this.record(trace, 'detail_action_gap', {
+            ...fields,
+            reason: 'input_unavailable'
+          });
+        }
       },
       record(trace, event, fields) {
         if (!trace || trace.recording !== recording) return;
@@ -600,6 +350,7 @@
         if (pending.length === maxBatch) pending.shift();
         pending.push({
           event,
+          observedAt: Date.now(),
           operation: trace.operation,
           ms: Math.max(0, Math.round(performance.now() - trace.started)),
           mode: trace.mode,
@@ -614,11 +365,12 @@
   }
 
   globalThis.VaxLinkRecentActivity = {
+    validScanKey,
+    trayBalance,
     preferenceKey,
     sessionKey,
-    scannedBarcode,
-    lookupResult,
-    catalogueVersion,
+    trayUseResult,
+    noticeType,
     createRecorder,
     createChartRecorder
   };

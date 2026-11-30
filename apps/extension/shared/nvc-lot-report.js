@@ -3,6 +3,26 @@
   const cc = 'innovation@wdgpublichealth.ca';
   const project = 'https://github.com/WDGPH/VaxLink';
 
+  function showCatalogueMiss(data) {
+    return (
+      data?.lookup_error_category === 'not_found' &&
+      data.catalogue_notice_dismissed !== true
+    );
+  }
+
+  function heldCatalogueMiss(scan, barcode) {
+    if (!barcode?.lot || !Object.hasOwn(scan, 'missing_catalogue_version'))
+      return null;
+    return {
+      lot: barcode.lot,
+      gtin: barcode.gtin,
+      barcode_expiry: barcode.expiry,
+      lookup_error_category: 'not_found',
+      nvc_catalogue_version: scan.missing_catalogue_version,
+      catalogue_notice_dismissed: scan.catalogue_notice_dismissed
+    };
+  }
+
   function hasCatalogueMatch(data) {
     return (
       !!data &&
@@ -31,11 +51,7 @@
     data,
     { panorama = false, training = false, bothFundingCategories = false } = {}
   ) {
-    if (
-      panorama
-        ? !hasCatalogueMatch(data)
-        : data?.lookup_error_category !== 'not_found'
-    )
+    if (panorama ? !hasCatalogueMatch(data) : !showCatalogueMiss(data))
       return '';
 
     const lot = String(data.lot || '').trim();
@@ -86,5 +102,10 @@
     return `mailto:${panorama ? '' : recipient}?cc=${encodeURIComponent(cc)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   }
 
-  globalThis.VaxLinkNvcLotReport = { hasCatalogueMatch, makeDraft };
+  globalThis.VaxLinkNvcLotReport = {
+    hasCatalogueMatch,
+    showCatalogueMiss,
+    heldCatalogueMiss,
+    makeDraft
+  };
 })();

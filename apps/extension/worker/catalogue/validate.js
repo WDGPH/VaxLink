@@ -1,0 +1,83 @@
+function validateBundleShape(data) {
+  if (
+    !data ||
+    data.resourceType !== 'Bundle' ||
+    data.type !== 'collection' ||
+    !Array.isArray(data.entry) ||
+    data.entry.length < 2
+  )
+    return false;
+  const isObject = (value) =>
+    value && typeof value === 'object' && !Array.isArray(value);
+  const validObjectArray = (value) =>
+    value === undefined || (Array.isArray(value) && value.every(isObject));
+  const validCoding = (value) =>
+    value === undefined || (isObject(value) && validObjectArray(value.coding));
+  const validConceptField = (item) =>
+    validCoding(item.valueCodeableConcept) &&
+    (item.valueCoding === undefined || isObject(item.valueCoding));
+  if (
+    !data.entry.every(
+      (entry) =>
+        entry &&
+        isObject(entry.resource) &&
+        typeof entry.resource.resourceType === 'string'
+    )
+  )
+    return false;
+  const resources = data.entry.map((entry) => entry.resource);
+  const validConcepts = (concepts) =>
+    !concepts ||
+    (Array.isArray(concepts) &&
+      concepts.every(
+        (concept) =>
+          isObject(concept) &&
+          typeof concept.code === 'string' &&
+          validObjectArray(concept.extension) &&
+          validObjectArray(concept.property) &&
+          validObjectArray(concept.designation) &&
+          (concept.extension || []).every(validConceptField) &&
+          (concept.property || []).every(validConceptField)
+      ));
+  const usedResources = resources.filter(
+    (resource) =>
+      resource.id === 'Tradename' ||
+      resource.id === 'nvc-vaccine-lot-id' ||
+      /tradename|lotagentmapping/i.test(
+        [resource.id, resource.name, resource.title, resource.url].join(' ')
+      )
+  );
+  if (
+    !usedResources.every(
+      (resource) =>
+        validConcepts(resource.concept) &&
+        (!resource.compose?.include ||
+          (Array.isArray(resource.compose.include) &&
+            resource.compose.include.every(
+              (item) => item && validConcepts(item.concept)
+            ))) &&
+        validConcepts(resource.expansion?.contains)
+    )
+  )
+    return false;
+  return (
+    resources.some(
+      (resource) =>
+        resource.resourceType === 'CodeSystem' &&
+        resource.id === 'nvc-vaccine-lot-id' &&
+        Array.isArray(resource.concept) &&
+        resource.concept.some(
+          (concept) => typeof concept?.code === 'string' && concept.code
+        )
+    ) &&
+    resources.some(
+      (resource) =>
+        resource.resourceType === 'ValueSet' &&
+        resource.id === 'Tradename' &&
+        (resource.compose?.include?.some(
+          (item) => Array.isArray(item.concept) && item.concept.length > 0
+        ) ||
+          resource.expansion?.contains?.length > 0)
+    )
+  );
+}

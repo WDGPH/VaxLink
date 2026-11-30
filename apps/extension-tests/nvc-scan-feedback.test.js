@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
+import { buildLegacyQueueRecord } from '../extension/queue-record.js';
 import {
   createBackgroundHarness,
   createContentHarness,
@@ -174,10 +175,55 @@ test('a fast expiry result cannot sound before the preceding live scan', async (
   assert.deepEqual(feedback, ['works', 'expired']);
 });
 
-test('failed chart fill still shows the NVC failure and retains barcode fields', async () => {
-  for (const error of [
-    'NVC catalogue is unavailable',
-    'Lot not found in the NVC catalogue'
+test('inventory keeps catalogue expiry separate from barcode expiry', async () => {
+  const expiry = '2099-12-31T00:00:00Z';
+  const bundle = makeTestNvcBundle();
+  bundle.entry[1].resource.concept[0].property.push({
+    code: 'expiryDate',
+    valueDateTime: expiry
+  });
+  const harness = createBackgroundHarness(bundle, {
+    storage: { vaxlink_workflow_mode_v1: 'inventory' }
+  });
+
+  await capture(harness, '10TESTLOT');
+  const [record] = harness.storageData.get('inventory_scan_batch_v1');
+  assert.equal(record.tradename, 'Test vaccine');
+  assert.equal(record.barcode_expiry, '');
+  assert.equal(record.nvc_lot_expiry, expiry);
+  assert.equal(record.inventory_expiry, expiry);
+  assert.equal(record.expiry_source, 'nvc');
+  assert.equal(record.remaining_doses, null);
+
+  const popupRecord = buildLegacyQueueRecord({
+    lot: 'TESTLOT',
+    nvc_lot_expiry: expiry,
+    remaining_doses: 0
+  });
+  assert.equal(popupRecord.barcode_expiry, '');
+  assert.equal(popupRecord.inventory_expiry, expiry);
+  assert.equal(popupRecord.expiry_source, 'nvc');
+  assert.equal(popupRecord.remaining_doses, 0);
+});
+
+test('chart fill retains barcode fields on lookup failure and normalizes a catalogue fallback', async () => {
+  const barcode = '01001234567890121799123110TRAININGLOT';
+  for (const { raw, lookup, expectedExpiry } of [
+    {
+      raw: barcode,
+      lookup: { error: 'NVC catalogue is unavailable' },
+      expectedExpiry: '12/31/2099'
+    },
+    {
+      raw: barcode,
+      lookup: { error: 'Lot not found in the NVC catalogue' },
+      expectedExpiry: '12/31/2099'
+    },
+    {
+      raw: '010012345678901210TRAININGLOT',
+      lookup: { tradename: 'Test vaccine', lot_expiry: '12/31/2099' },
+      expectedExpiry: '2099-12-31'
+    }
   ]) {
     const chart = createContentHarness();
     const { context, storageReads } = chart;
@@ -201,19 +247,22 @@ test('failed chart fill still shows the NVC failure and retains barcode fields',
     });
     context.chrome.runtime.sendMessage = (request, done) => {
       const response =
-        request.action === 'lookupVaccineInfo' ? { error } : { success: true };
+        request.action === 'lookupVaccineInfo' ? lookup : { success: true };
       if (done) done(response);
       return Promise.resolve(response);
     };
-    const result = await deliverScannerScanToChart(
-      chart,
-      '01001234567890121799123110TRAININGLOT'
-    );
+    const result = await deliverScannerScanToChart(chart, raw);
     assert.equal(result.success, false);
     assert.equal(fillPayload.lot, 'TRAININGLOT');
     assert.equal(fillPayload.gtin, '00123456789012');
-    assert.ok(fillPayload.expiry);
-    assert.equal(notices[0].lookup_error, error);
+    assert.equal(fillPayload.expiry, expectedExpiry);
+    if (lookup.error) {
+      assert.equal(notices[0].lookup_error, lookup.error);
+    } else {
+      assert.equal(fillPayload.tradename, 'Test vaccine');
+      assert.equal(fillPayload.barcode_expiry, '');
+      assert.equal(fillPayload.nvc_lot_expiry, '12/31/2099');
+    }
   }
 });
 
@@ -221,19 +270,31 @@ test('terminal feedback names the fields or catalogue to review and counts rende
   const { context } = createContentHarness();
   const routine = { innerHTML: '' };
   const warning = { innerHTML: '', querySelector: () => null };
+  const carry = { innerHTML: '', querySelector: () => null };
+  const catalogueButton = {};
+  const catalogue = {
+    innerHTML: '',
+    querySelector: () => catalogueButton,
+    replaceChildren() {
+      this.innerHTML = '';
+    }
+  };
   const events = [];
+  const durations = [];
   Object.assign(context, {
     routine,
     warning,
+    carry,
+    catalogue,
     ensureToastHost() {},
     escapeToastHtml: (text) => text,
-    setTimeout: () => 0,
+    setTimeout: (_callback, ms) => durations.push(ms),
     clearTimeout() {},
     playAudioCue() {},
     logAnalyticsEvent: (event) => events.push(event)
   });
   vm.runInContext(
-    'toastRoutineSlot = routine; toastWarningSlot = warning;',
+    'toastRoutineSlot = routine; toastWarningSlot = warning; toastCarrySlot = carry; toastCatalogueSlot = catalogue;',
     context
   );
   context.showVaxlinkToast({
@@ -242,29 +303,43 @@ test('terminal feedback names the fields or catalogue to review and counts rende
   });
   assert.match(
     routine.innerHTML,
-    /Check the administration time and Consent for Service/
+    /Check the administration time and Consent for Service Override\/Bypass Reason/
   );
+  assert.deepEqual(durations, [20000]);
   context.location.hostname = 'trpanoramadhir.prod.ehealthontario.ca';
-  context.showVaxlinkToast({
+  const missingLot = {
     _fillFeedback: 'lot_not_matched',
     _lotNeedsReview: true,
     lot: 'TRAIN&LOT',
     lookup_error_category: 'not_found'
-  });
+  };
+  context.showChartCatalogueNotice(missingLot, 'tray-miss');
+  assert.deepEqual(durations, [20000], 'catalogue warnings have no timer');
+  context.showVaxlinkToast(missingLot);
   assert.match(routine.innerHTML, /Lot not found in Panorama training/);
-  assert.match(routine.innerHTML, /Check the Agent and Lot on the chart/);
+  assert.match(routine.innerHTML, /Check the Agent and Lot in Vaccine Details/);
+  assert.doesNotMatch(routine.innerHTML, /mailto:|National Vaccine Catalogue/);
   assert.match(
-    routine.innerHTML,
+    catalogue.innerHTML,
     /missing from the National Vaccine Catalogue/
   );
   assert.doesNotMatch(routine.innerHTML, /Resolution Coordinator/);
-  const draft = () =>
+  const draft = (slot = routine) =>
     new URL(
-      routine.innerHTML
-        .match(/href="(mailto:[^"]+)"/)[1]
-        .replaceAll('&amp;', '&')
+      slot.innerHTML.match(/href="(mailto:[^"]+)"/)[1].replaceAll('&amp;', '&')
     );
-  assert.equal(draft().pathname, 'NVC-CNV@phac-aspc.gc.ca');
+  assert.equal(draft(catalogue).pathname, 'NVC-CNV@phac-aspc.gc.ca');
+  assert.match(catalogue.innerHTML, /verify the vaccine on the package/i);
+  const catalogueNotice = catalogue.innerHTML;
+  context.showVaxlinkToast({ _gridAdded: true });
+  assert.equal(durations.at(-1), 10000);
+  assert.equal(catalogue.innerHTML, catalogueNotice);
+  context.updateChartCatalogueNotice({
+    multiple_inject_queue_v1: {
+      newValue: [{ id: 'tray-miss', catalogue_notice_dismissed: true }]
+    }
+  });
+  assert.equal(catalogue.innerHTML, '');
   const catalogueMatch = {
     lot: 'TRAIN&LOT',
     tradename: 'Training vaccine',
@@ -276,6 +351,7 @@ test('terminal feedback names the fields or catalogue to review and counts rende
       ? 'trpanoramadhir.prod.ehealthontario.ca'
       : 'panorama.prod.ehealthontario.ca';
     for (const multiple of [true, false]) {
+      const slot = multiple ? carry : routine;
       context.showVaxlinkToast({
         ...catalogueMatch,
         _vaxlinkOwner: {
@@ -285,18 +361,27 @@ test('terminal feedback names the fields or catalogue to review and counts rende
         _doseKept: multiple
       });
       assert.match(
-        routine.innerHTML,
-        /vl-toast-title">Lot found in NVC\. No match in Panorama lookup\./
+        slot.innerHTML,
+        /vl-toast-title">Lot not found in (Panorama training|either funding category)/
       );
-      assert.equal(routine.innerHTML.includes('Panorama training'), training);
-      assert.equal(routine.innerHTML.includes('Draft email to PRC'), !training);
-      assert.equal(routine.innerHTML.includes('mailto:'), !training);
-      assert.equal(routine.innerHTML.includes('delete this entry'), multiple);
-      assert.equal(routine.innerHTML.includes('Dose kept in tray'), multiple);
+      assert.equal(slot.innerHTML.includes('Panorama training'), training);
+      assert.equal(
+        slot.innerHTML.includes('Draft email to Panorama support'),
+        !training
+      );
+      assert.equal(slot.innerHTML.includes('mailto:'), !training);
+      assert.equal(
+        slot.innerHTML.includes('choose Delete in Panorama'),
+        multiple
+      );
+      assert.equal(
+        slot.innerHTML.includes('Dose is still in the Immunization tray.'),
+        multiple
+      );
       if (!training) {
-        assert.equal(draft().pathname, '');
+        assert.equal(draft(slot).pathname, '');
         assert.equal(
-          draft().searchParams.get('cc'),
+          draft(slot).searchParams.get('cc'),
           'innovation@wdgpublichealth.ca'
         );
       }
@@ -318,4 +403,23 @@ test('terminal feedback names the fields or catalogue to review and counts rende
   context.showVaxlinkToast({ expiry_flag: 'expiring_soon' });
   assert.match(warning.innerHTML, /Expired vaccine/);
   assert.deepEqual(events, ['expiry_notice_shown', 'expiry_notice_shown']);
+
+  const routineBefore = routine.innerHTML;
+  const carried = { _vaxlinkOwner: { gridDetail: {} } };
+  context.showVaxlinkToast({ ...carried, tradename: 'Carried vaccine' });
+  assert.equal(routine.innerHTML, routineBefore);
+  context.showVaxlinkToast({
+    ...carried,
+    lookup_error: 'Catalogue unavailable'
+  });
+  assert.match(routine.innerHTML, /Catalogue unavailable/);
+  context.showVaxlinkToast({ ...carried, expiry_flag: 'expiring_soon' });
+  assert.match(routine.innerHTML, /vl-toast expiring/);
+  for (const duplicate of [true, false]) {
+    context.showVaxlinkToast({
+      lot: 'SAMPLE-LOT',
+      _duplicateIgnored: duplicate
+    });
+    assert.equal(routine.innerHTML.match(/SAMPLE-LOT/g)?.length, 1);
+  }
 });

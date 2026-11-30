@@ -1,9 +1,6 @@
 import './scanner-daemon-protocol.js';
 
 export const {
-  SCANNER_DAEMON_ENABLED_KEY,
-  SCANNER_STATUS_SNAPSHOT_KEY,
-  SCANNER_DAEMON_OFFSCREEN_PATH,
   SCANNER_DAEMON_TARGET,
   SCANNER_DAEMON_BACKGROUND_TARGET,
   LIVE_SSI_PROFILE_ID,
@@ -14,13 +11,12 @@ export const {
   SCANNER_STATUS_STATES,
   normalizeScannerPortInfo,
   createScannerStatusSnapshot,
-  normalizeScannerStatusSnapshot,
-  buildDefaultScannerStatus
+  normalizeScannerStatusSnapshot
 } = globalThis.VaxLinkScannerDaemon;
 
 const RECONNECT_DELAYS_MS = [0, 1000, 3000, 10000, 30000, 60000];
 
-export function isScannerConnected(status) {
+function isScannerConnected(status) {
   const snapshot = normalizeScannerStatusSnapshot(status);
   return (
     snapshot.state === SCANNER_STATUS_STATES.CONNECTED && !snapshot.testing
@@ -47,7 +43,7 @@ export function getScannerConnectionLabel(status, source = 'live') {
   return 'Disconnected';
 }
 
-export function shouldShowScannerWorkflowBanner(status) {
+function shouldShowScannerWorkflowBanner(status) {
   return !isScannerConnected(status);
 }
 
@@ -109,7 +105,7 @@ export function selectGrantedPort(
   };
 }
 
-export function normalizeScannerErrorMessage(error) {
+function normalizeScannerErrorMessage(error) {
   if (!error) return '';
   if (typeof error === 'string') return error.trim();
   return String(error.message || error.name || error).trim();

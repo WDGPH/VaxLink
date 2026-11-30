@@ -7,6 +7,10 @@ on:
       - 'apps/extension/**'
       - 'apps/extension-tests/**'
       - 'scripts/package-extension.sh'
+      - 'scripts/check-source-size.js'
+      - 'scripts/replay-detail.js'
+      - 'scripts/detail-replay/**'
+      - 'package-lock.json'
       - 'scripts/fetch-nvc.sh'
       - 'package.json'
       - '.github/workflows/extension-ci.yml'
@@ -18,6 +22,10 @@ on:
       - 'apps/extension/**'
       - 'apps/extension-tests/**'
       - 'scripts/package-extension.sh'
+      - 'scripts/check-source-size.js'
+      - 'scripts/replay-detail.js'
+      - 'scripts/detail-replay/**'
+      - 'package-lock.json'
       - 'scripts/fetch-nvc.sh'
       - 'package.json'
       - '.github/workflows/extension-ci.yml'
@@ -38,19 +46,18 @@ jobs:
 
       - name: Syntax-check extension sources
         run: |
-          for f in apps/extension/*.js; do
-            node --check "$f"
-          done
+          find apps/extension -name '*.js' -print0 | xargs -0 -n 1 node --check
+          node scripts/check-source-size.js
 
-      # Best-effort: the NVC-dependent suites (clinic catalogue/workflow, HB
-      # lots) skip gracefully when the bundle is absent, but run with full
-      # coverage when the PHAC endpoint is reachable.
+      # The catalogue scan suite exercises every published lot when the bundle is available.
       - name: Fetch NVC bundle (best effort)
         continue-on-error: true
         run: ./scripts/fetch-nvc.sh
 
       - name: Run tests
-        run: npm test
+        run: |
+          npm ci
+          npm test
 
       - name: Package channel ZIPs
         run: |
@@ -59,6 +66,12 @@ jobs:
           if [[ "$(node -p "require('./package.json').version")" != *-* ]]; then
             ./scripts/package-extension.sh prod
           fi
+
+      - name: Check packaged Alpha in Chromium
+        run: |
+          unzip -q dist/vaxlink-alpha-*.zip -d "$RUNNER_TEMP/vaxlink-alpha"
+          npx playwright-core install --with-deps chromium
+          VAXLINK_EXTENSION_DIR="$RUNNER_TEMP/vaxlink-alpha" npm run test:browser
 
       - name: Upload packaged extension zips
         uses: actions/upload-artifact@v6

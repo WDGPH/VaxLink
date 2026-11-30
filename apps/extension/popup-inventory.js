@@ -3,15 +3,22 @@ import './shared/tray-doses.js';
 import { buildLegacyQueueRecord } from './queue-record.js';
 import { getExpiryStatus, parseDateToLocal } from './popup-parser.js';
 import { escapeHtml } from './popup-ui.js';
+import {
+  downloadTextFile,
+  getLocalStorage,
+  sendRuntimeMessage
+} from './popup/browser.js';
 
 export const MULTIPLE_INJECT_QUEUE_KEY = 'multiple_inject_queue_v1';
 export const INVENTORY_BATCH_KEY = 'inventory_scan_batch_v1';
 
 const {
   getTrayRemainingDoses,
+  trayDoseNeedsReview,
   getTrayDoseFields,
   canPinTrayDose,
-  defaultChartDose
+  defaultChartDose,
+  positiveDoseCount
 } = globalThis.VaxLinkTrayDoses;
 
 const CSV_COLUMNS = [
@@ -44,50 +51,6 @@ const CSV_COLUMNS = [
   'raw_barcode'
 ];
 
-function normalizeDoseCount(value, fallback = null) {
-  if (value === null || value === undefined || value === '') {
-    return fallback;
-  }
-  const parsed = Number.parseInt(String(value).trim(), 10);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    return fallback;
-  }
-  return parsed;
-}
-
-function getLocalStorage(keys) {
-  return new Promise((resolve, reject) => {
-    chrome.storage.local.get(keys, (result) => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-        return;
-      }
-      resolve(result);
-    });
-  });
-}
-
-function mutateQueue(storageKey, operation, payload = {}) {
-  return new Promise((resolve, reject) => {
-    chrome.runtime.sendMessage(
-      { action: 'mutateQueue', storageKey, operation, payload },
-      (response) => {
-        if (chrome.runtime.lastError || !response?.success) {
-          reject(
-            new Error(
-              chrome.runtime.lastError?.message ||
-                response?.error ||
-                'Tray update failed'
-            )
-          );
-        } else {
-          resolve(response);
-        }
-      }
-    );
-  });
-}
-
 export class ScanQueueManager {
   constructor({
     storageKey,
@@ -99,10 +62,6 @@ export class ScanQueueManager {
     exportButton = null,
     onUseRecord = null,
     onNotice = () => {},
-    showUseAction = false,
-    useButtonLabel = 'Use for Chart',
-    emptySummary = 'No saved scans yet.',
-    emptyMessage = 'No saved scans yet.',
     exportFilenamePrefix = 'vaxlink-queue'
   }) {
     this.storageKey = storageKey;
@@ -113,11 +72,7 @@ export class ScanQueueManager {
     this.onCount = onCount;
     this.exportButton = exportButton;
     this.onUseRecord = typeof onUseRecord === 'function' ? onUseRecord : null;
-    this.showUseAction = !!showUseAction;
     this.onNotice = onNotice;
-    this.useButtonLabel = useButtonLabel;
-    this.emptySummary = emptySummary;
-    this.emptyMessage = emptyMessage;
     this.exportFilenamePrefix = exportFilenamePrefix;
     this.rows = [];
     this.selectedIds = new Set();
@@ -146,9 +101,16 @@ export class ScanQueueManager {
     this.render();
   }
 
-  async mutate(operation, payload) {
+  async mutate(operation, payload = {}) {
     const revision = this.rowRevision;
-    const result = await mutateQueue(this.storageKey, operation, payload);
+    const result = await sendRuntimeMessage({
+      action: 'mutateQueue',
+      storageKey: this.storageKey,
+      operation,
+      payload
+    });
+    if (!result?.success)
+      throw new Error(result?.error || 'Tray update failed');
     // A later capture can already be visible when a mutation reply arrives.
     if (revision === this.rowRevision) this.setRows(result.rows);
     return result;
@@ -192,12 +154,6 @@ export class ScanQueueManager {
     await this.mutateRows('remove', { id });
   }
 
-  async updateById(id, patch) {
-    const targetId = String(id || '');
-    if (!targetId || !patch || typeof patch !== 'object') return null;
-    return this.mutateRows('update', { id: targetId, patch });
-  }
-
   async setDoseCounts(
     id,
     value,
@@ -215,25 +171,6 @@ export class ScanQueueManager {
     return this.mutateRows('setDoseCount', { id, quantity, expected });
   }
 
-  async consumeById(id) {
-    const targetId = String(id || '');
-    if (!targetId) {
-      return null;
-    }
-    if (!this.getById(targetId)) {
-      return null;
-    }
-
-    const result = await this.mutateRows('consume', { id: targetId });
-    const removed = !this.getById(targetId);
-
-    if (removed && this.activeUseId === targetId) {
-      this.activeUseId = '';
-      this.render();
-    }
-    return result;
-  }
-
   get count() {
     return this.rows.length;
   }
@@ -243,35 +180,7 @@ export class ScanQueueManager {
   }
 
   exportCsv() {
-    if (!this.rows.length) {
-      return null;
-    }
-
-    const csvRows = [
-      CSV_COLUMNS.join(','),
-      ...this.rows.map((row, index) =>
-        CSV_COLUMNS.map((column) => {
-          if (column === 'scan_index') {
-            return csvEscape(index + 1);
-          }
-          return csvEscape(row[column]);
-        }).join(',')
-      )
-    ];
-
-    const blob = new Blob([csvRows.join('\r\n')], {
-      type: 'text/csv;charset=utf-8'
-    });
-    const url = URL.createObjectURL(blob);
-    const filename = `${this.exportFilenamePrefix}-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return filename;
+    return downloadScanCsv(this.rows, this.exportFilenamePrefix);
   }
 
   render() {
@@ -290,10 +199,9 @@ export class ScanQueueManager {
     }
     if (!this.rows.length) {
       this.summaryEl.hidden = false;
-      this.summaryEl.textContent = this.emptySummary;
-      this.listEl.innerHTML = this.emptyMessage
-        ? `<div class="inventory-empty">${escapeHtml(this.emptyMessage)}</div>`
-        : '';
+      this.summaryEl.textContent =
+        'Scan a vaccine barcode or choose Add to tray.';
+      this.listEl.innerHTML = '';
       this.updateControls();
       return;
     }
@@ -308,8 +216,7 @@ export class ScanQueueManager {
           buildQueueItemMarkup(row, index, {
             isActive: row.id && row.id === this.activeUseId,
             selected: this.selectedIds.has(row.id),
-            showUseAction: this.showUseAction,
-            useButtonLabel: this.useButtonLabel
+            showUseAction: Boolean(this.onUseRecord)
           })
         )
         .join('');
@@ -321,8 +228,23 @@ export class ScanQueueManager {
         );
       });
     });
+    for (const button of this.listEl.querySelectorAll(
+      '[data-dismiss-catalogue-id]'
+    )) {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await this.mutateRows('dismiss_catalogue_notice', {
+            id: button.dataset.dismissCatalogueId
+          });
+        } catch (error) {
+          button.disabled = false;
+          this.onNotice(error.message);
+        }
+      });
+    }
 
-    if (this.showUseAction && this.onUseRecord) {
+    if (this.onUseRecord) {
       this.listEl.querySelectorAll('[data-use-id]').forEach((button) => {
         button.addEventListener('click', async () => {
           const id = button.getAttribute('data-use-id');
@@ -453,14 +375,12 @@ export class ScanQueueManager {
 
 export function buildQueueRecord(data, rawBarcode, { chartDose = false } = {}) {
   if (chartDose) data = defaultChartDose(data);
+  const totalDoses = positiveDoseCount(data.total_doses);
   return buildLegacyQueueRecord(
     {
       ...data,
-      total_doses: normalizeDoseCount(data.total_doses, null),
-      remaining_doses: normalizeDoseCount(
-        data.remaining_doses,
-        normalizeDoseCount(data.total_doses, null)
-      )
+      total_doses: totalDoses,
+      remaining_doses: positiveDoseCount(data.remaining_doses) ?? totalDoses
     },
     rawBarcode
   );
@@ -499,15 +419,21 @@ function buildQueueItemMarkup(row, index, options) {
       .join(' · ')
   );
   const id = escapeHtml(row.id || '');
-  const reportUrl = globalThis.VaxLinkNvcLotReport.makeDraft(row);
-  const lookupMessage = reportUrl
-    ? 'Lot missing from the catalogue'
-    : row.lookup_error;
+  const { showCatalogueMiss, makeDraft } = globalThis.VaxLinkNvcLotReport;
+  const catalogueMiss = showCatalogueMiss(row);
+  const reportUrl = makeDraft(row);
+  const lookupMessage = catalogueMiss
+    ? 'Lot missing from the National Vaccine Catalogue'
+    : row.lookup_error_category === 'not_found'
+      ? ''
+      : row.lookup_error;
   const held =
     Array.isArray(row.dose_reservations) && row.dose_reservations.length > 0;
   const useActionMarkup =
-    options.showUseAction && !globalThis.VaxLinkExpiryDate.blocksChartUse(row)
-      ? `<button class="inventory-use" type="button" data-use-id="${id}" aria-label="Use ${title}, lot ${lot}, for chart">${escapeHtml(options.useButtonLabel)}</button>`
+    options.showUseAction &&
+    !trayDoseNeedsReview(row) &&
+    !globalThis.VaxLinkExpiryDate.blocksChartUse(row)
+      ? `<button class="inventory-use" type="button" data-use-id="${id}" aria-label="Use ${title}, lot ${lot}, for chart">Use</button>`
       : '';
   const pinned = row.dose_tracking === 'retained';
   const quantity = getTrayRemainingDoses(row) ?? '';
@@ -532,11 +458,11 @@ function buildQueueItemMarkup(row, index, options) {
       <div class="inventory-item-actions">
         ${useActionMarkup}
         ${pinMarkup}
-        <button class="tray-tool tray-remove" type="button" data-remove-id="${id}" aria-label="Remove ${title}, lot ${lot}" title="Remove">×</button>
+        ${held ? '' : `<button class="tray-tool tray-remove" type="button" data-remove-id="${id}" aria-label="Remove ${title}, lot ${lot}" title="Remove">×</button>`}
       </div>
       ${row.reference_only ? '<div class="inventory-lot-report">Reference only</div>' : ''}
       ${held ? `<div class="inventory-lot-report">${row.dose_reservations.some((dose) => dose.review) ? 'Check original chart' : 'Reserved on chart'}</div>` : ''}
-      ${lookupMessage ? `<div class="inventory-lot-report"><span>${escapeHtml(lookupMessage)}</span>${reportUrl ? `<a href="${escapeHtml(reportUrl)}">Email lot report</a>` : ''}</div>` : ''}
+      ${lookupMessage ? `<div class="inventory-lot-report"><span>${escapeHtml(lookupMessage)}</span>${reportUrl ? `<a href="${escapeHtml(reportUrl)}">Draft catalogue report</a>` : ''}${catalogueMiss && id ? `<button type="button" data-dismiss-catalogue-id="${id}" aria-label="Dismiss catalogue notice for lot ${lot}">Dismiss</button>` : ''}</div>` : ''}
     </div>
   `;
 }
@@ -546,6 +472,21 @@ function formatInventoryTimestamp(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString();
+}
+
+export function downloadScanCsv(rows, filenamePrefix) {
+  if (!rows.length) return null;
+  const csvRows = [
+    CSV_COLUMNS.join(','),
+    ...rows.map((row, index) =>
+      CSV_COLUMNS.map((column) =>
+        csvEscape(column === 'scan_index' ? index + 1 : row[column])
+      ).join(',')
+    )
+  ];
+  const filename = `${filenamePrefix}-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
+  downloadTextFile(filename, csvRows.join('\r\n'), 'text/csv;charset=utf-8');
+  return filename;
 }
 
 function csvEscape(value) {

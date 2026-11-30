@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 
 import {
   createBackgroundHarness,
+  createContentHarness,
   makeTestNvcBundle
 } from './helpers/clinic-sim.js';
 
@@ -17,32 +17,6 @@ const PANORAMA_HOSTS = [
   'panorama.prod.ehealthontario.ca',
   TRAINING_HOST
 ];
-
-// Evaluate the actual runtime predicates, not a copy of their matching logic.
-function loadPredicate(file, name, globals = {}) {
-  const source = readFileSync(new URL(file, extension), 'utf8');
-  const definition = source.match(
-    new RegExp(`^function ${name}\\([^]*?^}`, 'm')
-  );
-  assert.ok(definition, `Missing runtime predicate: ${name}`);
-  return vm.runInNewContext(`(${definition[0]})`, { URL, ...globals });
-}
-
-const supportsChart = loadPredicate('background.js', 'isSupportedChartUrl');
-
-function pagePredicates(url, { iframe = false } = {}) {
-  const window = { location: new URL(url) };
-  window.self = window;
-  window.top = iframe ? {} : window;
-  return {
-    handsFree: loadPredicate('content.js', 'isHandsFreeSupportedPage', {
-      window
-    })(),
-    panoramaHud: loadPredicate('content.js', 'isPanoramaRecordImmsPage', {
-      window
-    })()
-  };
-}
 
 test('manifest limits page integration to Panorama immunization entry paths', () => {
   const manifest = JSON.parse(
@@ -68,7 +42,7 @@ test('manifest limits page integration to Panorama immunization entry paths', ()
   }
 });
 
-test('runtime gates recognize supported URLs and preserve the hands-free frame boundary', () => {
+test('chart entry checks recognize supported URLs and preserve the hands-free frame boundary', () => {
   // Expected columns: scanner routing, hands-free, Panorama HUD.
   const cases = [
     ...PANORAMA_HOSTS.flatMap((host) =>
@@ -97,14 +71,68 @@ test('runtime gates recognize supported URLs and preserve the hands-free frame b
       'http://clinic.inputhealth.com/chart'
     ].map((url) => [url, [false, false, false]])
   ];
+  const { context } = createContentHarness();
   for (const [url, expected, iframe = false] of cases) {
-    const { handsFree, panoramaHud } = pagePredicates(url, { iframe });
+    context.location.href = url;
+    context.window.top = iframe ? {} : context.window;
     assert.deepEqual(
-      [supportsChart(url), handsFree, panoramaHud],
+      [
+        context.isSupportedChartUrl(url),
+        context.isHandsFreeSupportedPage(),
+        context.isPanoramaRecordImmsPage()
+      ],
       expected,
       `${url} (iframe=${iframe})`
     );
   }
+});
+
+test('keyboard and clipboard activity on a training chart does not route a scan', () => {
+  const { context, documentListeners, storageReads, windowListeners } =
+    createContentHarness({ location: new URL(TRAINING_URL) });
+  context.initHandsFreeScanner();
+  storageReads
+    .find(({ keys }) => keys.includes('vaxlink_workflow_mode_v1'))
+    .callback({});
+
+  const form = { contains: (node) => node?.form === form };
+  const field = {
+    form,
+    tagName: 'INPUT',
+    type: 'text',
+    value: '',
+    closest: (selector) => (selector.startsWith('input') ? field : null)
+  };
+  context.document.activeElement = field;
+  context.getPanoramaAutofillForm = () => form;
+  const messages = [];
+  const consumed = [];
+  context.chrome.runtime.sendMessage = (message) => messages.push(message);
+  const deliver = (type, details) => {
+    const event = {
+      type,
+      target: field,
+      isTrusted: true,
+      preventDefault: () => consumed.push(type),
+      stopPropagation: () => consumed.push(type),
+      stopImmediatePropagation: () => consumed.push(type),
+      ...details
+    };
+    for (const listeners of [windowListeners, documentListeners])
+      for (const listener of listeners.get(type) || []) listener(event);
+  };
+
+  const barcode = '010001234567890510SAMPLE';
+  for (const key of barcode) {
+    deliver('keydown', { key });
+    field.value += key;
+    deliver('input', { data: key });
+  }
+  for (const key of ['Tab', 'Enter']) deliver('keydown', { key });
+  deliver('paste', { clipboardData: { getData: () => barcode } });
+
+  assert.deepEqual(consumed, []);
+  assert.deepEqual(messages, []);
 });
 
 test('background routes a Single scan to the active training chart', async () => {

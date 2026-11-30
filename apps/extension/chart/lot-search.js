@@ -1,0 +1,235 @@
+function readLotSearchOptions(lot, widget, currentFunding) {
+  const list = readPanoramaLotList();
+  const selectedFunding = isExplicitPanoramaFundingValue(currentFunding)
+    ? currentFunding
+    : undefined;
+  return {
+    count: list?.rows.length ?? 0,
+    target:
+      list?.rows.some(({ text }) =>
+        panoramaLotLabelMatches(text, lot, selectedFunding)
+      ) === true,
+    funding:
+      selectedFunding || (currentFunding === 'SHOW_ALL' ? 'SHOW_ALL' : ''),
+    control: !list
+      ? 'missing'
+      : list.control === widget?.select
+        ? 'select'
+        : 'panel',
+    site:
+      location.hostname === PANORAMA_TRAINING_HOST ? 'training' : 'production'
+  };
+}
+
+function recordLotSearchEnd(data, unreadable) {
+  const trace = data._vaxlinkOwner.activity;
+  if (!chartActivity?.isCurrent(trace)) return;
+  const { target, ...list } = readLotSearchOptions(
+    data.lot,
+    getPanoramaLotWidget(),
+    getPanoramaFundedRadioValue()
+  );
+  chartActivity.record(trace, 'lot_search_end', {
+    ...list,
+    result: unreadable
+      ? 'unreadable'
+      : target
+        ? 'target_listed'
+        : 'target_absent'
+  });
+}
+
+function canRescueMirroredLotMenu(widget, lot) {
+  const { root, select, panel } = widget || {};
+  if (
+    !root?.isConnected ||
+    !select?.isConnected ||
+    !panel?.isConnected ||
+    select.disabled ||
+    select.value ||
+    getPanoramaNonemptyLotLabel(widget.label?.textContent)
+  )
+    return false;
+  const filter = document.getElementById(`${widget.id}_filter`);
+  if (!panel.contains(filter) || filter.disabled || filter.value) return false;
+
+  const options = Array.from(select.options);
+  const items = panoramaLotPanelItems(panel);
+  return (
+    options.length > 1 &&
+    options[0].value === '' &&
+    options.length === items.length &&
+    options.every((option, index) => {
+      const item = items[index];
+      const text = option.text.trim();
+      return (
+        text === item.textContent.trim() &&
+        !option.disabled &&
+        !item.classList.contains('ui-state-disabled') &&
+        !item.classList.contains('ui-helper-hidden') &&
+        item.getAttribute('aria-disabled') !== 'true' &&
+        (index === 0 ||
+          (text === panoramaLotPanelItemText(item) &&
+            !panoramaLotLabelMatches(text, lot)))
+      );
+    })
+  );
+}
+
+function hasPreparedLotSearch(widget, data) {
+  const filter = data._vaxlinkOwner.lotSearchFilter;
+  return (
+    filter?.isConnected &&
+    widget?.panel?.contains(filter) &&
+    filter.value === String(data.lot) &&
+    isVisible(widget.panel)
+  );
+}
+
+function readUsableLotList(data) {
+  const widget = getPanoramaLotWidget();
+  const list = readPanoramaLotList(widget);
+  if (
+    !list?.rows.some(
+      ({ disabled, text }) => !disabled && getPanoramaNonemptyLotLabel(text)
+    ) ||
+    (list.control === widget?.panel && !isVisible(list.control))
+  )
+    return null;
+  return {
+    ...list,
+    funding: getPanoramaFundedRadioValue(),
+    selection: getPanoramaDisplayedLot(widget),
+    panel: hasPreparedLotSearch(widget, data)
+      ? readPanoramaLotList(widget, true)
+      : null
+  };
+}
+
+function sameUsableLotList(before, after) {
+  return (
+    !!before &&
+    !!after &&
+    before.funding === after.funding &&
+    before.selection === after.selection &&
+    samePanoramaLotList(before, after) &&
+    samePanoramaLotList(before.panel, after.panel)
+  );
+}
+
+function warnAboutInterruptedLotSearch(data) {
+  const owner = data._vaxlinkOwner;
+  if (
+    !String(data.lot || '').trim() ||
+    !owner.filledAgent ||
+    owner.initialAgent ||
+    !isPanoramaAutofillCurrent(data)
+  )
+    return;
+
+  const widget = getPanoramaLotWidget();
+  const differentLot = [
+    getPanoramaNonemptyLotLabel(widget?.label?.textContent),
+    getPanoramaDisplayedLot(widget)
+  ].find((lot) => lot && !panoramaLotLabelMatches(lot, data.lot));
+  if (
+    !differentLot &&
+    panoramaLotLabelMatches(readAgreedNativeLot(widget), data.lot)
+  )
+    return;
+
+  showVaxlinkToast({
+    _entryWarning: differentLot
+      ? `Panorama has a different Lot (${differentLot}). The scan needs lot ${data.lot}. VaxLink could not confirm the active chart. Clear the different Lot on the original chart before saving.`
+      : `VaxLink could not confirm the active chart before verifying lot ${data.lot}. Check the original chart. If Panorama selected a different Lot, clear it before saving.`
+  });
+}
+
+function finishLotMiss(data, stop, stopUnverified, unreadable = false) {
+  const trace = data._vaxlinkOwner.activity;
+  recordLotSearchEnd(data, unreadable);
+  if (
+    !unreadable &&
+    !getPanoramaLotFundingChoices(getPanoramaLotWidget(), data.lot).length
+  )
+    recordFundingComparison(data, 'unmatched');
+  const owner = data._vaxlinkOwner;
+  const choice = data._fundedRadioChoice;
+  if (choice && !unreadable) {
+    owner.fundingBucketsChecked.add(choice);
+    chartActivity?.record(trace, 'lot_miss', { funding: choice });
+  }
+  const tryOther =
+    !unreadable &&
+    choice &&
+    owner.fundingBucketsChecked.size < PANORAMA_FUNDING_CHOICES.length;
+  closePanoramaLotSearch(data);
+  if (!isPanoramaAutofillCurrent(data)) {
+    stopUnverified();
+    return;
+  }
+  const cleanup = cleanUpPanoramaLotMiss(data, !tryOther);
+  const reason = unreadable
+    ? 'deadline'
+    : tryOther
+      ? 'funding'
+      : choice
+        ? 'funding_exhausted'
+        : 'lot_not_matched';
+  stop(null);
+  if (typeof cleanup === 'string') report(cleanup);
+  else void cleanup.then(report, () => report('review'));
+
+  function report(cleanup) {
+    chartActivity?.record(trace, 'lot_cleanup', { result: cleanup });
+    if (!isPanoramaAutofillCurrent(data)) {
+      stopUnverified();
+      return;
+    }
+    chartActivity?.record(trace, 'stop', { reason });
+    const feedback = {
+      ...data,
+      _lotNeedsReview: cleanup === 'review',
+      _lotCleanup: cleanup
+    };
+    if (tryOther) {
+      showVaxlinkToast({ ...feedback, _fundingChoiceRequired: 'other' });
+      return;
+    }
+    recordDeferredAutofillResult(data, false);
+    if (
+      !unreadable &&
+      owner.kind === 'multiple_detail' &&
+      owner.trayDose?.reserved &&
+      lotMissLeftSelectionAlone(owner, cleanup, data.lot)
+    ) {
+      owner.lotMissNotice = true;
+      void releaseDetailDoseForDelete(owner, trace).then((released) => {
+        if (
+          panoramaAutofillOwner === owner &&
+          owner.form === getPanoramaAutofillForm() &&
+          owner.step === getPanoramaMultiStepIndicatorKey({ visibleOnly: true })
+        )
+          showVaxlinkToast({
+            ...feedback,
+            _fillFeedback: reason,
+            _doseKept: released === true,
+            _doseNeedsReview: released !== true
+          });
+      });
+      return;
+    }
+    const doseNeedsReview =
+      !unreadable &&
+      owner.kind === 'multiple_detail' &&
+      owner.trayDose?.reserved &&
+      owner.writeAttempted === true;
+    owner.lotMissNotice = !!doseNeedsReview;
+    showVaxlinkToast({
+      ...feedback,
+      _fillFeedback: reason,
+      _doseNeedsReview: doseNeedsReview
+    });
+    stopUnverified();
+  }
+}
