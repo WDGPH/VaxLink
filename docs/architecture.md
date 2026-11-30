@@ -108,6 +108,8 @@ With **Autofill vaccine details after Enter Details** enabled, the grid holds th
 
 **Following Next and Delete.** Both stop the outgoing fill. Panorama may move to `#topPageAnchor` while replacing the table. VaxLink recognizes that navigation on the original active form, then checks the replacement controls, position, dose identity and worker route. The notice's Delete button rechecks the current detail and native button before submitting. The last Delete may return to the overview.
 
+If Panorama replaces the Lot and Site controls and marks Site as required on the same step, VaxLink keeps the other doses reserved while staff correct Site. A fresh Next click on that form starts the next handoff. Debug records the last detail's **Finish** click separately from **Next**.
+
 **Removing a scan.** Once Panorama confirms Delete, the worker checks the exact scan and release token before archiving an unused single-use dose. An identified scan released after clearing a wrong default can use the same proof as a Lot miss. An uncertain write needs review. Staff can restore an archived scan through Undo or Recent Scans. On the grid, staff can keep one repeated Agent or all rows. VaxLink checks worker archive support first, then confirms each grid clear and tray archive before moving to the next row. The HUD shows which removals are pending.
 
 ### User controls: popup

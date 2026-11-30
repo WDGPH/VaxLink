@@ -7,6 +7,13 @@ function currentGridDetailStep() {
   return { step, total };
 }
 
+function gridDetailSiteControl(form) {
+  const sites = form.querySelectorAll(
+    '[id$="createImms_siteSelOne:iTermSelectOneMenu"]'
+  );
+  return sites.length === 1 ? sites[0] : null;
+}
+
 function markGridDetailNavigation(button, action) {
   const form = getPanoramaAutofillForm();
   const { step, total } = currentGridDetailStep();
@@ -38,6 +45,7 @@ function markGridDetailNavigation(button, action) {
     (pending &&
       !pending.resolved &&
       (pending.history || pending.before !== before)) ||
+    (pending?.siteRejected && pending.form !== form) ||
     (pending?.resolved &&
       (pending.after !== before || pending.confirmedForm !== form)) ||
     (form !== session.form && (!form.id || form.id !== session.form.id)) ||
@@ -91,6 +99,7 @@ function markGridDetailNavigation(button, action) {
         ? `${session.url}#topPageAnchor`
         : null,
     surface: gridDetailLotSurface(form),
+    submittedSite: deleting ? null : gridDetailSiteControl(form),
     before,
     after:
       action === 'next'
@@ -312,7 +321,11 @@ function adoptGridDetailAnchor(session, form, position) {
 
 function keepGridCarryForDetailHistory(session, type, event) {
   const navigation = session.navigation;
-  if (performance.now() >= navigation.until || !isPanoramaChartActive())
+  if (
+    navigation.siteRejected ||
+    performance.now() >= navigation.until ||
+    !isPanoramaChartActive()
+  )
     return false;
   const form = getPanoramaAutofillForm();
   const position = getPanoramaMultiStepIndicatorKey({ visibleOnly: true });

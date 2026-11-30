@@ -3,11 +3,15 @@
 const form = 'recordImmsForm';
 const section = form + ':immsDetails_dataTable';
 const fields = section + ':immsDetails_Factory:';
+const maintainDetails = fields + 'maintainDetails';
 const grid = fields + 'historicalfactoryTable:';
 const detailAgent =
   fields + 'immsDetailssection_recordImms_agentiterm:selectOneMenu';
 export const lotField =
   fields + 'immsDetailssection_LotInfo:lotNumberSelect:selectOneMenu';
+export const siteField =
+  fields +
+  'addimmsdetails_vaccDetailssection1createImms_siteSelOne:iTermSelectOneMenu';
 export const agents = ['Sample Alpha', 'Sample Bravo', 'Sample Charlie'];
 export const lots = ['SIMAA', 'SIMBB', 'SIMCC'];
 
@@ -15,12 +19,18 @@ export function lotText(lot) {
   return `${lot} - Exp. 2099 Dec 31`;
 }
 
-function menu(id, options, selected = '', placeholder = 'Select') {
+function menu(
+  id,
+  options,
+  selected = '',
+  placeholder = 'Select',
+  invalid = false
+) {
   const choices = options.map(
     (text, i) =>
       `<option value="v${i}" ${text === selected ? 'selected' : ''}>${text}</option>`
   );
-  return `<div class="ui-selectonemenu" id="${id}">
+  return `<div class="ui-selectonemenu${invalid ? ' ui-state-error' : ''}" id="${id}">
     <div class="ui-helper-hidden-accessible"><select id="${id}_input" tabindex="-1">
       <option value="">${placeholder}</option>${choices.join('')}</select></div>
     <label id="${id}_label">${selected || placeholder}</label></div>`;
@@ -41,7 +51,7 @@ function gridForm() {
     ${button('_btnNextPage', 'Enter Details')}</section>`;
 }
 
-export function detailForm(action, date, reordered) {
+export function detailForm(action, date, reordered, rejectedLot) {
   const row = ['Enter Details', 'Next', 'Delete'].indexOf(action);
   const gridRow = reordered ? [1, 0, 2][row] : row;
   const offered = row === 1 ? 'OTHER' : lots[gridRow];
@@ -49,15 +59,27 @@ export function detailForm(action, date, reordered) {
     row === 2
       ? [`${offered}0`, 'OTHER-1', 'OTHER-2', 'N-OTHER-3', offered, 'OTHER-4']
       : [offered];
-  return `<section id="${section}"><span id="pageCounterSpan" class="immsCounter">${row ? 2 : 1} of ${row === 2 ? 2 : 3} Immunizations</span>
+  const rejected = rejectedLot !== undefined;
+  const selectedLot = rejectedLot ?? (row === 1 ? lotText(offered) : '');
+  return `<section id="${section}"><div id="${maintainDetails}">
+    <span id="pageCounterSpan" class="immsCounter">${row ? 2 : 1} of ${row === 2 ? 2 : 3} Immunizations</span>
     ${menu(detailAgent, [agents[gridRow]], agents[gridRow])}
     <input id="${fields}immsDetailssection_dateAdministedDate:dateInput_input" value="${date}">
     <input id="${fields}immsDetailssection_dateAdministedDate:timeInput:timeInput" value="09:30">
-    ${menu(lotField, choices.map(lotText), row === 1 ? lotText(offered) : '', '')}
+    ${menu(lotField, choices.map(lotText), selectedLot, '')}
+    ${reordered ? menu(siteField, ['Left arm'], '', 'Select', rejected) : ''}
+    ${rejected ? '<div role="alert">Site is a required field</div>' : ''}
+    </div>
     ${button('Bottom_btnApplyAddNext', 'Next')}${button('Bottom_btnRemoveNext', 'Delete')}</section>`;
 }
 
-function operateChart(sectionId, lotId, anchorAfterReplacement) {
+function operateChart({
+  sectionId,
+  detailsId,
+  lotId,
+  siteId,
+  anchorAfterReplacement
+}) {
   let date;
   document.addEventListener('change', ({ target }) => {
     if (target.tagName === 'SELECT') {
@@ -67,16 +89,29 @@ function operateChart(sectionId, lotId, anchorAfterReplacement) {
     }
   });
   document.addEventListener('click', async (event) => {
-    const action = event.target.closest('[data-action]')?.dataset.action;
+    const button = event.target.closest('[data-action]');
+    const action = button?.dataset.action;
     if (!action) return;
     event.preventDefault();
     if (action === 'Enter Details')
       date = document.querySelector('input[id*="dateIn1"]').value;
+    const lot = document.getElementById(lotId + '_input')?.selectedOptions[0]
+      ?.text;
+    const site = document.getElementById(siteId + '_input')?.value;
     const response = await fetch('details', {
       method: 'POST',
-      body: JSON.stringify({ action, date })
+      body: JSON.stringify({ action, date, lot, site })
     });
-    const markup = await response.text();
+    const template = document.createElement('template');
+    template.innerHTML = await response.text();
+    if (template.content.querySelector('.ui-state-error')) {
+      // Training refreshes the detail controls and Next on validation failure.
+      document
+        .getElementById(detailsId)
+        .replaceWith(template.content.getElementById(detailsId));
+      button.replaceWith(template.content.getElementById(button.id));
+      return;
+    }
     if (action === 'Next') {
       if (!anchorAfterReplacement) {
         // Also exercise a counter and fragment change on the outgoing Lot.
@@ -92,7 +127,7 @@ function operateChart(sectionId, lotId, anchorAfterReplacement) {
     }
     const section = document.getElementById(sectionId);
     if (action !== 'Delete') {
-      section.outerHTML = markup;
+      section.replaceWith(template.content);
       if (action === 'Next' && anchorAfterReplacement) {
         // Training replaces the table and Lot before scrolling to the anchor.
         await new Promise((resolve) => {
@@ -105,8 +140,6 @@ function operateChart(sectionId, lotId, anchorAfterReplacement) {
 
     // Expose the incoming step, Agent, date and Lot options while keeping
     // the outgoing native select. The final update changes only that node.
-    const template = document.createElement('template');
-    template.innerHTML = markup;
     const selectId = lotId + '_input';
     const replacement = template.content.getElementById(selectId);
     const select = document.getElementById(selectId);
@@ -124,11 +157,18 @@ function operateChart(sectionId, lotId, anchorAfterReplacement) {
 }
 
 export function chartPage(anchorAfterReplacement) {
+  const config = {
+    sectionId: section,
+    detailsId: maintainDetails,
+    lotId: lotField,
+    siteId: siteField,
+    anchorAfterReplacement
+  };
   return `<!doctype html>
     <style>
       .ui-helper-hidden-accessible {position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0);}
       .ui-selectonemenu label {display: inline-block; width: 292px; min-height: 1em;}
     </style>
     <div id="topPageAnchor"></div><form id="${form}">${gridForm()}</form>
-    <script>(${operateChart})(${JSON.stringify(section)},${JSON.stringify(lotField)},${JSON.stringify(anchorAfterReplacement)})</script>`;
+    <script>(${operateChart})(${JSON.stringify(config)})</script>`;
 }

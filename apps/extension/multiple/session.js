@@ -336,9 +336,14 @@ function readMultipleNavigationInput(
     expired: !!(
       navigation &&
       !navigation.resolved &&
+      !navigation.siteRejected &&
       performance.now() >= navigation.until
     ),
     formChanged:
+      (navigation?.siteRejected &&
+        (form !== navigation.form ||
+          position !== navigation.before ||
+          context.kind !== 'multiple_detail')) ||
       (navigation?.anchorUrl === session.url &&
         (!navigation.form.isConnected || form !== navigation.form)) ||
       (context.kind === 'multiple_detail' &&
@@ -438,6 +443,23 @@ function observeMultipleSession() {
       input.chart === 'current'
     )
       recordGridDetailValidation(session, form, step, total);
+  }
+  // A refreshed detail with a Site error is Panorama's answer to Next.
+  // Keep the other doses reserved while staff correct it. Only a fresh
+  // action on this same form can authorize another step.
+  if (
+    transition.reason === 'outgoing_detail' &&
+    !navigation.deleting &&
+    !navigation.siteRejected &&
+    !navigation.history &&
+    form === navigation.form &&
+    input.replacement &&
+    navigation.submittedSite?.isConnected === false &&
+    gridDetailSiteControl(form)?.classList.contains('ui-state-error')
+  ) {
+    clearTimeout(navigation.timer);
+    navigation.siteRejected = true;
+    navigation.anchorUrl = null;
   }
   if (transition.action !== 'advance') return;
 

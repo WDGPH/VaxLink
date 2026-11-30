@@ -224,6 +224,41 @@ for (const [name, expiredNext] of [
   });
 }
 
+test('only a fresh Site error keeps doses reserved and only on the rejected detail', async () => {
+  for (const replacedSite of [false, true]) {
+    const chart = await multipleChart();
+    const { context, saved } = chart;
+    await chart.fillFirstDetail();
+    const submitted = {
+      isConnected: true,
+      classList: { contains: (name) => name === 'ui-state-error' }
+    };
+    let site = submitted;
+    context.gridDetailSiteControl = () => site;
+    chart.clickAction('Next');
+    chart.replaceDetailSelect();
+    if (replacedSite) {
+      submitted.isConnected = false;
+      site = { ...submitted, isConnected: true };
+    }
+    await context.observeMultipleSession();
+    context.performance = { now: () => Number.MAX_SAFE_INTEGER };
+    await context.observeMultipleSession();
+    await new Promise(setImmediate);
+    assert.equal(!!saved()[1].dose_reservations?.length, replacedSite);
+
+    if (replacedSite) {
+      // The rejected Next cannot authorize a write on a later screen.
+      context.getPanoramaAutofillForm = () => null;
+      context.getPanoramaFormContext = () => ({ kind: 'unknown' });
+      await context.observeMultipleSession();
+      await new Promise(setImmediate);
+      assert.ok(saved().every((row) => !row.dose_reservations));
+    }
+    assert.equal(chart.fills.length, 1);
+  }
+});
+
 test('a delayed Next route cannot write to the outgoing Detail or revive an expired carry', async () => {
   const chart = await multipleChart();
   const {
