@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Barcode stickers · VaxLink</title>
+    <link rel="stylesheet" href="stickers.css" />
+    <script src="../shared/gs1-parser.js"></script>
+    <script src="../shared/expiry-date.js"></script>
+    <script type="module" src="editor.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="../assets/icon-48.png" alt="" width="32" height="32" /><span
+          >VaxLink</span
+        >
+      </header>
+      <h1>Barcode stickers</h1>
+      <p class="intro">
+        Look up a product in the National Vaccine Catalogue or enter the package
+        details below.
+      </p>
+      <div class="workspace">
+        <section aria-label="Product details">
+          <label for="mode">Barcode contents</label>
+          <select id="mode">
+            <option value="lot">Lot and expiry</option>
+            <option value="product">Product GTIN only</option>
+          </select>
+          <form id="search">
+            <label for="query">Search NVC</label>
+            <div class="row">
+              <input
+                id="query"
+                type="search"
+                maxlength="120"
+                placeholder="Product name or lot number"
+              /><button>Search</button>
+            </div>
+            <p id="matches" role="status"></p>
+            <ul id="results"></ul>
+          </form>
+          <label for="name">Product name</label
+          ><input id="name" autocomplete="off" />
+          <div id="batch" class="pair">
+            <div>
+              <label for="lot">Lot number</label
+              ><input id="lot" autocomplete="off" />
+            </div>
+            <div>
+              <label for="expiry">Expiry date</label
+              ><input
+                id="expiry"
+                type="date"
+                min="2000-01-01"
+                max="2099-12-31"
+              />
+            </div>
+          </div>
+          <label for="gtin"
+            >Package GTIN <span id="optional">(optional)</span></label
+          >
+          <input
+            id="gtin"
+            inputmode="numeric"
+            autocomplete="off"
+            aria-describedby="gtinHint"
+          />
+          <p id="gtinHint" class="hint">
+            Use the GTIN for the unit being labelled. Leave blank for a VaxLink
+            lot sticker.
+          </p>
+          <label class="check" id="textOption"
+            ><input id="showLot" type="checkbox" checked />Print the lot and
+            expiry beside the barcode</label
+          >
+        </section>
+        <section aria-label="Sticker sheet">
+          <h2>Sticker preview</h2>
+          <div id="preview"></div>
+          <p id="message" role="status"></p>
+          <label for="layout">Letter sheet layout</label>
+          <select id="layout">
+            <option value="5160">Avery 5160 / 8160 · 30 per sheet</option>
+            <option value="5163">Avery 5163 / 8163 · 10 per sheet</option>
+          </select>
+          <div class="pair">
+            <div>
+              <label for="quantity">Number of stickers</label
+              ><input id="quantity" type="number" min="1" max="300" value="1" />
+            </div>
+            <div>
+              <label for="first">First position</label
+              ><input id="first" type="number" min="1" max="30" value="1" />
+            </div>
+          </div>
+          <p class="hint">
+            Positions run left to right, then down. Print on Letter paper at
+            100% or actual size.
+          </p>
+          <div class="actions">
+            <button id="print" disabled>Print stickers</button
+            ><button id="save" disabled>Save as PDF</button>
+          </div>
+        </section>
+      </div>
+    </main>
+    <div id="sheets" aria-hidden="true"></div>
+  </body>
+</html>

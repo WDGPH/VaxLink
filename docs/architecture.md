@@ -135,6 +135,14 @@ The header shows the installed version below VaxLink and provides separate
 Settings and Local Activity controls. Each view uses the top bar for its title
 and a close button that returns to the workflow.
 Settings includes Scanner, Autofill, National Vaccine Catalogue, and Troubleshooting.
+
+**Create barcode stickers** opens `stickers/index.html` from the catalogue section.
+The worker searches its current NVC indexes by product or lot. Staff can also enter
+package details directly. A package GTIN is supplied by staff. The sticker page
+keeps its form in memory and uses the same label image and sheet positions for
+printing and PDF download. A product-only sticker carries the GTIN. Immunization
+scans require a sticker with a lot.
+
 `scanner-settings.js` provides connection controls directly within the Scanner
 section. It shows the saved device and gets current connection status from the
 reader. When the reader does not reply, Settings shows the last known capture

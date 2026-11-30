@@ -27,6 +27,7 @@ importScripts(
   'worker/catalogue/product-indexes.js',
   'worker/catalogue/build-indexes.js',
   'worker/catalogue/resolve-product.js',
+  'worker/catalogue/stickers.js',
   'worker/catalogue/sync.js',
   'worker/analytics/record-events.js',
   'worker/analytics/reports.js',

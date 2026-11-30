@@ -411,6 +411,17 @@ async function getNVCUpdateStatus() {
 }
 
 function handleCatalogueMessage(request, sender, sendResponse) {
+  if (request.action === 'findStickerProducts') {
+    if (sender.url !== chrome.runtime.getURL('stickers/index.html')) {
+      sendResponse({ success: false });
+      return false;
+    }
+    return sendAsyncReply(
+      sendResponse,
+      findStickerProducts(request),
+      'Catalogue lookup failed.'
+    );
+  }
   if (request.action === 'refreshNVCBundle') {
     refreshNVCBundleFromUrl(request.sourceUrl || DEFAULT_NVC_SOURCE_URL, {
       trigger: 'manual'
