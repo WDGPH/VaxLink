@@ -498,6 +498,70 @@ test('an unfocused chart can supply a lock witness only after recent focus loss'
   }
 });
 
+test('lock accepts delayed focus loss only for the original foreground chart', async () => {
+  for (const [scenario, expectedWitness, expectedFocus] of [
+    ['focus loss first', 'matched', 'recent_blur'],
+    ['lock first', 'matched', 'late_blur'],
+    ['tab switch', 'foreground_changed', undefined],
+    ['window switch', 'foreground_changed', undefined],
+    ['unlock while waiting', 'foreground_changed', undefined],
+    ['missing focus loss', 'focus_lost', 'blur_missing']
+  ]) {
+    let focused = true;
+    let reportFocus;
+    const unfocusedWindowRead = Promise.withResolvers();
+    const { worker, sender, capture, offer } = resumeFixture('multiple_grid', {
+      windows: {
+        async getLastFocused() {
+          if (!focused) unfocusedWindowRead.resolve();
+          return { focused, tabs: [sender.tab] };
+        },
+        onFocusChanged: {
+          addListener(listener) {
+            reportFocus = listener;
+          }
+        }
+      }
+    });
+    await offer();
+    focused = false;
+    if (scenario === 'focus loss first') reportFocus(-1);
+    worker.setIdleState('locked');
+    const scans = [capture(), capture()];
+    await unfocusedWindowRead.promise;
+    if (scenario === 'tab switch') {
+      worker.activateTab(sender.tab.id + 1);
+      worker.activateTab(sender.tab.id);
+    }
+    if (scenario === 'window switch') reportFocus(sender.tab.windowId + 1);
+    if (scenario === 'unlock while waiting') worker.setIdleState('active');
+    if (!['focus loss first', 'missing focus loss'].includes(scenario))
+      reportFocus(-1);
+    const receipts = await Promise.all(scans);
+    assert.ok(
+      receipts.every((receipt) => receipt.locked),
+      scenario
+    );
+    assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 2, scenario);
+    focused = true;
+    worker.setIdleState('active');
+    assert.equal(
+      (await offer()).count,
+      expectedWitness === 'matched' ? 2 : 0,
+      scenario
+    );
+
+    await new Promise(setImmediate);
+    const { rows } = await worker.sendMessage(
+      { action: 'exportRecentActivity' },
+      { id: 'vaxlink-test', url: 'chrome-extension://vaxlink-test/popup.html' }
+    );
+    const lock = rows.find(({ event }) => event === 'lock_observed');
+    assert.equal(lock?.witness, expectedWitness, scenario);
+    assert.equal(lock?.focus, expectedFocus, scenario);
+  }
+});
+
 test('a captured barcode without a lot remains available for review', async () => {
   const { worker, capture, offer } = resumeFixture('provider_single');
   await offer();

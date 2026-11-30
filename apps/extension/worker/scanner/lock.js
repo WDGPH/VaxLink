@@ -13,6 +13,7 @@ let scannerLockStateWrites = Promise.resolve();
 
 const SCANNER_RESUME_WITNESS_KEY = 'vaxlink_scanner_resume_witness_v1';
 const LOCK_FOCUS_GRACE_MS = 5000;
+const LOCK_FOCUS_EVENT_WAIT_MS = 250;
 let scannerResumeWitness;
 let scannerForegroundChanges = 0;
 let interruptedScannerLockId;
@@ -87,7 +88,9 @@ function saveScannerResumeWitness(witness, blurredAt) {
 
 async function ensureLockedScannerSession(existing, witness) {
   if (isLockedScannerSession(existing)) return existing;
-  const { target, result } = (await witness) ?? { result: 'not_checked' };
+  const { target, result, focus } = (await witness) ?? {
+    result: 'not_checked'
+  };
   const activeTab = target
     ? { id: target.tabId, windowId: target.windowId }
     : (await queryTabs({ active: true, currentWindow: true })).find(
@@ -102,7 +105,10 @@ async function ensureLockedScannerSession(existing, witness) {
     [SCANNER_LOCK_STATE_KEY]: 'locked',
     [SCANNER_LOCK_SESSION_KEY]: session
   });
-  recordWorkerActivity('lock_observed', { witness: result });
+  recordWorkerActivity('lock_observed', {
+    witness: result,
+    ...(focus && { focus })
+  });
   return session;
 }
 
@@ -135,23 +141,46 @@ function observeScannerLockAtCapture() {
   });
 }
 
+function waitForLockFocusLoss(observation) {
+  const remaining = observation.until - performance.now();
+  if (observation.lateLoss || remaining <= 0) return;
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, remaining);
+    observation.wake = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+  });
+}
+
 function initializeScannerLockMonitoring() {
+  let pendingLock;
+  const cancelLockWitness = () => {
+    pendingLock?.wake?.();
+    pendingLock = null;
+  };
   const forgetForeground = () => {
     scannerForegroundChanges++;
     void saveScannerResumeWitness(null);
   };
   chrome.tabs.onActivated?.addListener(() => {
+    cancelLockWitness();
     forgetForeground();
     invalidateScannerChartRoute();
   });
   chrome.windows?.onFocusChanged?.addListener((windowId) => {
-    // Windows can report focus loss just before the lock event. An old
-    // unfocused chart is not evidence of which chart was open at lock.
+    // The focus loss caused by locking can arrive on either side of the
+    // idle event. A switch to a tab or window cannot supply that evidence.
     if (windowId >= 0) {
+      cancelLockWitness();
       forgetForeground();
     } else {
       scannerForegroundChanges++;
       void saveScannerResumeWitness(null, Date.now());
+      if (pendingLock && performance.now() <= pendingLock.until) {
+        pendingLock.lateLoss = true;
+        pendingLock.wake?.();
+      }
     }
     invalidateScannerChartRoute();
   });
@@ -160,28 +189,56 @@ function initializeScannerLockMonitoring() {
       let witness;
       if (state === 'locked' && lastScannerIdleState !== 'locked') {
         const lockedAt = Date.now();
+        const observation = {
+          until: performance.now() + LOCK_FOCUS_EVENT_WAIT_MS
+        };
+        pendingLock = observation;
+        const sameForeground = (tab, target) =>
+          pendingLock === observation &&
+          tab?.id === target.tabId &&
+          tab.windowId === target.windowId;
         witness = Promise.all([
           readScannerResumeWitness(),
           getFocusedScannerTab({ allowUnfocused: true })
         ])
           .then(async ([target, tab]) => {
             if (!target) return { result: 'missing' };
-            if (tab?.id !== target.tabId || tab.windowId !== target.windowId)
+            if (!sameForeground(tab, target))
               return { result: 'foreground_changed' };
-            const sinceBlur = lockedAt - target?.blurredAt;
-            if (
-              !tab.windowFocused &&
-              !(sinceBlur >= 0 && sinceBlur <= LOCK_FOCUS_GRACE_MS)
-            )
-              return { result: 'focus_lost' };
+            let focus = 'focused';
+            if (!tab.windowFocused) {
+              const sinceBlur = lockedAt - target.blurredAt;
+              if (sinceBlur >= 0 && sinceBlur <= LOCK_FOCUS_GRACE_MS) {
+                focus = 'recent_blur';
+              } else if (target.blurredAt !== undefined) {
+                return { result: 'focus_lost', focus: 'blur_outside_grace' };
+              } else {
+                await waitForLockFocusLoss(observation);
+                if (pendingLock !== observation)
+                  return { result: 'foreground_changed' };
+                if (!observation.lateLoss)
+                  return { result: 'focus_lost', focus: 'blur_missing' };
+                const current = await getFocusedScannerTab({
+                  allowUnfocused: true
+                });
+                if (!sameForeground(current, target) || current.windowFocused)
+                  return { result: 'foreground_changed' };
+                focus = 'late_blur';
+              }
+            }
             if (!(await matchesLockedScanAnchor(target)))
-              return { result: 'anchor_unavailable' };
-            return { target, result: 'matched' };
+              return { result: 'anchor_unavailable', focus };
+            return pendingLock === observation
+              ? { target, result: 'matched', focus }
+              : { result: 'foreground_changed', focus };
           })
-          .catch(() => ({ result: 'anchor_unavailable' }));
+          .catch(() => ({ result: 'anchor_unavailable' }))
+          .finally(() => {
+            if (pendingLock === observation) pendingLock = null;
+          });
         forgetForeground();
         invalidateScannerChartRoute();
-      }
+      } else if (state !== 'locked') cancelLockWitness();
       lastScannerIdleState = normalizeMachineIdleState(state);
       void updateScannerLockState(state, witness).catch((error) => {
         console.warn('Could not update scanner lock state:', error);

@@ -514,6 +514,14 @@
         'focus_lost',
         'anchor_unavailable'
       );
+    if (row.event === 'lock_observed' && Object.hasOwn(row, 'focus'))
+      fields.focus = choices(
+        'focused',
+        'recent_blur',
+        'late_blur',
+        'blur_missing',
+        'blur_outside_grace'
+      );
     if (row.event === 'locked_resume' && Object.hasOwn(row, 'trigger'))
       fields.trigger = choices('automatic', 'manual');
     if (row.event === 'grid_detail_decision' && Object.hasOwn(row, 'scanOrder'))
