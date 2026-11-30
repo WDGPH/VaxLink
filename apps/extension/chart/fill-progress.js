@@ -107,8 +107,7 @@ function schedulePanoramaLotOrTradeSelection(
     if (owner.detailReadOnly) {
       const funding = getPanoramaFundedRadioValue();
       if (
-        !panoramaDetailAgentMatches(data) ||
-        !panoramaDetailProductMatches(data) ||
+        !readPanoramaVaccineMatch(data).product ||
         (data._fundedRadioChoice &&
           isExplicitPanoramaFundingValue(funding) &&
           funding !== data._fundedRadioChoice) ||
@@ -273,10 +272,7 @@ function schedulePanoramaLotOrTradeSelection(
       });
     }
 
-    const productVerified =
-      resolved &&
-      panoramaDetailAgentMatches(data) &&
-      panoramaDetailProductMatches(data);
+    const productVerified = resolved && readPanoramaVaccineMatch(data).product;
     if (!productVerified || !deferredResolved || isPrimeFacesAjaxBusy()) {
       stableSince = null;
       return productVerified;
@@ -318,8 +314,7 @@ function schedulePanoramaLotOrTradeSelection(
 
         const after = {};
         const deferred = hasPanoramaDeferredDetailFieldsFilled(data, after);
-        const agent = panoramaDetailAgentMatches(data);
-        const product = agent && panoramaDetailProductMatches(data);
+        const { agent, product } = readPanoramaVaccineMatch(data);
         const visiblyIncomplete = (sample) =>
           (before.time !== 'not_requested' && sample?.time !== 'complete') ||
           (reasonAutofillEnabled &&
@@ -434,9 +429,8 @@ function schedulePanoramaLotOrTradeSelection(
         let lastDeferredFields;
         if (finalizeOnResolved && !owner.detailReadOnly) {
           const feedback = runPanoramaAutofill(data, () => {
-            const ready =
-              !isPrimeFacesAjaxBusy() && panoramaDetailAgentMatches(data);
-            const productVerified = ready && panoramaDetailProductMatches(data);
+            const { agent: ready, product: productVerified } =
+              readPanoramaVaccineMatch(data, !isPrimeFacesAjaxBusy());
             // A list read late can support Lot feedback even without a full
             // three-second miss interval. Confirm it is still the same list.
             if (

@@ -199,8 +199,7 @@ function fillPanoramaImmunizationFields(data) {
       error: 'Autofill stopped: form changed or manual takeover'
     });
 
-  const waitingForSelection =
-    !panoramaDetailAgentMatches(data) || !panoramaDetailProductMatches(data);
+  const waitingForSelection = !readPanoramaVaccineMatch(data).product;
   const pending = waitingForSelection || !!data._vaxlinkQueueContext?.dose;
   if (agentRequested || tradeRequested || hasPanoramaDeferredDetailData(data)) {
     schedulePanoramaLotOrTradeSelection(data, agentMatches ? 200 : 100, {

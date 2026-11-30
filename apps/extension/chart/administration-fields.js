@@ -385,14 +385,20 @@ function panoramaDetailProductMatches(data) {
         hasPanoramaTradeSelection(data);
 }
 
+// Reading the Lot may confirm that Panorama has refreshed its options.
+// Wait for the matching Agent before inspecting the Lot or Trade.
+function readPanoramaVaccineMatch(data, canRead = true) {
+  const agent = canRead && panoramaDetailAgentMatches(data);
+  return { agent, product: agent && panoramaDetailProductMatches(data) };
+}
+
 function fillPanoramaDeferredDetailFields(data) {
   if (!data) return 0;
   // A field event can replace the selected product or the later controls.
   const canWrite = () =>
     (!data._vaxlinkOwner || isPanoramaAutofillCurrent(data)) &&
     !isPrimeFacesAjaxBusy() &&
-    panoramaDetailAgentMatches(data) &&
-    panoramaDetailProductMatches(data);
+    readPanoramaVaccineMatch(data).product;
   if (!canWrite()) return 0;
   let count = fillPanoramaAdministeredDateTimeFields(data, canWrite);
   if (reasonAutofillEnabled && canWrite())
