@@ -8,6 +8,13 @@ Channels: **Alpha** (`dev` branch, "VaxLink Alpha" Web Store listing) and **Prod
 
 ---
 
+## [2.0.0-rc5](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc4...v2.0.0-rc5) (2026-11-30)
+
+
+### Changed
+
+* simplify RC5 scan handling and recovery in Panorama ([#119](https://github.com/WDGPH/VaxLink/issues/119)) ([5e314a5](https://github.com/WDGPH/VaxLink/commit/5e314a5e28c9cf97ff985f7b9819e8e6d6ed7d36))
+
 ## [2.0.0-rc4](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc3...v2.0.0-rc4) (2026-11-26)
 
 
