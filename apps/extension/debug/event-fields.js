@@ -535,6 +535,22 @@
       fields.repeatedChecks = integer(1, 100000);
     if (
       row.event === 'stop' &&
+      row.reason === 'route_unavailable' &&
+      Object.hasOwn(row, 'routeFailure')
+    )
+      fields.routeFailure = choices(
+        'inactive_chart',
+        'route_unavailable',
+        'route_changed',
+        'lock_unknown',
+        'lock_unavailable',
+        'delivery_unavailable',
+        'document_changed',
+        'rejected',
+        'no_response'
+      );
+    if (
+      row.event === 'stop' &&
       row.reason === 'deadline' &&
       Object.hasOwn(row, 'lastDeferredFields')
     ) {

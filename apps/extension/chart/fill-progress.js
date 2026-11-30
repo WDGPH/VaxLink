@@ -380,11 +380,19 @@ function schedulePanoramaLotOrTradeSelection(
       (owner.scannerRoute && { scannerRoute: owner.scannerRoute });
     if (delivery) {
       checkingRoute = true;
-      const active = await checkPanoramaScannerRoute(delivery);
+      const route = await readPanoramaScannerRoute(delivery);
       checkingRoute = false;
       if (stopped) return;
-      if (!active || !isPanoramaAutofillCurrent(data)) {
-        stopUnverified(active ? 'context' : 'route_unavailable');
+      if (route?.success !== true) {
+        stop('route_unavailable', {
+          routeFailure: route ? route.reason || 'rejected' : 'no_response'
+        });
+        warnAboutInterruptedLotSearch(data);
+        stopUnverified(null);
+        return;
+      }
+      if (!isPanoramaAutofillCurrent(data)) {
+        stopUnverified('context');
         return;
       }
     }

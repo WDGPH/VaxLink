@@ -184,12 +184,13 @@ function panoramaLotSelectionMatches(widget, lotValue) {
   );
 }
 
+const PANORAMA_LOT_WIDGET_SUFFIX = 'LotInfo:lotNumberSelect:selectOneMenu';
+const PANORAMA_LOT_CONTROLS = `[id$="${PANORAMA_LOT_WIDGET_SUFFIX}"], select[id$="${PANORAMA_LOT_WIDGET_SUFFIX}_input"]`;
+
 function getPanoramaLotWidget(form = getPanoramaAutofillForm()) {
   if (!form?.isConnected) return null;
-  const suffix = 'LotInfo:lotNumberSelect:selectOneMenu';
-  const controls = [
-    ...form.querySelectorAll(`[id$="${suffix}"], select[id$="${suffix}_input"]`)
-  ];
+  const suffix = PANORAMA_LOT_WIDGET_SUFFIX;
+  const controls = [...form.querySelectorAll(PANORAMA_LOT_CONTROLS)];
   const ids = new Set(controls.map((node) => node.id.replace(/_input$/, '')));
   if (ids.size !== 1) return null;
   const [id] = ids;

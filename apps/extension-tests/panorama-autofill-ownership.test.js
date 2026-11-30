@@ -159,6 +159,56 @@ test('a Lot selected while scan-order carry waits stops the fill', async () => {
   assert.match(feedback[0], /Panorama selected a different lot/);
 });
 
+test('route loss warns about an unverified Single Lot without touching either chart', async () => {
+  for (const scenario of ['conflicting label', 'loading Lot', 'new chart']) {
+    const f = fixture();
+    const feedback = [];
+    const route = Promise.withResolvers();
+    const data = f.beginPanoramaAutofill({ lot: 'RC2256' });
+    Object.assign(data._vaxlinkOwner, {
+      initialAgent: '',
+      filledAgent: 'Men-C-ACYW-135',
+      scannerRoute: {},
+      trayDose: {}
+    });
+    f.context.readPanoramaScannerRoute = () => route.promise;
+    f.context.showVaxlinkToast = (notice) =>
+      feedback.push(notice._entryWarning);
+    let reads = 0;
+    f.context.getPanoramaLotWidget = () => {
+      reads++;
+      if (scenario !== 'conflicting label') return null;
+      return {
+        label: { textContent: 'MA7115' },
+        select: {
+          tagName: 'SELECT',
+          value: 'requested',
+          selectedIndex: 0,
+          options: [{ value: 'requested', text: 'RC2256' }]
+        }
+      };
+    };
+    f.schedulePanoramaLotOrTradeSelection(data);
+    const pending = f.runTimer();
+    if (scenario === 'new chart') f.state.form = { ...f.form };
+    route.resolve({ success: false, reason: 'route_changed' });
+    await pending;
+    assert.equal(f.state.fills, 0);
+    assert.equal(f.state.timers.length, 0);
+    if (scenario === 'new chart') {
+      assert.deepEqual(feedback, []);
+      assert.equal(reads, 0);
+    } else {
+      assert.match(feedback[0], /RC2256/);
+      assert.match(feedback[0], /clear .* before saving/i);
+      assert.equal(
+        feedback[0].includes('MA7115'),
+        scenario === 'conflicting label'
+      );
+    }
+  }
+});
+
 test('manual interaction cancels only the active form or its linked overlay', () => {
   for (const options of [
     { inside: true },
@@ -309,6 +359,7 @@ test('Site selection during a carried fill permits only readback of matching det
       hasPanoramaLotSelection: () => true,
       isPrimeFacesAjaxBusy: () => busy,
       checkPanoramaScannerRoute: async () => routeActive,
+      readPanoramaScannerRoute: async () => ({ success: routeActive }),
       showVaxlinkToast: (notice) => notices.push(notice),
       async mutateQueueViaBackground(_storageKey, operation, payload) {
         operations.push([operation, payload.written]);
@@ -360,7 +411,7 @@ test('Site selection during a carried fill permits only readback of matching det
     if (scenario !== 'same values')
       assert.match(
         notices.at(-1)._entryWarning,
-        /Check original chart for Vaccine label · Lot TRAIN in the Immunization tray/
+        /could not verify Vaccine label \u00b7 Lot TRAIN\..*Check original chart/
       );
   }
 });

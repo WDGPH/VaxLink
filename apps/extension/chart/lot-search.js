@@ -117,6 +117,34 @@ function sameUsableLotList(before, after) {
   );
 }
 
+function warnAboutInterruptedLotSearch(data) {
+  const owner = data._vaxlinkOwner;
+  if (
+    !String(data.lot || '').trim() ||
+    !owner.filledAgent ||
+    owner.initialAgent ||
+    !isPanoramaAutofillCurrent(data)
+  )
+    return;
+
+  const widget = getPanoramaLotWidget();
+  const differentLot = [
+    getPanoramaNonemptyLotLabel(widget?.label?.textContent),
+    getPanoramaDisplayedLot(widget)
+  ].find((lot) => lot && !panoramaLotLabelMatches(lot, data.lot));
+  if (
+    !differentLot &&
+    panoramaLotLabelMatches(readAgreedNativeLot(widget), data.lot)
+  )
+    return;
+
+  showVaxlinkToast({
+    _entryWarning: differentLot
+      ? `Panorama has a different Lot (${differentLot}). The scan needs lot ${data.lot}. VaxLink could not confirm the active chart. Clear the different Lot on the original chart before saving.`
+      : `VaxLink could not confirm the active chart before verifying lot ${data.lot}. Check the original chart. If Panorama selected a different Lot, clear it before saving.`
+  });
+}
+
 function finishLotMiss(data, stop, stopUnverified, unreadable = false) {
   const trace = data._vaxlinkOwner.activity;
   recordLotSearchEnd(data, unreadable);

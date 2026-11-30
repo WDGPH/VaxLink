@@ -504,6 +504,58 @@ test('Lot cleanup clears a newly selected wrong entry and preserves a staff sele
   );
 });
 
+test('Non-Provider Lot cleanup confirms an absent widget only on the original form', async () => {
+  for (const scenario of ['empty', 'ambiguous', 'route revoked', 'new chart']) {
+    const f = fixture();
+    const field = f.select('MA7115', 'lot-option');
+    const agent = f.select('Owned Agent', 'lot-option');
+    const [blank] = agent.options.splice(0, 1);
+    f.label.textContent = 'MA7115';
+    f.state.controls = [f.root, field];
+    field.dispatchEvent = ({ type }) => {
+      if (type === 'change') agent.options.unshift(blank);
+    };
+    agent.dispatchEvent = ({ type }) => {
+      if (type === 'change')
+        f.state.controls =
+          scenario === 'ambiguous' ? [f.root, field, field] : [];
+    };
+    f.context.getPanoramaFormContext = () => ({ kind: 'non_provider_single' });
+    f.context.getPanoramaDetailAgentFields = () => [agent];
+    f.context.getPanoramaCurrentAgentSelectionText = () =>
+      agent.value ? 'Owned Agent' : '';
+    f.context.checkPanoramaScannerRoute = async () =>
+      scenario !== 'route revoked';
+    const data = f.context.beginPanoramaAutofill({ lot: 'RC2256' });
+    Object.assign(data._vaxlinkOwner, {
+      initialAgent: '',
+      initialLot: null,
+      filledAgent: 'Owned Agent',
+      scannerRoute: {}
+    });
+    const ticks = [];
+    f.context.setTimeout = (callback) => ticks.push(callback);
+    const cleanup = f.context.cleanUpPanoramaLotMiss(data, true);
+    assert.equal(field.value, '');
+    assert.equal(agent.value, 'lot-option');
+
+    if (scenario === 'new chart') {
+      const replacement = { ...f.context.getPanoramaAutofillForm() };
+      f.context.getPanoramaAutofillForm = () => replacement;
+    }
+    ticks.shift()();
+    await new Promise(setImmediate);
+    if (scenario === 'route revoked' || scenario === 'new chart') {
+      assert.equal(await cleanup, 'review');
+      assert.equal(agent.value, 'lot-option');
+      continue;
+    }
+    assert.equal(agent.value, '');
+    ticks.shift()();
+    assert.equal(await cleanup, scenario === 'empty' ? 'cleared' : 'review');
+  }
+});
+
 test('a failed search can leave a pre-existing nonmatching lot unchanged', () => {
   const { context, state, select, label, root } = fixture();
   const field = select('OTHER');

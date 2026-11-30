@@ -53,7 +53,7 @@ function trayDoseReviewMessage(record) {
   const dose = [name, record?.lot && `Lot ${record.lot}`]
     .filter(Boolean)
     .join(' · ');
-  return `Choose Check original chart for ${dose || 'the held dose'} in the Immunization tray. Compare the vaccine and lot with the original record before reusing the dose.`;
+  return `VaxLink could not verify ${dose || 'the held dose'}. In the Immunization tray, select “Check original chart” and compare the vaccine and lot before using this dose again.`;
 }
 
 function mutateQueueViaBackground(

@@ -108,19 +108,14 @@ function clearPanoramaNonMatchingLot(
     const fields = getPanoramaDetailAgentFields(owner.form).filter(
       (field) => field.tagName === 'SELECT'
     );
-    if (
-      fields.length !== 1 ||
-      !clearPanoramaSelection(fields[0], false, undefined, onDispatch)
-    )
-      return 'review';
-    if (selected && widget) owner.lotSelectionWidgetId = widget.id;
-    if (getPanoramaCurrentAgentSelectionText(owner.form)) return 'changed';
-    const current = getPanoramaLotWidget();
-    const remainingLot = getPanoramaDisplayedLot(current);
-    if (!remainingLot) return 'changed';
-    if (remainingLot !== selected) return 'review';
-    if (current?.select !== widget?.select) return 'changed';
-    if (!readAgreedNativeLot(current)) return 'review';
+    if (fields.length !== 1) return 'review';
+    if (clearPanoramaSelection(fields[0], false, undefined, onDispatch)) {
+      if (selected && widget) owner.lotSelectionWidgetId = widget.id;
+      return 'changed';
+    }
+    // Panorama can narrow Agent to its selected option after applying its
+    // default Lot. Clearing the owned Lot first can restore the blank Agent.
+    if (!readAgreedNativeLot(widget)) return 'review';
   }
   if (!selected) return 'empty';
   if (!clearPanoramaSelection(widget.select, true, undefined, onDispatch))
@@ -208,8 +203,14 @@ async function confirmPanoramaLotCleanup(
       return 'review';
     if (isPrimeFacesAjaxBusy()) continue;
     const widget = getPanoramaLotWidget();
+    // A blank Agent can remove the Lot controls entirely. An ambiguous or
+    // incomplete widget is different from the original empty surface.
+    const lotControlAbsent =
+      expectBlankAgent &&
+      owner.initialLot === null &&
+      !owner.form.querySelectorAll(PANORAMA_LOT_CONTROLS).length;
     if (
-      !widget?.select?.isConnected ||
+      (!widget?.select?.isConnected && !lotControlAbsent) ||
       (expectBlankAgent &&
         !getPanoramaDetailAgentFields(owner.form).some(
           (field) => field.tagName === 'SELECT' && field.isConnected
