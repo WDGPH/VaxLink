@@ -172,6 +172,30 @@ function showScanReceiptToast(data) {
   }
 }
 
+function showGridExpiryNotice(data, rowNumber) {
+  const { flag, daysRemaining } =
+    VaxLinkExpiryDate.getVaccineExpiryStatus(data);
+  if (flag !== 'expiring_soon') return false;
+  const title =
+    daysRemaining === 0
+      ? 'Expires today'
+      : `Expires in ${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'}`;
+  const detail = [
+    data.tradename || data.generic_name || data.name,
+    data.lot && `Lot ${data.lot}`,
+    `Row ${rowNumber}`
+  ]
+    .filter(Boolean)
+    .join(' \u00b7 ');
+  ensureToastHost();
+  showRoutineToast(`<div class="vl-toast expiring show" role="status" data-vl-notice="expiring">
+    <div class="vl-toast-title">${title}</div>
+    <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
+  </div>`);
+  logAnalyticsEvent('expiry_notice_shown', { workflow: 'multiple' });
+  return true;
+}
+
 function showEntryWarningToast(data) {
   const slot = data._carrySupport ? toastCarrySlot : toastWarningSlot;
   const render = ({ clearLot, retryLot, deleteDetail } = {}) => {
