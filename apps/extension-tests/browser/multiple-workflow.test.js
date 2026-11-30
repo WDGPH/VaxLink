@@ -558,6 +558,12 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
       );
       const debug = await exportDebug();
       const steps = replayVisit(debug, 2);
+      assert.deepEqual(
+        debug.rows
+          .filter((event) => event.expiryNoticeShown)
+          .map((event) => event.row),
+        reordered ? [1] : [1, 3]
+      );
       if (reordered) {
         assert.deepEqual(
           steps

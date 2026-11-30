@@ -479,6 +479,8 @@
     };
     if (Object.hasOwn(row, 'observedAt'))
       fields.observedAt = integer(1, Number.MAX_SAFE_INTEGER);
+    if (row.event === 'grid_handoff' && Object.hasOwn(row, 'expiryNoticeShown'))
+      fields.expiryNoticeShown = choices(true);
     if (
       ['grid_handoff', 'skipped_dose', 'tray_mutation'].includes(row.event) &&
       Object.hasOwn(row, 'scanKey')
