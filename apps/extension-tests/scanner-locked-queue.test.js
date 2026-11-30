@@ -735,9 +735,10 @@ test('Debug explains the latest lock and deduplicates repeated offer and claim p
       ),
       matched ? ['reserved', 'scan_unavailable'] : []
     );
+    assert.doesNotMatch(JSON.stringify(rows), /captureId|sessionId|documentId/);
     assert.doesNotMatch(
-      JSON.stringify(rows),
-      /captureId|sessionId|documentId|LOCKLOT1/
+      JSON.stringify(rows.filter(({ event }) => event.startsWith('lock'))),
+      /LOCKLOT1/
     );
   }
 });

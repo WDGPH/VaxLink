@@ -120,24 +120,31 @@
     return findNextAINoGS(scan, startIdx, memo, currentVariableAI);
   }
 
+  function parseError(reason, message) {
+    return Object.assign(new Error(message), { barcodeReason: reason });
+  }
+
   function parseGS1Barcode(rawScan) {
     const scan = normalizeGS1BarcodeText(rawScan);
     if (!scan) {
-      throw new Error('Empty scan payload');
+      throw parseError('empty_payload', 'Empty scan payload');
     }
 
     const data = { gtin: null, expiry: null, lot: null, serial: null };
     let idx = 0;
     if (scan.startsWith('01')) {
       if (scan.length < 16) {
-        throw new Error('AI(01) GTIN incomplete');
+        throw parseError('incomplete_gtin', 'AI(01) GTIN incomplete');
       }
       data.gtin = scan.substring(2, 16);
       if (!/^\d{14}$/.test(data.gtin))
-        throw new Error('AI(01) GTIN is invalid');
+        throw parseError('invalid_gtin', 'AI(01) GTIN is invalid');
       idx = 16;
-    } else if (!isLikelyAIStart(scan, 0)) {
-      throw new Error('Expected a GS1 AI sequence (01/17/10/21)');
+    } else if (!scan.startsWith('17') && !isLikelyAIStart(scan, 0)) {
+      throw parseError(
+        'unrecognized_ai',
+        'Expected a GS1 AI sequence (01/17/10/21)'
+      );
     }
 
     while (idx < scan.length) {
@@ -149,10 +156,14 @@
       const currentAI = scan.substring(idx, idx + 2);
       if (currentAI === '17') {
         if (scan.length < idx + 8) {
-          throw new Error('AI(17) expiry date incomplete');
+          throw parseError(
+            'incomplete_expiry',
+            'AI(17) expiry date incomplete'
+          );
         }
         data.expiry = formatDate(scan.substring(idx + 2, idx + 8));
-        if (!data.expiry) throw new Error('AI(17) expiry date is invalid');
+        if (!data.expiry)
+          throw parseError('invalid_expiry', 'AI(17) expiry date is invalid');
         idx += 8;
       } else if (currentAI === '10') {
         idx += 2;
@@ -181,7 +192,10 @@
     }
 
     if (!data.gtin && !data.expiry && !data.lot && !data.serial) {
-      throw new Error('No recognized GS1 fields found');
+      throw parseError(
+        'no_recognized_fields',
+        'No recognized GS1 fields found'
+      );
     }
 
     return data;

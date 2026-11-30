@@ -1,0 +1,170 @@
+(() => {
+  const choices =
+    (...values) =>
+    (value) =>
+      values.includes(value);
+  const malformedReason = choices(
+    'empty_payload',
+    'incomplete_gtin',
+    'invalid_gtin',
+    'incomplete_expiry',
+    'invalid_expiry',
+    'unrecognized_ai',
+    'no_recognized_fields',
+    'unreadable'
+  );
+  const missingLotReason = choices('retail_barcode', 'missing_lot');
+  const catalogueVersion = (value) =>
+    value === null ||
+    (typeof value === 'string' &&
+      /^\d+(?:\.\d+)*$/.test(value) &&
+      value.length <= 32);
+  const identifierFields = {
+    gtin: /^(?:\d{8}|\d{12,14})$/,
+    lot: /^[A-Za-z0-9!"%&'()*+,./:;<=>?_-]{1,20}$/,
+    expiry: /^\d{2}\/\d{2}\/20\d{2}$/
+  };
+  const validIdentifier = (value, shape) =>
+    typeof value === 'string' && shape.test(value);
+  const identifiers = (data) =>
+    Object.fromEntries(
+      Object.entries(identifierFields).map(([key, shape]) => [
+        key,
+        validIdentifier(data?.[key], shape) ? data[key] : null
+      ])
+    );
+  const validIdentifiers = (data) =>
+    data &&
+    Object.keys(data).length === Object.keys(identifierFields).length &&
+    Object.entries(identifierFields).every(
+      ([key, shape]) =>
+        Object.hasOwn(data, key) &&
+        (data[key] === null || validIdentifier(data[key], shape))
+    );
+
+  const validBarcode = (value) =>
+    typeof value === 'string' &&
+    value.length <= 128 &&
+    /^(?:01\d{14}|17\d{6}|10[!-~]|21[!-~])[!-~\x1d]*$/.test(value);
+
+  function completeParsedBarcode(raw, parsed) {
+    const normalized = globalThis.VaxLinkGS1Parser.normalizeGS1BarcodeText(raw);
+    if (
+      !validBarcode(normalized) ||
+      !validIdentifier(parsed.lot, identifierFields.lot) ||
+      (parsed.serial && !validIdentifier(parsed.serial, identifierFields.lot))
+    )
+      return '';
+
+    // Parsing can recover by skipping unknown fields. Keep the barcode only
+    // when all its non-separator characters belong to recognized fields.
+    const fixedLength = (parsed.gtin ? 16 : 0) + (parsed.expiry ? 8 : 0);
+    const lotLength = 2 + parsed.lot.length;
+    const serialLength = parsed.serial === null ? 0 : 2 + parsed.serial.length;
+    return normalized.replace(/\x1d/g, '').length ===
+      fixedLength + lotLength + serialLength
+      ? normalized
+      : '';
+  }
+
+  function barcode(raw, result, parsed, error) {
+    if (result === 'parsed')
+      return {
+        result,
+        identifiers: identifiers(parsed),
+        barcode: completeParsedBarcode(raw, parsed)
+      };
+
+    const input = String(raw ?? '');
+    const scanner = globalThis.VaxLinkGS1Parser;
+    const retail = result === 'missing_lot' && scanner.isRetailBarcode(input);
+    const payload = input.trim().replace(/^\][A-Za-z]\d/, '');
+    // The parser can recover from surrounding junk. In an unreadable scan,
+    // only take fixed fields that start at an explicit leading AI boundary.
+    const [, gtin, expiry] =
+      /^(?:(?:\(01\)|01)(\d{14})[\x1d\t\r\n]*)?(?:(?:\(17\)|17)(\d{6}))?/.exec(
+        payload
+      );
+    const reason =
+      result === 'missing_lot'
+        ? retail
+          ? 'retail_barcode'
+          : 'missing_lot'
+        : malformedReason(error?.barcodeReason)
+          ? error.barcodeReason
+          : 'unreadable';
+    return {
+      result,
+      reason,
+      inputLength: input.length,
+      identifiers: identifiers({
+        gtin: retail ? payload : scanner.isRetailBarcode(gtin) ? gtin : null,
+        expiry: scanner.formatDate(expiry)
+      })
+    };
+  }
+
+  function lookupResult(lookup) {
+    if (lookup && !lookup.error) return 'found';
+    if (
+      ['not_found', 'incomplete', 'initializing', 'invalid'].includes(
+        lookup?.errorCategory
+      )
+    )
+      return lookup.errorCategory;
+    return 'unavailable';
+  }
+
+  function lookup(parsed, response, result = lookupResult(response)) {
+    const version = response?.catalogueVersion;
+    return {
+      result,
+      catalogueVersion: catalogueVersion(version) ? version : null,
+      identifiers: identifiers(parsed)
+    };
+  }
+
+  function barcodeEventFields(row) {
+    const parsed = row.result === 'parsed';
+    return {
+      result: choices('parsed', 'malformed', 'missing_lot'),
+      identifiers: (data) =>
+        validIdentifiers(data) &&
+        (parsed ||
+          (data.lot === null &&
+            (data.gtin === null ||
+              globalThis.VaxLinkGS1Parser.isRetailBarcode(data.gtin)))),
+      ...(parsed
+        ? { barcode: (value) => value === '' || validBarcode(value) }
+        : {
+            reason:
+              row.result === 'missing_lot' ? missingLotReason : malformedReason,
+            // JavaScript string length is measured in UTF-16 code units.
+            inputLength: (value) => Number.isSafeInteger(value) && value >= 0
+          })
+    };
+  }
+
+  const lookupEventFields = {
+    result: choices(
+      'found',
+      'not_found',
+      'incomplete',
+      'initializing',
+      'invalid',
+      'unavailable',
+      'not_attempted',
+      'no_lot',
+      'skipped_expired'
+    ),
+    catalogueVersion,
+    identifiers: validIdentifiers
+  };
+
+  globalThis.VaxLinkBarcodeDebug = Object.freeze({
+    barcode,
+    lookup,
+    barcodeEventFields,
+    lookupEventFields
+  });
+})();

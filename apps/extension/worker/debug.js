@@ -100,6 +100,26 @@ function recordWorkerActivity(
     .catch(() => {});
 }
 
+function recordScannerQueueLookup(mode, lookup, barcode) {
+  if (!barcode) {
+    void recordWorkerActivity('nvc_lookup', lookup, mode);
+    return;
+  }
+  const operation = {
+    operation: 1,
+    ms: 0,
+    mode,
+    stage: 'none',
+    observedAt: Date.now()
+  };
+  void recentActivity
+    .recordWorker(
+      { ...operation, event: 'barcode', ...barcode },
+      { ...operation, event: 'nvc_lookup', ...lookup }
+    )
+    .catch(() => {});
+}
+
 function handleRecentActivityMessage(request, sender, sendResponse) {
   const action = request?.action;
   if (typeof action !== 'string' || !Object.hasOwn(traceMessageFields, action))

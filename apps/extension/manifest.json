@@ -50,6 +50,7 @@
         "shared/vaccine-label.js",
         "shared/nvc-lot-report.js",
         "debug/detail-fields.js",
+        "debug/barcode-fields.js",
         "debug/event-fields.js",
         "recent-activity.js",
         "shared/panorama-page.js",

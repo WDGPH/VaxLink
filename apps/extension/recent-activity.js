@@ -7,30 +7,13 @@
     detailReplayVersion,
     operationRange,
     validEvent,
-    validBarcode,
     validScanKey,
-    catalogueVersion,
     trayUseResult,
     noticeType
   } = globalThis.VaxLinkDebugFields;
   const maxRows = 3000;
   const maxBytes = 1024 * 1024;
   const maxBatch = 32;
-  function scannedBarcode(value) {
-    const barcode = globalThis.VaxLinkGS1Parser.normalizeGS1BarcodeText(value);
-    return validBarcode(barcode) ? barcode : '';
-  }
-
-  function lookupResult(lookup) {
-    if (lookup && !lookup.error) return 'found';
-    if (
-      ['not_found', 'incomplete', 'initializing'].includes(
-        lookup?.errorCategory
-      )
-    )
-      return lookup.errorCategory;
-    return 'unavailable';
-  }
 
   function buildDetails() {
     const manifest = chrome.runtime.getManifest();
@@ -164,8 +147,10 @@
       return { success: true };
     }
 
-    function recordWorker(row) {
-      if (!validEvent(row, true)) return Promise.resolve({ success: false });
+    function recordWorker(row, ...related) {
+      const rows = [row, ...related];
+      if (!rows.every((entry) => validEvent(entry, true)))
+        return Promise.resolve({ success: false });
       // Committed tray changes must reach the writer before the tray snapshot.
       // Other observations wait for any export already taking that snapshot.
       const enqueue =
@@ -173,7 +158,7 @@
       return enqueue(async () => {
         if (!(await enabled())) return { success: false };
         const state = (await load()) ?? empty();
-        return appendRows(state, state.nextSource++, [row]);
+        return appendRows(state, state.nextSource++, rows);
       });
     }
 
@@ -384,9 +369,6 @@
     trayBalance,
     preferenceKey,
     sessionKey,
-    scannedBarcode,
-    lookupResult,
-    catalogueVersion,
     trayUseResult,
     noticeType,
     createRecorder,

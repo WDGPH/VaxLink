@@ -10,6 +10,7 @@ importScripts(
   'scanner/scanner-lock-session.js',
   'scanner/scanner-daemon-protocol.js',
   'debug/detail-fields.js',
+  'debug/barcode-fields.js',
   'debug/event-fields.js',
   'recent-activity.js'
 );

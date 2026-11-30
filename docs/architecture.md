@@ -194,8 +194,11 @@ A saved preference overrides the starting value. Staff can download the
 retained history in Settings.
 Turning Debug off clears the session details without changing Local Activity. The export
 includes the build, autofill settings at download, and the observed route and
-chart checks. The export groups related events by operation. It can include a
-scanned vaccine barcode. Chart field checks record statuses, and repeated
+chart checks. The export groups related events by operation. For a physical
+scan, barcode and lookup events can identify the scanned product fields and
+the catalogue version that returned a match or miss. For unreadable input,
+Debug records a parser reason and length and can retain a recognized product
+identifier. Chart field checks record statuses, and repeated
 observations are summarized. Detail readbacks record the funding radio, the native
 and visible Reason selections, time completeness, and which controls or Lot options
 changed between samples. Grid handoff events record the Enter Details click,

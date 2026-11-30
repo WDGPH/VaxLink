@@ -1,4 +1,6 @@
 (() => {
+  const { barcodeEventFields, lookupEventFields } =
+    globalThis.VaxLinkBarcodeDebug;
   const operationRange = 1000000;
   const choices =
     (...values) =>
@@ -28,16 +30,6 @@
     'PUBLICLY_FUNDED',
     'NON_PUBLICLY_FUNDED'
   );
-  const validBarcode = (value) =>
-    typeof value === 'string' &&
-    value.length <= 128 &&
-    (/^(?:01\d{14}|17\d{6}|10[!-~]|21[!-~])[!-~\x1d]*$/.test(value) ||
-      globalThis.VaxLinkGS1Parser.isRetailBarcode(value));
-  const catalogueVersion = (value) =>
-    value === null ||
-    (typeof value === 'string' &&
-      /^\d+(?:\.\d+)*$/.test(value) &&
-      value.length <= 32);
   const wake = choices(
     'initial',
     'timer',
@@ -73,6 +65,7 @@
     'entry_warning',
     'fill_progress',
     'barcode_feedback',
+    'catalogue_miss',
     'grid_added',
     'mode_changed',
     'autofill_review',
@@ -202,21 +195,8 @@
       action: choices('remove', 'restore'),
       result: choices('removed', 'restored', 'kept', 'unavailable', 'error')
     },
-    barcode: {
-      result: choices('parsed', 'malformed', 'missing_lot'),
-      barcode: (value) => value === '' || validBarcode(value)
-    },
-    nvc_lookup: {
-      result: choices(
-        'found',
-        'not_found',
-        'incomplete',
-        'initializing',
-        'unavailable',
-        'no_lot'
-      ),
-      catalogueVersion
-    },
+    barcode: {},
+    nvc_lookup: lookupEventFields,
     options: { ...lotList, target: choices(true, false) },
     lot_search_end: {
       ...lotList,
@@ -491,13 +471,12 @@
       (row.event === 'notice_change' && row.notice === row.previous)
     )
       return false;
-    if (
-      row.event === 'barcode' &&
-      row.result === 'malformed' &&
-      row.barcode !== ''
-    )
-      return false;
-    const fields = { ...common, ...details[row.event] };
+    const fields = {
+      ...common,
+      ...(row.event === 'barcode'
+        ? barcodeEventFields(row)
+        : details[row.event])
+    };
     if (Object.hasOwn(row, 'observedAt'))
       fields.observedAt = integer(1, Number.MAX_SAFE_INTEGER);
     if (
@@ -584,9 +563,7 @@
     operationRange,
     validEvent,
     validDetailReplayEvent,
-    validBarcode,
     validScanKey,
-    catalogueVersion,
     trayUseResult,
     noticeType
   });

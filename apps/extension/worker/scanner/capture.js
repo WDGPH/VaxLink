@@ -213,19 +213,6 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
             ];
             if (status === 'expired')
               rows.push({ ...operation, event: 'stop', reason: 'expired' });
-            if (status === 'missing_lot' || status === 'parse_error') {
-              const missingLot = status === 'missing_lot';
-              rows.push({
-                ...operation,
-                event: 'barcode',
-                result: missingLot ? 'missing_lot' : 'malformed',
-                barcode: missingLot
-                  ? globalThis.VaxLinkRecentActivity.scannedBarcode(
-                      request.scan?.rawText
-                    )
-                  : ''
-              });
-            }
             return recentActivity.append(ticket.token, ticket.source, rows);
           })
           .catch(() => {});

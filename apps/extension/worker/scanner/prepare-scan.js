@@ -60,20 +60,42 @@ async function prepareScannerQueueRecord(scan, mode, options) {
 
   const immunization = mode === 'multiple' && options.inventoryCapture !== true;
   const requireLot = immunization || options.reviewOnly === true;
+  const diagnostics = globalThis.VaxLinkBarcodeDebug;
   let parsed;
   let status;
+  let invalid;
   try {
     const retail = requireLot && parser.isRetailBarcode(scan.rawText);
     parsed =
       retail && !options.fromReview ? {} : parser.parseGS1Barcode(scan.rawText);
-    if (requireLot && (retail || !String(parsed.lot || '').trim()))
+    if (requireLot && (retail || !String(parsed.lot || '').trim())) {
       status = 'missing_lot';
+      invalid = diagnostics.barcode(scan.rawText, 'missing_lot');
+    }
   } catch (error) {
-    if (!requireLot && scan.device?.profileId !== LIVE_SSI_PROFILE_ID)
+    invalid = diagnostics.barcode(scan.rawText, 'malformed', null, error);
+    if (!requireLot && scan.device?.profileId !== LIVE_SSI_PROFILE_ID) {
+      recordScannerQueueLookup(
+        mode,
+        diagnostics.lookup(invalid.identifiers, null, 'not_attempted'),
+        invalid
+      );
       throw error;
+    }
     status = 'parse_error';
   }
+  const recordLookup = (response, result) =>
+    recordScannerQueueLookup(
+      mode,
+      diagnostics.lookup(
+        parsed?.lot ? parsed : (invalid?.identifiers ?? parsed),
+        response,
+        result
+      ),
+      invalid
+    );
   if (status && !options.fromReview) {
+    recordLookup(null, status === 'missing_lot' ? 'no_lot' : 'not_attempted');
     void logAnalyticsEvent(
       status === 'missing_lot' ? 'barcode_missing_lot' : status,
       { workflow: mode, source: scan.source }
@@ -85,14 +107,23 @@ async function prepareScannerQueueRecord(scan, mode, options) {
   parsed.scanned_at = scan.capturedAt || new Date().toISOString();
 
   parsed.barcode_expiry = parsed.expiry || '';
-  if (
-    parsed.lot &&
-    !(immunization && globalThis.VaxLinkExpiryDate.isExpiredVaccine(parsed))
+  if (!parsed.lot) {
+    recordLookup(null, status === 'parse_error' ? 'not_attempted' : 'no_lot');
+  } else if (
+    immunization &&
+    globalThis.VaxLinkExpiryDate.isExpiredVaccine(parsed)
   ) {
-    const vaccineInfo = await lookupVaccineInfo(parsed.lot, {
-      gtin: parsed.gtin,
-      waitForDownload: immunization && options.reviewOnly !== true
-    });
+    recordLookup(null, 'skipped_expired');
+  } else {
+    let vaccineInfo;
+    try {
+      vaccineInfo = await lookupVaccineInfo(parsed.lot, {
+        gtin: parsed.gtin,
+        waitForDownload: immunization && options.reviewOnly !== true
+      });
+    } finally {
+      recordLookup(vaccineInfo);
+    }
     globalThis.VaxLinkScanData.applyScannerLookup(parsed, vaccineInfo);
   }
 

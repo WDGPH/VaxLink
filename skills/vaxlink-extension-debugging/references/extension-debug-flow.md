@@ -26,7 +26,10 @@ start with it off. A saved preference overrides the starting value. Download
 the session file from Settings before turning Debug off, restarting the
 browser or updating the extension. Follow one operation through the captured
 route, lookup, prompt, field checks and outcome. The export identifies the
-installed build and settings at download. It can contain a vaccine barcode.
+installed build and settings at download. It can contain a recognized vaccine
+barcode. A lookup records the parsed GTIN, lot and expiry alongside its result
+and the NVC version it used, when available. Unreadable scans record the reason
+and input length in UTF-16 code units, plus any recognized leading fixed fields.
 Use fictional data when sharing an example and keep original workstation
 exports out of the repository.
 

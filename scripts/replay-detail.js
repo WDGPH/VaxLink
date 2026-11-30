@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import '../apps/extension/multiple/detail-decision.js';
 import '../apps/extension/debug/detail-fields.js';
+import '../apps/extension/debug/barcode-fields.js';
 import '../apps/extension/debug/event-fields.js';
 import './detail-replay/read-visit.js';
 
