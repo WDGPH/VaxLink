@@ -4,7 +4,8 @@ import { LONG_RANGE_PROFILE_ID } from '../extension/scanner/scanner-daemon-share
 
 import {
   createBackgroundHarness,
-  makeTestNvcBundle
+  makeTestNvcBundle,
+  popupSender
 } from './helpers/clinic-sim.js';
 
 const EMPTY_BUNDLE = makeTestNvcBundle();
@@ -296,9 +297,15 @@ function resumeFixture(kind = 'multiple_grid', extra = {}) {
     sender,
     capture: (data = {}) =>
       worker.captureScannerScan({ ...makeScan(), ...data }),
-    offer: (capacity = 3, from = sender) =>
+    offer: (capacity = 3, from = sender, retrySessionId) =>
       worker.sendMessage(
-        { action: 'getLockedScanResume', anchor, kind, capacity },
+        {
+          action: 'getLockedScanResume',
+          anchor,
+          kind,
+          capacity,
+          retrySessionId
+        },
         from
       ),
     claim: ({ sessionId, captureId }, from = sender) =>
@@ -410,6 +417,60 @@ test('a Single offer waits for a locked second capture when unlock overtakes its
   assert.equal((await afterUnlock).count, 0);
   assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 2);
   assert.equal(worker.storageData.has(PENDING_KEY), false);
+});
+
+test('only the original eligible lock session can recheck a delayed window focus', async () => {
+  let focused = true;
+  const { worker, sender, capture, offer } = resumeFixture('provider_single', {
+    windows: {
+      async getLastFocused() {
+        return { focused, tabs: [sender.tab] };
+      }
+    }
+  });
+  await offer();
+  worker.setIdleState('locked');
+  await capture();
+  focused = false;
+  worker.setIdleState('active');
+
+  const first = await offer();
+  assert.equal(first.count, 0);
+  assert.equal(
+    first.retrySessionId,
+    worker.storageData.get(LOCK_SESSION_KEY).id
+  );
+  assert.equal(
+    (await offer(1, sender, first.retrySessionId)).retrySessionId,
+    undefined
+  );
+  assert.equal(
+    (await offer(1, { ...sender, documentId: 'changed-document' }))
+      .retrySessionId,
+    undefined
+  );
+
+  focused = true;
+  assert.equal((await offer(1, sender, first.retrySessionId)).count, 1);
+  assert.equal(
+    worker.storageData.get(MULTIPLE_KEY)[0].dose_reservations,
+    undefined
+  );
+  worker.setIdleState('locked');
+  await capture();
+  worker.setIdleState('active');
+  assert.equal((await offer(1, sender, first.retrySessionId)).count, 0);
+  assert.equal((await offer(1)).count, 1);
+
+  const { rows } = await worker.sendMessage(
+    { action: 'exportRecentActivity' },
+    popupSender
+  );
+  const reasons = rows
+    .filter(({ event }) => event === 'locked_resume_offer')
+    .map(({ result }) => result);
+  assert.ok(reasons.includes('inactive_chart'));
+  assert.ok(reasons.includes('lock_session_changed'));
 });
 
 test('a Single lock claim checks the Single autofill preference again before reserving', async () => {

@@ -82,6 +82,8 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
   let nextOfferSession;
   let freeRows = rows.length;
   let receiveGrant;
+  let routeReady = true;
+  const rechecks = [];
   let focused = true;
   let pendingFill;
   const tokens = new Map();
@@ -116,6 +118,9 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     storageReads,
     windowListeners
   } = createContentHarness({
+    setTimeout(callback) {
+      rechecks.push(callback);
+    },
     MutationObserver: class {
       observe() {}
     },
@@ -176,6 +181,8 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
   context.chrome.runtime.sendMessage = async (request, callback) => {
     if (request.action === 'getLockedScanResume') {
       requests.push(request);
+      if (!routeReady)
+        return { success: true, count: 0, retrySessionId: 'lock-session' };
       const sessionId = nextOfferSession || 'lock-session';
       nextOfferSession = null;
       return {
@@ -272,6 +279,14 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     },
     manualUse() {
       context.beginPanoramaAutofill({}, true);
+    },
+    setRouteReady(ready) {
+      routeReady = ready;
+    },
+    recheckOffer() {
+      const recheck = rechecks.shift();
+      assert.equal(typeof recheck, 'function');
+      recheck();
     },
     scannerState(state) {
       for (const listener of storageListeners)
@@ -529,6 +544,56 @@ test('Single autofill disabled or an unready form leaves the locked scan in the 
     await settle();
     assert.equal(chart.called('resumeLockedScan').length, 0, block);
     assert.deepEqual(chart.fills, [], block);
+  }
+});
+
+test('Single unlock rechecks an unavailable route once on the original chart', async () => {
+  for (const transition of [
+    'route ready',
+    'route still unavailable',
+    'staff edit',
+    'blur',
+    'blur and refocus',
+    'form replaced'
+  ]) {
+    const chart = clinic('provider_single');
+    const grant = chart.grant();
+    chart.scannerState('locked');
+    await settle();
+    chart.setRouteReady(false);
+    chart.scannerState('active');
+    await settle();
+    assert.equal(chart.called('resumeLockedScan').length, 0);
+
+    if (transition === 'staff edit') chart.edit();
+    if (transition.startsWith('blur')) chart.blur();
+    if (transition === 'blur and refocus') {
+      chart.focus();
+      await settle();
+    }
+    if (transition === 'form replaced') chart.replaceForm();
+    if (transition !== 'route still unavailable') chart.setRouteReady(true);
+    const offerCount = chart.called('getLockedScanResume').length;
+    chart.recheckOffer();
+    await settle();
+
+    const retries = chart.called('getLockedScanResume').slice(offerCount);
+    assert.deepEqual(
+      retries.map(({ retrySessionId }) => retrySessionId),
+      transition.startsWith('route') ? ['lock-session'] : [],
+      transition
+    );
+    if (transition === 'route ready') {
+      const request = await grant.request;
+      assert.equal(request.sessionId, 'lock-session');
+      grant.approve('first');
+      await settle();
+      assert.deepEqual(chart.fills, ['first']);
+      assert.equal(chart.called('resumeLockedScan').length, 1);
+    } else {
+      assert.deepEqual(chart.fills, [], transition);
+      assert.equal(chart.called('resumeLockedScan').length, 0, transition);
+    }
   }
 });
 

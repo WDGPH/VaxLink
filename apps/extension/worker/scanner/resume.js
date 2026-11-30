@@ -106,7 +106,7 @@ async function waitForLockedScannerWrites() {
   return writes;
 }
 
-async function getLockedScanResume(target, capacity) {
+async function getLockedScanResume(target, capacity, retrySessionId) {
   const empty = { success: true, sessionId: null, captureId: null, count: 0 };
   const foreground = scannerForegroundChanges;
   await waitForLockedScannerWrites();
@@ -129,7 +129,22 @@ async function getLockedScanResume(target, capacity) {
   };
   if (foreground !== scannerForegroundChanges)
     return report('foreground_changed');
-  if (!route.success) return report('route_unavailable');
+  if (retrySessionId && retrySessionId !== session?.id)
+    return report('lock_session_changed');
+  if (!route.success) {
+    const result = report(route.reason);
+    if (
+      !retrySessionId &&
+      ['inactive_chart', 'route_changed'].includes(route.reason) &&
+      anchor &&
+      capacity &&
+      lockedScanEnabled(target, settings) &&
+      !lockedScanSessionBlock(target, session) &&
+      eligibleLockedScans(session, settings[MULTIPLE_INJECT_QUEUE_KEY]).length
+    )
+      return { ...result, retrySessionId: session.id };
+    return result;
+  }
   if (!anchor) return report('anchor_unavailable');
   if (!lockedScanEnabled(target, settings)) return report('autofill_disabled');
   await saveScannerResumeWitness(target);
@@ -262,7 +277,10 @@ function handleScannerResumeMessage(request, sender, sendResponse) {
     if (
       !target ||
       (offer
-        ? !Number.isSafeInteger(request.capacity) || request.capacity < 0
+        ? !Number.isSafeInteger(request.capacity) ||
+          request.capacity < 0 ||
+          (request.retrySessionId !== undefined &&
+            !validId(request.retrySessionId))
         : !validId(request.sessionId) ||
           !validId(request.captureId) ||
           typeof request.token !== 'string' ||
@@ -272,7 +290,7 @@ function handleScannerResumeMessage(request, sender, sendResponse) {
       return false;
     }
     const result = offer
-      ? getLockedScanResume(target, request.capacity)
+      ? getLockedScanResume(target, request.capacity, request.retrySessionId)
       : resumeLockedScan(target, request);
     result.then(sendResponse, () =>
       sendResponse({

@@ -8,6 +8,8 @@ let lastResumeProbe;
 let lastResumeCapacity;
 let lockedScanChartBlur;
 
+const LOCKED_RESUME_ROUTE_RECHECK_MS = 500;
+
 function clearLockedScanResumeNotices() {
   resumeRead += 1;
   lastResumeCapacity = undefined;
@@ -180,12 +182,17 @@ function isLockedResumeGridTargetCurrent(expected, assignment) {
   );
 }
 
-function readLockedScanOffer(chart, capacity = lockedScanCapacity(chart)) {
+function readLockedScanOffer(
+  chart,
+  capacity = lockedScanCapacity(chart),
+  retrySessionId
+) {
   return chrome.runtime.sendMessage({
     action: 'getLockedScanResume',
     anchor: chart.anchor,
     kind: chart.kind,
-    capacity
+    capacity,
+    ...(retrySessionId && { retrySessionId })
   });
 }
 
@@ -217,7 +224,27 @@ function updateLockedScanResume(refresh = false) {
   const grid = chart.kind === 'multiple_grid';
   const gridTarget = grid ? getLockedResumeGridTarget() : null;
   void readLockedScanOffer(chart, capacity)
-    .then((offer) => {
+    .then(async (offer) => {
+      if (offer?.retrySessionId && read === resumeRead) {
+        // Windows can report unlock before Chrome reports its window focused.
+        // Recheck the offer without starting a fill or following a chart change.
+        await new Promise((resolve) =>
+          setTimeout(resolve, LOCKED_RESUME_ROUTE_RECHECK_MS)
+        );
+        if (
+          read !== resumeRead ||
+          generation !== panoramaContextGeneration ||
+          scannerLockedForResume ||
+          !isPanoramaChartActive() ||
+          getLockedScanChart() !== chart
+        )
+          return;
+        offer = await readLockedScanOffer(
+          chart,
+          capacity,
+          offer.retrySessionId
+        );
+      }
       if (
         !offer?.success ||
         !offer.count ||
