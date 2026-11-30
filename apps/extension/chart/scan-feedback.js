@@ -240,7 +240,7 @@ function showEntryWarningToast(data) {
   }
 }
 
-function showAutofillReviewToast(data) {
+function showAutofillReviewToast(data, row) {
   const panoramaMiss =
     data._fillFeedback === 'lot_not_matched' ||
     data._fillFeedback === 'funding_exhausted';
@@ -269,7 +269,7 @@ function showAutofillReviewToast(data) {
       : 'Review the autofilled fields in Panorama.';
   }
   const multipleDetailMiss =
-    panoramaMiss && data._vaxlinkOwner?.kind === 'multiple_detail';
+    panoramaMiss && (row || data._vaxlinkOwner?.kind === 'multiple_detail');
   const catalogueStatus =
     catalogueMatched && trainingMiss
       ? 'This lot is listed in the vaccine catalogue.'
@@ -286,13 +286,15 @@ function showAutofillReviewToast(data) {
         ${deleteDetail ? detailDeleteButton : ''}${reportMarkup}
       </div>`;
   if (multipleDetailMiss) {
-    const owner = data._vaxlinkOwner;
+    const target = row
+      ? { row, deleteAllowed: true }
+      : { owner: data._vaxlinkOwner };
     showDetailLotNotice(
       ({ deleteDetail }) => {
         toastCarrySlot.innerHTML = markup(deleteDetail);
         attachDetailDelete(toastCarrySlot, deleteDetail);
       },
-      { owner, deleteDetail: createDetailLotDelete({ owner }) }
+      { ...target, deleteDetail: createDetailLotDelete(target) }
     );
   } else {
     showRoutineToast(markup(), reportMarkup ? 12000 : 9000);

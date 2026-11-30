@@ -392,6 +392,7 @@ async function clearGridDetailLot(
   );
   if (afterMatch.decision.action !== 'fill') {
     session.reportedPosition = position;
+    session.clearedLotEntry = entry;
     showCarryProblem(
       'VaxLink cleared the preselected Lot. Check Vaccine Details. If the scanned lot is unavailable, choose Delete to skip this immunization.',
       null,

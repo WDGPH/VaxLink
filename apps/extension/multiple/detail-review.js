@@ -153,6 +153,28 @@ async function reviewMultipleDetail(session, detail, match, controls) {
     await clearLot();
     return;
   }
+  // Clearing a default proves the field is blank. Wait for Panorama's Lot
+  // list before reporting that this dose is missing from the chart.
+  if (
+    session.clearedLotEntry &&
+    session.clearedLotEntry === row?.entry &&
+    input.review.expired &&
+    decision.uniqueExactIdentity &&
+    decision.lotEvidence === 'native_no_match' &&
+    !isExplicitPanoramaFundingValue(getPanoramaFundedRadioValue())
+  ) {
+    session.clearedLotEntry = null;
+    session.reportedPosition = position;
+    showAutofillReviewToast(
+      {
+        ...row.record,
+        _fillFeedback: 'lot_not_matched',
+        _lotCleanup: 'cleared'
+      },
+      row
+    );
+    return;
+  }
   if (decision.action !== 'review') return;
   const expectedLot = row?.entry?.lot;
   const lotProblem = decision.matchReason === 'detail_lot_unconfirmed';

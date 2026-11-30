@@ -444,6 +444,30 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
         cleanup.map(({ outcome }) => outcome),
         [undefined, 'submitted', 'verified']
       );
+      if (reordered) {
+        await until(
+          'Training lot notice after the wrong default was cleared',
+          () =>
+            findChartNode(
+              session,
+              (node) => node.nodeValue === 'Lot not found in Panorama training'
+            )
+        );
+        assert.ok(
+          await findChartNode(
+            session,
+            (node) =>
+              node.nodeValue === 'This lot is listed in the vaccine catalogue.'
+          )
+        );
+        assert.equal(
+          await findChartNode(
+            session,
+            (node) => node.nodeValue === 'Report an autofill issue'
+          ),
+          undefined
+        );
+      }
       const outgoingLot = await lotSelect.elementHandle();
       await clickNotice(page, session, 'data-delete-detail');
       await page.waitForFunction(() => !!window.installDetailLot);

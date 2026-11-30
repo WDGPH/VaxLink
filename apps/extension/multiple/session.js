@@ -481,6 +481,7 @@ function observeMultipleSession() {
   if (position !== session.position) {
     session.position = position;
     session.defaultLot = null;
+    session.clearedLotEntry = null;
     chartActivity?.record(session.trace, 'detail_position', { step, total });
     clearCarryProblem();
     session.retryUntil = performance.now() + 10000;
