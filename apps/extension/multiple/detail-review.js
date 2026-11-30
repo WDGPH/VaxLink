@@ -12,7 +12,7 @@ function recordGridDetailValidation(session, form, step, total) {
       ['timeInput', 'time'],
       ['dateAdministedDate', 'date'],
       ['routeSelOne', 'route'],
-      ['consentReadinessReason', 'reason'],
+      ['reasonForImmunization', 'reason'],
       ['consent', 'consent']
     ].find(([fragment]) => id.includes(fragment));
     fields.add(field?.[1] || 'other');

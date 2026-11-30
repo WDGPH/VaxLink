@@ -58,7 +58,7 @@ function operateChart(wrongLotWidget) {
   });
 }
 
-function chartPage(nonProvider = false) {
+function chartPage({ nonProvider = false, delayedConsent = false } = {}) {
   const lotWidget = (option, label) => `
     <div class="ui-selectonemenu" id="${lotField}">
       <select id="${lotField}_input"><option value="">Select</option>
@@ -81,6 +81,15 @@ function chartPage(nonProvider = false) {
       </div>
       <label>Date <input id="immsDetailssection_dateAdministedDate:dateInput_input"></label>
       <label>Time <input id="immsDetailssection_dateAdministedDate:timeInput:timeInput" disabled></label>
+      ${
+        delayedConsent
+          ? `<span id="immsDetailssection_consentReadinessText"></span>
+        <label><span id="immsDetailssection_createImms_consentReadinessReason_label_requiredIndicator">*</span>
+          Consent <select id="consentReadinessReasonSelect:iTermSelectOneMenu_input" disabled>
+            <option value="">Select</option><option value="obtained">Consent obtained</option>
+          </select></label>`
+          : ''
+      }
     </form>
     <script>(${operateChart})(${JSON.stringify(wrongLotWidget)})</script>`;
 }
@@ -214,9 +223,15 @@ test(
     const { worker, page } = await openExtensionProfile(t);
     page.setDefaultTimeout(6000);
     await page.route(url, (route) =>
-      route.fulfill({ contentType: 'text/html', body: chartPage() })
+      route.fulfill({
+        contentType: 'text/html',
+        body: chartPage({ delayedConsent: true })
+      })
     );
     await prepareScanner(worker, lot);
+    await worker.evaluate(() =>
+      recentActivity.manage('setRecentActivity', true)
+    );
     await page.goto(url);
     await page.bringToFront();
     const witness = await until(
@@ -257,6 +272,27 @@ test(
     await page.waitForFunction(() => !!window.enableAdministrationFields);
     await page.evaluate(() => window.enableAdministrationFields());
     await page.waitForFunction(() => window.fieldChanges.includes('time'));
+    await until('required Consent is still pending after the date write', () =>
+      worker.evaluate(async () => {
+        const { rows } = await recentActivity.manage('exportRecentActivity');
+        return rows.some(
+          ({ deferred, deferredCheck }) =>
+            deferred === 'mismatch' &&
+            deferredCheck?.after?.date === 'match' &&
+            deferredCheck.after.consent === 'disabled'
+        );
+      })
+    );
+    assert.equal((await worker.evaluate(() => getRecentChartLots())).length, 0);
+    // The date response replaces Consent after the local Date and Time already match.
+    const consent = page.getByRole('combobox', { name: /Consent/ });
+    await consent.evaluate((field) => {
+      document.querySelector('[id$="consentReadinessText"]').textContent =
+        'Missing';
+      const replacement = field.cloneNode(true);
+      replacement.disabled = false;
+      field.replaceWith(replacement);
+    });
     assert.equal(
       await page.locator('#lot-widget select').inputValue(),
       'sample'
@@ -268,6 +304,7 @@ test(
       'time'
     ]);
     await waitForRecentChartLot(worker, lot);
+    assert.equal(await consent.inputValue(), 'obtained');
     const tray = await worker.evaluate(async () => {
       const stored = await chrome.storage.local.get(MULTIPLE_INJECT_QUEUE_KEY);
       return stored[MULTIPLE_INJECT_QUEUE_KEY];
@@ -283,7 +320,10 @@ test(
     const { worker, page } = await openExtensionProfile(t);
     const scannedLot = 'RC2256';
     await page.route(url, (route) =>
-      route.fulfill({ contentType: 'text/html', body: chartPage(true) })
+      route.fulfill({
+        contentType: 'text/html',
+        body: chartPage({ nonProvider: true })
+      })
     );
     await prepareScanner(worker, scannedLot);
     await page.goto(url);

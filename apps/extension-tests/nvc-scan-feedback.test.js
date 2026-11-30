@@ -303,7 +303,7 @@ test('terminal feedback names the fields or catalogue to review and counts rende
   });
   assert.match(
     routine.innerHTML,
-    /Check the administration time and Consent for Service/
+    /Check the administration time and Consent for Service Override\/Bypass Reason/
   );
   assert.deepEqual(durations, [20000]);
   context.location.hostname = 'trpanoramadhir.prod.ehealthontario.ca';

@@ -1,5 +1,6 @@
 ﻿import assert from 'node:assert/strict';
 import test from 'node:test';
+import vm from 'node:vm';
 import { createContentHarness } from './helpers/clinic-sim.js';
 
 const prefix =
@@ -68,7 +69,13 @@ function detailFields() {
       this[name] = value;
     }
   };
+  const readiness = { textContent: '', required: true };
   const form = {
+    querySelector(selector) {
+      if (selector.includes('consentReadinessReason_label_requiredIndicator'))
+        return readiness.required ? { textContent: '*' } : null;
+      return selector.includes('consentReadinessText') ? readiness : null;
+    },
     querySelectorAll(selector) {
       return selectors.has(selector) ? [selectors.get(selector)] : [];
     },
@@ -88,6 +95,7 @@ function detailFields() {
     clock,
     reason,
     reasonLabel,
+    readiness,
     consent,
     changes
   };
@@ -148,4 +156,67 @@ test('consent does not apply its default when the request specifies a different 
   });
   assert.equal(consent.value, '');
   assert.deepEqual(changes, []);
+});
+
+test('Single waits for required blank consent while date readiness is pending', () => {
+  const { context, owner, readiness, reason, consent, changes } =
+    detailFields();
+  owner.kind = 'provider_single';
+  reason.value = '1327349';
+  const date = { value: '2026/11/30', getBoundingClientRect: () => size };
+  const getFields = context.getFields;
+  context.getFields = (selectors, scope) =>
+    selectors.some((selector) => selector.includes('dateInput_input'))
+      ? [date]
+      : getFields(selectors, scope);
+  context.getPanoramaAdministeredDateTimeValues = () => ({
+    date: date.value,
+    time: ''
+  });
+  const data = { _vaxlinkOwner: owner };
+  const reviewFields = () => [
+    ...context.getPanoramaDeferredDetailFieldsNeedingReview(data)
+  ];
+  assert.deepEqual(reviewFields(), ['consent']);
+  assert.equal(context.fillPanoramaConsentReason(data), 0);
+  assert.deepEqual(changes, []);
+
+  consent.value = 'existing';
+  assert.deepEqual(reviewFields(), []);
+  assert.equal(context.fillPanoramaConsentReason(data), 0);
+  assert.equal(consent.value, 'existing');
+  consent.value = '';
+
+  readiness.required = false;
+  assert.deepEqual(reviewFields(), []);
+  readiness.required = true;
+  readiness.textContent = 'Complete';
+  assert.deepEqual(reviewFields(), []);
+
+  readiness.textContent = 'Missing';
+  consent.disabled = false;
+  assert.deepEqual(reviewFields(), ['consent']);
+  context.fillPanoramaConsentReason(data);
+  assert.deepEqual(reviewFields(), []);
+  assert.deepEqual(changes, ['1328318']);
+});
+
+test('Multiple Debug identifies Consent separately from Reason for Immunization', () => {
+  const { context } = detailFields();
+  const activity = vm.runInContext('chartActivity', context);
+  const fields = [];
+  activity.isCurrent = () => true;
+  activity.record = (_trace, _event, { field }) => fields.push(field);
+  context.recordGridDetailValidation(
+    {},
+    {
+      querySelectorAll: () => [
+        { id: `${prefix}${consentWidget}` },
+        { id: `${prefix}${reasonWidget}` }
+      ]
+    },
+    1,
+    2
+  );
+  assert.deepEqual(fields, ['consent', 'reason']);
 });

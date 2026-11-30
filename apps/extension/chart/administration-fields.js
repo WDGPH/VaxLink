@@ -51,12 +51,16 @@ const PANORAMA_DETAIL_FIELD_LABELS = {
   date: 'administration date',
   time: 'administration time',
   reason: 'Reason for Immunization',
-  consent: 'Consent for Service'
+  consent: 'Consent for Service Override/Bypass Reason'
 };
 
 function getPanoramaDeferredDetailFieldsNeedingReview(data, observed) {
-  const scope = data?._vaxlinkOwner?.form;
+  const owner = data?._vaxlinkOwner;
+  const scope = owner?.form;
   const administered = getPanoramaAdministeredDateTimeValues(data);
+  const consent = consentAutofillEnabled
+    ? getFields(getPanoramaConsentReasonSelectors(), scope)
+    : [];
   const { dateField, timeField } = getPanoramaAdministeredDateTimeFields(data, {
     includeDisabled: true
   });
@@ -75,24 +79,42 @@ function getPanoramaDeferredDetailFieldsNeedingReview(data, observed) {
     time: dateTimeStatus(administered.time, timeField),
     reason: reasonAutofillEnabled
       ? panoramaSelectAutofillStatus(
-          getPanoramaReasonForImmunizationSelectors(),
-          scope
+          getFields(getPanoramaReasonForImmunizationSelectors(), scope)
         )
       : 'not_requested',
     consent: consentAutofillEnabled
-      ? panoramaSelectAutofillStatus(getPanoramaConsentReasonSelectors(), scope)
+      ? panoramaSelectAutofillStatus(consent)
       : 'not_requested'
   };
   if (observed) Object.assign(observed, statuses);
   return Object.keys(statuses).filter((key) => {
     const status = statuses[key];
-    // Missing or disabled Reason and Consent controls need no write.
     return (
       status === 'mismatch' ||
       ((key === 'date' || key === 'time') &&
-        (status === 'missing' || status === 'disabled'))
+        (status === 'missing' || status === 'disabled')) ||
+      (key === 'consent' &&
+        status === 'disabled' &&
+        administered.date &&
+        owner?.kind === 'provider_single' &&
+        consent.length === 1 &&
+        !consent[0].value &&
+        isPanoramaConsentReadinessPending(scope))
     );
   });
+}
+
+function isPanoramaConsentReadinessPending(form) {
+  // The Single date response can enable a required Consent field after the
+  // date input already has a value. Panorama leaves readiness blank until then.
+  const required = form?.querySelector(
+    '[id$="immsDetailssection_createImms_consentReadinessReason_label_requiredIndicator"]'
+  );
+  if (!required) return false;
+  const readiness = form.querySelector(
+    '[id$="immsDetailssection_consentReadinessText"]'
+  );
+  return readiness?.textContent.trim() === '';
 }
 
 function hasPanoramaDeferredDetailFieldsFilled(data, observed) {
@@ -164,8 +186,8 @@ function fillPanoramaAdministeredDateTimeFields(data, canWrite = () => true) {
 
 // Reason for Immunization and consent are PrimeFaces selectonemenu widgets whose
 // hidden native <select> carries the real options. Reason defaults to "Routine";
-// the consent reason ("Consent obtained") only becomes enabled after the lot is
-// selected, so both are handled as deferred fields and retried by the scheduler.
+// Panorama can enable consent ("Consent obtained") after the Lot or Date
+// refresh, so both fields are deferred and retried by the scheduler.
 function getPanoramaReasonForImmunizationSelectors() {
   return ['select[id*="reasonForImmunizationSelect:iTermSelectOneMenu_input"]'];
 }
@@ -186,8 +208,7 @@ function getPanoramaConsentReasonValue(data) {
   return explicit || 'Consent obtained';
 }
 
-function panoramaSelectAutofillStatus(selectors, scope) {
-  const fields = getFields(selectors, scope);
+function panoramaSelectAutofillStatus(fields) {
   if (!fields.length) return 'missing';
   const editable = fields.filter(canFillPanoramaControl);
   if (!editable.length) return 'disabled';
