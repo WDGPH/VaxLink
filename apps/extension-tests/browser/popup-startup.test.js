@@ -47,24 +47,16 @@ test('scanner setup, Local Activity and Debug work in the same popup', async (t)
   await worker.evaluate(async () => {
     await recentActivity.manage('setRecentActivity', false);
     await recentActivity.manage('setRecentActivity', true);
-    await chrome.storage.local.set({
-      vaxlink_analytics_v1: {
-        deviceId: 'SAMPLE-DEVICE-ID',
-        deviceLabel: 'Sample workstation',
-        days: {
-          [new Intl.DateTimeFormat('en-CA').format(new Date())]: {
-            sources: {},
-            workflows: {
-              single: { liveScans: 2, popupParses: 1 },
-              multiple: { liveScans: 3 },
-              inventory: { liveScans: 4 }
-            },
-            autofill: { success: 5 },
-            popupOpens: 0,
-            eventCount: 0
-          }
-        }
-      }
+    // Catalogue startup can record activity while this profile is being seeded.
+    await accessAnalyticsStore((store) => {
+      store.deviceId = 'SAMPLE-DEVICE-ID';
+      store.deviceLabel = 'Sample workstation';
+      const day = ensureAnalyticsDay(store, analyticsDayKey());
+      day.workflows.single.liveScans = 2;
+      day.workflows.single.popupParses = 1;
+      day.workflows.multiple.liveScans = 3;
+      day.workflows.inventory.liveScans = 4;
+      day.autofill.success = 5;
     });
   });
   const ui = (id) => page.locator('#' + id);
