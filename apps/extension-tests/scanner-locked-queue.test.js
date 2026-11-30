@@ -562,6 +562,62 @@ test('lock accepts delayed focus loss only for the original foreground chart', a
   }
 });
 
+test('switching away revokes a lock witness before the worker saves the session', async () => {
+  let focused = true;
+  let reportFocus;
+  let locking = false;
+  let readHeld = false;
+  const lockRead = Promise.withResolvers();
+  const anchorRead = Promise.withResolvers();
+  const { worker, sender, capture, offer } = resumeFixture('multiple_grid', {
+    windows: {
+      async getLastFocused() {
+        return { focused, tabs: [sender.tab] };
+      },
+      onFocusChanged: {
+        addListener(listener) {
+          reportFocus = listener;
+        }
+      }
+    },
+    delayStorageGet(keys, release) {
+      if (!locking || readHeld || keys[0] !== LOCK_SESSION_KEY) return false;
+      readHeld = true;
+      lockRead.resolve(release);
+      return true;
+    },
+    delayTabMessage(_tabId, message) {
+      if (locking && message.action === 'getLockedScanAnchor')
+        anchorRead.resolve();
+      return false;
+    }
+  });
+  await offer();
+  focused = false;
+  locking = true;
+  worker.setIdleState('locked');
+  reportFocus(-1);
+  const [finishRead] = await Promise.all([
+    lockRead.promise,
+    anchorRead.promise
+  ]);
+  // Let the anchor reply settle before leaving and returning to this tab.
+  await new Promise(setImmediate);
+  worker.activateTab(sender.tab.id + 1);
+  worker.activateTab(sender.tab.id);
+  const captured = capture();
+  finishRead();
+  assert.equal((await captured).locked, true);
+  assert.equal(
+    worker.storageData.get(LOCK_SESSION_KEY).resumeTarget,
+    undefined
+  );
+  focused = true;
+  worker.setIdleState('active');
+  assert.equal((await offer()).count, 0);
+  assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 1);
+});
+
 test('a captured barcode without a lot remains available for review', async () => {
   const { worker, capture, offer } = resumeFixture('provider_single');
   await offer();

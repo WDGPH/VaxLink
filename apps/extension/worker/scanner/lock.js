@@ -86,11 +86,18 @@ function saveScannerResumeWitness(witness, blurredAt) {
   return scannerResumeWitness;
 }
 
-async function ensureLockedScannerSession(existing, witness) {
+async function ensureLockedScannerSession(existing, observation) {
   if (isLockedScannerSession(existing)) return existing;
-  const { target, result, focus } = (await witness) ?? {
+  const {
+    target: candidate,
+    result,
+    focus
+  } = (await observation?.witness) ?? {
     result: 'not_checked'
   };
+  // The foreground can change after the anchor reply while this operation
+  // waits for the lock session read. Check again before saving a resume target.
+  const target = candidate && observation.isCurrent() ? candidate : null;
   const activeTab = target
     ? { id: target.tabId, windowId: target.windowId }
     : (await queryTabs({ active: true, currentWindow: true })).find(
@@ -106,17 +113,17 @@ async function ensureLockedScannerSession(existing, witness) {
     [SCANNER_LOCK_SESSION_KEY]: session
   });
   recordWorkerActivity('lock_observed', {
-    witness: result,
+    witness: candidate && !target ? 'foreground_changed' : result,
     ...(focus && { focus })
   });
   return session;
 }
 
-function updateScannerLockState(state, witness) {
+function updateScannerLockState(state, observation) {
   const normalized = normalizeMachineIdleState(state);
   return withScannerLockSession(async (existing) => {
     if (normalized === 'locked')
-      return ensureLockedScannerSession(existing, witness);
+      return ensureLockedScannerSession(existing, observation);
     const values = { [SCANNER_LOCK_STATE_KEY]: normalized };
     const unlocked = isLockedScannerSession(existing);
     if (unlocked)
@@ -186,18 +193,19 @@ function initializeScannerLockMonitoring() {
   });
   if (chrome.idle?.onStateChanged) {
     chrome.idle.onStateChanged.addListener((state) => {
-      let witness;
+      let observation;
       if (state === 'locked' && lastScannerIdleState !== 'locked') {
         const lockedAt = Date.now();
-        const observation = {
-          until: performance.now() + LOCK_FOCUS_EVENT_WAIT_MS
+        observation = {
+          until: performance.now() + LOCK_FOCUS_EVENT_WAIT_MS,
+          isCurrent: () => pendingLock === observation
         };
         pendingLock = observation;
         const sameForeground = (tab, target) =>
-          pendingLock === observation &&
+          observation.isCurrent() &&
           tab?.id === target.tabId &&
           tab.windowId === target.windowId;
-        witness = Promise.all([
+        observation.witness = Promise.all([
           readScannerResumeWitness(),
           getFocusedScannerTab({ allowUnfocused: true })
         ])
@@ -214,7 +222,7 @@ function initializeScannerLockMonitoring() {
                 return { result: 'focus_lost', focus: 'blur_outside_grace' };
               } else {
                 await waitForLockFocusLoss(observation);
-                if (pendingLock !== observation)
+                if (!observation.isCurrent())
                   return { result: 'foreground_changed' };
                 if (!observation.lateLoss)
                   return { result: 'focus_lost', focus: 'blur_missing' };
@@ -228,21 +236,20 @@ function initializeScannerLockMonitoring() {
             }
             if (!(await matchesLockedScanAnchor(target)))
               return { result: 'anchor_unavailable', focus };
-            return pendingLock === observation
-              ? { target, result: 'matched', focus }
-              : { result: 'foreground_changed', focus };
+            return { target, result: 'matched', focus };
           })
-          .catch(() => ({ result: 'anchor_unavailable' }))
-          .finally(() => {
-            if (pendingLock === observation) pendingLock = null;
-          });
+          .catch(() => ({ result: 'anchor_unavailable' }));
         forgetForeground();
         invalidateScannerChartRoute();
       } else if (state !== 'locked') cancelLockWitness();
       lastScannerIdleState = normalizeMachineIdleState(state);
-      void updateScannerLockState(state, witness).catch((error) => {
-        console.warn('Could not update scanner lock state:', error);
-      });
+      void updateScannerLockState(state, observation)
+        .catch((error) => {
+          console.warn('Could not update scanner lock state:', error);
+        })
+        .finally(() => {
+          if (pendingLock === observation) pendingLock = null;
+        });
     });
   }
 }
