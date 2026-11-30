@@ -90,6 +90,9 @@ function isPanoramaAutofillCurrent(data) {
         ) === owner.detailAgent)) &&
     (!owner.automatic || isPanoramaChartActive()) &&
     (!owner.trayDose || document.visibilityState === 'visible') &&
+    (!owner.lockedResumeSingleChart ||
+      owner.writeAttempted ||
+      getLockedScanChart() === owner.lockedResumeSingleChart) &&
     (!owner.lockedResumeGridTarget ||
       isLockedResumeGridTargetCurrent(
         owner.lockedResumeGridTarget,
@@ -176,6 +179,11 @@ function handlePanoramaAutofillUserInteraction(event) {
           .includes(overlay.id)
       ));
   if (form.contains(control) || linked) {
+    if (
+      lockedScanChart?.form === form &&
+      lockedScanChart.kind !== 'multiple_grid'
+    )
+      lockedScanChart = null;
     const action = form.contains(control) && getPanoramaMultipleAction(control);
     const nativeDetailAction = ['next', 'delete', 'finish'].includes(action);
     if (!nativeDetailAction) clearPreviousDetailLotNotice();

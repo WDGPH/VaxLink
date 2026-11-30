@@ -16,7 +16,6 @@ let toastFundingSlot = null;
 let toastSkippedDoseSlot = null;
 let toastInventorySlot = null;
 let toastCatalogueSlot = null;
-let toastResumeOfferSlot = null;
 let toastResumeInterruptedSlot = null;
 let toastDismissTimer = null;
 let detailLotNoticeObserver = null;
@@ -174,12 +173,10 @@ function ensureToastHost() {
   toastSkippedDoseSlot = document.createElement('div');
   toastInventorySlot = document.createElement('div');
   toastCatalogueSlot = document.createElement('div');
-  toastResumeOfferSlot = document.createElement('div');
   toastResumeInterruptedSlot = document.createElement('div');
   toastRoot.appendChild(toastInventorySlot);
   toastRoot.appendChild(toastWarningSlot);
   toastRoot.appendChild(toastResumeInterruptedSlot);
-  toastRoot.appendChild(toastResumeOfferSlot);
   toastRoot.appendChild(toastRepeatedAgentSlot);
   toastRoot.appendChild(toastSkippedDoseSlot);
   toastRoot.appendChild(toastCarrySlot);
@@ -190,23 +187,6 @@ function ensureToastHost() {
   document.body.appendChild(toastHost);
   observeToastActivity(toastRoot);
   return toastRoot;
-}
-
-function showLockedScanResumeOffer(count) {
-  ensureToastHost();
-  const notice = document.createElement('div');
-  notice.className = 'vl-toast info persistent show';
-  notice.setAttribute('data-vl-notice', 'locked_resume_offer');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'vl-toast-action';
-  button.textContent = `Resume ${count} scan${count === 1 ? '' : 's'}`;
-  button.addEventListener('click', (event) => {
-    if (event.isTrusted && toastResumeOfferSlot.firstElementChild === notice)
-      void resumeLockedScans();
-  });
-  notice.appendChild(button);
-  toastResumeOfferSlot.replaceChildren(notice);
 }
 
 function showLockedScanResumeInterruption() {

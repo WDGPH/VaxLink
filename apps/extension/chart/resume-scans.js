@@ -1,5 +1,4 @@
 let lockedScanChart = null;
-let resumeOffer = null;
 let resumeRead = 0;
 let resumeRunning = false;
 let automaticResumeSessionId;
@@ -11,9 +10,7 @@ let lockedScanChartBlur;
 
 function clearLockedScanResumeNotices() {
   resumeRead += 1;
-  resumeOffer = null;
   lastResumeCapacity = undefined;
-  toastResumeOfferSlot?.replaceChildren();
   toastResumeInterruptedSlot?.replaceChildren();
 }
 
@@ -88,11 +85,19 @@ function getLockedScanChart() {
     (grid
       ? getPanoramaMultipleGridAgentField(0)
       : getPanoramaDetailAgentFields(form)[0]);
+  const date =
+    !grid &&
+    form &&
+    getPanoramaAdministeredDateTimeFields(
+      { _vaxlinkOwner: { form } },
+      { includeDisabled: true }
+    ).dateField;
   const url = location.href;
   if (
     lockedScanChart &&
     (lockedScanChart.form !== form ||
       lockedScanChart.control !== control ||
+      lockedScanChart.date !== date ||
       lockedScanChart.url !== url ||
       lockedScanChart.kind !== kind)
   )
@@ -107,7 +112,14 @@ function getLockedScanChart() {
         autofillSettings[SINGLE_SCAN_AUTOFILL_KEY] === false)
   )
     return null;
-  lockedScanChart ??= { form, control, url, kind, anchor: crypto.randomUUID() };
+  lockedScanChart ??= {
+    form,
+    control,
+    date,
+    url,
+    kind,
+    anchor: crypto.randomUUID()
+  };
   return lockedScanChart;
 }
 
@@ -177,12 +189,16 @@ function readLockedScanOffer(chart, capacity = lockedScanCapacity(chart)) {
   });
 }
 
-function recordDeclinedLockedResume(sessionId, reason) {
+function recordDeclinedLockedResume(sessionId, kind, reason) {
   if (!declinedResume || declinedResume.sessionId !== sessionId)
     declinedResume = { sessionId, reasons: new Set() };
   if (declinedResume.reasons.has(reason)) return;
   declinedResume.reasons.add(reason);
-  const trace = chartActivity?.begin('multiple', 'grid');
+  const grid = kind === 'multiple_grid';
+  const trace = chartActivity?.begin(
+    grid ? 'multiple' : 'single',
+    grid ? 'grid' : 'detail'
+  );
   chartActivity?.record(trace, 'locked_resume_declined', { reason });
 }
 
@@ -196,79 +212,75 @@ function updateLockedScanResume(refresh = false) {
   lastResumeProbe = chart;
   lastResumeCapacity = capacity;
   const read = ++resumeRead;
-  resumeOffer = null;
-  toastResumeOfferSlot?.replaceChildren();
   if (!chart || scannerLockedForResume) return;
   const generation = panoramaContextGeneration;
   const grid = chart.kind === 'multiple_grid';
   const gridTarget = grid ? getLockedResumeGridTarget() : null;
   void readLockedScanOffer(chart, capacity)
     .then((offer) => {
-      if (!offer?.success || !offer.count || read !== resumeRead) return;
+      if (
+        !offer?.success ||
+        !offer.count ||
+        read !== resumeRead ||
+        automaticResumeSessionId === offer.sessionId
+      )
+        return;
       const sameChart =
         isPanoramaChartActive() && getLockedScanChart() === chart;
       const current = sameChart && generation === panoramaContextGeneration;
-      if (grid) {
-        if (automaticResumeSessionId === offer.sessionId) return;
-        let reason = '';
-        if (!sameChart) reason = 'chart_changed';
-        else if (
-          !panoramaAutofillOwner?.cancelled &&
-          panoramaAutofillOwner?.trayDose
-        )
-          reason = 'tray_in_progress';
-        else if (!current) reason = 'chart_changed';
-        else if (!gridTarget || !isLockedResumeGridTargetCurrent(gridTarget))
-          reason = 'row_changed';
-        if (reason) return recordDeclinedLockedResume(offer.sessionId, reason);
-        resumeOffer = { ...offer, chart, gridTarget };
-        void resumeLockedScans('automatic');
-        return;
+      let reason = '';
+      if (!sameChart) reason = 'chart_changed';
+      else if (
+        !panoramaAutofillOwner?.cancelled &&
+        panoramaAutofillOwner?.trayDose
+      )
+        reason = 'tray_in_progress';
+      else if (!current) reason = 'chart_changed';
+      else if (
+        grid &&
+        (!gridTarget || !isLockedResumeGridTargetCurrent(gridTarget))
+      )
+        reason = 'row_changed';
+      if (reason) {
+        if (!grid) automaticResumeSessionId = offer.sessionId;
+        return recordDeclinedLockedResume(offer.sessionId, chart.kind, reason);
       }
-      if (!current) return;
-      resumeOffer = { ...offer, chart };
-      showLockedScanResumeOffer(offer.count);
+      void resumeLockedScans(offer, chart, gridTarget);
     })
     .catch(() => {});
 }
 
-async function resumeLockedScans(trigger = 'manual') {
-  if (resumeRunning || !resumeOffer) return;
-  const { chart, sessionId, count } = resumeOffer;
-  const automatic = trigger === 'automatic';
-  let { gridTarget } = resumeOffer;
-  if (automatic !== (chart.kind === 'multiple_grid')) return;
+async function resumeLockedScans(offer, chart, gridTarget) {
+  const { sessionId, count } = offer;
+  const grid = chart.kind === 'multiple_grid';
   let generation = panoramaContextGeneration;
   const current = () =>
     generation === panoramaContextGeneration &&
     !scannerLockedForResume &&
     isPanoramaChartActive() &&
     getLockedScanChart() === chart;
-  if (!current()) return updateLockedScanResume(true);
   // Claim the session before waiting for its first dose. A focus, storage or
   // DOM update must not restart an attempt after staff take over.
-  if (automatic) automaticResumeSessionId = sessionId;
+  automaticResumeSessionId = sessionId;
   resumeRunning = true;
   const trace = chartActivity?.begin(
-    chart.kind === 'multiple_grid' ? 'multiple' : 'single',
-    chart.kind === 'multiple_grid' ? 'grid' : 'detail'
+    grid ? 'multiple' : 'single',
+    grid ? 'grid' : 'detail'
   );
-  let offer = resumeOffer;
   let filled = 0;
   let stopReason = 'chart_changed';
   let waitingDose;
   let route;
-  toastResumeOfferSlot?.replaceChildren();
   toastResumeInterruptedSlot?.replaceChildren();
   chartActivity?.record(trace, 'locked_resume', {
     result: 'started',
     count: 0,
-    trigger
+    trigger: 'automatic'
   });
   logAnalyticsEvent('locked_batch_resumed', { workflow: 'immunization' });
   try {
     while (filled < count && current() && offer?.sessionId === sessionId) {
-      if (automatic && !isLockedResumeGridTargetCurrent(gridTarget)) break;
+      if (grid && !isLockedResumeGridTargetCurrent(gridTarget)) break;
       // Claim the token before the worker can expose the reserved tray row.
       waitingDose = {
         recordId: offer.captureId,
@@ -296,7 +308,7 @@ async function resumeLockedScans(trigger = 'manual') {
         (route &&
           (moved.scannerRoute.epoch !== route.epoch ||
             moved.scannerRoute.generation !== route.generation)) ||
-        (automatic && !isLockedResumeGridTargetCurrent(gridTarget))
+        (grid && !isLockedResumeGridTargetCurrent(gridTarget))
       ) {
         await releaseUnusedTrayDose(waitingDose);
         break;
@@ -308,7 +320,8 @@ async function resumeLockedScans(trigger = 'manual') {
       });
       generation = panoramaContextGeneration;
       data._vaxlinkOwner.scannerRoute = route;
-      data._vaxlinkOwner.lockedResumeGridTarget = gridTarget;
+      if (grid) data._vaxlinkOwner.lockedResumeGridTarget = gridTarget;
+      else data._vaxlinkOwner.lockedResumeSingleChart = chart;
       const dose = waitingDose;
       waitingDose = null;
       const result = await fillReservedTrayRecord(
@@ -319,7 +332,7 @@ async function resumeLockedScans(trigger = 'manual') {
         dose
       );
       if (
-        chart.kind === 'multiple_grid'
+        grid
           ? result.status !== 'grid_added' || !result.carryToDetails
           : !isAutofillPending(result) && !isAutofillSuccess(result)
       ) {
@@ -328,7 +341,7 @@ async function resumeLockedScans(trigger = 'manual') {
       }
       filled += 1;
       if (filled < count && current()) {
-        if (automatic) {
+        if (grid) {
           gridTarget = getLockedResumeGridTarget();
           if (!gridTarget) {
             stopReason = 'no_grid_rows';
@@ -347,7 +360,7 @@ async function resumeLockedScans(trigger = 'manual') {
     chartActivity?.record(trace, 'locked_resume', {
       result: complete ? 'assigned' : stopReason,
       count: filled,
-      trigger
+      trigger: 'automatic'
     });
     if (!complete) {
       logAnalyticsEvent('locked_batch_interrupted', {

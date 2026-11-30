@@ -438,15 +438,15 @@ Panorama.
 
 While the workstation is locked, valid captures go straight to the selected
 workflow tray. Repeated physical scans are kept. Captures retain their
-original lock session even if a write finishes after unlock. The original
-Multiple grid can fill automatically after unlock. At lock, the worker checks
+original lock session even if a write finishes after unlock. At lock, the worker checks
 the previously verified document and form in the selected Chrome tab. A recent
 focus loss or a still-focused chart can supply evidence when Chrome already
 reports the window as unfocused. At unlock, the worker checks the foreground
-document and form again before offering or reserving each eligible dose
-in capture order. A Single Immunization form still offers **Resume scans**
-for a lock session with exactly one capture. Choosing **Use** removes that
-dose from the resume list. Long-range arrivals stay in the tray for deliberate
+document and form again before reserving eligible doses in capture order. With
+the form's automatic entry setting on, VaxLink fills available rows on the original
+Multiple grid or fills the original Single form when exactly one eligible dose
+was captured during the lock. Choosing **Use** takes the dose out of automatic
+resume. Long-range arrivals stay in the tray for deliberate
 selection. Rejected captures and scans with uncertain delivery stay available
 under **Scans to review**.
 

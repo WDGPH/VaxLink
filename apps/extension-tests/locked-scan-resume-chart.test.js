@@ -75,6 +75,7 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
   let form = newForm();
   let control = { isConnected: true };
   let dateField = { isConnected: true };
+  let formReady = true;
   const remaining =
     kind === 'multiple_grid' ? ['first', 'second', 'third'] : ['first'];
   let nextOfferSession;
@@ -132,11 +133,12 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
   });
   Object.assign(context, {
     getPanoramaAutofillForm: () => form,
-    getPanoramaFormContext: () => ({ kind, ready: true }),
+    getPanoramaFormContext: () => ({ kind, ready: formReady }),
     getPanoramaMultiStepIndicatorKey: () => '',
     getPanoramaMultipleGridRows: () => rows,
     getPanoramaMultipleGridAgentField: () => control,
     getPanoramaDetailAgentFields: () => [control],
+    getPanoramaAdministeredDateTimeFields: () => ({ dateField }),
     getPanoramaMultipleGridRowState: (index) => ({
       agentField: control,
       dateField,
@@ -241,6 +243,19 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     },
     replaceControl() {
       control = { isConnected: true };
+    },
+    replaceDate() {
+      dateField = { isConnected: true };
+    },
+    setFormReady(ready) {
+      formReady = ready;
+    },
+    disableSingleAutofill() {
+      for (const listener of storageListeners)
+        listener(
+          { vaxlink_single_scan_autofill_v1: { newValue: false } },
+          'local'
+        );
     },
     changeCohort() {
       nextOfferSession = 'new-lock-session';
@@ -484,50 +499,71 @@ test('locked grid Date fill stays on the original controls through Panorama even
   assert.deepEqual(duringDateWrite.writes, []);
 });
 
-test('Single Immunization offers Resume with the HUD hidden and waits for a trusted click', async () => {
-  const chart = clinic('provider_single', true);
-  await settle();
-  const button = chart.button();
-  assert.equal(button.textContent, 'Resume 1 scan');
-  button.click(false);
-  assert.equal(chart.called('resumeLockedScan').length, 0);
+for (const kind of ['provider_single', 'non_provider_single']) {
+  test(`${kind} resumes the one eligible scan without a click, with the HUD hidden`, async () => {
+    const chart = clinic(kind, true);
+    const grant = chart.grant();
+    chart.scannerState('locked');
+    await settle();
+    assert.equal(chart.called('resumeLockedScan').length, 0);
+    chart.scannerState('active');
 
-  const grant = chart.grant();
-  button.click(true);
-  const request = await grant.request;
-  assert.equal(request.kind, 'provider_single');
-  grant.approve('first');
-  await settle();
-  assert.deepEqual(chart.fills, ['first']);
-  assert.equal(chart.button(), undefined);
+    const request = await grant.request;
+    assert.equal(request.kind, kind);
+    assert.equal(request.captureId, 'first');
+    grant.approve('first');
+    await settle();
+    chart.focus();
+    await settle();
+    assert.deepEqual(chart.fills, ['first']);
+    assert.equal(chart.called('resumeLockedScan').length, 1);
+    assert.equal(chart.button(), undefined);
+  });
+}
+
+test('Single autofill disabled or an unready form leaves the locked scan in the tray', async () => {
+  for (const block of ['setting disabled', 'form not ready']) {
+    const chart = clinic('provider_single');
+    chart.scannerState('locked');
+    if (block === 'setting disabled') chart.disableSingleAutofill();
+    else chart.setFormReady(false);
+    chart.scannerState('active');
+    await settle();
+    assert.equal(chart.called('resumeLockedScan').length, 0, block);
+    assert.deepEqual(chart.fills, [], block);
+  }
 });
 
-test('dismissal keeps the chart resume offer available and blur clears it', async () => {
+test('a changed Single date control cannot receive a locked scan while the tray pipeline is waiting', async () => {
   const chart = clinic('provider_single');
-  await settle();
-  const firstButton = chart.button();
   const grant = chart.grant();
-  firstButton.click(true);
+  const fill = chart.pauseFill();
+  await grant.request;
+  grant.approve('first');
+  await fill.arrived;
+  chart.replaceDate();
+  fill.continue();
+  await settle();
+  assert.deepEqual(chart.fills, []);
+  assert.equal(chart.called('resumeLockedScan').length, 1);
+});
+
+test('dismissing a resume interruption leaves the scan for staff to use from the tray', async () => {
+  const chart = clinic('provider_single');
+  const grant = chart.grant();
   await grant.request;
   grant.deny();
   await settle();
 
-  const retry = chart.button();
-  assert.ok(retry);
   const warning = chart.interruption();
   assert.match(warning.firstElementChild.textContent, /Immunization tray/);
   warning.children[1].click(true);
   assert.equal(chart.interruption(), undefined);
-  assert.equal(chart.button(), retry);
-
   chart.blur();
-  assert.equal(chart.button(), undefined);
-  retry.click(true);
-  firstButton.click(true);
-  assert.equal(chart.called('resumeLockedScan').length, 1);
   chart.focus();
   await settle();
-  assert.ok(chart.button());
+  assert.equal(chart.button(), undefined);
+  assert.equal(chart.called('resumeLockedScan').length, 1);
 });
 
 test('trusted chart focus loss belongs to the original controls and clears on refocus', () => {

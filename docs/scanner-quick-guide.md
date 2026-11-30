@@ -29,15 +29,15 @@ On a Panorama chart, look in the upper right for VaxLink notifications, even whe
 | Inventory                                             | Open **Inventory** and check the tray. The same destination applies while the workstation is awake and locked.                    |
 | Immunization with a ready single form                 | With automatic entry on, check the fields in the visible chart. Review the agent, lot and other fields before saving in Panorama. |
 | Immunization with a ready Multiple Immunizations grid | Check the Immunization tray and the grid row. The tray keeps the dose for the detail step.                                        |
-| Immunization while locked                             | After unlock, check the original Multiple grid and the Immunization tray.                                                         |
+| Immunization while locked                             | After unlock, check the original chart and the Immunization tray.                                                                 |
 
 With automatic entry off or no ready form, check the Immunization Tray. If a scan was held after a focus change, delayed response or extension update, open **Scans to review** for the next step. Check the original chart before using a scan that may have filled fields.
 
-After unlock, VaxLink fills available rows on the original Multiple
-Immunizations grid if it can confirm the chart and form are still ready. Select
-**Enter Details**, then **Next** as you check each dose. If a scan stays in the
-tray, open the correct chart and choose **Use**. On a ready Single Immunization
-form, choose **Resume scans** when offered for one eligible scan.
+With automatic entry on, VaxLink can fill the original chart after unlock if
+the same form is still ready. Single Immunization fills when exactly one eligible
+scan arrived during the lock. On Multiple Immunizations, VaxLink fills available
+rows. Select **Enter Details**, then **Next** as you check each dose. If a scan
+stays in the tray, open the correct chart and choose **Use**.
 
 On a single form, a scan may stay pending while Panorama updates. If VaxLink
 cannot confirm the fields, follow the message and check the original chart

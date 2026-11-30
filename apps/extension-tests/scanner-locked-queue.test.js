@@ -412,6 +412,23 @@ test('a Single offer waits for a locked second capture when unlock overtakes its
   assert.equal(worker.storageData.has(PENDING_KEY), false);
 });
 
+test('a Single lock claim checks the Single autofill preference again before reserving', async () => {
+  const { worker, capture, offer, claim } = resumeFixture('provider_single');
+  await offer(1);
+  worker.setIdleState('locked');
+  await capture();
+  worker.setIdleState('active');
+  const selection = await offer(1);
+  assert.equal(selection.count, 1);
+
+  worker.storageData.set('vaxlink_single_scan_autofill_v1', false);
+  assert.equal((await claim(selection)).success, false);
+  assert.equal((await offer(1)).count, 0);
+  const [scan] = worker.storageData.get(MULTIPLE_KEY);
+  assert.equal(scan.id, selection.captureId);
+  assert.equal(scan.dose_reservations, undefined);
+});
+
 test('Resume leaves the tray dose available if saving its reservation fails', async () => {
   let failHandoff = true;
   const { worker, sender, capture, offer, claim } = resumeFixture(

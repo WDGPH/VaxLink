@@ -18,6 +18,7 @@ Use training records, known sample barcodes and the clinic’s designated browse
 6. Run a separate sleep and wake test. Record which samples arrived before sleep and after wake, and whether the reader needed reconnecting.
 7. Leave a Multiple Immunizations grid in the foreground with room for three doses. Lock Windows with Win+L and scan three samples, including two with the same Agent and different lots. Unlock to the same grid and leave the mouse and scanner alone. Each eligible dose should fill one row automatically. If a row stays blank, download Debug before choosing **Use** so the recording shows what happened without assistance. Check the repeated-Agent warning, select **Enter Details**, cancel once, then confirm and check the Agent and Lot at each step.
 8. Repeat after switching to another tab before locking, then again with the original chart replaced before resuming. In both cases the scans should stay in the tray for staff review.
+9. Open a ready Single Immunization training form with Single automatic entry on. Lock Windows, scan one eligible sample and unlock to the same form. The chart should fill without a click. Repeat with Single automatic entry off and confirm the scan stays in the tray.
 
 ## Check the Zebra DS8178 setups
 
