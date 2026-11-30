@@ -258,8 +258,25 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
             .join('-');
         return { today: localDate(today), tomorrow: localDate(tomorrow) };
       });
-      const gridWarning = (row) =>
-        page.locator(`tr[data-ri="${row}"] [data-vl-grid-expiry]`);
+      const checkExpiryNotice = async (title, lot) => {
+        await until(title, async () => {
+          const notice = await findChartNode(session, (node) =>
+            hasAttribute(node, 'data-vl-notice', 'expiring')
+          );
+          return (
+            notice?.children?.some((child) =>
+              child.children?.some((text) => text.nodeValue === title)
+            ) &&
+            notice.children.some((child) =>
+              child.children?.some((text) => text.nodeValue.includes(lot))
+            )
+          );
+        });
+        assert.equal(
+          await page.getByRole('row').getByText(title, { exact: true }).count(),
+          0
+        );
+      };
       for (const lot of [lots[0], 'SIMDUP', ...lots.slice(1)]) {
         if (scenario === 'ordered' && lot === lots[2]) {
           await worker.evaluate(
@@ -289,9 +306,7 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
             'aria-label',
             `Use ${agents[2]} · ${lot}`
           );
-          await gridWarning(2)
-            .filter({ hasText: /^Expires in 1 day$/ })
-            .waitFor();
+          await checkExpiryNotice('Expires in 1 day', lot);
           continue;
         }
         const date = lot === lots[0] ? expiry.today : '';
@@ -305,10 +320,7 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
           expiryAi + '10' + lot
         );
         assert.ok(result.routed, JSON.stringify(result));
-        if (lot === lots[0])
-          await gridWarning(0)
-            .filter({ hasText: /^Expires today$/ })
-            .waitFor();
+        if (lot === lots[0]) await checkExpiryNotice('Expires today', lot);
         if (lot === 'SIMDUP') {
           await clickNotice(page, session, 'data-keep-repeated-grid', '0');
           await until('duplicate removed', async () =>
@@ -320,13 +332,6 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
         .getByRole('button', { name: 'Enter Details', exact: true })
         .click();
       await settled(1);
-      assert.equal(await page.locator('[data-vl-grid-expiry]').count(), 0);
-      assert.equal(
-        await findChartNode(session, (node) =>
-          hasAttribute(node, 'data-vl-notice', 'expiring')
-        ),
-        undefined
-      );
       const lotSelect = page.locator('[id="' + lotField + '_input"]');
       const selectedLot = () =>
         lotSelect.evaluate((el) => el.selectedOptions[0]?.text);

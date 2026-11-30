@@ -293,7 +293,8 @@ async function fillReservedTrayRecord(
         assignment && rememberGridAssignment(assignment, dose, record, source);
       return assignment
         ? createAutofillResult('grid_added', {
-            carryToDetails: !!keepReservation
+            carryToDetails: !!keepReservation,
+            expiryNoticeShown: assignment.expiryNoticeShown
           })
         : createAutofillResult('failed', {
             error: 'Check the current grid row and choose the vaccine again.'

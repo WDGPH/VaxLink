@@ -84,7 +84,7 @@ function ensureToastHost() {
       z-index: 2147483647;
       display: flex;
       flex-direction: column;
-      align-items: flex-end;
+      width: min(392px, calc(100vw - 24px));
       gap: 8px;
       pointer-events: none;
     }
@@ -95,7 +95,9 @@ function ensureToastHost() {
       padding: 10px 16px;
       border-radius: 8px;
       color: #fff;
-      max-width: 360px;
+      box-sizing: border-box;
+      width: 100%;
+      overflow-wrap: anywhere;
       box-shadow: 0 4px 14px rgba(0,0,0,.25);
       opacity: 0;
       transform: translateY(-8px);

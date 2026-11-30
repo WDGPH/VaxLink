@@ -86,7 +86,7 @@ When a lot appears in both funding categories, staff choose the category. A matc
 
 Choose **Use** for the vaccine you want. In the Multiple Immunizations grid,
 VaxLink fills one row and keeps the dose in the tray. If the dose expires today or
-within 30 days, check the expiry beside the Agent in that row. Select **Enter Details**
+within 30 days, the upper-right notification names the lot and grid row. Select **Enter Details**
 yourself. With **Autofill vaccine details after Enter Details** on, VaxLink can bring
 the same dose to the matching step. Choose the dose again if the row changed
 or you switched away.
