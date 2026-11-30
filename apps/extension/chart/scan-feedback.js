@@ -149,15 +149,13 @@ function showScanReceiptToast(data, durationMs) {
     : showExpiring
       ? 'expiring'
       : 'scan_feedback';
-  const reportMarkup = getLotReportMarkup(data);
   const toastHtml = `<div class="vl-toast ${cssClass}${isExpired ? ' persistent' : ''} show" data-vl-notice="${notice}">
     <div class="vl-toast-title">${isExpired ? 'Expired vaccine' : escapeToastHtml(label)}</div>
     ${data._chartUseBlocked ? `<div class="vl-toast-detail">${data.reference_only ? 'Saved for reference only.' : 'Autofill stopped. Use an in-date vaccine.'}</div>` : ''}
     ${isExpired ? `<div class="vl-toast-detail">${escapeToastHtml(label)}</div>` : ''}
     ${detail ? `<div class="vl-toast-detail">${escapeToastHtml(detail)}</div>` : ''}
     ${queuedNote}
-    ${data.lookup_error ? `<div class="vl-toast-detail">${escapeToastHtml(data.lookup_error)}. Vaccine details are incomplete; verify the chart.</div>` : ''}
-    ${reportMarkup}
+    ${data.lookup_error && data.lookup_error_category !== 'not_found' ? `<div class="vl-toast-detail">${escapeToastHtml(data.lookup_error)}. Vaccine details are incomplete; verify the chart.</div>` : ''}
     ${isExpired ? '<button class="vl-toast-dismiss" type="button">Dismiss</button>' : ''}
   </div>`;
 
@@ -165,10 +163,7 @@ function showScanReceiptToast(data, durationMs) {
     // Keep the warning visible while routine feedback continues.
     toastWarningSlot.innerHTML = toastHtml;
   } else {
-    showRoutineToast(
-      toastHtml,
-      reportMarkup ? Math.max(durationMs, 10000) : durationMs
-    );
+    showRoutineToast(toastHtml, durationMs);
   }
   if (isExpired || showExpiring)
     logAnalyticsEvent('expiry_notice_shown', {
@@ -253,12 +248,10 @@ function showAutofillReviewToast(data) {
     panoramaMiss && location.hostname === PANORAMA_TRAINING_HOST;
   const catalogueMatched =
     panoramaMiss && globalThis.VaxLinkNvcLotReport.hasCatalogueMatch(data);
-  const reportMarkup = getLotReportMarkup(data, {
-    trainingMiss,
-    catalogueMatched
-  });
+  const reportMarkup = catalogueMatched
+    ? getLotReportMarkup(data, { trainingMiss, catalogueMatched })
+    : '';
   const lotReviewMarkup = getLotReviewMarkup(data);
-  const catalogueMiss = data.lookup_error_category === 'not_found';
   let title = 'Autofill needs review';
   let detail = 'Check the Agent and Lot in Panorama.';
   if (panoramaMiss) {
@@ -277,9 +270,8 @@ function showAutofillReviewToast(data) {
   }
   const multipleDetailMiss =
     panoramaMiss && data._vaxlinkOwner?.kind === 'multiple_detail';
-  const catalogueStatus = catalogueMiss
-    ? 'The lot was missing from the National Vaccine Catalogue.'
-    : catalogueMatched && trainingMiss
+  const catalogueStatus =
+    catalogueMatched && trainingMiss
       ? 'This lot is listed in the vaccine catalogue.'
       : '';
   const markup = (deleteDetail) =>

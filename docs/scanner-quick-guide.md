@@ -74,7 +74,7 @@ If the unit label is hard to scan and your clinic allows a carton scan, keep the
 | What staff see                                            | What to check next                                                                                                                                                                                                                                                                             |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Barcode is captured, but the lot or product is incomplete | Compare the label with the decoded fields. Check for a catalogue warning in Settings. An unavailable catalogue cannot confirm a missing lot.                                                                                                                                                   |
-| A working catalogue reports the lot missing               | Check the printed lot and product. If correct, review the catalogue email draft and its recipients before sending.                                                                                                                                                                             |
+| A working catalogue reports the lot missing               | Check the product and lot on the package. If VaxLink cannot identify the Agent, complete the entry manually in Panorama. Choose **Draft catalogue report** to review the details before sending.                                                                                               |
 | The catalogue finds the lot, but Panorama does not        | Check Agent, formulation and funding. Training can have a limited lot list. For a production miss, contact the local Panorama Resolution Coordinator. In Multiple Immunizations, staff may need to delete the unfinished entry to complete the other entries. Check which entry is open first. |
 | Only some chart fields filled                             | Read the message, check the original chart and complete the missing fields under local procedure. Confirm the correct client, product, lot, funding, administration details and consent before saving.                                                                                         |
 
@@ -83,7 +83,8 @@ When a lot appears in both funding categories, staff choose the category. A matc
 ## Use a saved dose
 
 Choose **Use** for the vaccine you want. In the Multiple Immunizations grid,
-VaxLink fills one row and keeps the dose in the tray. Select **Enter Details**
+VaxLink fills one row and keeps the dose in the tray. If the dose expires today or
+within 30 days, check the expiry beside the Agent in that row. Select **Enter Details**
 yourself. With **Autofill vaccine details after Enter Details** on, VaxLink can bring
 the same dose to the matching step. Choose the dose again if the row changed
 or you switched away.
@@ -116,7 +117,10 @@ or turning collection off. For a Multiple Immunizations issue, leave the tray
 as you found it until you download the file. It includes the saved tray at
 download, recent removals, HUD counts and which grid row you chose to keep.
 It also records what changed the tray and which kinds of notification appeared together or replaced each other.
-The file may include a scanned vaccine barcode.
+For scanner problems, check the barcode result and any catalogue lookup in the same
+operation. The download can include a vaccine barcode, GTIN, lot, barcode expiry
+and catalogue version. An unreadable scan can show where parsing failed and how
+much text the scanner sent.
 Share it only through your clinic’s approved support process. Local Activity
 shows usage counts and remains available after Debug is cleared.
 

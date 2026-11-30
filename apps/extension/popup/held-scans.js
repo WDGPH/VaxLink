@@ -20,8 +20,13 @@ async function renderHeldScannerScans() {
     const result = await sendRuntimeMessage({ action: 'getHeldScannerScans' });
     if (refresh !== heldScanRefresh || !result?.success) return;
     host.hidden = !result.scans.length;
+    const hasCatalogueMiss = result.scans.some(
+      (scan) =>
+        Object.hasOwn(scan, 'missing_catalogue_version') &&
+        scan.catalogue_notice_dismissed !== true
+    );
     document.getElementById('heldScannerScanCount').textContent =
-      `Scans to review (${result.scans.length})`;
+      `Scans to review (${result.scans.length})${hasCatalogueMiss ? ' · Catalogue lot missing' : ''}`;
     list.replaceChildren();
     heldScans.clear();
     const legacyOccurrences = new Map();
@@ -37,13 +42,13 @@ async function renderHeldScannerScans() {
       const row = document.createElement('li');
       const label = document.createElement('div');
       const title = document.createElement('strong');
-      let lot;
+      let parsed;
       try {
-        lot = parseGS1Barcode(scan.rawText).lot;
+        parsed = parseGS1Barcode(scan.rawText);
       } catch {
         // A held capture may contain a partial barcode.
       }
-      title.textContent = lot ? `Lot ${lot}` : 'Scanner capture';
+      title.textContent = parsed?.lot ? `Lot ${parsed.lot}` : 'Scanner capture';
       const captured = new Date(scan.capturedAt);
       const time =
         scan.capturedAt && Number.isFinite(captured.getTime())
@@ -127,6 +132,7 @@ async function renderHeldScannerScans() {
       options.append(show, discard);
       menu.append(summary, options);
       row.append(checkbox, label, menu, barcode);
+      appendHeldCatalogueNotice(row, scan, parsed);
       list.append(row);
     }
     for (const key of selectedHeldScans)
@@ -135,6 +141,47 @@ async function renderHeldScannerScans() {
   } catch (error) {
     writeOutput(escapeHtml(error.message), 'error');
   }
+}
+
+function appendHeldCatalogueNotice(row, scan, parsed) {
+  const report = globalThis.VaxLinkNvcLotReport;
+  const data = report.heldCatalogueMiss(scan, parsed);
+  if (!report.showCatalogueMiss(data)) return;
+  const notice = document.createElement('div');
+  notice.className = 'inventory-lot-report';
+  const title = document.createElement('span');
+  title.textContent = 'Lot missing from the National Vaccine Catalogue';
+  notice.append(title);
+  const draft = report.makeDraft(data);
+  if (draft) {
+    const link = document.createElement('a');
+    link.href = draft;
+    link.textContent = 'Draft catalogue report';
+    notice.append(link);
+  }
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.textContent = 'Dismiss';
+  dismiss.setAttribute(
+    'aria-label',
+    `Dismiss catalogue notice for lot ${data.lot}`
+  );
+  dismiss.addEventListener('click', async () => {
+    dismiss.disabled = true;
+    try {
+      const reply = await sendRuntimeMessage({
+        action: 'dismissHeldCatalogueNotice',
+        id: scan.captureId
+      });
+      if (!reply?.success) throw new Error('Notice dismissal failed');
+      await renderHeldScannerScans();
+    } catch (_) {
+      dismiss.textContent = 'Retry dismissal';
+      dismiss.disabled = false;
+    }
+  });
+  notice.append(dismiss);
+  row.append(notice);
 }
 
 function updateHeldScannerControls() {

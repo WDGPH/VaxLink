@@ -126,6 +126,10 @@ function initHud() {
       white-space: nowrap;
     }
     .vl-hud-item-label.expired { color: #fca5a5; font-weight: 700; }
+    .vl-hud-item:has(.vl-hud-catalogue) { flex-wrap: wrap; }
+    .vl-hud-catalogue { flex: 0 0 100%; line-height: 1.5; }
+    .vl-hud-catalogue p { margin: 0; }
+    .vl-hud-catalogue a { color: #dffaff; margin-right: 8px; }
     .vl-hud-item-remove {
       background: transparent;
       border: none;
@@ -414,6 +418,7 @@ function initHud() {
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
+    updateChartCatalogueNotice(changes);
     if (SCANNER_LOCK_SESSION_KEY in changes) {
       scannerLockedForResume =
         changes[SCANNER_LOCK_SESSION_KEY].newValue?.state === 'locked';

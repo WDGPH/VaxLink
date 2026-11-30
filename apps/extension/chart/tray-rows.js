@@ -117,6 +117,7 @@ function renderHudQueueList(rows, visible) {
           );
         }
       item.appendChild(review);
+      appendHudCatalogueNotice(item, row);
       hudQueueListEl.appendChild(item);
       continue;
     }
@@ -131,8 +132,29 @@ function renderHudQueueList(rows, visible) {
     });
 
     item.appendChild(removeBtn);
+    appendHudCatalogueNotice(item, row);
     hudQueueListEl.appendChild(item);
   }
+}
+
+function appendHudCatalogueNotice(item, row) {
+  const report = globalThis.VaxLinkNvcLotReport;
+  if (!report.showCatalogueMiss(row)) return;
+  const notice = document.createElement('div');
+  notice.className = 'vl-hud-catalogue';
+  const draft = report.makeDraft(row);
+  notice.innerHTML = `<p>Lot missing from the National Vaccine Catalogue</p>
+    ${draft ? `<a href="${escapeToastHtml(draft)}">Draft catalogue report</a>` : ''}
+    <button class="vl-hud-btn" type="button">Dismiss</button>`;
+  const button = notice.querySelector('button');
+  button.setAttribute(
+    'aria-label',
+    `Dismiss catalogue notice for lot ${row.lot}`
+  );
+  button.onclick = (event) => {
+    void dismissChartCatalogueNotice(row.id, event.currentTarget);
+  };
+  item.appendChild(notice);
 }
 
 function showDoseReview(row, token) {

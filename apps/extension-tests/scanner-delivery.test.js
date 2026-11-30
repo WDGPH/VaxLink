@@ -109,6 +109,34 @@ test('single capture is saved before delivery and binds delivery to the captured
   assert.equal(h.storageData.get(inbox).length, 0);
 });
 
+test('a confirmed Single catalogue miss follows the active held capture until dismissal', async () => {
+  const h = harness({
+    tabResponse: {
+      supported: true,
+      contextToken: 'document-1',
+      accepted: false,
+      status: 'unknown_agent',
+      missingCatalogueVersion: '1.138'
+    }
+  });
+  await capture(h, '10UNLISTED');
+  const [scan] = h.storageData.get(inbox);
+  assert.equal(scan.reviewState, 'unknown_agent');
+  assert.equal(scan.missing_catalogue_version, '1.138');
+  assert.equal(h.storageData.has(immunizationTray), false);
+  const result = await h.sendMessage(
+    {
+      action: 'dismissHeldCatalogueNotice',
+      id: scan.captureId
+    },
+    popup
+  );
+  assert.equal(result.success, true);
+  const [dismissed] = h.storageData.get(inbox);
+  assert.equal(dismissed.catalogue_notice_dismissed, true);
+  assert.equal(dismissed.reviewState, 'unknown_agent');
+});
+
 test('unacknowledged chart attempts retain their scan', async () => {
   for (const tabResponse of [
     { supported: true, contextToken: 'document-1', success: true },

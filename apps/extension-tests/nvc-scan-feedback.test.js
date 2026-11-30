@@ -271,11 +271,20 @@ test('terminal feedback names the fields or catalogue to review and counts rende
   const routine = { innerHTML: '' };
   const warning = { innerHTML: '', querySelector: () => null };
   const carry = { innerHTML: '', querySelector: () => null };
+  const catalogueButton = {};
+  const catalogue = {
+    innerHTML: '',
+    querySelector: () => catalogueButton,
+    replaceChildren() {
+      this.innerHTML = '';
+    }
+  };
   const events = [];
   Object.assign(context, {
     routine,
     warning,
     carry,
+    catalogue,
     ensureToastHost() {},
     escapeToastHtml: (text) => text,
     setTimeout: () => 0,
@@ -284,7 +293,7 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     logAnalyticsEvent: (event) => events.push(event)
   });
   vm.runInContext(
-    'toastRoutineSlot = routine; toastWarningSlot = warning; toastCarrySlot = carry;',
+    'toastRoutineSlot = routine; toastWarningSlot = warning; toastCarrySlot = carry; toastCatalogueSlot = catalogue;',
     context
   );
   context.showVaxlinkToast({
@@ -296,16 +305,19 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     /Check the administration time and Consent for Service/
   );
   context.location.hostname = 'trpanoramadhir.prod.ehealthontario.ca';
-  context.showVaxlinkToast({
+  const missingLot = {
     _fillFeedback: 'lot_not_matched',
     _lotNeedsReview: true,
     lot: 'TRAIN&LOT',
     lookup_error_category: 'not_found'
-  });
+  };
+  context.showChartCatalogueNotice(missingLot, 'tray-miss');
+  context.showVaxlinkToast(missingLot);
   assert.match(routine.innerHTML, /Lot not found in Panorama training/);
   assert.match(routine.innerHTML, /Check the Agent and Lot in Vaccine Details/);
+  assert.doesNotMatch(routine.innerHTML, /mailto:|National Vaccine Catalogue/);
   assert.match(
-    routine.innerHTML,
+    catalogue.innerHTML,
     /missing from the National Vaccine Catalogue/
   );
   assert.doesNotMatch(routine.innerHTML, /Resolution Coordinator/);
@@ -313,7 +325,17 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     new URL(
       slot.innerHTML.match(/href="(mailto:[^"]+)"/)[1].replaceAll('&amp;', '&')
     );
-  assert.equal(draft().pathname, 'NVC-CNV@phac-aspc.gc.ca');
+  assert.equal(draft(catalogue).pathname, 'NVC-CNV@phac-aspc.gc.ca');
+  assert.match(catalogue.innerHTML, /verify the vaccine on the package/i);
+  const catalogueNotice = catalogue.innerHTML;
+  context.showVaxlinkToast({ _gridAdded: true });
+  assert.equal(catalogue.innerHTML, catalogueNotice);
+  context.updateChartCatalogueNotice({
+    multiple_inject_queue_v1: {
+      newValue: [{ id: 'tray-miss', catalogue_notice_dismissed: true }]
+    }
+  });
+  assert.equal(catalogue.innerHTML, '');
   const catalogueMatch = {
     lot: 'TRAIN&LOT',
     tradename: 'Training vaccine',

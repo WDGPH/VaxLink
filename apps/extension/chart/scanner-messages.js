@@ -21,19 +21,25 @@ function getScannerDeliveryContext(kind, explicit = false) {
   return context.form ? context.token : null;
 }
 
-function isScannerDeliveryContextCurrent(token, kind, explicit = false) {
-  const context = explicit ? trayUseContext : scannerDeliveryContext;
-  if (!token || context?.token !== token) return false;
-  const current =
-    context.form?.isConnected &&
+function matchesScannerDeliveryContext(context, kind) {
+  return (
+    context?.form?.isConnected &&
     context.form === getPanoramaAutofillForm() &&
     context.url === location.href &&
     context.step === getPanoramaMultiStepIndicatorKey({ visibleOnly: true }) &&
     context.mode === activeWorkflowMode &&
+    context.kind ===
+      (kind ?? getPanoramaFormContext({ checkReadiness: false }).kind)
+  );
+}
+
+function isScannerDeliveryContextCurrent(token, kind, explicit = false) {
+  const context = explicit ? trayUseContext : scannerDeliveryContext;
+  if (!token || context?.token !== token) return false;
+  const current =
     context.generation ===
       (explicit ? trayUseContextGeneration : panoramaContextGeneration) &&
-    context.kind ===
-      (kind ?? getPanoramaFormContext({ checkReadiness: false }).kind);
+    matchesScannerDeliveryContext(context, kind);
   if (!current) {
     if (explicit) trayUseContext = null;
     else scannerDeliveryContext = null;
@@ -244,7 +250,23 @@ function setupMessageListener() {
         !isScannerDeliveryContextCurrent(request.contextToken)
       )
         return false;
-      const { status, lot, expiry } = request.feedback || {};
+      const { status, lot, expiry, recordId } = request.feedback || {};
+      if (status === 'catalogue_miss' && typeof recordId === 'string') {
+        void getLocalStorage([MULTIPLE_INJECT_QUEUE_KEY])
+          .then((stored) => {
+            if (
+              activeWorkflowMode !== 'immunization' ||
+              !isPanoramaChartActive() ||
+              !isScannerDeliveryContextCurrent(request.contextToken)
+            )
+              return;
+            const rows = stored[MULTIPLE_INJECT_QUEUE_KEY]?.filter(
+              (candidate) => candidate?.id === recordId
+            );
+            if (rows?.length === 1) showChartCatalogueNotice(rows[0], recordId);
+          })
+          .catch(() => {});
+      }
       if (status === 'expired')
         blockIneligibleChartUse({
           lot,
@@ -304,6 +326,7 @@ function setupMessageListener() {
             success: !!result?.success,
             pending: !!result?.pending,
             status: result?.status || (result?.success ? 'success' : 'failed'),
+            missingCatalogueVersion: result?.missingCatalogueVersion,
             error: result?.error || '',
             chartNeedsReview: result?.chartNeedsReview === true,
             duplicate_ignored: !!result?.duplicate_ignored

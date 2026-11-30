@@ -39,6 +39,28 @@ async function getHeldScannerScans() {
     : [];
 }
 
+async function dismissHeldCatalogueNotice(id) {
+  return mutatePendingInbox(async () => {
+    const rows = await getHeldScannerScans();
+    const matches = rows.filter((scan) => scan?.captureId === id);
+    if (matches.length > 1)
+      throw new Error('The scan changed. Check scans to review and try again.');
+    const [row] = matches;
+    if (
+      !row ||
+      row.catalogue_notice_dismissed ||
+      (!Object.hasOwn(row, 'missing_catalogue_version') &&
+        row.reviewState !== 'checking_chart')
+    )
+      return;
+    await setStorage({
+      [PENDING_SCAN_INBOX_KEY]: rows.map((scan) =>
+        scan === row ? { ...scan, catalogue_notice_dismissed: true } : scan
+      )
+    });
+  });
+}
+
 async function prepareHeldScannerScan(scan) {
   const prepared = await prepareScannerQueueRecord(scan, 'inventory', {
     reviewOnly: true,
@@ -100,6 +122,12 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
             continue;
           const immunization = destination === 'multiple';
           if (
+            Object.hasOwn(current, 'missing_catalogue_version') &&
+            current.catalogue_notice_dismissed &&
+            record.lookup_error_category === 'not_found'
+          )
+            record.catalogue_notice_dismissed = true;
+          if (
             record.expiry_flag === 'expired' &&
             (immunization ||
               !globalThis.VaxLinkExpiryDate.isExpiredVaccine(record))
@@ -132,6 +160,20 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
 }
 
 function handleHeldScannerMessage(request, sender, sendResponse) {
+  if (request.action === 'dismissHeldCatalogueNotice') {
+    if (
+      (!isPopupMessageSender(sender) && !isChartMessageSender(sender)) ||
+      typeof request.id !== 'string' ||
+      !request.id.trim()
+    ) {
+      sendResponse({ success: false });
+      return false;
+    }
+    return sendAsyncReply(
+      sendResponse,
+      dismissHeldCatalogueNotice(request.id).then(() => ({ success: true }))
+    );
+  }
   if (
     request.action === 'getHeldScannerScans' ||
     request.action === 'actOnHeldScannerScans'

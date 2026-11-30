@@ -1,6 +1,34 @@
 let lockedScannerCaptureWrites = Promise.resolve();
 let gridScannerDeliveries = Promise.resolve();
 
+async function sendScannerBarcodeFeedback(
+  destination,
+  chart,
+  scannerRoute,
+  feedback,
+  scannerResultSound
+) {
+  if (
+    !destination ||
+    !chart?.contextToken ||
+    !chart.ready ||
+    chart.stale ||
+    !(await getActiveScannerChartRoute(destination.id, scannerRoute)).success
+  )
+    return;
+  chrome.tabs.sendMessage(
+    destination.id,
+    {
+      action: 'showScannerBarcodeFeedback',
+      contextToken: chart.contextToken,
+      scannerResultSound,
+      feedback
+    },
+    { frameId: 0 },
+    () => void chrome.runtime.lastError
+  );
+}
+
 async function saveScannerScanForReview(
   scan,
   workflow,
@@ -166,25 +194,13 @@ async function routeScannerScan(
       immunization ? 'multiple' : 'inventory'
     );
     if (workflowQueueResult.rejection) {
-      if (
-        destination &&
-        contextToken &&
-        chart.ready &&
-        !chart.stale &&
-        (await getActiveScannerChartRoute(destination.id, scannerRoute)).success
-      ) {
-        chrome.tabs.sendMessage(
-          destination.id,
-          {
-            action: 'showScannerBarcodeFeedback',
-            contextToken,
-            scannerResultSound,
-            feedback: workflowQueueResult.rejection
-          },
-          { frameId: 0 },
-          () => void chrome.runtime.lastError
-        );
-      }
+      await sendScannerBarcodeFeedback(
+        destination,
+        chart,
+        scannerRoute,
+        workflowQueueResult.rejection,
+        scannerResultSound
+      );
       return {
         routed: false,
         queued: false,
@@ -195,6 +211,16 @@ async function routeScannerScan(
     }
     const saved = workflowQueueResult.record;
     const queued = !saved?.duplicate_ignored;
+    if (
+      immunization &&
+      queued &&
+      saved?.lookup_error_category === 'not_found'
+    ) {
+      void sendScannerBarcodeFeedback(destination, chart, scannerRoute, {
+        status: 'catalogue_miss',
+        recordId: saved.id
+      }).catch(() => {});
+    }
     let response;
     if (sendToGrid && queued && saved?.id) {
       await earlierGridScans;
@@ -281,7 +307,8 @@ async function routeScannerScan(
           ) {
             delivery.acknowledged = await updateScannerDelivery(
               delivery,
-              'checking_chart'
+              'checking_chart',
+              response.missingCatalogueVersion
             );
           }
           return response;
@@ -315,7 +342,11 @@ async function routeScannerScan(
             : response?.accepted === false && !response.chartNeedsReview
               ? 'inactive_chart'
               : 'check_chart';
-        await updateScannerDelivery(held, reason);
+        await updateScannerDelivery(
+          held,
+          reason,
+          response?.missingCatalogueVersion
+        );
       } catch (_) {
         activeScannerDeliveries.delete(held.captureId);
         await updateScannerDelivery(held, 'check_chart').catch(() => {});

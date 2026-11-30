@@ -204,6 +204,11 @@ async function handleHandsFreeScan(
     });
   }
 
+  const catalogueMiss =
+    parsed.lookup_error_category === 'not_found'
+      ? { missingCatalogueVersion: parsed.nvc_catalogue_version ?? null }
+      : {};
+
   // The saved scan still belongs to its original Single form while lookup runs.
   if (
     !isPanoramaChartActive() ||
@@ -211,6 +216,7 @@ async function handleHandsFreeScan(
     !canAutomaticallyFillPanoramaSingle(contextToken)
   ) {
     return {
+      ...catalogueMiss,
       accepted: false,
       success: false,
       status: 'cancelled',
@@ -235,14 +241,18 @@ async function handleHandsFreeScan(
   const blocked = blockIneligibleChartUse(parsed);
   if (blocked) return { accepted: true, ...blocked };
 
+  showChartCatalogueNotice(parsed, scannerDelivery.captureId, true);
+
   if (!getPanoramaAgentCandidates(parsed).length) {
     const warning =
       'VaxLink could not identify the Agent for this lot. The scan was held. Verify the vaccine before entering it.';
-    warnPanoramaEntryBlocked(warning);
+    if (parsed.lookup_error_category !== 'not_found')
+      warnPanoramaEntryBlocked(warning);
     return {
       accepted: false,
       success: false,
       status: 'unknown_agent',
+      ...catalogueMiss,
       error: warning
     };
   }
@@ -253,6 +263,7 @@ async function handleHandsFreeScan(
     !canAutomaticallyFillPanoramaSingle(contextToken)
   ) {
     return {
+      ...catalogueMiss,
       accepted: false,
       success: false,
       status: 'cancelled',
@@ -284,6 +295,7 @@ async function handleHandsFreeScan(
     if (parsed.lookup_error) showVaxlinkToast(parsed);
   }
   return {
+    ...catalogueMiss,
     accepted: true,
     success,
     pending,
@@ -313,6 +325,7 @@ function initHandsFreeScanner() {
   ];
   function applySettings(stored) {
     updatePanoramaWorkflowMode(normalizeWorkflowMode(stored));
+    clearStaleChartCatalogueNotice();
     applyAutofillSettings(stored);
     audioFeedbackEnabled = normalizeAudioFeedbackSetting(stored);
   }
@@ -353,18 +366,22 @@ function initHandsFreeScanner() {
   }
   document.addEventListener('click', handleMultipleFormClick, true);
   window.navigation?.addEventListener('navigate', observeGridDetailAnchor);
+  window.navigation?.addEventListener('navigate', clearChartCatalogueNotice);
   for (const type of ['pagehide', 'popstate', 'hashchange']) {
     window.addEventListener(type, (event) => {
+      clearChartCatalogueNotice();
       lockedScanChart = null;
       handleMultipleChartHistory(type, event);
       if (type === 'pagehide') chartActivity?.flush();
     });
   }
-  window.addEventListener('blur', () =>
-    invalidateAutomaticPanoramaContext('window_blur')
-  );
+  window.addEventListener('blur', () => {
+    clearChartCatalogueNotice();
+    invalidateAutomaticPanoramaContext('window_blur');
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') return;
+    clearChartCatalogueNotice();
     if (panoramaAutofillOwner?.trayDose) {
       endMultipleSession('tab_hidden');
       cancelPanoramaAutofill();

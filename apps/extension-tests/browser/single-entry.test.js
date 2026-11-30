@@ -69,10 +69,8 @@ test(
     const bundle = makeTestNvcBundle(lot);
     bundle.entry[0].resource.compose.include[0].concept[0].display =
       'Fictional measles mumps rubella vaccine';
-    await context.route('**/*', (route) =>
-      route.request().url() === url
-        ? route.fulfill({ contentType: 'text/html', body: chartPage() })
-        : route.abort()
+    await page.route(url, (route) =>
+      route.fulfill({ contentType: 'text/html', body: chartPage() })
     );
     await worker.evaluate(async (bundle) => {
       chrome.idle.queryState = (_seconds, reply) => reply('active');
@@ -148,5 +146,35 @@ test(
     assert.equal(blocked.result.queuedToWorkflow, true);
     assert.equal(await page.getByLabel('Agent').inputValue(), 'staff');
     assert.deepEqual(await changes(), ['agent:staff']);
+
+    // A missing lot on a blank Single form is held. Its report must survive
+    // opening the popup alongside a different miss already saved to the tray.
+    await page.reload();
+    const missing = await scan('HELDTRAINING');
+    assert.equal(missing.route.formReady, true);
+    assert.equal((await held())[0]?.reviewState, 'unknown_agent');
+    assert.deepEqual(await changes(), []);
+    const popup = await context.newPage();
+    popup.setDefaultTimeout(5000);
+    await popup.goto(new URL('popup.html', worker.url()).href);
+    await popup.locator('#continueWithoutScannerBtn').click();
+    await popup.locator('#heldScannerScanCount').click();
+    const review = popup.locator('#heldScannerScans');
+    const report = review.getByRole('link', { name: 'Draft catalogue report' });
+    const draft = new URL(await report.getAttribute('href'));
+    assert.match(draft.searchParams.get('body'), /Lot number: HELDTRAINING/);
+    await review
+      .getByRole('button', { name: /Dismiss catalogue notice/ })
+      .click();
+    await report.waitFor({ state: 'detached' });
+    assert.equal((await held()).length, 1);
+    const trayReport = popup
+      .locator('#multipleModeSection')
+      .getByRole('link', { name: 'Draft catalogue report' });
+    const otherDraft = new URL(await trayReport.getAttribute('href'));
+    assert.match(
+      otherDraft.searchParams.get('body'),
+      /Lot number: OTHERTRAINING/
+    );
   }
 );

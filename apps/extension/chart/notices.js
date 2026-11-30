@@ -11,6 +11,7 @@ let toastCarrySlot = null;
 let toastRoutineSlot = null;
 let toastSkippedDoseSlot = null;
 let toastInventorySlot = null;
+let toastCatalogueSlot = null;
 let toastDismissTimer = null;
 let detailLotNoticeObserver = null;
 
@@ -166,16 +167,117 @@ function ensureToastHost() {
   toastSkippedDoseSlot = document.createElement('div');
   toastSkippedDoseSlot.className = 'vl-carry-slot';
   toastInventorySlot = document.createElement('div');
+  toastCatalogueSlot = document.createElement('div');
+  toastCatalogueSlot.className = 'vl-carry-slot';
   toastRoot.appendChild(toastInventorySlot);
   toastRoot.appendChild(toastWarningSlot);
   toastRoot.appendChild(toastRepeatedAgentSlot);
   toastRoot.appendChild(toastSkippedDoseSlot);
   toastRoot.appendChild(toastCarrySlot);
+  toastRoot.appendChild(toastCatalogueSlot);
   toastRoot.appendChild(toastRoutineSlot);
   shadow.appendChild(toastRoot);
   document.body.appendChild(toastHost);
   observeToastActivity(toastRoot);
   return toastRoot;
+}
+
+const CHART_HELD_SCAN_KEY = 'vaxlink_pending_scan_inbox_v1';
+let chartCatalogueNotice;
+let chartCatalogueObserver;
+
+function clearChartCatalogueNotice() {
+  chartCatalogueObserver?.disconnect();
+  chartCatalogueObserver = null;
+  chartCatalogueNotice = null;
+  toastCatalogueSlot?.replaceChildren();
+}
+
+function clearStaleChartCatalogueNotice() {
+  const context = chartCatalogueNotice?.context;
+  if (
+    context &&
+    (!isPanoramaChartActive() || !matchesScannerDeliveryContext(context))
+  )
+    clearChartCatalogueNotice();
+}
+
+function updateChartCatalogueNotice(changes) {
+  if (!chartCatalogueNotice) return;
+  const { storageKey, id } = chartCatalogueNotice;
+  const change = changes[storageKey];
+  if (!change) return;
+  const held = storageKey === CHART_HELD_SCAN_KEY;
+  const row = (change.newValue || []).find(
+    (candidate) => (held ? candidate?.captureId : candidate?.id) === id
+  );
+  if (row && !row.catalogue_notice_dismissed) return;
+  clearChartCatalogueNotice();
+}
+
+function showChartCatalogueNotice(data, id, held = false) {
+  if (!globalThis.VaxLinkNvcLotReport.showCatalogueMiss(data)) return;
+  ensureToastHost();
+  clearChartCatalogueNotice();
+  chartCatalogueNotice = {
+    id,
+    storageKey: held ? CHART_HELD_SCAN_KEY : MULTIPLE_INJECT_QUEUE_KEY,
+    context: scannerDeliveryContext
+  };
+  const guidance = globalThis.VaxLinkExpiryDate.blocksChartUse(data)
+    ? 'Saved for reference only.'
+    : getPanoramaAgentCandidates(data).length
+      ? 'Verify the vaccine and check the Agent in Panorama.'
+      : 'Verify the vaccine on the package and enter it manually in Panorama.';
+  toastCatalogueSlot.innerHTML = `<div class="vl-toast info persistent show" role="status" data-vl-notice="catalogue_miss">
+    <div class="vl-toast-title">Lot missing from the National Vaccine Catalogue</div>
+    <div class="vl-toast-detail">Lot ${escapeToastHtml(data.lot)}. ${guidance}</div>
+    ${getLotReportMarkup(data)}
+    <button type="button" class="vl-toast-dismiss">Dismiss</button>
+  </div>`;
+  toastCatalogueSlot.querySelector('button').onclick = (event) => {
+    void dismissChartCatalogueNotice(id, event.currentTarget, held);
+  };
+  if (typeof MutationObserver === 'function') {
+    chartCatalogueObserver = new MutationObserver(
+      clearStaleChartCatalogueNotice
+    );
+    chartCatalogueObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'hidden', 'style']
+    });
+  }
+}
+
+async function dismissChartCatalogueNotice(id, button, held = false) {
+  button.disabled = true;
+  try {
+    if (held) {
+      const reply = await chrome.runtime.sendMessage({
+        action: 'dismissHeldCatalogueNotice',
+        id
+      });
+      if (!reply?.success) throw new Error('Notice dismissal failed');
+    } else {
+      await mutateQueueViaBackground(
+        MULTIPLE_INJECT_QUEUE_KEY,
+        'dismiss_catalogue_notice',
+        { id }
+      );
+    }
+    const storageKey = held ? CHART_HELD_SCAN_KEY : MULTIPLE_INJECT_QUEUE_KEY;
+    if (
+      chartCatalogueNotice?.id === id &&
+      chartCatalogueNotice.storageKey === storageKey
+    )
+      clearChartCatalogueNotice();
+  } catch (_) {
+    button.textContent = 'Retry dismissal';
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function updateInventoryModeNotice() {

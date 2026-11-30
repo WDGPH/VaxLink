@@ -58,9 +58,13 @@ function mutateQueue(
       DOSE_RESERVATION_OPERATIONS.includes(operation);
     if (
       (doseOperation ||
-        ['remove', 'setDoseCount', 'setDosePinned', 'reorder'].includes(
-          operation
-        )) &&
+        [
+          'remove',
+          'setDoseCount',
+          'setDosePinned',
+          'reorder',
+          'dismiss_catalogue_notice'
+        ].includes(operation)) &&
       (typeof payload.id !== 'string' || !payload.id.trim())
     ) {
       throw new Error('Queue operation requires a record ID');
@@ -133,6 +137,19 @@ function mutateQueue(
       )
         throw new Error('The dose changed. Check the Immunization tray.');
       rows = rows.filter((row) => row?.id !== payload.id);
+    } else if (operation === 'dismiss_catalogue_notice') {
+      if (
+        current &&
+        rows.findLastIndex((row) => row?.id === payload.id) !== index
+      )
+        throw new Error('The scan changed. Check the tray and try again.');
+      if (
+        current?.lookup_error_category !== 'not_found' ||
+        current.catalogue_notice_dismissed === true
+      )
+        return { rows, record, consumed: null };
+      record = { ...current, catalogue_notice_dismissed: true };
+      rows = rows.map((row) => (row === current ? record : row));
     } else if (operation === 'reorder') {
       if (
         typeof payload.targetId !== 'string' ||

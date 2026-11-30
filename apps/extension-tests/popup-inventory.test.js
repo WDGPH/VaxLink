@@ -82,6 +82,14 @@ test('saved rows offer an NVC draft only for a confirmed catalogue miss', () => 
     assert.match(body, /Expiry date on barcode: 2099-01-31/);
     assert.match(body, /Catalogue version checked: 1\.138/);
     assert.doesNotMatch(body, /OMIT-SERIAL|OMIT-RAW-BARCODE/);
+    manager.setRows(
+      manager.rows.map((row) => ({ ...row, catalogue_notice_dismissed: true }))
+    );
+    assert.doesNotMatch(
+      list.innerHTML,
+      /mailto:|missing from the National Vaccine Catalogue/
+    );
+    assert.match(list.innerHTML, /unavailable/);
   } finally {
     globalThis.chrome = previousChrome;
   }

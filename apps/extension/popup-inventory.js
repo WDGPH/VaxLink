@@ -228,6 +228,21 @@ export class ScanQueueManager {
         );
       });
     });
+    for (const button of this.listEl.querySelectorAll(
+      '[data-dismiss-catalogue-id]'
+    )) {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await this.mutateRows('dismiss_catalogue_notice', {
+            id: button.dataset.dismissCatalogueId
+          });
+        } catch (error) {
+          button.disabled = false;
+          this.onNotice(error.message);
+        }
+      });
+    }
 
     if (this.onUseRecord) {
       this.listEl.querySelectorAll('[data-use-id]').forEach((button) => {
@@ -404,10 +419,14 @@ function buildQueueItemMarkup(row, index, options) {
       .join(' · ')
   );
   const id = escapeHtml(row.id || '');
-  const reportUrl = globalThis.VaxLinkNvcLotReport.makeDraft(row);
-  const lookupMessage = reportUrl
-    ? 'Lot missing from the catalogue'
-    : row.lookup_error;
+  const { showCatalogueMiss, makeDraft } = globalThis.VaxLinkNvcLotReport;
+  const catalogueMiss = showCatalogueMiss(row);
+  const reportUrl = makeDraft(row);
+  const lookupMessage = catalogueMiss
+    ? 'Lot missing from the National Vaccine Catalogue'
+    : row.lookup_error_category === 'not_found'
+      ? ''
+      : row.lookup_error;
   const held =
     Array.isArray(row.dose_reservations) && row.dose_reservations.length > 0;
   const useActionMarkup =
@@ -443,7 +462,7 @@ function buildQueueItemMarkup(row, index, options) {
       </div>
       ${row.reference_only ? '<div class="inventory-lot-report">Reference only</div>' : ''}
       ${held ? `<div class="inventory-lot-report">${row.dose_reservations.some((dose) => dose.review) ? 'Check original chart' : 'Reserved on chart'}</div>` : ''}
-      ${lookupMessage ? `<div class="inventory-lot-report"><span>${escapeHtml(lookupMessage)}</span>${reportUrl ? `<a href="${escapeHtml(reportUrl)}">Email lot report</a>` : ''}</div>` : ''}
+      ${lookupMessage ? `<div class="inventory-lot-report"><span>${escapeHtml(lookupMessage)}</span>${reportUrl ? `<a href="${escapeHtml(reportUrl)}">Draft catalogue report</a>` : ''}${catalogueMiss && id ? `<button type="button" data-dismiss-catalogue-id="${id}" aria-label="Dismiss catalogue notice for lot ${lot}">Dismiss</button>` : ''}</div>` : ''}
     </div>
   `;
 }

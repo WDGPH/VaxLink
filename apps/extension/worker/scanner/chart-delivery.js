@@ -1,16 +1,39 @@
 const activeScannerDeliveries = new Map();
 
-function updateScannerDelivery(delivery, reviewState) {
+function updateScannerDelivery(delivery, reviewState, missingCatalogueVersion) {
+  const hasCatalogueMiss =
+    missingCatalogueVersion === null ||
+    typeof missingCatalogueVersion === 'string';
+  const version =
+    typeof missingCatalogueVersion === 'string' &&
+    missingCatalogueVersion.length <= 32 &&
+    /^\d+(?:\.\d+)*$/.test(missingCatalogueVersion)
+      ? missingCatalogueVersion
+      : null;
   return mutatePendingInbox(async () => {
     const rows = [...(await getHeldScannerScans())];
     const index = rows.findIndex(
       (row) =>
         row.captureId === delivery.captureId &&
         row.intendedTabId === delivery.intendedTabId &&
-        row.contextToken === delivery.contextToken &&
-        row.reviewState === 'checking_chart'
+        row.contextToken === delivery.contextToken
     );
     if (index < 0) return false;
+    if (rows[index].reviewState !== 'checking_chart') {
+      // Focus can change before the chart replies. Keep the reason already
+      // saved for review and attach only the result of this scan's lookup.
+      if (
+        hasCatalogueMiss &&
+        !Object.hasOwn(rows[index], 'missing_catalogue_version')
+      ) {
+        rows[index] = {
+          ...rows[index],
+          missing_catalogue_version: version
+        };
+        await setStorage({ [PENDING_SCAN_INBOX_KEY]: rows });
+      }
+      return false;
+    }
     if (reviewState === 'verified' || reviewState === 'checking_chart') {
       const snapshot = observeScannerChartRoute();
       const current = await snapshot;
@@ -25,6 +48,7 @@ function updateScannerDelivery(delivery, reviewState) {
     } else {
       const { acknowledgedDelivery, ...scan } = rows[index];
       rows[index] = { ...scan, reviewState };
+      if (hasCatalogueMiss) rows[index].missing_catalogue_version = version;
       if (reviewState === 'checking_chart') {
         rows[index].acknowledgedDelivery = {
           documentId: delivery.documentId,
