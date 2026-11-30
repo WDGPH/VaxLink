@@ -9,7 +9,8 @@ import {
   lots,
   chartPage,
   detailForm,
-  lotField
+  lotField,
+  lotText
 } from './multiple-chart.js';
 
 const url =
@@ -199,7 +200,10 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
       }, catalogue());
       await context.route('**/*', (route) => {
         if (route.request().url() === url)
-          return route.fulfill({ contentType: 'text/html', body: chartPage() });
+          return route.fulfill({
+            contentType: 'text/html',
+            body: chartPage(reordered)
+          });
         if (route.request().url() === new URL('details', url).href) {
           const { action, date } = JSON.parse(route.request().postData());
           return route.fulfill({
@@ -256,24 +260,47 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
         .getByRole('button', { name: 'Enter Details', exact: true })
         .click();
       await settled(1);
+      const lotSelect = page.locator('[id="' + lotField + '_input"]');
+      const firstLot = await lotSelect.elementHandle();
       await page.getByRole('button', { name: 'Next', exact: true }).click();
       await page.waitForFunction(() => !!window.installNextDetail);
       await page.evaluate(() => window.installNextDetail());
       assert.equal(
         await page.evaluate(() => window.outgoingLot),
-        reordered ? lots[1] : lots[0]
+        lotText(reordered ? lots[1] : lots[0])
       );
       const selectedLot = () =>
-        page
-          .locator('[id="' + lotField + '_input"]')
-          .evaluate((el) => el.selectedOptions[0]?.text);
+        lotSelect.evaluate((el) => el.selectedOptions[0]?.text);
       const lotLabel = () =>
         page.locator('[id="' + lotField + '_label"]').textContent();
+      if (reordered) {
+        await page.waitForFunction(() => !!window.installNextAnchor);
+        assert.equal(page.url(), url);
+        assert.equal(await firstLot.evaluate((el) => el.isConnected), false);
+        await until('Next advanced before the chart anchor', async () =>
+          (await events()).some(
+            ({ event, action, reason, input }) =>
+              event === 'detail_action' &&
+              action === 'advance' &&
+              reason === 'step_changed' &&
+              input.navigation === 'next'
+          )
+        );
+        await page.evaluate(() => window.installNextAnchor());
+        await until('Next recognized the chart anchor', async () =>
+          (await events()).some(
+            ({ event, action, result }) =>
+              event === 'multiple_form_action' &&
+              action === 'next' &&
+              result === 'anchor_hashchange'
+          )
+        );
+      }
       await until(
         'wrong Lot cleared',
-        async () => (await selectedLot()) === 'Select'
+        async () => (await selectedLot()) === ''
       );
-      assert.equal(await lotLabel(), 'Select');
+      assert.equal(await lotLabel(), '');
       const cleanup = await until('recorded Lot cleanup', async () => {
         const choices = (await events()).filter(
           (row) =>
@@ -294,9 +321,7 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
         cleanup.map(({ outcome }) => outcome),
         [undefined, 'submitted', 'verified']
       );
-      const outgoingLot = await page
-        .locator('[id="' + lotField + '_input"]')
-        .elementHandle();
+      const outgoingLot = await lotSelect.elementHandle();
       await clickNotice(page, session, 'data-delete-detail');
       await page.waitForFunction(() => !!window.installDetailLot);
       const installDetailLot = async () => {
@@ -315,8 +340,9 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
         )
       );
       assert.equal(await outgoingLot.evaluate((el) => el.isConnected), true);
-      assert.equal(await selectedLot(), 'Select');
-      assert.equal(await lotLabel(), 'Select');
+      assert.equal(await selectedLot(), '');
+      assert.equal(await lotLabel(), '');
+      assert.equal(await lotSelect.locator('option').count(), 7);
       const skippedLot = reordered ? lots[0] : lots[1];
       const pending = await storage();
       assert.deepEqual(
@@ -332,7 +358,7 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
         const originalUrl = page.url();
         await page.evaluate(() => {
           history.pushState({}, '', '?chart=other');
-          document.querySelector('.pageCounterSpan').append(' ');
+          document.getElementById('pageCounterSpan').append(' ');
         });
         await until('both unused scans released', async () => {
           const { queue } = await storage();
@@ -344,8 +370,8 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
         await page.goBack();
         assert.equal(page.url(), originalUrl);
         await installDetailLot();
-        assert.equal(await selectedLot(), 'Select');
-        assert.equal(await lotLabel(), 'Select');
+        assert.equal(await selectedLot(), '');
+        assert.equal(await lotLabel(), '');
         const { queue, archived } = await storage();
         assert.deepEqual(
           queue.map((row) => row.lot),
@@ -381,8 +407,8 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
 
       await installDetailLot();
       await settled(2);
-      assert.equal(await selectedLot(), lots[2]);
-      assert.equal(await lotLabel(), lots[2]);
+      assert.equal(await selectedLot(), lotText(lots[2]));
+      assert.equal(await lotLabel(), lotText(lots[2]));
       const { queue, archived } = await storage();
       assert.equal(queue.length, 0);
       await until('HUD showing no remaining scans', () =>
