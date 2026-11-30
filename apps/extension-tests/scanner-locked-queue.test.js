@@ -472,7 +472,7 @@ test('Resume leaves the tray dose available if saving its reservation fails', as
   );
 });
 
-test('an unfocused chart can supply a lock witness only after recent focus loss', async () => {
+test('old Chrome focus loss vetoes a focused chart until foreground is verified again', async () => {
   for (const elapsed of [10, 60000]) {
     const sessionStorage = new Map();
     const { sender, offer } = resumeFixture('provider_single', {
@@ -490,18 +490,34 @@ test('an unfocused chart can supply a lock witness only after recent focus loss'
         }
       }
     });
+    const recent = elapsed === 10;
+    locked.reply.focused = !recent;
     locked.worker.setIdleState('locked');
     await locked.capture();
     focused = true;
     locked.worker.setIdleState('active');
-    assert.equal((await locked.offer()).count, elapsed < 5000 ? 1 : 0);
+    assert.equal((await locked.offer()).count, recent ? 1 : 0);
+    if (!recent) {
+      // The offer above confirmed focus again and replaced the old witness.
+      focused = false;
+      locked.worker.setIdleState('locked');
+      await locked.capture();
+      focused = true;
+      locked.worker.setIdleState('active');
+      assert.equal((await locked.offer()).count, 1);
+    }
   }
 });
 
-test('lock accepts delayed focus loss only for the original foreground chart', async () => {
+test('lock checks Chrome and the original chart for foreground evidence', async () => {
   for (const [scenario, expectedWitness, expectedFocus] of [
     ['focus loss first', 'matched', 'recent_blur'],
     ['lock first', 'matched', 'late_blur'],
+    ['chart still focused', 'matched', 'chart_focused'],
+    ['chart blur first', 'matched', 'chart_blur'],
+    ['chart blur after lock', 'matched', 'chart_blur'],
+    ['earlier app switch', 'focus_lost', 'blur_outside_grace'],
+    ['old chart blur and new Chrome blur', 'focus_lost', 'blur_outside_grace'],
     ['tab switch', 'foreground_changed', undefined],
     ['window switch', 'foreground_changed', undefined],
     ['unlock while waiting', 'foreground_changed', undefined],
@@ -509,23 +525,46 @@ test('lock accepts delayed focus loss only for the original foreground chart', a
   ]) {
     let focused = true;
     let reportFocus;
+    const firstLockAnchor = Promise.withResolvers();
     const unfocusedWindowRead = Promise.withResolvers();
-    const { worker, sender, capture, offer } = resumeFixture('multiple_grid', {
-      windows: {
-        async getLastFocused() {
-          if (!focused) unfocusedWindowRead.resolve();
-          return { focused, tabs: [sender.tab] };
-        },
-        onFocusChanged: {
-          addListener(listener) {
-            reportFocus = listener;
+    const { worker, sender, capture, offer, reply } = resumeFixture(
+      'multiple_grid',
+      {
+        windows: {
+          async getLastFocused() {
+            if (!focused) unfocusedWindowRead.resolve();
+            return { focused, tabs: [sender.tab] };
+          },
+          onFocusChanged: {
+            addListener(listener) {
+              reportFocus = listener;
+            }
           }
+        },
+        delayTabMessage(_tabId, message) {
+          if (!focused && message.action === 'getLockedScanAnchor')
+            firstLockAnchor.resolve();
+          return false;
         }
       }
-    });
+    );
     await offer();
     focused = false;
-    if (scenario === 'focus loss first') reportFocus(-1);
+    if (scenario === 'chart still focused') reply.focused = true;
+    if (scenario === 'chart blur first') reply.blurredAt = Date.now() - 1000;
+    if (
+      ['earlier app switch', 'old chart blur and new Chrome blur'].includes(
+        scenario
+      )
+    )
+      reply.blurredAt = Date.now() - 5000;
+    if (
+      ['focus loss first', 'old chart blur and new Chrome blur'].includes(
+        scenario
+      )
+    )
+      reportFocus(-1);
+    const lockedAt = Date.now();
     worker.setIdleState('locked');
     const scans = [capture(), capture()];
     await unfocusedWindowRead.promise;
@@ -535,8 +574,12 @@ test('lock accepts delayed focus loss only for the original foreground chart', a
     }
     if (scenario === 'window switch') reportFocus(sender.tab.windowId + 1);
     if (scenario === 'unlock while waiting') worker.setIdleState('active');
-    if (!['focus loss first', 'missing focus loss'].includes(scenario))
-      reportFocus(-1);
+    if (scenario === 'lock first') reportFocus(-1);
+    if (scenario === 'chart blur after lock') {
+      await firstLockAnchor.promise;
+      await new Promise(setImmediate);
+      reply.blurredAt = lockedAt + 1;
+    }
     const receipts = await Promise.all(scans);
     assert.ok(
       receipts.every((receipt) => receipt.locked),
@@ -559,6 +602,12 @@ test('lock accepts delayed focus loss only for the original foreground chart', a
     const lock = rows.find(({ event }) => event === 'lock_observed');
     assert.equal(lock?.witness, expectedWitness, scenario);
     assert.equal(lock?.focus, expectedFocus, scenario);
+    assert.ok(
+      worker.tabMessages
+        .filter(({ message }) => message.action === 'getLockedScanAnchor')
+        .every(({ options }) => options.documentId === sender.documentId),
+      scenario
+    );
   }
 });
 

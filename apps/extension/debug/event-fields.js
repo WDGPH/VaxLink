@@ -517,6 +517,8 @@
     if (row.event === 'lock_observed' && Object.hasOwn(row, 'focus'))
       fields.focus = choices(
         'focused',
+        'chart_focused',
+        'chart_blur',
         'recent_blur',
         'late_blur',
         'blur_missing',

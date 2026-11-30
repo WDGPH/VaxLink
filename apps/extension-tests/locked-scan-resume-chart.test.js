@@ -179,6 +179,9 @@ function clinic(kind = 'multiple_grid') {
       return reply.active;
     },
     anchor() {
+      return this.anchorState().anchor;
+    },
+    anchorState() {
       let reply;
       messageListeners[0](
         { action: 'getLockedScanAnchor' },
@@ -187,15 +190,17 @@ function clinic(kind = 'multiple_grid') {
           reply = result;
         }
       );
-      return reply.anchor;
+      return reply;
     },
-    blur() {
-      focused = false;
-      for (const listener of windowListeners.get('blur')) listener();
+    blur({ isTrusted = true, stillFocused = false } = {}) {
+      focused = stillFocused;
+      for (const listener of windowListeners.get('blur'))
+        listener({ isTrusted, timeStamp: performance.now() });
     },
     focus() {
       focused = true;
-      for (const listener of windowListeners.get('focus')) listener();
+      for (const listener of windowListeners.get('focus'))
+        listener({ isTrusted: true });
     },
     replaceForm() {
       form = newForm();
@@ -459,20 +464,31 @@ test('Single Immunization still waits for a trusted Resume click', async () => {
   assert.deepEqual(chart.fills, ['first']);
 });
 
-test('the locked chart stamp survives blur but changes for replaced controls or forms', () => {
+test('trusted chart focus loss belongs to the original controls and clears on refocus', () => {
   const chart = clinic();
   const original = chart.anchor();
   assert.ok(original);
+  chart.blur({ stillFocused: true });
+  assert.equal(chart.anchorState().focused, true);
+  assert.equal(chart.anchorState().blurredAt, undefined);
+  chart.blur({ isTrusted: false });
+  assert.equal(chart.anchorState().focused, false);
+  assert.equal(chart.anchorState().blurredAt, undefined);
   chart.blur();
-  assert.equal(chart.anchor(), original);
+  const blurred = chart.anchorState();
+  assert.equal(blurred.anchor, original);
+  assert.ok(Number.isFinite(blurred.blurredAt));
   chart.focus();
-  assert.equal(chart.anchor(), original);
+  assert.equal(chart.anchorState().focused, true);
+  assert.equal(chart.anchorState().blurredAt, undefined);
 
+  chart.blur();
   chart.replaceControl();
-  const replacement = chart.anchor();
-  assert.ok(replacement);
-  assert.notEqual(replacement, original);
+  const replacement = chart.anchorState();
+  assert.ok(replacement.anchor);
+  assert.notEqual(replacement.anchor, original);
+  assert.equal(replacement.blurredAt, undefined);
 
   chart.replaceForm();
-  assert.notEqual(chart.anchor(), replacement);
+  assert.notEqual(chart.anchor(), replacement.anchor);
 });

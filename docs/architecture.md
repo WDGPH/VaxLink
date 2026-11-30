@@ -434,8 +434,11 @@ Panorama.
 While the workstation is locked, valid captures go straight to the selected
 workflow tray. Repeated physical scans are kept. Captures retain their
 original lock session even if a write finishes after unlock. The original
-Multiple grid can fill automatically after unlock. The worker checks the
-foreground document and form before offering or reserving each eligible dose
+Multiple grid can fill automatically after unlock. At lock, the worker checks
+the previously verified document and form in the selected Chrome tab. A recent
+focus loss or a still-focused chart can supply evidence when Chrome already
+reports the window as unfocused. At unlock, the worker checks the foreground
+document and form again before offering or reserving each eligible dose
 in capture order. A Single Immunization form still offers **Resume scans**
 for a lock session with exactly one capture. Choosing **Use** removes that
 dose from the resume list. Long-range arrivals stay in the tray for deliberate

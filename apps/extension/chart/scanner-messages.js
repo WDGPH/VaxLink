@@ -157,6 +157,11 @@ function setupMessageListener() {
         anchor: context?.anchor,
         kind: context?.kind,
         ready: !!context,
+        focused: isPanoramaChartActive(),
+        blurredAt:
+          context && lockedScanChartBlur?.chart === context
+            ? lockedScanChartBlur.at
+            : undefined,
         buildAtLoad: contentBuildAtLoad
       });
       return false;

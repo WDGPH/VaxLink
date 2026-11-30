@@ -138,25 +138,30 @@ function getScannerDestinationContext(tabId) {
   });
 }
 
-function matchesLockedScanAnchor(target, requireReady = false) {
+function readLockedScanAnchor(target) {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(false), 1000);
+    const timer = setTimeout(() => resolve(null), 1000);
     chrome.tabs.sendMessage(
       target.tabId,
       { action: 'getLockedScanAnchor' },
       { documentId: target.documentId },
       (reply) => {
         clearTimeout(timer);
-        resolve(
-          !chrome.runtime.lastError &&
-            reply?.anchor === target.anchor &&
-            reply.kind === target.kind &&
-            (!requireReady || reply.ready === true) &&
-            matchesScannerChartBuild(reply.buildAtLoad)
-        );
+        if (
+          chrome.runtime.lastError ||
+          reply?.anchor !== target.anchor ||
+          reply.kind !== target.kind ||
+          !matchesScannerChartBuild(reply.buildAtLoad)
+        )
+          return resolve(null);
+        resolve(reply);
       }
     );
   });
+}
+
+async function matchesLockedScanAnchor(target) {
+  return (await readLockedScanAnchor(target))?.ready === true;
 }
 
 function sendScanToTab(tabId, message) {

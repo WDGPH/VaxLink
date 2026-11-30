@@ -112,7 +112,7 @@ async function getLockedScanResume(target, capacity) {
   await waitForLockedScannerWrites();
   const [route, anchor, settings] = await Promise.all([
     getActiveScannerChartRoute(target.tabId, undefined, target.windowId),
-    matchesLockedScanAnchor(target, true),
+    matchesLockedScanAnchor(target),
     getStorage([
       SCANNER_LOCK_SESSION_KEY,
       MULTIPLE_INJECT_QUEUE_KEY,
@@ -189,7 +189,7 @@ async function resumeLockedScan(target, { sessionId, captureId, token }) {
           route.scannerRoute,
           target.windowId
         ),
-        matchesLockedScanAnchor(target, true),
+        matchesLockedScanAnchor(target),
         getStorage([MULTIPLE_INJECT_QUEUE_KEY, ...LOCKED_SCAN_SETTINGS])
       ]);
       const report = (result) => {

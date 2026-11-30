@@ -7,6 +7,7 @@ let declinedResume;
 let scannerLockedForResume = false;
 let lastResumeProbe;
 let lastResumeCapacity;
+let lockedScanChartBlur;
 
 function watchForLockedScanResume() {
   let resumeRefreshScheduled = false;
@@ -28,6 +29,18 @@ function watchForLockedScanResume() {
       lockedScanChart.form.contains(event.target)
     )
       refreshResume();
+  });
+  window.addEventListener('focus', (event) => {
+    if (event?.isTrusted) lockedScanChartBlur = null;
+  });
+  window.addEventListener('blur', (event) => {
+    if (!event?.isTrusted || !lastResumeProbe || document.hasFocus()) return;
+    const chart = getLockedScanChart();
+    if (chart !== lastResumeProbe) return;
+    lockedScanChartBlur = {
+      chart,
+      at: Date.now() - (performance.now() - event.timeStamp)
+    };
   });
 }
 
