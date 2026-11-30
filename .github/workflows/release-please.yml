@@ -42,8 +42,14 @@ jobs:
           manifest-file: .release-please-manifest.json
 
   notify-documentation-release:
-    needs: stable-release
-    if: github.repository == 'WDGPH/VaxLink' && needs.stable-release.outputs.release_created == 'true' && vars.DOCS_HUB_NOTIFY_ENABLED == 'true'
+    needs: [stable-release, alpha-release]
+    # The release job for the other lane is skipped on every run.
+    if: >-
+      ${{ !cancelled() &&
+          github.repository == 'WDGPH/VaxLink' &&
+          vars.DOCS_HUB_NOTIFY_ENABLED == 'true' &&
+          ((needs.stable-release.result == 'success' && needs.stable-release.outputs.release_created == 'true') ||
+           (needs.alpha-release.result == 'success' && needs.alpha-release.outputs.release_created == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
