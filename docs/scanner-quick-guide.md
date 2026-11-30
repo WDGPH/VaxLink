@@ -22,6 +22,8 @@ With **Standard USB CDC**, the scanner controls its own beep.
 
 ## Where to check after a scan
 
+On a Panorama chart, look in the upper right for VaxLink notifications, even when the tray HUD is collapsed. Routine scan messages display for 10 seconds. Autofill review messages and the tray removal **Undo** display for 20 seconds. A newer message can replace an earlier one. Warnings such as a missing catalogue lot have no timer.
+
 | Where you are working                                 | Where to look after a scan                                                                                                        |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Inventory                                             | Open **Inventory** and check the tray. The same destination applies while the workstation is awake and locked.                    |

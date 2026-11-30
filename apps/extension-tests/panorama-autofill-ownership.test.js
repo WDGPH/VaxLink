@@ -708,7 +708,10 @@ test('a chosen funding category waits for its Lot list and a miss can try the ot
     f.context.runPanoramaAutofill(data, () =>
       f.context.fillPanoramaImmunizationFields(data)
     );
-  vm.runInContext('toastRoutineSlot = testSlot;', f.context);
+  vm.runInContext(
+    'toastRoutineSlot = { querySelector: () => null }; toastFundingSlot = testSlot;',
+    f.context
+  );
   f.context.applyAutofillSettings({ vaxlink_auto_resolve_funding_v1: false });
   f.state.resolved = true;
   const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
@@ -798,13 +801,18 @@ test('a delayed funding choice rechecks the scanner route and the same form befo
         return { status: 'pending' };
       }
     });
-    vm.runInContext('toastRoutineSlot = testSlot;', f.context);
+    vm.runInContext(
+      'toastRoutineSlot = { querySelector: () => null }; toastFundingSlot = testSlot;',
+      f.context
+    );
     const data = f.beginPanoramaAutofill({ lot: 'LOT1' }, true, {
       automatic: true,
       startBy: f.state.now + 10
     });
     data._vaxlinkOwner.scannerDelivery = { captureId: 'scan' };
     f.showVaxlinkToast({ ...data, _fundingChoiceRequired: 'manual' });
+    f.showVaxlinkToast({ _barcodeFeedback: 'missing_lot' });
+    assert.match(slot.innerHTML, /Choose vaccine funding/);
     f.state.now += 60_000;
     const pending = click();
     await click();

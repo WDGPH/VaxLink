@@ -221,6 +221,8 @@ async function fillReservedTrayRecord(
       if (!matchesGridDetail(owner.gridDetail))
         throw new Error('The matching Enter Details step is no longer open.');
     }
+    if (source === 'queue')
+      showChartCatalogueNotice(record, recordId, { explicitOwner: owner });
     if (
       requiredKind === 'multiple_detail' &&
       !queueRecordMatchesPanoramaAgentText(

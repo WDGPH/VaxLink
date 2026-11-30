@@ -66,6 +66,8 @@
     'fill_progress',
     'barcode_feedback',
     'catalogue_miss',
+    'locked_resume_offer',
+    'locked_resume_interrupted',
     'grid_added',
     'mode_changed',
     'autofill_review',

@@ -964,7 +964,10 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
     playAudioCue() {},
     isPanoramaImmunizationPage: () => true
   });
-  vm.runInContext('toastRoutineSlot = toast;', context);
+  vm.runInContext(
+    'toastRoutineSlot = { querySelector: () => null }; toastFundingSlot = toast;',
+    context
+  );
   context.chrome.runtime.sendMessage = (message, done) => {
     if (message.action === 'checkScannerChart')
       return Promise.resolve({ success: true });

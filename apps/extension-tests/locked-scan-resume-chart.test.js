@@ -4,10 +4,36 @@ import { createContentHarness } from './helpers/clinic-sim.js';
 
 function element() {
   const listeners = new Map();
+  const attributes = new Map();
   return {
-    classList: { toggle() {} },
-    appendChild() {},
-    setAttribute() {},
+    children: [],
+    classList: { add() {}, toggle() {} },
+    style: { removeProperty() {} },
+    get firstElementChild() {
+      return this.children[0];
+    },
+    appendChild(child) {
+      this.children.push(child);
+      child.parent = this;
+    },
+    replaceChildren(...children) {
+      this.children.forEach((child) => (child.parent = null));
+      this.children = [];
+      children.forEach((child) => this.appendChild(child));
+    },
+    remove() {
+      if (this.parent) {
+        this.parent.children.splice(this.parent.children.indexOf(this), 1);
+        this.parent = null;
+      }
+    },
+    contains(child) {
+      return this.children.includes(child);
+    },
+    setAttribute(name, value) {
+      attributes.set(name, value);
+    },
+    getAttribute: (name) => attributes.get(name),
     getBoundingClientRect: () => ({ width: 100, height: 20 }),
     addEventListener(type, listener) {
       listeners.set(type, listener);
@@ -18,8 +44,14 @@ function element() {
   };
 }
 
-function clinic(kind = 'multiple_grid') {
-  const elements = [];
+function clinic(kind = 'multiple_grid', hudHidden = false) {
+  const body = element();
+  const notice = (type) =>
+    body.children
+      .find(({ id }) => id === 'vaxlink-toast-host')
+      ?.shadow.children.find(({ className }) => className === 'vl-toast-stack')
+      ?.children.map(({ firstElementChild }) => firstElementChild)
+      .find((item) => item?.getAttribute('data-vl-notice') === type);
   const requests = [];
   const route = {
     epoch: 'sample-epoch',
@@ -86,12 +118,15 @@ function clinic(kind = 'multiple_grid') {
       observe() {}
     },
     document: {
-      body: element(),
+      body,
       hasFocus: () => focused,
       createElement() {
-        const node = { ...element(), attachShadow: element };
-        elements.push(node);
-        return node;
+        return Object.assign(element(), {
+          attachShadow() {
+            this.shadow = element();
+            return this.shadow;
+          }
+        });
       }
     }
   });
@@ -159,15 +194,14 @@ function clinic(kind = 'multiple_grid') {
   };
   storageReads[0].callback({});
   context.initHud();
-  for (const { callback } of storageReads.slice(1)) callback({});
+  for (const { callback } of storageReads.slice(1))
+    callback({ vaxlink_hud_hidden_v1: hudHidden });
 
   return {
     fills,
     grant,
-    button: () =>
-      elements.find(({ textContent }) => /^Resume /.test(textContent)),
-    status: () =>
-      elements.find(({ className }) => className === 'vl-hud-resume-status'),
+    button: () => notice('locked_resume_offer')?.firstElementChild,
+    interruption: () => notice('locked_resume_interrupted'),
     called: (action) => requests.filter((request) => request.action === action),
     active(token) {
       let reply;
@@ -377,8 +411,12 @@ for (const failure of [
         'rows filled'
       ].includes(failure)
     ) {
-      assert.equal(chart.status().hidden, false);
-      assert.match(chart.status().textContent, /Immunization tray/);
+      assert.match(
+        chart.interruption()?.firstElementChild.textContent,
+        /Immunization tray/
+      );
+    } else {
+      assert.equal(chart.interruption(), undefined);
     }
   });
 }
@@ -446,11 +484,10 @@ test('locked grid Date fill stays on the original controls through Panorama even
   assert.deepEqual(duringDateWrite.writes, []);
 });
 
-test('Single Immunization still waits for a trusted Resume click', async () => {
-  const chart = clinic('provider_single');
+test('Single Immunization offers Resume with the HUD hidden and waits for a trusted click', async () => {
+  const chart = clinic('provider_single', true);
   await settle();
   const button = chart.button();
-  assert.equal(button.hidden, false);
   assert.equal(button.textContent, 'Resume 1 scan');
   button.click(false);
   assert.equal(chart.called('resumeLockedScan').length, 0);
@@ -462,6 +499,35 @@ test('Single Immunization still waits for a trusted Resume click', async () => {
   grant.approve('first');
   await settle();
   assert.deepEqual(chart.fills, ['first']);
+  assert.equal(chart.button(), undefined);
+});
+
+test('dismissal keeps the chart resume offer available and blur clears it', async () => {
+  const chart = clinic('provider_single');
+  await settle();
+  const firstButton = chart.button();
+  const grant = chart.grant();
+  firstButton.click(true);
+  await grant.request;
+  grant.deny();
+  await settle();
+
+  const retry = chart.button();
+  assert.ok(retry);
+  const warning = chart.interruption();
+  assert.match(warning.firstElementChild.textContent, /Immunization tray/);
+  warning.children[1].click(true);
+  assert.equal(chart.interruption(), undefined);
+  assert.equal(chart.button(), retry);
+
+  chart.blur();
+  assert.equal(chart.button(), undefined);
+  retry.click(true);
+  firstButton.click(true);
+  assert.equal(chart.called('resumeLockedScan').length, 1);
+  chart.focus();
+  await settle();
+  assert.ok(chart.button());
 });
 
 test('trusted chart focus loss belongs to the original controls and clears on refocus', () => {

@@ -241,7 +241,7 @@ async function handleHandsFreeScan(
   const blocked = blockIneligibleChartUse(parsed);
   if (blocked) return { accepted: true, ...blocked };
 
-  showChartCatalogueNotice(parsed, scannerDelivery.captureId, true);
+  showChartCatalogueNotice(parsed, scannerDelivery.captureId, { held: true });
 
   if (!getPanoramaAgentCandidates(parsed).length) {
     const warning =

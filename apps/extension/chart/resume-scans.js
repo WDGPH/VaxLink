@@ -9,6 +9,14 @@ let lastResumeProbe;
 let lastResumeCapacity;
 let lockedScanChartBlur;
 
+function clearLockedScanResumeNotices() {
+  resumeRead += 1;
+  resumeOffer = null;
+  lastResumeCapacity = undefined;
+  toastResumeOfferSlot?.replaceChildren();
+  toastResumeInterruptedSlot?.replaceChildren();
+}
+
 function watchForLockedScanResume() {
   let resumeRefreshScheduled = false;
   const refreshResume = () => {
@@ -21,7 +29,9 @@ function watchForLockedScanResume() {
   };
   new MutationObserver(refreshResume).observe(document.body, {
     childList: true,
-    subtree: true
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['class', 'hidden', 'style']
   });
   document.addEventListener('change', (event) => {
     if (
@@ -33,7 +43,15 @@ function watchForLockedScanResume() {
   window.addEventListener('focus', (event) => {
     if (event?.isTrusted) lockedScanChartBlur = null;
   });
+  window.navigation?.addEventListener('navigate', clearLockedScanResumeNotices);
+  for (const type of ['pagehide', 'popstate', 'hashchange']) {
+    window.addEventListener(type, clearLockedScanResumeNotices);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') clearLockedScanResumeNotices();
+  });
   window.addEventListener('blur', (event) => {
+    if (!document.hasFocus()) clearLockedScanResumeNotices();
     if (!event?.isTrusted || !lastResumeProbe || document.hasFocus()) return;
     const chart = getLockedScanChart();
     if (chart !== lastResumeProbe) return;
@@ -169,17 +187,17 @@ function recordDeclinedLockedResume(sessionId, reason) {
 }
 
 function updateLockedScanResume(refresh = false) {
-  if (!hudResumeButton || resumeRunning) return;
+  if (resumeRunning) return;
   const chart = isPanoramaChartActive() ? getLockedScanChart() : null;
   const capacity = chart ? lockedScanCapacity(chart) : 0;
   if (!refresh && chart === lastResumeProbe && capacity === lastResumeCapacity)
     return;
-  if (chart !== lastResumeProbe) hudResumeStatus.hidden = true;
+  if (chart !== lastResumeProbe) toastResumeInterruptedSlot?.replaceChildren();
   lastResumeProbe = chart;
   lastResumeCapacity = capacity;
   const read = ++resumeRead;
   resumeOffer = null;
-  hudResumeButton.hidden = true;
+  toastResumeOfferSlot?.replaceChildren();
   if (!chart || scannerLockedForResume) return;
   const generation = panoramaContextGeneration;
   const grid = chart.kind === 'multiple_grid';
@@ -209,8 +227,7 @@ function updateLockedScanResume(refresh = false) {
       }
       if (!current) return;
       resumeOffer = { ...offer, chart };
-      hudResumeButton.textContent = `Resume ${offer.count} scan${offer.count === 1 ? '' : 's'}`;
-      hudResumeButton.hidden = false;
+      showLockedScanResumeOffer(offer.count);
     })
     .catch(() => {});
 }
@@ -241,8 +258,8 @@ async function resumeLockedScans(trigger = 'manual') {
   let stopReason = 'chart_changed';
   let waitingDose;
   let route;
-  hudResumeButton.disabled = true;
-  hudResumeStatus.hidden = true;
+  toastResumeOfferSlot?.replaceChildren();
+  toastResumeInterruptedSlot?.replaceChildren();
   chartActivity?.record(trace, 'locked_resume', {
     result: 'started',
     count: 0,
@@ -326,7 +343,6 @@ async function resumeLockedScans(trigger = 'manual') {
   } finally {
     if (waitingDose) activeTrayReservations.delete(waitingDose.token);
     resumeRunning = false;
-    hudResumeButton.disabled = false;
     const complete = filled === count;
     chartActivity?.record(trace, 'locked_resume', {
       result: complete ? 'assigned' : stopReason,
@@ -337,11 +353,7 @@ async function resumeLockedScans(trigger = 'manual') {
       logAnalyticsEvent('locked_batch_interrupted', {
         workflow: 'immunization'
       });
-      if (current()) {
-        hudResumeStatus.textContent =
-          'Check this chart and the Immunization tray before continuing.';
-        hudResumeStatus.hidden = false;
-      }
+      if (current()) showLockedScanResumeInterruption();
     }
     updateLockedScanResume(true);
   }

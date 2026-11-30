@@ -7,8 +7,6 @@ let hudShadow = null;
 let hudCountEl = null;
 let hudContainer = null;
 let hudQueueWrap = null;
-let hudResumeButton = null;
-let hudResumeStatus = null;
 let hudQueueListEl = null;
 let hudClearBtn = null;
 let hudMiniEl = null;
@@ -83,12 +81,6 @@ function initHud() {
       gap: 8px;
     }
     .vl-hud-queue.hidden { display: none; }
-    .vl-hud-resume-status {
-      max-width: 220px;
-      font-size: 12px;
-      line-height: 1.4;
-      margin: 0;
-    }
     .vl-hud-count {
       background: rgba(207, 250, 254, .14);
       color: #dffaff;
@@ -126,10 +118,6 @@ function initHud() {
       white-space: nowrap;
     }
     .vl-hud-item-label.expired { color: #fca5a5; font-weight: 700; }
-    .vl-hud-item:has(.vl-hud-catalogue) { flex-wrap: wrap; }
-    .vl-hud-catalogue { flex: 0 0 100%; line-height: 1.5; }
-    .vl-hud-catalogue p { margin: 0; }
-    .vl-hud-catalogue a { color: #dffaff; margin-right: 8px; }
     .vl-hud-item-remove {
       background: transparent;
       border: none;
@@ -259,20 +247,6 @@ function initHud() {
   head.appendChild(label);
   head.appendChild(hideBtn);
   hudContainer.appendChild(head);
-
-  hudResumeButton = document.createElement('button');
-  hudResumeButton.type = 'button';
-  hudResumeButton.className = 'vl-hud-btn';
-  hudResumeButton.hidden = true;
-  hudResumeButton.addEventListener('click', (event) => {
-    if (event.isTrusted) void resumeLockedScans();
-  });
-  hudContainer.appendChild(hudResumeButton);
-  hudResumeStatus = document.createElement('p');
-  hudResumeStatus.className = 'vl-hud-resume-status';
-  hudResumeStatus.setAttribute('role', 'status');
-  hudResumeStatus.hidden = true;
-  hudContainer.appendChild(hudResumeStatus);
 
   hudQueueWrap = document.createElement('div');
   hudQueueWrap.className = 'vl-hud-queue hidden';

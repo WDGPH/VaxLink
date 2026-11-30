@@ -2,6 +2,9 @@
 // In-page toast notifications
 // ---------------------------------------------------------------------------
 
+const routineNoticeMs = 10000;
+const reviewNoticeMs = 20000;
+
 let toastHost = null;
 let toastRoot = null;
 // Keep persistent warnings visible while routine feedback comes and goes.
@@ -9,9 +12,12 @@ let toastWarningSlot = null;
 let toastRepeatedAgentSlot = null;
 let toastCarrySlot = null;
 let toastRoutineSlot = null;
+let toastFundingSlot = null;
 let toastSkippedDoseSlot = null;
 let toastInventorySlot = null;
 let toastCatalogueSlot = null;
+let toastResumeOfferSlot = null;
+let toastResumeInterruptedSlot = null;
 let toastDismissTimer = null;
 let detailLotNoticeObserver = null;
 
@@ -96,7 +102,7 @@ function ensureToastHost() {
       transition: opacity .2s, transform .2s;
       pointer-events: none;
     }
-    .vl-carry-slot:empty { display: none; }
+    .vl-toast-stack > :empty { display: none; }
     .vl-toast.show {
       opacity: 1;
       transform: translateY(0);
@@ -149,7 +155,7 @@ function ensureToastHost() {
       cursor: pointer;
     }
     .vl-toast-action:hover { background: rgba(255,255,255,.22); }
-    .vl-toast-report { display: inline-block; margin-top: 6px; color: #fff; }
+    .vl-toast-report { pointer-events: auto; display: inline-block; margin-top: 6px; color: #fff; }
     .vl-toast-action.secondary {
       background: rgba(0,0,0,.22);
       border-color: rgba(255,255,255,.35);
@@ -160,26 +166,64 @@ function ensureToastHost() {
   toastRoot.className = 'vl-toast-stack';
   toastWarningSlot = document.createElement('div');
   toastRepeatedAgentSlot = document.createElement('div');
-  toastRepeatedAgentSlot.className = 'vl-carry-slot';
   toastCarrySlot = document.createElement('div');
-  toastCarrySlot.className = 'vl-carry-slot';
+  toastFundingSlot = document.createElement('div');
   toastRoutineSlot = document.createElement('div');
   toastSkippedDoseSlot = document.createElement('div');
-  toastSkippedDoseSlot.className = 'vl-carry-slot';
   toastInventorySlot = document.createElement('div');
   toastCatalogueSlot = document.createElement('div');
-  toastCatalogueSlot.className = 'vl-carry-slot';
+  toastResumeOfferSlot = document.createElement('div');
+  toastResumeInterruptedSlot = document.createElement('div');
   toastRoot.appendChild(toastInventorySlot);
   toastRoot.appendChild(toastWarningSlot);
+  toastRoot.appendChild(toastResumeInterruptedSlot);
+  toastRoot.appendChild(toastResumeOfferSlot);
   toastRoot.appendChild(toastRepeatedAgentSlot);
   toastRoot.appendChild(toastSkippedDoseSlot);
   toastRoot.appendChild(toastCarrySlot);
   toastRoot.appendChild(toastCatalogueSlot);
+  toastRoot.appendChild(toastFundingSlot);
   toastRoot.appendChild(toastRoutineSlot);
   shadow.appendChild(toastRoot);
   document.body.appendChild(toastHost);
   observeToastActivity(toastRoot);
   return toastRoot;
+}
+
+function showLockedScanResumeOffer(count) {
+  ensureToastHost();
+  const notice = document.createElement('div');
+  notice.className = 'vl-toast info persistent show';
+  notice.setAttribute('data-vl-notice', 'locked_resume_offer');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'vl-toast-action';
+  button.textContent = `Resume ${count} scan${count === 1 ? '' : 's'}`;
+  button.addEventListener('click', (event) => {
+    if (event.isTrusted && toastResumeOfferSlot.firstElementChild === notice)
+      void resumeLockedScans();
+  });
+  notice.appendChild(button);
+  toastResumeOfferSlot.replaceChildren(notice);
+}
+
+function showLockedScanResumeInterruption() {
+  ensureToastHost();
+  const notice = document.createElement('div');
+  notice.className = 'vl-toast info persistent show';
+  notice.setAttribute('data-vl-notice', 'locked_resume_interrupted');
+  const detail = document.createElement('div');
+  detail.setAttribute('role', 'status');
+  detail.textContent =
+    'Check this chart and the Immunization tray before continuing.';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'vl-toast-dismiss';
+  button.textContent = 'Dismiss';
+  button.addEventListener('click', () => notice.remove());
+  notice.appendChild(detail);
+  notice.appendChild(button);
+  toastResumeInterruptedSlot.replaceChildren(notice);
 }
 
 const CHART_HELD_SCAN_KEY = 'vaxlink_pending_scan_inbox_v1';
@@ -194,10 +238,11 @@ function clearChartCatalogueNotice() {
 }
 
 function clearStaleChartCatalogueNotice() {
-  const context = chartCatalogueNotice?.context;
+  if (!chartCatalogueNotice) return;
+  const { context, explicit } = chartCatalogueNotice;
   if (
-    context &&
-    (!isPanoramaChartActive() || !matchesScannerDeliveryContext(context))
+    !matchesScannerDeliveryContext(context) ||
+    (!explicit && !isPanoramaChartActive())
   )
     clearChartCatalogueNotice();
 }
@@ -215,14 +260,19 @@ function updateChartCatalogueNotice(changes) {
   clearChartCatalogueNotice();
 }
 
-function showChartCatalogueNotice(data, id, held = false) {
+function showChartCatalogueNotice(
+  data,
+  id,
+  { held = false, explicitOwner } = {}
+) {
   if (!globalThis.VaxLinkNvcLotReport.showCatalogueMiss(data)) return;
   ensureToastHost();
   clearChartCatalogueNotice();
   chartCatalogueNotice = {
     id,
     storageKey: held ? CHART_HELD_SCAN_KEY : MULTIPLE_INJECT_QUEUE_KEY,
-    context: scannerDeliveryContext
+    context: explicitOwner || scannerDeliveryContext,
+    explicit: !!explicitOwner
   };
   const guidance = globalThis.VaxLinkExpiryDate.blocksChartUse(data)
     ? 'Saved for reference only.'
@@ -331,7 +381,7 @@ async function handleUnusedSkippedDose(
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (notice === slot.firstElementChild) notice.remove();
-    }, 10000);
+    }, reviewNoticeMs);
   };
   const { id, lot, dose_tracking: tracking } = record;
   if (

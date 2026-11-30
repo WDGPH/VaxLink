@@ -1,4 +1,4 @@
-function showVaxlinkToast(data, durationMs = 4000) {
+function showVaxlinkToast(data) {
   if (!isHandsFreeSupportedPage()) return;
   ensureToastHost();
 
@@ -12,26 +12,24 @@ function showVaxlinkToast(data, durationMs = 4000) {
   }
 
   if (data._entryWarning) return showEntryWarningToast(data);
-  if (showScanStatusToast(data, durationMs)) return;
+  if (showScanStatusToast(data)) return;
   if (data._fillFeedback) return showAutofillReviewToast(data);
-  if (data._fundingChoiceRequired)
-    return showFundingChoiceToast(data, durationMs);
-  showScanReceiptToast(data, durationMs);
+  if (data._fundingChoiceRequired) return showFundingChoiceToast(data);
+  showScanReceiptToast(data);
 }
 
 // Routine toasts share one slot and one auto-dismiss timer.
-function showRoutineToast(html, ms, options = {}) {
-  if (toastDismissTimer) {
-    clearTimeout(toastDismissTimer);
-    toastDismissTimer = null;
-  }
+function showRoutineToast(html, durationMs = routineNoticeMs) {
+  clearTimeout(toastDismissTimer);
   toastRoutineSlot.innerHTML = html;
-  if (!options.persistent) {
-    toastDismissTimer = setTimeout(() => dismissToast(toastRoutineSlot), ms);
-  }
+  // A null duration keeps the notice until the workflow resolves it.
+  toastDismissTimer =
+    durationMs === null
+      ? null
+      : setTimeout(() => dismissToast(toastRoutineSlot), durationMs);
 }
 
-function showScanStatusToast(data, durationMs) {
+function showScanStatusToast(data) {
   if (data._fillProgress) {
     const message =
       data._fillProgress === 'checking_details'
@@ -41,8 +39,7 @@ function showScanStatusToast(data, durationMs) {
       `<div class="vl-toast info show" role="status" data-vl-fill-progress data-vl-notice="fill_progress">
         <div class="vl-toast-title">${message}</div>
       </div>`,
-      durationMs,
-      { persistent: true }
+      null
     );
     return true;
   }
@@ -56,16 +53,14 @@ function showScanStatusToast(data, durationMs) {
       `<div class="vl-toast info show" data-vl-notice="barcode_feedback">
         <div class="vl-toast-title">${title}</div>
         <div class="vl-toast-detail">Scan the 2D code on the vaccine label with the lot number.</div>
-      </div>`,
-      durationMs
+      </div>`
     );
     return true;
   }
 
   if (data._gridAdded) {
     showRoutineToast(
-      '<div class="vl-toast info show" data-grid-added data-vl-notice="grid_added"><div class="vl-toast-title">Added to the grid</div><div class="vl-toast-detail">Select Enter Details to continue.</div></div>',
-      durationMs
+      '<div class="vl-toast info show" data-grid-added data-vl-notice="grid_added"><div class="vl-toast-title">Added to the grid</div><div class="vl-toast-detail">Select Enter Details to continue.</div></div>'
     );
     return true;
   }
@@ -82,15 +77,14 @@ function showScanStatusToast(data, durationMs) {
       `<div class="vl-toast info show" data-vl-notice="mode_changed">
       <div class="vl-toast-title">Mode: ${modeLabels[data._commandMode] || data._commandMode}</div>
       <div class="vl-toast-detail">${sourceDetail}</div>
-    </div>`,
-      durationMs
+    </div>`
     );
     return true;
   }
   return false;
 }
 
-function showScanReceiptToast(data, durationMs) {
+function showScanReceiptToast(data) {
   const label = data.tradename || data.generic_name || data.name || 'Vaccine';
   const lot = data.lot || '';
   const gridDetail = data._vaxlinkOwner?.gridDetail;
@@ -130,8 +124,7 @@ function showScanReceiptToast(data, durationMs) {
       <div class="vl-toast-title">Duplicate scan ignored</div>
       <div class="vl-toast-detail">${escapeToastHtml(label)} is already in the tray</div>
       ${detail ? `<div class="vl-toast-detail">${escapeToastHtml(detail)}</div>` : ''}
-    </div>`,
-      durationMs
+    </div>`
     );
     return;
   }
@@ -163,7 +156,7 @@ function showScanReceiptToast(data, durationMs) {
     // Keep the warning visible while routine feedback continues.
     toastWarningSlot.innerHTML = toastHtml;
   } else {
-    showRoutineToast(toastHtml, durationMs);
+    showRoutineToast(toastHtml);
   }
   if (isExpired || showExpiring)
     logAnalyticsEvent('expiry_notice_shown', {
@@ -297,11 +290,11 @@ function showAutofillReviewToast(data, row) {
       { ...target, deleteDetail: createDetailLotDelete(target) }
     );
   } else {
-    showRoutineToast(markup(), reportMarkup ? 12000 : 9000);
+    showRoutineToast(markup(), reviewNoticeMs);
   }
 }
 
-function showFundingChoiceToast(data, durationMs) {
+function showFundingChoiceToast(data) {
   const owner = data._vaxlinkOwner;
   // Reaching the prompt satisfies the deadline for starting this scan.
   // Staff can take time to choose. Recheck the chart before writing.
@@ -327,22 +320,18 @@ function showFundingChoiceToast(data, durationMs) {
         `<button class="vl-toast-action" type="button" data-vl-funded-choice="${choice}">${getPanoramaFundingLabel(choice)}</button>`
     )
     .join('');
-  showRoutineToast(
-    `<div class="vl-toast info persistent show" data-vl-notice="funding">
+  toastFundingSlot.innerHTML = `<div class="vl-toast info persistent show" data-vl-notice="funding">
         <div class="vl-toast-title">${title}</div>
         <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
         ${getLotReviewMarkup(data)}
         <div class="vl-toast-actions">${buttons}
           <button class="vl-toast-action secondary" type="button" data-vl-funded-choice-dismiss>Not now</button>
         </div>
-      </div>`,
-    durationMs,
-    { persistent: true }
-  );
+      </div>`;
   chartActivity?.record(owner.activity, 'funding_prompt', { reason });
   logAnalyticsEvent('funding_prompt_shown', { workflow });
   let answered = false;
-  toastRoutineSlot
+  toastFundingSlot
     .querySelectorAll('[data-vl-funded-choice]')
     .forEach((button) => {
       button.addEventListener('click', async () => {
@@ -354,7 +343,7 @@ function showFundingChoiceToast(data, durationMs) {
         )
           return;
         answered = true;
-        toastRoutineSlot.innerHTML = '';
+        toastFundingSlot.innerHTML = '';
         const delivery =
           owner.scannerDelivery ||
           (owner.scannerRoute && { scannerRoute: owner.scannerRoute });
@@ -383,11 +372,11 @@ function showFundingChoiceToast(data, durationMs) {
         }
       });
     });
-  toastRoutineSlot
+  toastFundingSlot
     .querySelector('[data-vl-funded-choice-dismiss]')
     ?.addEventListener('click', () => {
       answered = true;
-      dismissToast(toastRoutineSlot);
+      dismissToast(toastFundingSlot);
       if (isPanoramaAutofillCurrent(data)) cancelPanoramaAutofill();
     });
 }

@@ -124,6 +124,8 @@ function cancelPanoramaAutofill({ focusOnly = false } = {}) {
 
 function stopPanoramaFillOwner(owner) {
   if (!owner) return;
+  if (owner === panoramaAutofillOwner && toastFundingSlot)
+    toastFundingSlot.innerHTML = '';
   owner.cancelled = true;
   void stopTrayDose(owner);
   void reportPanoramaScannerVerification(owner, false);

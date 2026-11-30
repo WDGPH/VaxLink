@@ -462,11 +462,25 @@ test('the chart tray can review a reserved dose and use any remaining dose', asy
   for (const remaining_doses of [1, 2]) {
     const form = { isConnected: true };
     const list = node();
+    const dismiss = {};
+    const catalogue = {
+      innerHTML: '',
+      querySelector: () => dismiss,
+      replaceChildren() {
+        this.innerHTML = '';
+      }
+    };
     const { context } = createContentHarness({
-      document: { createElement: node }
+      document: { createElement: node, hasFocus: () => false }
     });
+    const row = {
+      id: 'chosen',
+      lot: 'LOT',
+      lookup_error_category: 'not_found',
+      remaining_doses
+    };
     const worker = createBackgroundHarness(makeTestNvcBundle(), {
-      storage: { [key]: [{ id: 'chosen', lot: 'LOT', remaining_doses }] }
+      storage: { [key]: [row, { ...row, id: 'other', lot: 'OTHER' }] }
     });
     const original = chart(1);
     const first = randomUUID();
@@ -491,6 +505,9 @@ test('the chart tray can review a reserved dose and use any remaining dose', asy
     let reviewToken;
     Object.assign(context, {
       list,
+      catalogue,
+      ensureToastHost() {},
+      escapeToastHtml: (text) => text,
       getPanoramaAutofillForm: () => form,
       getPanoramaFormContext: () => ({ kind: 'provider_single', ready: true }),
       getPanoramaMultiStepIndicatorKey: () => '',
@@ -507,15 +524,24 @@ test('the chart tray can review a reserved dose and use any remaining dose', asy
       },
       warnPanoramaEntryBlocked() {}
     });
-    vm.runInContext('hudQueueListEl = list;', context);
-    context.renderHudQueueList(worker.storageData.get(key), true);
+    vm.runInContext(
+      'hudQueueListEl = list; toastCatalogueSlot = catalogue;',
+      context
+    );
+    const [chosen] = worker.storageData.get(key);
+    context.renderHudQueueList([chosen], true);
     const controls = list.children[0].children;
+    assert.deepEqual(
+      controls.map(({ textContent }) => textContent),
+      ['Vaccine · LOT', 'Use', 'In progress']
+    );
+    assert.equal(catalogue.innerHTML, '');
     assert.equal(
       controls.find((control) => control.textContent === 'In progress')
         .disabled,
       true
     );
-    const held = structuredClone(worker.storageData.get(key));
+    const held = [structuredClone(chosen)];
     held[0].dose_reservations[0].review = true;
     context.renderHudQueueList(held, true);
     list.children
@@ -538,10 +564,19 @@ test('the chart tray can review a reserved dose and use any remaining dose', asy
       assert.equal((await pending).status, 'pending');
       assert.equal(writes, 1);
       assert.equal(worker.storageData.get(key)[0].dose_reservations.length, 2);
+      context.clearStaleChartCatalogueNotice();
+      assert.match(catalogue.innerHTML, /Draft catalogue report/);
+      assert.match(decodeURIComponent(catalogue.innerHTML), /Lot number: LOT/);
+      await context.dismissChartCatalogueNotice(row.id, dismiss);
+      const [dismissed, other] = worker.storageData.get(key);
+      assert.equal(dismissed.catalogue_notice_dismissed, true);
+      assert.equal(other.catalogue_notice_dismissed, undefined);
+      assert.equal(catalogue.innerHTML, '');
     } else {
       await assert.rejects(pending, /already in use in another chart/);
       assert.equal(writes, 0);
       assert.equal(worker.storageData.get(key)[0].dose_reservations.length, 1);
+      assert.equal(catalogue.innerHTML, '');
     }
   }
 });
