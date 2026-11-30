@@ -22,8 +22,7 @@
     },
     {
       "type": "refactor",
-      "section": "Changed",
-      "hidden": true
+      "section": "Changed"
     },
     {
       "type": "docs",
