@@ -75,6 +75,20 @@ function schedulePanoramaLotOrTradeSelection(
           ? 'match'
           : 'mismatch';
 
+  const settle = (now) => {
+    stableSince ??= now;
+    if (now - stableSince < stableGapMs) return;
+    if (finalizeOnResolved) void finalizeDeferredPanoramaAutofill(data);
+    // Panorama's dependent refreshes can still clear a value we set. These
+    // late passes repair eligible values while the fill still owns them.
+    if (!data._vaxlinkOwner.detailReadOnly) {
+      for (const delay of [1500, 3500])
+        setTimeout(() => runDeferredPass(delay), delay);
+    }
+    // The finalizer records its verified outcome after any queue write.
+    stop(finalizeOnResolved ? null : 'settled');
+  };
+
   const attempt = (now, wake) => {
     if (blockIneligibleChartUse(data)) {
       if (finalizeOnResolved) recordDeferredAutofillResult(data, false);
@@ -82,13 +96,32 @@ function schedulePanoramaLotOrTradeSelection(
       stopUnverified(null);
       return;
     }
+    const owner = data._vaxlinkOwner;
     observePanoramaDetail(data);
     if (isPrimeFacesAjaxBusy() || isPanoramaLotListAwaitingRefresh(data)) {
       usableMiss = undefined;
       stableSince = null;
       return;
     }
-    const owner = data._vaxlinkOwner;
+    owner.detailFieldsObserved = false;
+    if (owner.detailReadOnly) {
+      const funding = getPanoramaFundedRadioValue();
+      if (
+        !panoramaDetailAgentMatches(data) ||
+        !panoramaDetailProductMatches(data) ||
+        (data._fundedRadioChoice &&
+          isExplicitPanoramaFundingValue(funding) &&
+          funding !== data._fundedRadioChoice) ||
+        (shouldFillDeferredFields &&
+          !hasPanoramaDeferredDetailFieldsFilled(data))
+      ) {
+        stopUnverified('context');
+        return;
+      }
+      owner.detailFieldsObserved = true;
+      settle(now);
+      return true;
+    }
     let hasResolvedAgent = panoramaDetailAgentMatches(data);
     if (!hasResolvedAgent) {
       if (hasLot) owner.consentReadyAt = undefined;
@@ -248,19 +281,8 @@ function schedulePanoramaLotOrTradeSelection(
       stableSince = null;
       return productVerified;
     }
-    // A successful repair starts a new stability wait on the current form.
-    stableSince ??= now;
-    if (now - stableSince >= stableGapMs) {
-      if (finalizeOnResolved) void finalizeDeferredPanoramaAutofill(data);
-      // Panorama's dependent refreshes (trade/dose/route after lot selection,
-      // consent re-enabling) can still land after we stop and clear a value we
-      // already set. These late passes re-assert only what changed — every fill
-      // in them is a no-op while the fields still hold the desired values.
-      for (const delay of [1500, 3500])
-        setTimeout(() => runDeferredPass(delay), delay);
-      // The finalizer records its verified outcome after any queue write.
-      stop(finalizeOnResolved ? null : 'settled');
-    }
+    owner.detailFieldsObserved = true;
+    settle(now);
     return productVerified;
   };
 
@@ -268,7 +290,8 @@ function schedulePanoramaLotOrTradeSelection(
     const report = (result) =>
       chartActivity?.record(trace, 'late_readback', { delay, result });
     const owner = data._vaxlinkOwner;
-    if (!isPanoramaAutofillCurrent(data)) return report('detail_changed');
+    if (owner.detailReadOnly || !isPanoramaAutofillCurrent(data))
+      return report('detail_changed');
     if (
       owner.scannerDelivery &&
       (owner.detailOutcome !== 'verified' ||
@@ -401,7 +424,7 @@ function schedulePanoramaLotOrTradeSelection(
       }
       if (now >= deadline) {
         let lastDeferredFields;
-        if (finalizeOnResolved) {
+        if (finalizeOnResolved && !owner.detailReadOnly) {
           const feedback = runPanoramaAutofill(data, () => {
             const ready =
               !isPrimeFacesAjaxBusy() && panoramaDetailAgentMatches(data);

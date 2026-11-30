@@ -102,7 +102,7 @@
     grid_keep_choice: {
       row: integer(1, 100000),
       alternatives: integer(1, 100000),
-      result: choices('selected', 'completed', 'interrupted')
+      result: choices('selected', 'completed', 'interrupted', 'stale_choice')
     },
     detail_notice_action: {
       action: choices('retry', 'delete'),

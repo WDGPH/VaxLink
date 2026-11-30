@@ -184,6 +184,24 @@ function handlePanoramaAutofillUserInteraction(event) {
       lockedScanChart.kind !== 'multiple_grid'
     )
       lockedScanChart = null;
+    const owner = panoramaAutofillOwner;
+    if (
+      owner?.gridDetail &&
+      owner.detailFieldsObserved &&
+      !owner.detailOutcome &&
+      isPanoramaAutofillCurrent({ _vaxlinkOwner: owner })
+    ) {
+      const site = gridDetailSiteControl(form);
+      if (
+        site &&
+        (site.contains(control) || overlay?.id === `${site.id}_panel`)
+      ) {
+        // Staff can choose Site while the requested fields settle. Any work
+        // that remains for this fill is readback only.
+        owner.detailReadOnly = true;
+        return;
+      }
+    }
     const action = form.contains(control) && getPanoramaMultipleAction(control);
     const nativeDetailAction = ['next', 'delete', 'finish'].includes(action);
     if (!nativeDetailAction) clearPreviousDetailLotNotice();

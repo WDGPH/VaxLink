@@ -125,11 +125,11 @@ function interaction(
     trusted = true,
     type = 'pointerdown',
     overlay = null,
+    control = { form: inside ? f.state.form : {} },
     key,
     ctrlKey = false
   } = {}
 ) {
-  const control = { form: inside ? f.state.form : {} };
   const target = {
     closest: (selector) => (selector.startsWith('input,') ? control : overlay)
   };
@@ -278,6 +278,90 @@ test('late corrective passes do not write after manual takeover', () => {
     if (cancel) interaction(f);
     for (const callback of late) callback();
     assert.equal(f.state.fills, cancel ? 0 : 2);
+  }
+});
+
+test('Site selection during a carried fill permits only readback of matching details', async () => {
+  for (const scenario of [
+    'same values',
+    'changed consent',
+    'route lost',
+    'not yet matched'
+  ]) {
+    const f = fixture();
+    const operations = [];
+    const notices = [];
+    let busy = false;
+    let routeActive = true;
+    const record = { id: 'record', tradename: 'Vaccine label', lot: 'TRAIN' };
+    const siteControl = { form: f.form };
+    const site = {
+      id: 'form:createImms_siteSelOne:iTermSelectOneMenu',
+      form: f.form,
+      contains: (control) => control === siteControl
+    };
+    f.form.querySelectorAll = (selector) =>
+      selector.includes('createImms_siteSelOne') ? [site] : [];
+    f.context.document.getElementById = (id) => (id === site.id ? site : null);
+    Object.assign(f.context, {
+      getPanoramaFormContext: () => ({ kind: 'multiple_detail', ready: true }),
+      getPanoramaSelectedAgentTexts: () => ['Agent'],
+      hasPanoramaLotSelection: () => true,
+      isPrimeFacesAjaxBusy: () => busy,
+      checkPanoramaScannerRoute: async () => routeActive,
+      showVaxlinkToast: (notice) => notices.push(notice),
+      async mutateQueueViaBackground(_storageKey, operation, payload) {
+        operations.push([operation, payload.written]);
+        return operation === 'consume' ? { consumed: record, rows: [] } : {};
+      }
+    });
+    const data = f.beginPanoramaAutofill({ lot: record.lot });
+    const dose = { reserved: true, token: 'dose', recordId: record.id, record };
+    Object.assign(data._vaxlinkOwner, {
+      gridDetail: {},
+      scannerRoute: {},
+      trayDose: dose,
+      writeAttempted: true
+    });
+    data._vaxlinkQueueContext = {
+      storageKey: 'tray',
+      recordId: record.id,
+      dose
+    };
+    vm.runInContext("activeTrayReservations.add('dose')", f.context);
+    f.state.resolved = scenario !== 'not yet matched';
+    f.schedulePanoramaLotOrTradeSelection(data, 0, {
+      finalizeOnResolved: true
+    });
+    await f.runTimer();
+    busy = true;
+    await f.runTimer();
+    const fillsBeforeSite = f.state.fills;
+    interaction(f, { control: siteControl });
+    if (scenario !== 'not yet matched') {
+      assert.equal(f.isPanoramaAutofillCurrent(data), true);
+      interaction(f, { inside: false, overlay: { id: `${site.id}_panel` } });
+      assert.equal(f.isPanoramaAutofillCurrent(data), true);
+    }
+    if (scenario === 'changed consent') f.state.resolved = false;
+    if (scenario === 'route lost') routeActive = false;
+    busy = false;
+    while (f.state.timers.length) await f.runTimer();
+    await new Promise(setImmediate);
+
+    assert.equal(f.state.fills, fillsBeforeSite, scenario);
+    assert.deepEqual(
+      operations,
+      scenario === 'same values'
+        ? [['consume', undefined]]
+        : [['stop_dose', true]],
+      scenario
+    );
+    if (scenario !== 'same values')
+      assert.match(
+        notices.at(-1)._entryWarning,
+        /Check original chart for Vaccine label · Lot TRAIN in the Immunization tray/
+      );
   }
 });
 

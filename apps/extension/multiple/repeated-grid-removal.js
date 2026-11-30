@@ -132,6 +132,9 @@ async function removeRepeatedGridAssignment(
           agentLabel
       );
     };
+    const readConsentArea = () =>
+      form.querySelector?.('[id$=":immsDetailsRecordConsent"]');
+    const previousConsentArea = readConsentArea();
     if (
       !runPanoramaAutofill(data, () =>
         clearPanoramaSelection(agentField, false, sameAgentControls)
@@ -159,7 +162,18 @@ async function removeRepeatedGridAssignment(
       if (empty && blank) break;
       blank = empty;
       if (attempt === 15) return;
-      if (attempt >= 5 && !blank && !clearedDate && dateCurrent(false)) {
+      // The Agent response replaces the grid's consent area. Let that
+      // replacement end the wait early if Panorama leaves Date 1 intact.
+      const consentArea = readConsentArea();
+      const agentResponseObserved =
+        previousConsentArea?.isConnected === false &&
+        consentArea?.id === previousConsentArea.id;
+      if (
+        (agentResponseObserved || attempt >= 5) &&
+        !blank &&
+        !clearedDate &&
+        dateCurrent(false)
+      ) {
         clearedDate = true;
         runPanoramaAutofill(data, () =>
           clearAssignedGridDate(dateField, dateCurrent)

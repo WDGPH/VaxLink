@@ -77,8 +77,17 @@ async function grid(scenario) {
       }
     };
   });
+  let consentArea = {
+    id: 'recordImmsForm:immsDetailsRecordConsent',
+    isConnected: true
+  };
   const form = {
     isConnected: true,
+    querySelector: (selector) =>
+      scenario === 'consent refresh' &&
+      selector.includes('immsDetailsRecordConsent')
+        ? consentArea
+        : null,
     contains: (node) =>
       rows.includes(node) || rows.some((row) => row.contains(node))
   };
@@ -105,6 +114,10 @@ async function grid(scenario) {
     }
   };
   context.document.body = {};
+  context.document.querySelectorAll = (selector) =>
+    selector.includes('historicalfactoryTable:dataTable_data')
+      ? rows.flatMap(({ date, extra }) => [date, extra])
+      : [];
   context.document.getElementById = (id) =>
     rows.find(({ field }) => field.id.replace(/_input$/, '_label') === id)
       ?.label;
@@ -191,7 +204,12 @@ async function grid(scenario) {
     },
     setTimeout(callback, delay) {
       if (delay === 125) {
-        if (poll++ === 0) {
+        poll += 1;
+        if (scenario === 'consent refresh' && poll === 3) {
+          consentArea.isConnected = false;
+          consentArea = { ...consentArea, isConnected: true };
+        }
+        if (poll === 1) {
           if (scenario === 'native clear') rows[1].date.value = '';
           if (scenario === 'date changed') rows[1].date.value = '2026/11/25';
           if (scenario === 'extra date') rows[1].extra.value = '2026/11/26';
@@ -240,6 +258,9 @@ async function grid(scenario) {
     feedback,
     dateEvents,
     rows,
+    polls: () => poll,
+    keep,
+    refresh: () => vm.runInContext('updateRepeatedGridNotice()', context),
     click,
     settle,
     notice,
@@ -287,6 +308,50 @@ test('the repeated Agent action keeps the selected row and archives the other ex
       ['second']
     );
   }
+});
+
+test('keeping row 2 clears the other date after Panorama refreshes the grid consent area', async () => {
+  const { worker, dateEvents, rows, click, polls, settle } =
+    await grid('consent refresh');
+  click({ isTrusted: true }, 1);
+  await settle();
+  assert.equal(polls(), 5);
+  assert.equal(rows[0].field.value, '');
+  assert.equal(rows[0].date.value, '');
+  assert.equal(rows[1].field.value, '1');
+  assert.equal(rows[1].date.value, '2026/11/21');
+  assert.deepEqual(dateEvents, [
+    [rows[0].date.id, 'input'],
+    [rows[0].date.id, 'change']
+  ]);
+  assert.deepEqual(
+    Array.from(worker.storageData.get(recent), ({ id }) => id),
+    ['first']
+  );
+});
+
+test('same choices preserve the Keep button while stale grid changes require rechecking', async () => {
+  const { worker, warnings, rows, click, keep, refresh, settle } =
+    await grid('Date1 fallback');
+  const chooseSecond = keep.get(1);
+  rows[2].extra.value = '2026/11/25';
+  chooseSecond({ isTrusted: true });
+  await settle();
+  assert.equal(rows[0].field.value, '1');
+  assert.match(warnings.at(-1), /grid changed.*repeated Agent rows/);
+
+  rows[2].extra.value = '2026/11/26';
+  refresh();
+  assert.equal(keep.get(1), chooseSecond);
+  click({ isTrusted: true }, 1);
+  await settle();
+  assert.equal(rows[0].field.value, '');
+  assert.equal(rows[1].field.value, '1');
+  assert.equal(rows[2].extra.value, '2026/11/26');
+  assert.deepEqual(
+    Array.from(worker.storageData.get(recent), ({ id }) => id),
+    ['first']
+  );
 });
 
 test('choosing the middle scan clears only its eligible group and stops after an interruption', async () => {

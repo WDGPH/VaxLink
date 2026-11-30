@@ -48,6 +48,14 @@ function isAutofillPending(result) {
   return !!result && result.status === 'pending';
 }
 
+function trayDoseReviewMessage(record) {
+  const name = record?.tradename || record?.generic_name || record?.name;
+  const dose = [name, record?.lot && `Lot ${record.lot}`]
+    .filter(Boolean)
+    .join(' · ');
+  return `Choose Check original chart for ${dose || 'the held dose'} in the Immunization tray. Compare the vaccine and lot with the original record before reusing the dose.`;
+}
+
 function mutateQueueViaBackground(
   storageKey,
   operation,
@@ -121,9 +129,7 @@ async function useTrayVaccine(
   if (!scannerRoute && context.kind === 'multiple_detail') {
     clearCarryProblem();
     if (!(await takeOverMultipleDetail('tray_use', recordId)))
-      throw new Error(
-        'Check the original chart before using the held tray dose again.'
-      );
+      throw new Error(trayDoseReviewMessage());
     if (
       !isPanoramaAutofillCurrent(data) ||
       document.visibilityState !== 'visible'
@@ -397,10 +403,7 @@ async function stopTrayDose(
     activeTrayReservations.delete(dose.token);
   }
   if (!owner.lotMissNotice && !toastWarningSlot?.innerHTML) {
-    showVaxlinkToast({
-      _entryWarning:
-        'Check the original chart before using the held tray dose again.'
-    });
+    showVaxlinkToast({ _entryWarning: trayDoseReviewMessage(dose.record) });
   }
 }
 

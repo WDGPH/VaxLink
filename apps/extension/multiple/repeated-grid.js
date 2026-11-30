@@ -179,11 +179,16 @@ function watchRepeatedGridAgents() {
     const choices = groups.flat();
     if (
       toastRepeatedAgentSlot.firstElementChild &&
+      shownSnapshot?.form === form &&
+      shownSnapshot.url === snapshot.url &&
       choices.length === shownChoices.length &&
-      choices.every((entry, i) => entry === shownChoices[i]) &&
-      matchesGridConfirmation(shownSnapshot, snapshot)
-    )
+      choices.every((entry, i) => entry === shownChoices[i])
+    ) {
+      // Keep the buttons in place when the same choices are still valid.
+      // Replacing them between pointerdown and pointerup loses the click.
+      shownSnapshot = snapshot;
       return;
+    }
     shownChoices = choices;
     shownSnapshot = snapshot;
     const rowChoices = groups
@@ -206,20 +211,19 @@ function watchRepeatedGridAgents() {
           <button class="vl-toast-action secondary" type="button" data-dismiss-repeated-grid>Keep all rows</button>
         </div>
       </div>`;
-    const current = (event) =>
-      event.isTrusted &&
+    const current = () =>
       !repeatedGridCorrection &&
-      shownSnapshot === snapshot &&
+      shownChoices === choices &&
       isRepeatedGridCurrent(form, snapshot.url) &&
       matchesGridConfirmation(
-        snapshot,
+        shownSnapshot,
         snapshotGridConfirmation(form, visiblePopulatedGridRows())
       );
     toastRepeatedAgentSlot
       .querySelector('[data-dismiss-repeated-grid]')
       .addEventListener('click', (event) => {
-        if (!current(event)) return;
-        repeatedGridConfirmation = snapshot;
+        if (!event.isTrusted || !current()) return;
+        repeatedGridConfirmation = shownSnapshot;
         const trace = chartActivity?.begin('multiple', 'grid');
         chartActivity?.record(trace, 'grid_click', {
           result: 'repeat_agents_dismissed'
@@ -231,11 +235,30 @@ function watchRepeatedGridAgents() {
         toastRepeatedAgentSlot
           .querySelector(`[data-keep-repeated-grid="${Number(keep.index)}"]`)
           .addEventListener('click', (event) => {
+            if (!event.isTrusted) return;
             if (
-              current(event) &&
+              current() &&
               group.every((entry) => canClearGridAssignment(entry, form))
-            )
-              void keepRepeatedGridAssignment(keep, group, snapshot);
+            ) {
+              void keepRepeatedGridAssignment(keep, group, shownSnapshot);
+              return;
+            }
+            const trace = chartActivity?.begin('multiple', 'grid');
+            chartActivity?.record(trace, 'grid_keep_choice', {
+              row: Number(keep.index) + 1,
+              alternatives: group.length - 1,
+              result: 'stale_choice'
+            });
+            if (
+              !repeatedGridCorrection &&
+              isRepeatedGridCurrent(form, snapshot.url)
+            ) {
+              update();
+              showVaxlinkToast({
+                _entryWarning:
+                  'The grid changed. Check the repeated Agent rows before choosing which scan to keep.'
+              });
+            }
           });
       }
     }
