@@ -40,7 +40,7 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
     }
   }));
   nodes.testFeedbackPanel.querySelectorAll = () => feedbackButtons;
-  let portError, releaseCommand, commandStarted, pagehide;
+  let portError, releaseCommand, commandStarted, pagehide, chooserReply;
   let liveStatus = { state: 'starting' };
   let statusNotice;
   let requestCount = 0,
@@ -66,6 +66,7 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
           requestCount++;
           chooserOptions.push(options);
           if (portError) throw portError;
+          if (chooserReply) return chooserReply;
           return { getInfo: () => info };
         },
         getPorts: async () => [{ getInfo: () => info }]
@@ -81,6 +82,7 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
       }
     },
     runtime: {
+      id: 'vaxlink-test',
       onMessage: {
         addListener(listener) {
           statusNotice = listener;
@@ -268,6 +270,55 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
     releaseCommand({ success: true });
     await finish;
     assert.equal(closeCount, 2);
+
+    const forget = () =>
+      statusNotice(
+        {
+          action: 'scannerDaemon.statusChanged',
+          configurationCleared: true
+        },
+        { id: 'vaxlink-test' }
+      );
+    forget();
+    let revoked = 0;
+    const waitingForChooser = Promise.withResolvers();
+    chooserReply = waitingForChooser.promise;
+    const beforeReset = commands.length;
+    const staleChoice = nodes.chooseScannerBtn.click();
+    forget();
+    assert.equal(nodes.chooseScannerBtn.disabled, true);
+    waitingForChooser.resolve({
+      getInfo: () => info,
+      async forget() {
+        revoked++;
+      }
+    });
+    await staleChoice;
+    assert.equal(revoked, 1);
+    assert.equal(
+      commands.length,
+      beforeReset,
+      'a stale chooser must not configure the scanner'
+    );
+    assert.equal(closeCount, 2);
+    assert.equal(nodes.chooseScannerBtn.disabled, false);
+    assert.equal(nodes.testScannerBtn.hidden, true);
+    assert.equal(nodes.testFeedbackPanel.hidden, true);
+    assert.match(nodes.pairingStatus.textContent, /Scanner settings cleared/);
+
+    chooserReply = undefined;
+    liveStatus = { state: 'starting' };
+    const started = Promise.withResolvers();
+    commandStarted = started.resolve;
+    const retry = nodes.chooseScannerBtn.click();
+    await started.promise;
+    releaseCommand({ success: true, accepted: true });
+    await retry;
+    assert.equal(closeCount, 2);
+    liveStatus = { state: 'connected' };
+    statusNotice({ action: 'scannerDaemon.statusChanged' });
+    await Promise.resolve();
+    assert.equal(closeCount, 3);
   } finally {
     for (const key of ['document', 'window', 'navigator', 'chrome']) {
       if (saved[key]) Object.defineProperty(globalThis, key, saved[key]);

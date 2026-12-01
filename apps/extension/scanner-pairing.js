@@ -31,6 +31,8 @@ let testing = false;
 let finishing = false;
 let watchingConnection = false;
 let statusVersion = 0;
+let setupVersion = 0;
+let chooserOpen = false;
 
 profileSelect.addEventListener('change', showProfileInstructions);
 
@@ -81,7 +83,20 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return;
   }
   if (message?.action === SCANNER_DAEMON_ACTIONS.STATUS_CHANGED) {
-    if (testing && !finishing) void readTestStatus();
+    if (message.configurationCleared && sender.id === chrome.runtime.id) {
+      setupVersion++;
+      statusVersion++;
+      testing = finishing = watchingConnection = false;
+      chooseButton.hidden = closeButton.disabled = false;
+      testButton.hidden = feedbackPanel.hidden = true;
+      closeButton.textContent = 'Close';
+      document.getElementById('profileControls').hidden = false;
+      document.getElementById('setupHint').hidden = true;
+      enablePairingControls();
+      showStatus(
+        'Scanner settings cleared. Choose Connect scanner to set up a scanner.'
+      );
+    } else if (testing && !finishing) void readTestStatus();
     else if (watchingConnection) void readPairingStatus();
   }
 });
@@ -93,6 +108,7 @@ if (!isWebSerialSupported()) {
   profileSelect.disabled = true;
   void getLocalStorage(SCANNER_PROFILE_STORAGE_KEY)
     .then((stored) => {
+      if (setupVersion) return;
       const savedProfileId = stored?.[SCANNER_PROFILE_STORAGE_KEY];
       testButton.hidden = !savedProfileId;
       if (
@@ -104,10 +120,13 @@ if (!isWebSerialSupported()) {
       }
       chooseButton.disabled = profileSelect.disabled = false;
     })
-    .catch(({ message }) => showStatus(message, true));
+    .catch(({ message }) => {
+      if (!setupVersion) showStatus(message, true);
+    });
 }
 
 testButton.addEventListener('click', async () => {
+  const version = setupVersion;
   watchingConnection = false;
   chooseButton.disabled = testButton.disabled = closeButton.disabled = true;
   profileSelect.disabled = true;
@@ -115,12 +134,14 @@ testButton.addEventListener('click', async () => {
   try {
     showStatus('Starting scanner test…');
     await sendCommand(SCANNER_DAEMON_ACTIONS.START_TEST);
+    if (version !== setupVersion) return;
     chooseButton.hidden = testButton.hidden = true;
     document.getElementById('profileControls').hidden = true;
     document.getElementById('setupHint').hidden = false;
     closeButton.textContent = 'Finish test';
     await readTestStatus();
   } catch (error) {
+    if (version !== setupVersion) return;
     testing = false;
     chooseButton.disabled = testButton.disabled = false;
     profileSelect.disabled = false;
@@ -187,6 +208,7 @@ for (const button of feedbackButtons) {
 }
 
 chooseButton.addEventListener('click', async () => {
+  const version = setupVersion;
   watchingConnection = false;
   chooseButton.disabled = testButton.disabled = true;
   profileSelect.disabled = true;
@@ -197,7 +219,26 @@ chooseButton.addEventListener('click', async () => {
       : null;
     // The browser needs a click in this window. Opening it from Pair does not
     // transfer the toolbar popup's permission to show a device chooser.
-    const port = await requestSerialScannerPort(selectedProfile);
+    let port;
+    chooserOpen = true;
+    try {
+      port = await requestSerialScannerPort(selectedProfile);
+      if (version !== setupVersion) {
+        // A native chooser can grant access after the reset already forgot ports.
+        await port
+          .forget?.()
+          .catch(() =>
+            showStatus(
+              'Could not remove scanner access. Check Chrome?s Serial ports settings.',
+              true
+            )
+          );
+        return;
+      }
+    } finally {
+      chooserOpen = false;
+      if (version !== setupVersion) enablePairingControls();
+    }
     const info = normalizeScannerPortInfo(port.getInfo());
     const profile =
       selectedProfile ||
@@ -213,6 +254,7 @@ chooseButton.addEventListener('click', async () => {
       info,
       portMatchesProfile
     );
+    if (version !== setupVersion) return;
     if (!selection.port) {
       throw new Error(
         selection.reason === 'ambiguous'
@@ -227,9 +269,11 @@ chooseButton.addEventListener('click', async () => {
     });
     // The background reader owns connection attempts. Keep setup open until
     // it confirms the connection, so staff can see what to do if open fails.
+    if (version !== setupVersion) return;
     watchingConnection = true;
     await readPairingStatus();
   } catch (error) {
+    if (version !== setupVersion) return;
     showStatus(
       error.name === 'NotFoundError'
         ? 'No scanner selected. Choose Connect scanner to try again.'
@@ -281,7 +325,9 @@ async function readPairingStatus() {
 }
 
 function enablePairingControls() {
-  chooseButton.disabled = testButton.disabled = profileSelect.disabled = false;
+  chooseButton.disabled = profileSelect.disabled =
+    chooserOpen || !isWebSerialSupported();
+  testButton.disabled = false;
 }
 
 function sendCommand(action, payload) {

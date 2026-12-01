@@ -84,12 +84,13 @@ function persistScannerStatusSnapshot(snapshot) {
   return result;
 }
 
-async function broadcastScannerStatus(snapshot) {
+async function broadcastScannerStatus(snapshot, configurationCleared = false) {
   return new Promise((resolve) => {
     chrome.runtime.sendMessage(
       {
         action: SCANNER_DAEMON_ACTIONS.STATUS_CHANGED,
-        status: snapshot
+        status: snapshot,
+        ...(configurationCleared && { configurationCleared })
       },
       () => {
         void chrome.runtime.lastError;

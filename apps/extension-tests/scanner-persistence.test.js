@@ -168,6 +168,44 @@ test('reset forgets scanner grants and clears any setup test owner', async () =>
   assert.equal(status.captureCount, 0);
 });
 
+test('pairing cannot configure a scanner while a full clear is forgetting ports', async () => {
+  const forgetting = Promise.withResolvers();
+  const forgotten = Promise.withResolvers();
+  let discardedStatus;
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    runtimeSendMessage(message, reply) {
+      if (message.action === 'scannerDaemon.forgetAll') {
+        forgetting.resolve();
+        void forgotten.promise.then(() => reply({ success: true }));
+      } else {
+        if (message.configurationCleared) discardedStatus = message;
+        reply({ success: true });
+      }
+    }
+  });
+  const reset = harness.sendMessage(
+    { action: 'clearLocalActivity', confirmed: true },
+    popupSender
+  );
+  await forgetting.promise;
+  const selected = await harness.sendMessage(
+    {
+      action: 'scannerDaemon.select',
+      profileId: 'zebra-ds8178-usb-cdc',
+      preferredPortInfo: { usbVendorId: 1504, usbProductId: 1 }
+    },
+    {
+      id: 'vaxlink-test',
+      url: 'chrome-extension://vaxlink-test/scanner-pairing.html'
+    }
+  );
+  assert.equal(selected.success, false);
+  assert.match(selected.error, /being cleared/);
+  forgotten.resolve();
+  assert.equal((await reset).success, true);
+  assert.equal(discardedStatus.status.state, 'never_configured');
+});
+
 test('pending capacity and failed writes preserve existing records', async () => {
   const old = Array.from({ length: 250 }, (_, i) => scan(String(i)));
   const harness = createBackgroundHarness(makeTestNvcBundle(), {
