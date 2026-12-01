@@ -46,7 +46,7 @@ function isPanoramaAgentControl(field) {
 function extractBracketAgentCode(optionText) {
   const m = String(optionText || '').match(/^\s*\[([^\]]+)\]/);
   if (!m) return '';
-  return normalizeForMatch(m[1]);
+  return normalizePanoramaAgentCode(m[1]);
 }
 
 function fillField(field, value) {
@@ -213,35 +213,46 @@ function fillSelectField(field, value, canWrite = () => true) {
   return writePanoramaSelectOption(field, matched, canWrite);
 }
 
+function getExactPanoramaAgentOption(field, agent) {
+  if (field?.tagName !== 'SELECT') return null;
+  const options = Array.from(field.options || []);
+  const [matched, duplicate] = options.filter(
+    (option) =>
+      option.value &&
+      !option.disabled &&
+      matchesPanoramaAgentCode(agent, option.text)
+  );
+  if (!matched || duplicate) return null;
+  // A shared native value cannot establish which Agent Panorama will submit.
+  return options.some(
+    (option) => option !== matched && option.value === matched.value
+  )
+    ? null
+    : matched;
+}
+
 function panoramaSelectHasAgentCode(field, agent) {
   if (field?.tagName !== 'SELECT' || !field.value) return false;
-  const option = field.options?.[field.selectedIndex];
+  const selected = field.options?.[field.selectedIndex];
   return (
-    !!option &&
-    option.value === field.value &&
-    !option.disabled &&
-    matchesPanoramaAgentCode(agent, option.text)
+    !!selected &&
+    selected.value === field.value &&
+    matchesPanoramaAgentCode(agent, selected.text) &&
+    getExactPanoramaAgentOption(field, agent) === selected
   );
 }
 
 function fillExactPanoramaAgentSelect(field, agent) {
-  if (field.tagName !== 'SELECT') return false;
-  const matchingOptions = () =>
-    Array.from(field.options || []).filter(
-      (option) =>
-        option.value &&
-        !option.disabled &&
-        matchesPanoramaAgentCode(agent, option.text)
-    );
-  const [matched, duplicate] = matchingOptions();
-  if (!matched || duplicate) return false;
+  const matched = getExactPanoramaAgentOption(field, agent);
+  if (!matched) return false;
   if (field.value === matched.value)
     return panoramaSelectHasAgentCode(field, agent);
   return (
-    writePanoramaSelectOption(field, matched, () => {
-      const options = matchingOptions();
-      return options.length === 1 && options[0] === matched;
-    }) && panoramaSelectHasAgentCode(field, agent)
+    writePanoramaSelectOption(
+      field,
+      matched,
+      () => getExactPanoramaAgentOption(field, agent) === matched
+    ) && panoramaSelectHasAgentCode(field, agent)
   );
 }
 
@@ -262,7 +273,11 @@ function writePanoramaSelectOption(field, matched, canWrite) {
   field.value = matched.value;
   field.dispatchEvent(new Event('input', { bubbles: true }));
   assertPanoramaAutofillWrite();
-  if (field.isConnected === false || field.value !== matched.value)
+  if (
+    field.isConnected === false ||
+    field.value !== matched.value ||
+    !canWrite()
+  )
     return false;
   field.dispatchEvent(new Event('change', { bubbles: true }));
   assertPanoramaAutofillWrite();
@@ -430,12 +445,7 @@ function getFieldFilledText(field) {
 }
 
 function isAgentTextAccepted(candidate, selected) {
-  const expected = normalizeForMatch(candidate);
-  return (
-    !!expected &&
-    (normalizeForMatch(selected) === expected ||
-      panoramaAgentIdentity(selected) === expected)
-  );
+  return !!candidate && matchesPanoramaAgentCode(candidate, selected);
 }
 
 function fillPanoramaAgentField(fields, candidate, scope) {

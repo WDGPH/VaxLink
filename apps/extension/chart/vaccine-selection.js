@@ -87,7 +87,26 @@ const PANORAMA_AGENT_BY_GENERIC_CODE = new Map([
   ['24371000087105', 'HAHB'],
   ['9801000087100', 'HAHB-pediatric'],
   ['871806004', 'Hib-HB'],
-  ['7731000087108', 'DTaP-HB-IPV-Hib']
+  ['7731000087108', 'DTaP-HB-IPV-Hib'],
+  ['7121000087107', 'Men-C-ACYW-135'],
+  ['7101000087101', 'Men-P-ACYW-135'],
+  ['56341000087108', 'Zos-Live'],
+  ['56011000087109', 'Zos'],
+  ['319941000221104', 'BCG vaccine'],
+  ['58531000087106', 'RSVAb'],
+  ['777050007', 'RSVIg'],
+  ['871768005', 'LAIV'],
+  ['19401000087100', 'Inf (QIV)'],
+  ['21921000087108', 'Inf High Dose (TIV)'],
+  ['33381000087107', 'Inf High Dose (QIV)'],
+  ['7001000087102', 'H1N1'],
+  ['1003499009', 'H5N1'],
+  ['1119349007', 'COVID-19 mRNA'],
+  ['33581000087104', 'COVID-19 mRNA'],
+  ['29061000087103', 'COVID-19 non-replicating vector'],
+  ['1162643001', 'COVID-19 recombinant spike protein'],
+  ['1157024006', 'COVID-19 whole inactivated virus'],
+  ['30141000087107', 'COVID-19 virus-like particle']
 ]);
 
 function panoramaProductName(data) {
@@ -110,6 +129,52 @@ function getAuthoritativePanoramaAgent(data) {
   );
   if (fromConcept) return fromConcept;
 
+  // The NVC trivalent generic covers both nasal and injectable formulations.
+  if (data?.nvc_generic_code === '7691000087100') {
+    const nasal =
+      /\bflumist\b/i.test(data.tradename) || /\bintranasal\b/i.test(data.route);
+    const injected = /\b(?:intramuscular|intradermal|subcutaneous)\b/i.test(
+      data.route
+    );
+    if (nasal && injected) return null;
+    return nasal ? 'LAIV' : injected ? 'Inf (TIV)' : null;
+  }
+
+  const formulation = classifyHepatitisAgent(data);
+  if (formulation !== undefined || data?.nvc_product_status !== 'resolved')
+    return formulation;
+
+  // Use the published Agent abbreviation when it matches a supported Panorama
+  // code. Shared abbreviations are handled with more specific evidence above.
+  const bracket = extractBracketAgentCode(data.generic_name);
+  if (
+    bracket &&
+    !['ha', 'hb', 'hahb', 'inf', 'covid 19', 'rsvab'].includes(bracket)
+  ) {
+    const mapped = PANORAMA_AGENTS_BY_CODE.get(bracket);
+    if (mapped) return mapped;
+  }
+
+  // A sole established rule can identify a lot from an older catalogue with
+  // missing generic evidence. Product-only results require explicit evidence.
+  if (
+    !data.nvc_generic_code &&
+    (data.nvc_product_source === 'lot' ||
+      data.nvc_product_source === 'lot_correction')
+  ) {
+    const agents = [...new Set(getRuleBasedPanoramaAgents(data))];
+    if (agents.length === 1) return agents[0];
+  }
+  return null;
+}
+
+const PANORAMA_AGENTS_BY_CODE = new Map(
+  PANORAMA_AGENT_RULES.flatMap(({ outputs }) =>
+    outputs.map((agent) => [normalizePanoramaAgentCode(agent), agent])
+  )
+);
+
+function classifyHepatitisAgent(data) {
   const labelledFormulation = normalizeForMatch(
     [
       data?.tradename,
@@ -178,6 +243,10 @@ function getAuthoritativePanoramaAgent(data) {
 function getMappedPanoramaAgents(data) {
   const agent = getAuthoritativePanoramaAgent(data);
   if (agent !== undefined) return agent ? [agent] : [];
+  return getRuleBasedPanoramaAgents(data);
+}
+
+function getRuleBasedPanoramaAgents(data) {
   const source = buildPanoramaAgentSourceText(data);
   const words = new Set(source.split(' '));
   function matchesTerm(term) {
@@ -345,9 +414,14 @@ function hasPanoramaAgentSelection(data) {
   );
 }
 
+function normalizePanoramaAgentCode(text) {
+  // Parentheses carry the formulation in Panorama codes such as Inf (TIV).
+  return normalizeForMatch(String(text || '').replace(/[()]/g, ' '));
+}
+
 function panoramaAgentIdentity(text) {
   const code = String(text || '').match(/\[([^\]]+)\]/)?.[1];
-  return normalizeForMatch(code || text);
+  return normalizePanoramaAgentCode(code || text);
 }
 
 function queueRecordMatchesPanoramaAgentText(record, agentText) {
@@ -370,12 +444,17 @@ function matchesExactPanoramaAgent(agentText, candidates, mappedAgents) {
       ? mappedAgents
       : candidates;
   return compatible.some(
-    (candidate) => normalizeForMatch(candidate) === selected
+    (candidate) => normalizePanoramaAgentCode(candidate) === selected
   );
 }
 
 function matchesPanoramaAgentCode(agent, text) {
-  return normalizeForMatch(agent) === panoramaAgentIdentity(text);
+  const expected = normalizePanoramaAgentCode(agent);
+  return (
+    !!expected &&
+    (expected === panoramaAgentIdentity(text) ||
+      expected === normalizePanoramaAgentCode(text))
+  );
 }
 
 function tryFillPanoramaAgent(data) {

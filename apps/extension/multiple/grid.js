@@ -75,9 +75,9 @@ function getPanoramaMultipleGridRowState(rowIndex) {
   const agentFocusField = getPanoramaMultipleGridAgentFocusField(rowIndex);
   const agentLabel = getPanoramaMultipleGridAgentLabel(rowIndex);
   const dateField = getPanoramaMultipleGridDate1Field(rowIndex);
-  const labelText = normalizeForMatch(agentLabel?.textContent || '');
-  const selectText = normalizeForMatch(getFieldFilledText(agentField));
-  const focusText = normalizeForMatch(getFieldFilledText(agentFocusField));
+  const labelText = agentLabel?.textContent?.trim();
+  const selectText = getFieldFilledText(agentField);
+  const focusText = getFieldFilledText(agentFocusField);
   return {
     agentField,
     agentFocusField,
