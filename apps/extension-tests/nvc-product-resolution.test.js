@@ -31,8 +31,7 @@ const batch = (lot, code, din, refs, expiry = '2027-08-01') => ({
   property: [
     { code: 'lotNumber', valueString: lot },
     ...(din ? [dinProperty(din)] : []),
-    { code: 'originalExpiryDate', valueDateTime: expiry },
-    { code: 'expiryDate', valueDateTime: '2028-08-01' }
+    { code: 'expiryDate', valueDateTime: expiry }
   ],
   extension: [extension('linked-tradename-concept', refs)]
 });
@@ -156,6 +155,22 @@ test('exact GTINs identify product presentations independently of a missing lot'
   const vial = await send('SYNTHETIC-ABSENT', '00067055045233');
   assert.equal(vial.strength, '10');
   assert.equal(vial.dose_value, null);
+});
+
+test('matched lots use the current NVC expiry for both extended and shortened dates', async () => {
+  // Published lot dates from NVC 1.140. Both records put the original date first.
+  for (const [lot, original, current] of [
+    ['LP5417', '2026-06-30', '2027-06-30'],
+    ['UK207AA', '2026-03-31', '2025-08-08']
+  ]) {
+    const bundle = makeTestNvcBundle(lot);
+    bundle.entry[1].resource.concept[0].property.push(
+      { code: 'originalExpiryDate', valueDateTime: original },
+      { code: 'expiryDate', valueDateTime: current }
+    );
+    const result = await lookup(bundle)(lot);
+    assert.equal(result.lot_expiry, current, lot);
+  }
 });
 
 test('exact lot and DIN narrow shared products, with no expiry on conflicts or duplicate records', async () => {

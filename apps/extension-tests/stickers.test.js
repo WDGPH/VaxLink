@@ -123,7 +123,7 @@ test('a shared DIN uses the actual encoded lot to choose a presentation and comp
   assert.equal((await search(bg, '09876543', true)).total, 2);
   assert.equal(
     (await preflight(bg, first, { lot: 'B21-17', gtin })).compatibleExpiry,
-    '2028-01-31'
+    first.expiry
   );
   assert.equal(
     (await preflight(bg, first, { gtin })).productStatus,

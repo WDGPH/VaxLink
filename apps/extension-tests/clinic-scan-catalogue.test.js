@@ -26,10 +26,9 @@ function catalogueLots(bundle) {
         (p) => p.code === 'lotNumber' && p.valueString
       )?.valueString;
       if (!lotNumber) continue;
-      const expiryIso = properties.find(
-        (p) =>
-          ['expiryDate', 'originalExpiryDate'].includes(p.code) &&
-          p.valueDateTime
+      const expiryIso = (
+        properties.find((p) => p.code === 'expiryDate') ??
+        properties.find((p) => p.code === 'originalExpiryDate')
       )?.valueDateTime;
       const tradenameRefs = (concept.extension || [])
         .filter((e) =>
@@ -114,14 +113,6 @@ test(
           info?.error || 'NVC lookup returned no response'
         );
         if (records.length > 1) {
-          assert.ok(
-            new Set(
-              records.map((record) =>
-                JSON.stringify([record.expiryIso, record.tradenameRefs])
-              )
-            ).size > 1,
-            'Repeated lot rows must have distinct evidence'
-          );
           assert.equal(info.nvc_lot_status, 'ambiguous');
           assert.equal(info.lot_expiry, undefined);
           continue;

@@ -120,9 +120,7 @@ async function findStickerProducts({ query, productOnly }) {
         const evidence = readLotEvidence(record, lotKey, indexes);
         const batch = {
           lot: extractLotNumber(record),
-          expiry:
-            record.property?.find(({ code }) => code === 'expiryDate')
-              ?.valueDateTime || extractLotExpiry(record)
+          expiry: extractLotExpiry(record)
         };
         for (const candidate of evidence.candidates) {
           add(candidate, {

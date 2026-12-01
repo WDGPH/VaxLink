@@ -165,12 +165,13 @@ function extractLotNumber(concept) {
 }
 
 function extractLotExpiry(concept) {
-  for (const prop of concept.property || []) {
-    if (prop.code === 'expiryDate' || prop.code === 'originalExpiryDate') {
-      return prop.valueDateTime;
-    }
-  }
-  return null;
+  const properties = concept.property || [];
+  // NVC can revise the expiry in either direction. Use the original date
+  // only when the record has no current expiry field.
+  const expiry =
+    properties.find((prop) => prop.code === 'expiryDate') ??
+    properties.find((prop) => prop.code === 'originalExpiryDate');
+  return expiry?.valueDateTime ?? null;
 }
 
 function extractLotDINs(concept) {
