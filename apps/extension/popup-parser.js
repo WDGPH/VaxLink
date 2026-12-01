@@ -12,16 +12,13 @@ export function parseInputData(rawInput) {
     throw new Error('No input provided');
   }
 
-  if (input.startsWith('01') || input.startsWith('(01)')) {
-    return parseGS1Barcode(input);
+  // A GS1 lot can contain "=". Recognize leading AIs and AIM before looking
+  // for manual key=value syntax so a printed barcode keeps its exact lot.
+  if (!/^(?:\][A-Za-z]\d|\(?(?:01|10|17|21))/.test(input)) {
+    const manual = parseManualTestInput(input);
+    if (manual) return manual;
   }
-
-  const manual = parseManualTestInput(input);
-  if (manual) {
-    return manual;
-  }
-
-  return parseGS1Barcode(input);
+  return { ...parseGS1Barcode(input), barcode_input: true };
 }
 
 export function parseManualTestInput(input) {

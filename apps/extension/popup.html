@@ -659,7 +659,7 @@
         box-shadow: 0 3px 12px rgb(16 33 53 / 14%);
       }
 
-      .tray-menu-options button {
+      .tray-menu-options :is(button, a) {
         display: block;
         width: 100%;
         min-height: 30px;
@@ -670,10 +670,11 @@
         font-size: 12px;
         font-weight: 500;
         text-align: left;
+        text-decoration: none;
         white-space: nowrap;
       }
 
-      .tray-menu-options button:hover:not(:disabled) {
+      .tray-menu-options :is(button, a):hover:not(:disabled) {
         background: #edf7f6;
       }
 
@@ -681,7 +682,7 @@
         color: #a52b27;
       }
 
-      .tray-menu-options button:focus-visible,
+      .tray-menu-options :is(button, a):focus-visible,
       .tray-menu summary:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: -2px;
@@ -1340,9 +1341,6 @@
                 </div>
               </div>
               <p id="nvcCatalogueDetails" class="settings-hint" hidden></p>
-              <a href="stickers/index.html" target="_blank" rel="noopener"
-                >Create barcode stickers</a
-              >
               <div
                 id="nvcStatus"
                 class="settings-hint"
@@ -1573,6 +1571,12 @@
                       <button id="moveToImmunizationBtn" type="button" disabled>
                         Move selected to Immunization
                       </button>
+                      <a
+                        href="stickers/index.html"
+                        target="_blank"
+                        rel="noopener"
+                        >Create barcode stickers</a
+                      >
                       <button id="exportCsvBtn" type="button" disabled>
                         Export CSV
                       </button>

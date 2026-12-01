@@ -411,14 +411,19 @@ async function getNVCUpdateStatus() {
 }
 
 function handleCatalogueMessage(request, sender, sendResponse) {
-  if (request.action === 'findStickerProducts') {
-    if (sender.url !== chrome.runtime.getURL('stickers/index.html')) {
+  if (['findStickerProducts', 'preflightSticker'].includes(request.action)) {
+    if (
+      sender.id !== chrome.runtime.id ||
+      sender.url !== chrome.runtime.getURL('stickers/index.html')
+    ) {
       sendResponse({ success: false });
       return false;
     }
     return sendAsyncReply(
       sendResponse,
-      findStickerProducts(request),
+      request.action === 'findStickerProducts'
+        ? findStickerProducts(request)
+        : preflightSticker(request),
       'Catalogue lookup failed.'
     );
   }

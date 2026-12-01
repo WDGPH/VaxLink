@@ -58,23 +58,30 @@ async function prepareScannerQueueRecord(scan, mode, options) {
     throw new Error('VaxLink GS1 parser is not loaded');
   }
 
-  const immunization = mode === 'multiple' && options.inventoryCapture !== true;
-  const requireLot = immunization || options.reviewOnly === true;
+  const immunization = mode === 'multiple';
+  const review = immunization || options.reviewOnly === true;
   const diagnostics = globalThis.VaxLinkBarcodeDebug;
   let parsed;
   let status;
   let invalid;
+  let productOnly = false;
   try {
-    const retail = requireLot && parser.isRetailBarcode(scan.rawText);
+    const retail = review && parser.isRetailBarcode(scan.rawText);
     parsed =
       retail && !options.fromReview ? {} : parser.parseGS1Barcode(scan.rawText);
-    if (requireLot && (retail || !String(parsed.lot || '').trim())) {
+    productOnly =
+      !immunization && parser.isProductOnlyBarcode(scan.rawText, parsed);
+    if (
+      review &&
+      !productOnly &&
+      (retail || !String(parsed.lot || '').trim())
+    ) {
       status = 'missing_lot';
       invalid = diagnostics.barcode(scan.rawText, 'missing_lot');
     }
   } catch (error) {
     invalid = diagnostics.barcode(scan.rawText, 'malformed', null, error);
-    if (!requireLot && scan.device?.profileId !== LIVE_SSI_PROFILE_ID) {
+    if (!review && scan.device?.profileId !== LIVE_SSI_PROFILE_ID) {
       recordScannerQueueLookup(
         mode,
         diagnostics.lookup(invalid.identifiers, null, 'not_attempted'),
@@ -108,9 +115,12 @@ async function prepareScannerQueueRecord(scan, mode, options) {
 
   parsed.barcode_expiry = parsed.expiry || '';
   if (!parsed.lot && parsed.gtin) parsed.barcode_lot_missing = true;
-  if (options.lookupSnapshot) {
+  if (
+    options.lookupSnapshot?.nvc_product_status ||
+    (options.lookupSnapshot && !productOnly)
+  ) {
     Object.assign(parsed, options.lookupSnapshot);
-  } else if (!parsed.lot) {
+  } else if (!parsed.lot && !productOnly) {
     recordLookup(null, status === 'parse_error' ? 'not_attempted' : 'no_lot');
   } else if (
     immunization &&

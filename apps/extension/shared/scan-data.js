@@ -182,7 +182,7 @@
   }
 
   function verifiedVaccineFields(data) {
-    return safeVaccineFields(data, [
+    const fields = safeVaccineFields(data, [
       ...lookupTextFields,
       'lot',
       'gtin',
@@ -192,6 +192,8 @@
       'expiry',
       'expiry_source'
     ]);
+    if (data?.barcode_lot_missing === true) fields.barcode_lot_missing = true;
+    return fields;
   }
 
   function queueRecordVaccineFields(data, fallbackName) {

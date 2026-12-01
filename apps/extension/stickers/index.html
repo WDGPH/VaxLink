@@ -35,14 +35,18 @@
                 id="query"
                 type="search"
                 maxlength="120"
-                placeholder="Product name or lot number"
+                placeholder="Product name, DIN, GTIN or lot"
               /><button>Search</button>
             </div>
             <p id="matches" role="status"></p>
             <ul id="results"></ul>
           </form>
+          <p id="selection" class="hint"></p>
+          <button id="manual" type="button" hidden>
+            Enter details manually
+          </button>
           <label for="name">Product name</label
-          ><input id="name" autocomplete="off" />
+          ><input id="name" autocomplete="off" maxlength="160" />
           <div id="batch" class="pair">
             <div>
               <label for="lot">Lot number</label
@@ -57,6 +61,10 @@
                 max="2099-12-31"
               />
             </div>
+          </div>
+          <div id="packages" hidden>
+            <label for="package">Catalogue package</label>
+            <select id="package"></select>
           </div>
           <label for="gtin"
             >Package GTIN <span id="optional">(optional)</span></label
@@ -80,6 +88,7 @@
           <h2>Sticker preview</h2>
           <div id="preview"></div>
           <p id="message" role="status"></p>
+          <p id="verification" class="hint" role="status"></p>
           <label for="layout">Letter sheet layout</label>
           <select id="layout">
             <option value="5160">Avery 5160 / 8160 · 30 per sheet</option>

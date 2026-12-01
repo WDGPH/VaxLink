@@ -4,8 +4,10 @@
   const project = 'https://github.com/WDGPH/VaxLink';
 
   function isCatalogueMiss(data) {
+    if (data?.barcode_lot_missing || !String(data?.lot || '').trim())
+      return false;
     return data?.nvc_lot_status
-      ? data.nvc_lot_status === 'missing' && !!data.lot
+      ? data.nvc_lot_status === 'missing'
       : data?.lookup_error_category === 'not_found';
   }
 

@@ -20,15 +20,7 @@ async function renderHeldScannerScans() {
     const result = await sendRuntimeMessage({ action: 'getHeldScannerScans' });
     if (refresh !== heldScanRefresh || !result?.success) return;
     host.hidden = !result.scans.length;
-    const hasCatalogueMiss = result.scans.some(
-      (scan) =>
-        (scan.vaccine?.nvc_lot_status
-          ? scan.vaccine.nvc_lot_status === 'missing'
-          : Object.hasOwn(scan, 'missing_catalogue_version')) &&
-        scan.catalogue_notice_dismissed !== true
-    );
-    document.getElementById('heldScannerScanCount').textContent =
-      `Scans to review (${result.scans.length})${hasCatalogueMiss ? ' · Catalogue lot missing' : ''}`;
+    let hasCatalogueMiss = false;
     list.replaceChildren();
     heldScans.clear();
     const legacyOccurrences = new Map();
@@ -143,9 +135,12 @@ async function renderHeldScannerScans() {
       options.append(show, discard);
       menu.append(summary, options);
       row.append(checkbox, label, menu, barcode);
-      appendHeldCatalogueNotice(row, scan, parsed);
+      hasCatalogueMiss =
+        appendHeldCatalogueNotice(row, scan, parsed) || hasCatalogueMiss;
       list.append(row);
     }
+    document.getElementById('heldScannerScanCount').textContent =
+      `Scans to review (${result.scans.length})${hasCatalogueMiss ? ' · Catalogue lot missing' : ''}`;
     for (const key of selectedHeldScans)
       if (!heldScans.has(key)) selectedHeldScans.delete(key);
     updateHeldScannerControls();
@@ -193,6 +188,7 @@ function appendHeldCatalogueNotice(row, scan, parsed) {
   });
   notice.append(dismiss);
   row.append(notice);
+  return true;
 }
 
 function updateHeldScannerControls() {
@@ -282,8 +278,13 @@ async function runHeldScannerAction(operation, scans, confirm = false) {
         const tray = choice === 'inventory' ? 'Inventory' : 'Immunization';
         const remaining = scans.length - count;
         message = count ? `Moved ${quantity} to ${tray}. ` : '';
-        if (remaining)
-          message += `${remaining} could not be moved. Scans need a readable lot and must finish any chart verification.`;
+        if (remaining) {
+          const identifiers =
+            choice === 'inventory'
+              ? 'a readable lot or product GTIN'
+              : 'a readable lot';
+          message += `${remaining} could not be moved. Scans need ${identifiers} and must finish any chart verification.`;
+        }
         message = message.trimEnd();
       }
       await renderHeldScannerScans();

@@ -4,15 +4,134 @@ import { stickerPdf } from './pdf.js';
 const el = (id) => document.getElementById(id);
 const productOnly = () => el('mode').value === 'product';
 let sheet,
-  searchVersion = 0;
+  searchVersion = 0,
+  selected,
+  preflight;
+
+function packageLabel(choice) {
+  return [
+    choice.gtin,
+    choice.description,
+    choice.packageLevel && 'NVC package level ' + choice.packageLevel,
+    choice.source === 'correction' && 'Reviewed local correction'
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function showPackages() {
+  const forCurrentBatch = productOnly()
+    ? !selected?.lot
+    : selected?.lot === el('lot').value;
+  const choices = forCurrentBatch ? selected?.packages || [] : [];
+  const input = el('package');
+  el('packages').hidden = !choices.length;
+  input.replaceChildren(new Option('Choose a package GTIN', ''));
+  for (const choice of choices)
+    input.add(new Option(packageLabel(choice), choice.gtin));
+  input.value = choices.some(({ gtin }) => gtin === el('gtin').value.trim())
+    ? el('gtin').value.trim()
+    : '';
+  return choices.length > 1 && !el('gtin').value.trim();
+}
+
+function checkPayload(data) {
+  const selection = selected && { code: selected.code, din: selected.din };
+  const key = JSON.stringify([data.payload, selection]);
+  if (preflight?.key !== key) {
+    const pending = { key };
+    preflight = pending;
+    chrome.runtime
+      .sendMessage({
+        action: 'preflightSticker',
+        payload: data.payload,
+        selected: selection
+      })
+      .catch(() => null)
+      .then((result) => {
+        if (preflight !== pending) return;
+        pending.result = result?.productStatus
+          ? result
+          : {
+              productStatus: 'unavailable',
+              lotStatus: 'unavailable'
+            };
+        refresh();
+      });
+  }
+  if (!preflight.result) {
+    el('manual').disabled = true;
+    return { message: 'Checking this barcode against the catalogue…' };
+  }
+  const {
+    productStatus,
+    lotStatus,
+    identity,
+    name,
+    compatibleExpiry,
+    unverifiedGtin
+  } = preflight.result;
+  const product = {
+    resolved: 'Product identified as ' + name + '.',
+    ambiguous: 'The barcode could refer to more than one vaccine presentation.',
+    unidentified:
+      'The catalogue could not identify the product from this barcode.',
+    unavailable: 'Catalogue verification is unavailable.'
+  }[productStatus];
+  const lot = productOnly()
+    ? ''
+    : {
+        matched: 'Catalogue lot matched.',
+        missing: 'Printed lot is missing from the catalogue.',
+        ambiguous:
+          'More than one catalogue record could match the printed lot.',
+        conflict: 'The barcode product and the printed lot disagree.'
+      }[lotStatus];
+  const expiry = compatibleExpiry?.slice(0, 10);
+  const mismatch = identity === 'mismatch';
+  const mismatchMessage = mismatch
+    ? 'The barcode identifies a different product from the selected presentation.'
+    : selected && productStatus === 'resolved' && identity === 'unverified'
+      ? 'The barcode does not verify the selected DIN.'
+      : '';
+  const contradiction = mismatch || lotStatus === 'conflict';
+  el('manual').disabled = Boolean(selected && contradiction);
+  return {
+    allowed:
+      !selected ||
+      (identity === 'match' && !contradiction && lotStatus !== 'ambiguous'),
+    message: [
+      selected ? '' : 'Manual details are unverified.',
+      product,
+      lot,
+      mismatchMessage,
+      unverifiedGtin &&
+        lotStatus === 'matched' &&
+        'The lot identifies the product. The printed GTIN is unverified.',
+      expiry &&
+        expiry !== data.expiry &&
+        'Printed expiry ' +
+          data.expiry +
+          ' · Compatible catalogue expiry ' +
+          expiry +
+          '.'
+    ]
+      .filter(Boolean)
+      .join(' ')
+  };
+}
 
 function refresh() {
   sheet = null;
   el('preview').replaceChildren();
   el('sheets').replaceChildren();
+  el('verification').textContent = '';
+  el('manual').disabled = false;
   const layout = layouts[el('layout').value];
   el('first').max = layout.count;
   try {
+    if (showPackages())
+      throw Error('Choose the GTIN shown on the source package.');
     const data = stickerData({
       name: el('name').value,
       lot: el('lot').value,
@@ -20,6 +139,8 @@ function refresh() {
       gtin: el('gtin').value.trim(),
       productOnly: productOnly()
     });
+    const check = checkPayload(data);
+    el('verification').textContent = check.message;
     const pages = sheetPositions(
       layout,
       el('first').valueAsNumber,
@@ -38,7 +159,7 @@ function refresh() {
       .filter(Boolean)
       .join(', ');
     el('preview').append(image);
-    sheet = { canvas, layout, pages, image };
+    if (check.allowed) sheet = { canvas, layout, pages, image };
     el('message').textContent =
       pages.length +
       (pages.length === 1 ? ' sheet' : ' sheets') +
@@ -52,6 +173,27 @@ function refresh() {
     el('message').textContent = error.message;
   }
   el('print').disabled = el('save').disabled = !sheet;
+}
+
+function setSelection(row) {
+  selected = row;
+  preflight = null;
+  el('name').readOnly = Boolean(row);
+  el('manual').hidden = !row;
+  el('selection').textContent = row
+    ? ['Catalogue selection', row.formulation, row.din && 'DIN ' + row.din]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+  if (row) {
+    el('name').value = row.name;
+    el('lot').value = row.lot || '';
+    el('expiry').value = VaxLinkExpiryDate.parseDateToLocal(row.expiry)
+      ? row.expiry.slice(0, 10)
+      : '';
+    el('gtin').value = row.packages.length === 1 ? row.packages[0].gtin : '';
+  }
+  refresh();
 }
 
 function clearSearch() {
@@ -88,6 +230,7 @@ el('search').addEventListener('submit', async (event) => {
       button.type = 'button';
       button.textContent = [
         row.name,
+        row.formulation,
         row.lot,
         row.expiry?.slice(0, 10),
         row.din && 'DIN ' + row.din
@@ -95,25 +238,9 @@ el('search').addEventListener('submit', async (event) => {
         .filter(Boolean)
         .join(' · ');
       button.onclick = () => {
-        el('name').value = row.name;
-        el('lot').value = row.lot || '';
-        el('expiry').value = VaxLinkExpiryDate.parseDateToLocal(row.expiry)
-          ? row.expiry.slice(0, 10)
-          : '';
-        el('gtin').value = '';
         clearSearch();
-        el('matches').textContent = row.scanName
-          ? 'This lot is shared. A VaxLink lot lookup returns ' +
-            row.scanName +
-            '. Verify the presentation when scanning.'
-          : 'Check the selected details against the package.';
-        if (row.scanExpiry)
-          el('matches').textContent +=
-            ' VaxLink’s scan lookup reports a different expiry (' +
-            row.scanExpiry.slice(0, 10) +
-            '). Confirm the date before printing.';
-        refresh();
-        el('name').focus();
+        setSelection(row);
+        el(row.packages.length ? 'package' : 'gtin').focus();
       };
       item.append(button);
       el('results').append(item);
@@ -130,14 +257,25 @@ el('mode').addEventListener('input', () => {
     el('optional').hidden =
       productOnly();
   el('query').placeholder = productOnly()
-    ? 'Product name or DIN'
-    : 'Product name or lot number';
+    ? 'Product name, DIN or GTIN'
+    : 'Product name, DIN, GTIN or lot';
   el('gtinHint').textContent = productOnly()
-    ? 'Use the GTIN for the unit being labelled.'
-    : 'Use the GTIN for the unit being labelled. Leave blank for a VaxLink lot sticker.';
+    ? 'Copy the identifier from the source package you are labelling.'
+    : 'Match the identifier to the source package. Leave it blank for a lot-only sticker.';
+});
+el('package').addEventListener('input', () => {
+  el('gtin').value = el('package').value;
+});
+el('manual').addEventListener('click', () => {
+  setSelection(null);
+  el('name').focus();
 });
 document.querySelector('main').addEventListener('input', (e) => {
-  if (e.target !== el('query')) refresh();
+  if (e.target !== el('query')) {
+    if (['mode', 'lot', 'expiry', 'gtin', 'package'].includes(e.target.id))
+      preflight = null;
+    refresh();
+  }
 });
 
 window.addEventListener('beforeprint', () => {

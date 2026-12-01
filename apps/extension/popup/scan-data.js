@@ -41,13 +41,20 @@ async function lookupVaccineInfo(lot, gtin, waitForDownload) {
 async function enrichParsedData(
   baseData,
   mode,
-  { startedAt = Date.now() } = {}
+  { startedAt = Date.now(), rawBarcode } = {}
 ) {
-  const merged = { ...baseData, barcode_expiry: baseData.expiry || '' };
+  const merged = {
+    ...baseData,
+    barcode_expiry: baseData.barcode_input ? baseData.expiry || '' : ''
+  };
   if (!baseData.lot && baseData.gtin) merged.barcode_lot_missing = true;
+  const productOnly =
+    mode === 'inventory' &&
+    globalThis.VaxLinkGS1Parser.isProductOnlyBarcode(rawBarcode, baseData);
+  const lookupAttempted = Boolean(baseData.lot || productOnly);
   let vaccineInfo = null;
 
-  if (baseData.lot) {
+  if (lookupAttempted) {
     try {
       vaccineInfo = await lookupVaccineInfo(
         baseData.lot,
@@ -70,10 +77,12 @@ async function enrichParsedData(
   merged.expiry_days_remaining = expiryStatus.daysRemaining;
   merged.expiry_source = merged.barcode_expiry
     ? 'barcode'
-    : merged.nvc_lot_expiry
-      ? 'nvc'
-      : 'none';
-  if (baseData.lot) {
+    : baseData.expiry
+      ? 'manual'
+      : merged.nvc_lot_expiry
+        ? 'nvc'
+        : 'none';
+  if (lookupAttempted) {
     const observation = globalThis.VaxLinkActivityEvents.lookupObservation(
       vaccineInfo,
       merged

@@ -229,7 +229,9 @@ test('a package barcode saved without a scanned lot stays out of chart use after
   await capture(h, '0100012345600012');
   const [row] = h.storageData.get('inventory_scan_batch_v1');
   assert.equal(row.gtin, '00012345600012');
-  assert.ok(!row.lot && !row.nvc_product_status);
+  assert.equal(row.lot, '');
+  assert.equal(row.nvc_product_status, 'unidentified');
+  assert.equal(row.nvc_lot_status, 'missing');
   const { context } = createContentHarness();
   const renamed = buildLegacyQueueRecord({ ...row, name: 'Training vaccine' });
   const payload = context.buildAutofillPayloadFromQueueRecord(renamed);

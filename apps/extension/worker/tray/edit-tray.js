@@ -263,7 +263,11 @@ async function transferTrayScans(storageKey, rows, payload) {
     delete moved.locked_resume_order;
     delete moved.unused_dose_release;
     if (!toImmunization) return moved;
-    if (typeof row.lot !== 'string' || !row.lot.trim())
+    if (
+      row.barcode_lot_missing ||
+      typeof row.lot !== 'string' ||
+      !row.lot.trim()
+    )
       throw new Error('A scan needs a lot number to move to Immunization.');
     if (globalThis.VaxLinkExpiryDate.isExpiredVaccine(row)) {
       if (payload.confirmExpired !== true)

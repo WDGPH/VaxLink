@@ -139,6 +139,7 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
             continue;
           const { record } = entry;
           const immunization = destination === 'multiple';
+          if (immunization && record.barcode_lot_missing) continue;
           if (
             current.catalogue_notice_dismissed &&
             (globalThis.VaxLinkNvcLotReport?.isCatalogueMiss?.(record) ??

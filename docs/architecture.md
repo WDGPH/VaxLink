@@ -136,12 +136,21 @@ Settings and Local Activity controls. Each view uses the top bar for its title
 and a close button that returns to the workflow.
 Settings includes Scanner, Autofill, National Vaccine Catalogue, and Troubleshooting.
 
-**Create barcode stickers** opens `stickers/index.html` from the catalogue section.
-The worker searches its current NVC indexes by product or lot. Staff can also enter
-package details directly. A package GTIN is supplied by staff. The sticker page
-keeps its form in memory and uses the same label image and sheet positions for
-printing and PDF download. A product-only sticker carries the GTIN. Immunization
-scans require a sticker with a lot.
+**Create barcode stickers** opens `stickers/index.html` from Inventory Tray
+actions. The editor searches the active catalogue by product name, DIN, GTIN or
+lot. Compare the offered GTIN with the source package. When several GTINs fit a
+product, choose the one on the package. The editor shows NVC package information
+where available and labels reviewed local corrections separately. You can also
+enter package details manually.
+
+Before printing, the worker parses the actual GS1 payload and resolves the
+product and lot from its encoded fields. The editor shows whether the catalogue
+agrees with the selection and any difference between printed and compatible
+catalogue expiry. A manual sticker is marked unverified. Preview, print and PDF
+use the same label image and sheet positions. A product-only sticker carries the
+GTIN for Inventory identification. Immunization still requires an original
+scanned lot. A date entered separately in the tray stays distinct from a date
+encoded in the barcode or found in the catalogue.
 
 `scanner-settings.js` provides connection controls directly within the Scanner
 section. It shows the saved device and gets current connection status from the

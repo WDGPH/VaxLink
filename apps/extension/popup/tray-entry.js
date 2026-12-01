@@ -210,7 +210,8 @@ export function bindTrayEntry(
       try {
         const baseData = parseInputData(rawBarcode);
         const enriched = await enrichParsedData(baseData, 'inventory', {
-          startedAt
+          startedAt,
+          rawBarcode
         });
         records.push(buildQueueRecord(enriched, rawBarcode));
         lastRecord = enriched;

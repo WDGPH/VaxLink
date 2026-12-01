@@ -71,7 +71,8 @@ function readScannerWorkflowAtCapture() {
 async function routePhysicalScannerCapture(
   rawScan,
   observeRouting,
-  afterReset
+  afterReset,
+  feedbackToken
 ) {
   const scan = {
     ...normalizeScanEvent(rawScan),
@@ -96,11 +97,9 @@ async function routePhysicalScannerCapture(
     return { commandHandled: true, workflow: command || undefined };
   }
 
+  const workflowAtCapture = readScannerWorkflowAtCapture();
   if (afterReset) {
-    const [, workflow] = await Promise.all([
-      afterReset,
-      readScannerWorkflowAtCapture()
-    ]);
+    const [, workflow] = await Promise.all([afterReset, workflowAtCapture]);
     if (workflow === 'inventory')
       return saveScannerScanForReview(scan, workflow, null, true);
     // A chart may have changed while the reset waited for earlier writes.
@@ -112,11 +111,17 @@ async function routePhysicalScannerCapture(
     return { routed: false, queued: true, workflow, pendingCount };
   }
 
-  if (scan.device?.profileId !== LONG_RANGE_PROFILE_ID)
-    return routeScanToActiveSupportedTab(scan, observeRouting);
+  if (scan.device?.profileId !== LONG_RANGE_PROFILE_ID) {
+    sendLiveScannerFeedback(scan, feedbackToken, workflowAtCapture);
+    return routeScanToActiveSupportedTab(
+      scan,
+      observeRouting,
+      workflowAtCapture
+    );
+  }
 
   const receipt = Promise.all([
-    readScannerWorkflowAtCapture(),
+    workflowAtCapture,
     observeScannerLockAtCapture()
   ]);
   // Start both snapshots at receipt, even while an earlier frame is saving.
@@ -137,7 +142,7 @@ async function routePhysicalScannerCapture(
   return write;
 }
 
-async function assessLiveScannerCapture(rawText) {
+async function assessLiveScannerCapture(rawText, workflow) {
   const parser = globalThis.VaxLinkGS1Parser;
   const { isExpiredVaccine, parseDateToLocal } = globalThis.VaxLinkExpiryDate;
   try {
@@ -145,7 +150,9 @@ async function assessLiveScannerCapture(rawText) {
     const parsed = parser.parseGS1Barcode(rawText);
     parsed.barcode_expiry = parsed.expiry || '';
     if (isExpiredVaccine(parsed)) return 'expired';
-    if (!String(parsed.lot || '').trim()) return 'attention';
+    const productOnly =
+      workflow === 'inventory' && parser.isProductOnlyBarcode(rawText, parsed);
+    if (!String(parsed.lot || '').trim() && !productOnly) return 'attention';
 
     const info = await lookupVaccineInfo(parsed.lot, {
       gtin: parsed.gtin,
@@ -156,7 +163,7 @@ async function assessLiveScannerCapture(rawText) {
     if (parsed.nvc_lot_expiry && !parseDateToLocal(parsed.nvc_lot_expiry))
       return 'attention';
     return parsed.nvc_product_status === 'resolved' &&
-      !globalThis.VaxLinkScanData.productUseIssue(parsed)
+      (productOnly || !globalThis.VaxLinkScanData.productUseIssue(parsed))
       ? 'works'
       : 'attention';
   } catch {
@@ -164,17 +171,19 @@ async function assessLiveScannerCapture(rawText) {
   }
 }
 
-function sendLiveScannerFeedback(scan, feedbackToken) {
+function sendLiveScannerFeedback(scan, feedbackToken, workflowAtCapture) {
   if (
     scan?.device?.profileId !== LIVE_SSI_PROFILE_ID ||
     typeof feedbackToken !== 'string' ||
-    !feedbackToken ||
-    getScannerWorkflowCommand(scan.rawText) !== undefined
+    !feedbackToken
   ) {
     return;
   }
   const generation = scannerFeedbackGeneration;
-  const assessment = assessLiveScannerCapture(scan.rawText);
+  const assessment = workflowAtCapture.then(
+    (workflow) => assessLiveScannerCapture(scan.rawText, workflow),
+    () => 'attention'
+  );
   // A fast expiry check must not sound before an earlier catalogue lookup.
   // The port owner discards old tokens while chart and tray work continues.
   liveScannerFeedbackWrites = liveScannerFeedbackWrites
@@ -204,8 +213,6 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
       return false;
     }
     const afterReset = scannerActivityReset?.catch(() => {});
-    if (!afterReset)
-      sendLiveScannerFeedback(request.scan, request.feedbackToken);
     const started = performance.now();
     const openTrace = () => recentActivity.open().catch(() => null);
     const traceTicket = afterReset ? afterReset.then(openTrace) : openTrace();
@@ -213,7 +220,8 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
     const settled = routePhysicalScannerCapture(
       request.scan || null,
       (observed) => (routing = observed),
-      afterReset
+      afterReset,
+      request.feedbackToken
     )
       .then((result) => {
         sendResponse({ success: true, ...result });
