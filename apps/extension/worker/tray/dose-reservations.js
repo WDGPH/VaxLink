@@ -8,6 +8,7 @@ const DOSE_RESERVATION_OPERATIONS = [
 const DOSE_IN_USE = 'This dose is already in use in another chart.';
 const DOSE_REVIEW =
   'The chart may already contain this scan. Check the original chart before using it again.';
+const LEGACY_SHARED_HEPATITIS_DINS = new Set(['02229702', '02243676']);
 
 function doseReservations(row) {
   return Array.isArray(row?.dose_reservations) ? row.dose_reservations : [];
@@ -22,14 +23,10 @@ function withDoseReservations(row, reservations) {
 }
 
 async function refreshOlderTrayEvidence(row) {
+  const scannedGtin = typeof row.gtin === 'string' && /^\d{14}$/.test(row.gtin);
   if (
     !String(row.lot || '').trim() ||
-    (row.nvc_product_status &&
-      !(
-        typeof row.gtin === 'string' &&
-        /^\d{14}$/.test(row.gtin) &&
-        ['lot', 'lot_correction'].includes(row.nvc_product_source)
-      ))
+    (row.nvc_product_status && row.nvc_product_status !== 'resolved')
   )
     return row;
 
@@ -37,12 +34,23 @@ async function refreshOlderTrayEvidence(row) {
     gtin: row.gtin,
     waitForDownload: false
   });
+  if (!lookup?.nvc_product_status) return row;
   if (
-    !lookup?.nvc_product_status ||
-    (['unavailable', 'unidentified'].includes(lookup.nvc_product_status) &&
-      !['ambiguous', 'conflict'].includes(lookup.nvc_lot_status))
-  )
+    ['unavailable', 'unidentified'].includes(lookup.nvc_product_status) &&
+    !['matched', 'ambiguous', 'conflict'].includes(lookup.nvc_lot_status)
+  ) {
+    // Older lookups could save the wrong presentation for a shared DIN. A
+    // saved adult label cannot substitute for checking its GTIN and lot.
+    if (
+      !row.nvc_product_status &&
+      scannedGtin &&
+      LEGACY_SHARED_HEPATITIS_DINS.has(row.din || row.drug_code)
+    )
+      throw new Error(
+        'VaxLink could not verify the vaccine presentation from this saved scan. Check the vaccine on the package before entering it.'
+      );
     return row;
+  }
 
   // Preserve the captured barcode and quantity. Replace older product fields
   // together so a label or expiry from another association cannot survive.
@@ -50,13 +58,21 @@ async function refreshOlderTrayEvidence(row) {
   globalThis.VaxLinkScanData.applyScannerLookup(updated, lookup);
   const barcodeExpiry =
     row.barcode_expiry ?? (row.expiry_source !== 'nvc' ? row.expiry : '') ?? '';
+  const savedInventoryExpiry =
+    row.expiry_source === 'nvc' ||
+    (!row.expiry_source && row.inventory_expiry === row.nvc_lot_expiry)
+      ? ''
+      : row.inventory_expiry || '';
   updated.barcode_expiry = barcodeExpiry;
-  updated.inventory_expiry = barcodeExpiry || updated.nvc_lot_expiry || '';
+  updated.inventory_expiry =
+    savedInventoryExpiry || barcodeExpiry || updated.nvc_lot_expiry || '';
   updated.expiry_source = barcodeExpiry
     ? 'barcode'
-    : updated.nvc_lot_expiry
-      ? 'nvc'
-      : 'none';
+    : savedInventoryExpiry
+      ? row.expiry_source || 'none'
+      : updated.nvc_lot_expiry
+        ? 'nvc'
+        : 'none';
   if (row.expiry_source === 'nvc') delete updated.expiry;
   const expiry = globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(updated);
   updated.expiry_flag = expiry.flag;
@@ -135,11 +151,11 @@ async function changeTrayDose(
       throw new Error(DOSE_REVIEW);
     if (!reservation) {
       current = await refreshOlderTrayEvidence(current);
-      const currentIssue =
-        productUseIssue(current) ||
-        (globalThis.VaxLinkExpiryDate.isExpiredVaccine(current)
-          ? 'This lot has expired. Choose another tray item.'
-          : '');
+      const currentIssue = globalThis.VaxLinkExpiryDate.isExpiredVaccine(
+        current
+      )
+        ? 'This lot has expired. Choose another tray item.'
+        : productUseIssue(current);
       if (currentIssue) {
         // Keep newly discovered unsafe evidence even if the next
         // attempt takes place while the catalogue is unavailable.

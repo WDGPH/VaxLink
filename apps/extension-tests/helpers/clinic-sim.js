@@ -473,6 +473,7 @@ export function createBackgroundHarness(bundle, options = {}) {
 
   return {
     sendMessage,
+    context: sandbox,
     createPopupChrome,
     captureScannerScan(scan) {
       return sendMessage(
