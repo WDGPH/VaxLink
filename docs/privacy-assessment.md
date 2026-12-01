@@ -59,7 +59,9 @@ Local records are kept in the browser profile. VaxLink adds no encryption of its
 
 ## Activity, telemetry and troubleshooting
 
-**Local Activity** collects daily counts in both channels. There is no staff switch to turn those counts off and no automatic upload to the project team. **Reset** clears the stored counts and starts a new device identifier. Collection continues. An earlier download keeps the old identifier and counts.
+**Local Activity** collects daily counts in both channels. There is no staff switch to turn those counts off and no automatic upload to the project team. Confirming **Settings → Local data → Clear all data** clears both trays, scans to review, recent scans and lots, scanner history, Debug and activity counts. It also forgets saved scanners. Collection continues with a new device identifier. Preferences and the cached catalogue are kept. An earlier download keeps the old identifier and counts.
+
+Upgrading from 1.x to 2.0 resets all VaxLink user data, including historical analytics, preferences and saved scanners. Connect the scanners during the upgrade so Chrome can revoke their serial permissions. For an unplugged scanner, review the browser’s serial-port permissions.
 
 ### What staff see in Local Activity
 
@@ -102,7 +104,7 @@ For routine production use, a clinic can leave Debug off and enable it for an ap
 
 ## When can a copy leave the profile?
 
-VaxLink has no central scan or activity reporting service. The following staff actions create additional copies. Clearing the tray or resetting Activity leaves those copies under the control of their destination.
+VaxLink has no central scan or activity reporting service. The following staff actions create additional copies. Clearing local activity leaves those copies under the control of their destination.
 
 - **Download or copy.** An Inventory spreadsheet (CSV) includes the row number, scan time and raw barcode. It can include product, trade and generic names, disease, antigen, manufacturer, GTIN, lot, serial, drug identifiers, route, strength, dose and unit, total and remaining doses, lookup error, barcode/inventory/catalogue expiry dates, expiry source, status and days remaining. Local Activity and Debug have separate downloadable files. The Debug download includes the build and settings. Copying a held scan puts its barcode on the workstation clipboard.
 - **Prepare a support email.** Troubleshooting can download the current log and open a message to `innovation@wdgpublichealth.ca`. **Report an autofill issue** opens the same controls in another tab. Review the JSON file before attaching it and sending the message.

@@ -2,6 +2,18 @@
 
 Designate one browser and one profile for scanning on each clinic workstation. Each browser profile and VaxLink installation has its own scanner connection and trays. Record the workstation configuration before staff start scanning.
 
+## Upgrading from 1.x to 2.0
+
+Starting with 2.0.0-rc6, updating a 1.x installation clears its trays, held scans,
+historical analytics, troubleshooting data, preferences and saved barcode scanners.
+Export any reports you need before updating. Keep the scanners connected so the
+browser can revoke their serial permissions. If a scanner was unplugged, check
+the browser’s **Serial ports** permissions or ask your administrator about managed grants.
+After the upgrade, use **Settings → Scanner → Setup** to pair a scanner again and
+check your autofill choices before scanning. Existing Panorama records and downloaded reports stay at their destinations.
+
+## Workstation details
+
 | Record for this station                                | Local value |
 | ------------------------------------------------------ | ----------- |
 | Workstation identifier and Windows version             |             |

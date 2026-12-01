@@ -181,8 +181,7 @@ chart offers a draft for the Panorama support contact. Staff choose that
 recipient, review the vaccine details, and decide whether to send.
 
 Local Activity is available from the header and shows a table with Today and All
-time columns. All statistics stay visible,
-with JSON export and reset buttons in one row. JSON exports cover
+time columns and a JSON export button. JSON exports cover
 today in local time or all activity since the last reset. The popup reports
 activity and starts downloads. The background worker saves the daily totals and
 prepares the summaries and JSON export. The totals describe extension activity,
@@ -194,8 +193,20 @@ It submits the count as soon as the event occurs. Debug can then record details
 from the same observation, including product identifiers where its schema permits.
 `worker/event-store.js` orders reads and writes separately for each history.
 Local Activity uses persistent local storage for daily totals. Debug uses session
-storage for detailed rows. Resetting Local Activity leaves an active Debug session
-and its pending rows intact.
+storage for detailed rows.
+
+**Settings → Local data → Clear all data** asks for confirmation. The worker
+finishes pending scanner captures and clears both trays, the review inbox,
+recent scans and lots, scanner history, Debug and daily totals. A reserved
+dose must be reviewed first. The next activity uses a fresh device identifier.
+The worker stops the scanner, clears its saved configuration and forgets
+the serial ports the browser exposes. Preferences and the cached catalogue are kept.
+
+Starting with 2.0.0-rc6, a packaged update from 1.x discards the previous
+installation’s data, settings and saved scanners. Staff pair their scanner again.
+Updates between 2.0 candidates keep their own activity. If an older candidate
+added counts to a 1.x analytics store, RC6 discards the entire mixed history
+because the daily totals cannot be separated by release.
 
 Troubleshooting keeps a separate session history. Packaged
 Alpha starts with Debug on. Production and development start with Debug off.

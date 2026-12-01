@@ -139,6 +139,16 @@ For support, start with the software version, scanner model, training or product
 
 ![Local Activity showing today’s and all-time counts for scanning, charting, funding and tray use](images/local-activity.png)
 
+## Clear local activity
+
+To clear this browser profile’s activity, open **Settings → Local data → Clear all data**.
+Review any reserved dose on its original chart, then confirm the clear.
+This removes both trays, held scans, recent scans and lots, analytics,
+troubleshooting details and saved scanners. Connect the scanners before clearing
+so Chrome can remove their permissions. Use **Settings → Scanner → Setup** to
+pair a scanner again. Your preferences and vaccine catalogue stay available.
+Previously downloaded files and Panorama entries stay at their destinations.
+
 ## Move, test or replace the scanner
 
 Choose **Disconnect** before moving the USB plug. Wait for the reader to stop. Moving a cable, hub or dock breaks its open connection. After reconnecting, check Settings. The browser may ask you to choose the scanner again.
