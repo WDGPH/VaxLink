@@ -15,6 +15,7 @@ let toastRoutineSlot = null;
 let toastFundingSlot = null;
 let toastSkippedDoseSlot = null;
 let toastInventorySlot = null;
+let toastPanoramaTabSlot = null;
 let toastCatalogueSlot = null;
 let toastResumeInterruptedSlot = null;
 let toastDismissTimer = null;
@@ -168,6 +169,7 @@ function ensureToastHost() {
   const appendSlot = () => toastRoot.appendChild(document.createElement('div'));
   toastInventorySlot = appendSlot();
   toastWarningSlot = appendSlot();
+  toastPanoramaTabSlot = appendSlot();
   toastResumeInterruptedSlot = appendSlot();
   toastRepeatedAgentSlot = appendSlot();
   toastSkippedDoseSlot = appendSlot();

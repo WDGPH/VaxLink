@@ -1433,6 +1433,12 @@
               </button>
             </section>
             <p id="scannerConnectionNote" role="status" hidden></p>
+            <p
+              id="panoramaTabWarning"
+              class="output warning"
+              role="status"
+              hidden
+            ></p>
             <details id="heldScannerScans" class="tray-history" hidden>
               <summary id="heldScannerScanCount">Scans to review</summary>
               <p class="held-instruction">
@@ -1607,6 +1613,7 @@
         </div>
       </div>
     </div>
+    <script src="shared/panorama-page.js"></script>
     <script type="module" src="popup.js"></script>
     <dialog
       id="clearActivityDialog"

@@ -49,6 +49,10 @@ For SSI, check the cradle’s USB serial control signals (DTR and RTS) and confi
 
 For the update check, record if the browser removed the old chart script. In that case, confirm that the chart received no new fields.
 
+Open the training scanner in a second browser profile and leave it connected there. In the designated profile, try connecting to the same scanner. Check that VaxLink explains how to release it. Disconnect in the second profile and verify the designated profile can connect and capture one sample.
+
+Open two supported training charts in the same profile, first in separate tabs and then in separate windows. Check the notice on the chart and in the Immunization popup. Select the intended ready chart and scan one sample with automatic entry on. Check both charts and verify only the selected chart received the scan. Close the extra chart, then repeat by navigating it away. In both cases the notice should clear.
+
 Both installations in the conflict check must support conflict detection.
 When a production release that detects conflicts is unavailable, extract the Alpha
 package to two different folders and load both in the same training profile.

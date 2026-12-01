@@ -115,7 +115,10 @@ function updatePanoramaWorkflowMode(mode) {
   cancelPanoramaAutofill();
   panoramaAutofillOwner = null;
   activeWorkflowMode = mode;
-  if (hudInitialized) updateInventoryModeNotice();
+  if (hudInitialized) {
+    updateInventoryModeNotice();
+    updatePanoramaTabNotice();
+  }
 }
 
 function cancelPanoramaAutofill({ focusOnly = false } = {}) {

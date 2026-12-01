@@ -138,6 +138,12 @@ function setupMessageListener() {
   window.__vaxlinkMessageListenerInitialized = true;
 
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    const presenceResponse = handleChartTabMessage(
+      request,
+      sender,
+      sendResponse
+    );
+    if (presenceResponse !== undefined) return presenceResponse;
     if (request.action === 'getLockedScanAnchor') {
       if (!isScannerWorkerSender(sender) || window.top !== window.self)
         return false;

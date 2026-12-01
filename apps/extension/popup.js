@@ -28,6 +28,7 @@ import {
 import { showBarcodeHelp } from './popup/scan-data.js';
 import { bindTrayTransfer, bindTrayEntry } from './popup/tray-entry.js';
 import { useTrayDose } from './popup/use-dose.js';
+import { watchPopupPanoramaTabs } from './popup/panorama-tabs.js';
 import './shared/workflow.js';
 import './shared/vaccine-label.js';
 import { initializeScannerSettings } from './scanner-settings.js';
@@ -57,6 +58,7 @@ let immunizationModeBtn;
 let inventoryModeBtn;
 let multipleModeSection;
 let inventoryModeSection;
+let renderPopupPanoramaTabWarning;
 let nvcStatusDiv;
 let nvcStatusTimer;
 let refreshRecentActivity;
@@ -116,6 +118,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   inventoryModeBtn = document.getElementById('inventoryModeBtn');
   multipleModeSection = document.getElementById('multipleModeSection');
   inventoryModeSection = document.getElementById('inventoryModeSection');
+  renderPopupPanoramaTabWarning = watchPopupPanoramaTabs(
+    document.getElementById('panoramaTabWarning'),
+    () => activeMode === 'immunization'
+  );
   nvcStatusDiv = document.getElementById('nvcStatus');
   settingsToggleBtn = document.getElementById('settingsToggleBtn');
   settingsPanel = document.getElementById('settingsPanel');
@@ -557,6 +563,7 @@ function applyWorkflowMode(mode) {
     multipleModeSection.hidden = activeMode !== 'immunization';
   if (inventoryModeSection)
     inventoryModeSection.hidden = activeMode !== 'inventory';
+  renderPopupPanoramaTabWarning?.();
   renderScannerStatusUi();
 }
 

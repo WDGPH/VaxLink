@@ -5,6 +5,7 @@ function startChartDisplay() {
   if (isHandsFreeSupportedPage()) watchRepeatedGridAgents();
   watchPanoramaInstallations();
   initHud();
+  monitorChartTabPresence();
 }
 
 if (document.readyState === 'loading')

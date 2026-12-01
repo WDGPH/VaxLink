@@ -21,6 +21,7 @@ importScripts(
   'worker/storage-upgrade.js',
   'worker/browser.js',
   'worker/event-store.js',
+  'worker/panorama-tabs.js',
   'worker/catalogue/validate.js',
   'worker/catalogue/vaccine-fields.js',
   'worker/catalogue/product-indexes.js',
@@ -85,6 +86,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
 });
 chrome.runtime.onMessage.addListener(handleBackgroundMessage);
+monitorPanoramaTabs();
 registerScannerTestCleanup();
 initializeScannerLockMonitoring();
 

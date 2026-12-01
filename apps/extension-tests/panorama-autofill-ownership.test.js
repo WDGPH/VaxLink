@@ -554,6 +554,27 @@ test('a changed chart or fill owner permanently revokes its scan token and write
   }
 });
 
+test('a Panorama tab presence check leaves the active fill and delivery tokens current', () => {
+  const f = fixture();
+  const owner = f.beginPanoramaAutofill({});
+  const automatic = f.getScannerDeliveryContext('provider_single');
+  const explicit = f.getScannerDeliveryContext('provider_single', true);
+  let reply;
+  f.messageListeners[0](
+    { action: 'isSupportedPanoramaTab' },
+    { id: 'vaxlink-test' },
+    (response) => (reply = response)
+  );
+
+  assert.equal(reply?.supported, true);
+  assert.equal(f.isScannerDeliveryContextCurrent(automatic), true);
+  assert.equal(
+    f.isScannerDeliveryContextCurrent(explicit, undefined, true),
+    true
+  );
+  assert.equal(f.isPanoramaAutofillCurrent(owner), true);
+});
+
 test('manual edit of a newly probed replacement form invalidates its token', () => {
   const f = fixture();
   f.beginPanoramaAutofill({});

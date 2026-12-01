@@ -74,6 +74,7 @@ function handleBackgroundMessage(request, sender, sendResponse) {
 // Chrome message channel. False also covers a synchronous rejection.
 const backgroundMessageHandlers = [
   handleClearActivityMessage,
+  handlePanoramaTabMessage,
   handleScannerStatusMessage,
   handleWorkstationHealthMessage,
   handleScannerHostMessage,

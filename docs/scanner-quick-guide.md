@@ -1,6 +1,8 @@
 # Using the scanner
 
-Use the clinic’s designated browser and profile. Open VaxLink and choose the workflow before scanning. If several Panorama tabs are open, select the intended chart and keep it visible while VaxLink fills it.
+Use the clinic’s designated browser and profile. Open VaxLink and choose the workflow before scanning. VaxLink shows a notice when it detects several Panorama immunization tabs in this profile, including tabs in separate windows. Select the intended chart and keep it visible while VaxLink fills it.
+
+If VaxLink cannot open the scanner, check whether a second VaxLink installation, browser window or other app is using it. Choose **Disconnect** in the copy of VaxLink holding the scanner, or release it in the other app. Check the USB connection and reconnect in the designated profile.
 
 ## What the scanner sounds mean
 
@@ -153,6 +155,6 @@ Previously downloaded files and Panorama entries stay at their destinations.
 
 Choose **Disconnect** before moving the USB plug. Wait for the reader to stop. Moving a cable, hub or dock breaks its open connection. After reconnecting, check Settings. The browser may ask you to choose the scanner again.
 
-In **Settings → Scanner**, choose **Setup**, select your setup, then choose **Connect scanner** and select the device. Setup closes and regular scanning continues. For an optional check, reopen setup and choose **Test saved scanner**. Samples stay out of trays and charts. In the live feedback setup, test each of the three sounds separately. Close setup to return to the previous capture setting. If two identical scanners are connected, unplug the extra one and choose again. For a cordless unit, test the handheld with its intended cradle.
+In **Settings → Scanner**, choose **Setup**, select your setup, then choose **Connect scanner** and select the device. Setup closes once the scanner connects. If the connection fails, setup stays open and shows what to check. For an optional check, reopen setup and choose **Test saved scanner**. Samples stay out of trays and charts. In the live feedback setup, test each of the three sounds separately. Close setup to return to the previous capture setting. If two identical scanners are connected, unplug the extra one and choose again. For a cordless unit, test the handheld with its intended cradle.
 
 Use **Forget** when retiring the device. Keep it plugged in so VaxLink can remove the browser permission. If it is already gone, follow the permission instructions in Settings.

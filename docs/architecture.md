@@ -68,6 +68,11 @@ and owns the live connection and reconnect attempts. `scanner/serial-provider.js
 reads incoming bytes and assembles complete scans. The worker sends those scans
 and connection status back to the hidden host.
 
+The reader tracks whether Web Serial failed while opening the port or after it
+started reading. Chrome can return the same opening error for a busy port and
+other device problems. Setup and the popup explain how to release the scanner
+in another window or app, and the reader keeps retrying.
+
 `scanner/serial-decoder.js` handles CDC text. `scanner/ssi-transport.js` checks
 SSI packet checksums, joins barcode fragments and sends acknowledgements and
 the three fixed sound commands. The reader owns the serial writer so it can
@@ -89,6 +94,12 @@ the chart after checking unsaved work. Packaged Alpha and production builds can
 fill supported training and production charts. Development copies fill training
 charts only. Scanner capture and local trays remain available while chart entry
 is blocked.
+
+Each supported top-level chart reports its tab ID to the worker. The worker
+keeps those IDs in browser-session storage so it can tell the popup and charts
+when several Panorama tabs are open in this profile. This check reads no
+patient or form data. Automatic scan delivery still checks the foreground
+chart and its readiness separately.
 
 The chart integration reports the visible form and its readiness to callers.
 It distinguishes provider and non-provider single forms, the Multiple grid and
