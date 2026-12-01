@@ -60,6 +60,28 @@ function validateBundleShape(data) {
     )
   )
     return false;
+  const gtinResources = resources.filter(
+    (resource) =>
+      resource.resourceType === 'CodeSystem' && resource.id === 'nvc-gtin'
+  );
+  if (
+    !gtinResources.every(
+      ({ concept }) =>
+        (concept === undefined || Array.isArray(concept)) &&
+        validConcepts(concept) &&
+        (concept || []).every(
+          (record) =>
+            exactNvcGtin(record.code) &&
+            (record.property || []).every(
+              (property) =>
+                property.code !== 'drugIdentificationNumber' ||
+                exactNvcDin(property.valueCoding?.code)
+            )
+        )
+    )
+  ) {
+    return false;
+  }
   return (
     resources.some(
       (resource) =>

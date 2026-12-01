@@ -144,6 +144,30 @@ test('invalid data and failed writes preserve accepted catalogue, indexes, and h
   }
 });
 
+test('a malformed optional GTIN mapping keeps the previous catalogue usable', async () => {
+  const malformed = bundle('LOT2');
+  malformed.entry.push({
+    resource: {
+      resourceType: 'CodeSystem',
+      id: 'nvc-gtin',
+      concept: [
+        {
+          code: '00067055051005',
+          property: [
+            { code: 'drugIdentificationNumber', valueCoding: { code: 2561484 } }
+          ]
+        }
+      ]
+    }
+  });
+  const harness = createBackgroundHarness(bundle('LOT1'), {
+    fetch: fetchCatalogue(() => response(malformed))
+  });
+  assert.equal((await refresh(harness)).errorCategory, 'invalid');
+  assert.equal((await lookup(harness)).lot_number, 'LOT1');
+  assert.equal((await lookup(harness, 'LOT2')).errorCategory, 'not_found');
+});
+
 test('missing or invalid cache shares initialization with lookups and reports bounded waiting', async () => {
   const invalid = bundle('BAD');
   invalid.entry[1].resource.concept[0].property = [null];
