@@ -110,6 +110,37 @@ expired lots. The report shows inactive gaps and known uncertainties, such as
 duplicate lots, separately. Missing statuses, unreadable identities and invalid
 catalogues prevent issue updates. Verify picklist availability in Panorama.
 
+To compare the audit with a Training picklist, open the Multiple grid with a
+blank Agent row. In Chrome DevTools, copy the choices from that row's native
+Agent dropdown. A Details row can show only its selected Agent after a refresh.
+
+```js
+const agentMenu = document.querySelector(
+  'select[id$=":immsAgentMenu:selectOneMenu_input"]'
+);
+const choices = Array.from(agentMenu.options)
+  .filter((option) => option.value)
+  .map((option) => ({
+    id: option.value,
+    label: option.text.trim(),
+    disabled: option.matches(':disabled')
+  }));
+copy(JSON.stringify(choices, null, 2));
+```
+
+Save the JSON locally as `tmp/panorama-agents.json`. Record the Training
+environment and capture date alongside it. Keep full chart captures out of Git.
+
+```bash
+node scripts/nvc-agent-audit.js tmp/nvc.json --panorama-agents tmp/panorama-agents.json
+```
+
+The comparison shows which Agent labels this catalogue resolves to and which
+ones the captured form offers. Review the product and formulation before adding
+a mapping. Lot availability is a separate check. Panorama can offer the correct
+Agent while omitting an NVC-matched lot from that row's Lot dropdown. Record
+that as unavailable on the observed form and leave the dose for staff review.
+
 The correction review compares the resolved product, formulation and Agent
 with one GTIN or lot correction disabled at a time. It uses either the GTIN
 or the lot as input. The report flags absent records and results that cannot

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import { createContext, runInContext } from 'node:vm';
 
 const statusUrl =
@@ -23,6 +24,8 @@ for (const file of [
   'panorama-agent-rules.js',
   'shared/panorama-agent-mapping.js',
   'shared/expiry-date.js',
+  'chart/field-entry.js',
+  'chart/vaccine-selection.js',
   ...[
     'vaccine-fields',
     'product-indexes',
@@ -43,6 +46,8 @@ const {
   extractLotNumber,
   readLotEvidence,
   normalizeCodeKey,
+  getExactPanoramaAgentOption,
+  matchesPanoramaAgentCode,
   VaxLinkPanoramaAgentMapping,
   VaxLinkExpiryDate: { getExpiryStatus, parseDateToLocal }
 } = production;
@@ -52,6 +57,67 @@ const corrections = runInContext(
 );
 
 const coverage = (info) => VaxLinkPanoramaAgentMapping.decide(info);
+
+function readPanoramaOptions(input) {
+  if (!Array.isArray(input) || input.length === 0) {
+    throw new Error(
+      'Expected a non-empty JSON array of Panorama Agent options'
+    );
+  }
+  return input.map((option, index) => {
+    const isText = (value) =>
+      typeof value === 'string' &&
+      value.trim() &&
+      value.length <= 240 &&
+      !/[\p{Cc}\p{Cf}]/u.test(value);
+    if (
+      !option ||
+      Object.keys(option).some(
+        (key) => !['id', 'label', 'disabled'].includes(key)
+      ) ||
+      (option.disabled !== undefined && typeof option.disabled !== 'boolean') ||
+      !isText(option.id) ||
+      !isText(option.label)
+    ) {
+      throw new Error(
+        `Expected string id and label for Panorama Agent option ${index + 1}`
+      );
+    }
+    return {
+      value: option.id,
+      text: option.label,
+      disabled: option.disabled === true
+    };
+  });
+}
+
+function comparePanoramaAgents(options, agentTargets) {
+  const field = { tagName: 'SELECT', options };
+  const used = new Set();
+  const targets = [...agentTargets.values()].sort().map((agent) => {
+    const matches = options.filter(
+      (option) =>
+        !option.disabled && matchesPanoramaAgentCode(agent, option.text)
+    );
+    for (const option of matches) used.add(option);
+    const unique = getExactPanoramaAgentOption(field, agent);
+    return {
+      agent,
+      status: unique
+        ? 'available'
+        : matches.length
+          ? 'ambiguous'
+          : 'unavailable'
+    };
+  });
+  return {
+    optionCount: options.length,
+    targets,
+    unusedOptions: options
+      .filter((option) => !option.disabled && !used.has(option))
+      .map(({ value, text }) => ({ id: value, label: text }))
+  };
+}
 
 function correctionSignature(info) {
   const { agent, reason } = coverage(info);
@@ -119,7 +185,17 @@ function reviewCorrections(indexes) {
   );
 }
 
-export function auditBundle(bundle, { ref, commit, date }) {
+export function auditBundle(bundle, { ref, commit, date, panoramaAgents }) {
+  const panoramaOptions =
+    panoramaAgents === undefined
+      ? undefined
+      : readPanoramaOptions(panoramaAgents);
+  const agentTargets = new Map();
+  function recordAgentTarget(agent) {
+    if (!panoramaOptions || !agent) return;
+    const key = VaxLinkPanoramaAgentMapping.normalizePanoramaAgentCode(agent);
+    if (!agentTargets.has(key)) agentTargets.set(key, agent);
+  }
   const today = validDate(date) && parseDateToLocal(date);
   if (!today) {
     throw new Error('Expected an audit date in YYYY-MM-DD format');
@@ -219,7 +295,8 @@ export function auditBundle(bundle, { ref, commit, date }) {
       } else if (info.nvc_product_status !== 'resolved') {
         limitations.add(`Unreadable Tradename identity for ${code}.`);
       } else {
-        const { reason } = coverage({ ...info, din });
+        const { agent, reason } = coverage({ ...info, din });
+        recordAgentTarget(agent);
         if (reason === 'formulation')
           uncertainty.add(
             `No exact Agent can be determined for the formulation of ${code}.`
@@ -273,7 +350,8 @@ export function auditBundle(bundle, { ref, commit, date }) {
       continue;
     }
     const code = info.nvc_concept_code;
-    const { reason } = coverage(info);
+    const { agent, reason } = coverage(info);
+    recordAgentTarget(agent);
     if (reason === 'formulation' || (!code && reason === 'missing')) {
       uncertainty.add(`Lot ${lot}: no exact Agent can be determined.`);
       continue;
@@ -311,7 +389,10 @@ export function auditBundle(bundle, { ref, commit, date }) {
     findings,
     limitations: [...limitations].sort(),
     uncertainty: [...uncertainty].sort(),
-    corrections: reviewCorrections(indexes)
+    corrections: reviewCorrections(indexes),
+    ...(panoramaOptions && {
+      panorama: comparePanoramaAgents(panoramaOptions, agentTargets)
+    })
   };
 }
 
@@ -351,7 +432,8 @@ export function catalogueLine({ ref, commit, date, catalogue }) {
 }
 
 export function formatReport(report) {
-  const { counts, findings, limitations, uncertainty, corrections } = report;
+  const { counts, findings, limitations, uncertainty, corrections, panorama } =
+    report;
   const lines = (items) => (items.length ? items : ['None.']);
   return [
     `# NVC Agent coverage — ${report.complete ? 'complete' : 'incomplete'}`,
@@ -370,6 +452,29 @@ export function formatReport(report) {
       ),
       ''
     ]),
+    ...(panorama
+      ? [
+          '## Observed Panorama Agent choices',
+          '',
+          `Compared ${panorama.targets.length} NVC Agent targets with ${panorama.optionCount} options in the supplied menu. Availability applies to this menu.`,
+          '',
+          ...lines(
+            panorama.targets.map(
+              ({ agent, status }) => `- ${markdownText(agent)} · ${status}`
+            )
+          ),
+          '',
+          '### Enabled choices with no matching NVC target',
+          '',
+          ...lines(
+            panorama.unusedOptions.map(
+              ({ id, label }) =>
+                `- ${markdownText(label)} (${markdownText(id)})`
+            )
+          ),
+          ''
+        ]
+      : []),
     '## Audit limitations',
     '',
     ...lines(limitations.map((item) => `- ${markdownText(item)}`)),
@@ -394,14 +499,16 @@ export function auditFile(
   file,
   date = new Date().toISOString().slice(0, 10),
   ref,
-  commit
+  commit,
+  panoramaAgents
 ) {
   const git = (...args) =>
     execFileSync('git', args, { encoding: 'utf8' }).trim();
   return auditBundle(JSON.parse(readFileSync(file, 'utf8')), {
     ref: ref || git('rev-parse', '--abbrev-ref', 'HEAD'),
     commit: commit || git('rev-parse', 'HEAD'),
-    date
+    date,
+    panoramaAgents
   });
 }
 
@@ -409,12 +516,25 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
-  const args = process.argv.slice(2);
-  const report = auditFile(...args.filter((arg) => arg !== '--json'));
+  const {
+    positionals: [file, date, ref, commit],
+    values
+  } = parseArgs({
+    options: {
+      json: { type: 'boolean' },
+      'panorama-agents': { type: 'string' }
+    },
+    allowPositionals: true
+  });
+  const panoramaAgents =
+    values['panorama-agents'] === undefined
+      ? undefined
+      : JSON.parse(
+          readFileSync(values['panorama-agents'], 'utf8').replace(/^\uFEFF/, '')
+        );
+  const report = auditFile(file, date, ref, commit, panoramaAgents);
   console.log(
-    args.includes('--json')
-      ? JSON.stringify(report, null, 2)
-      : formatReport(report)
+    values.json ? JSON.stringify(report, null, 2) : formatReport(report)
   );
   if (!report.complete) process.exitCode = 1;
 }

@@ -5,6 +5,7 @@ on:
     branches: [alpha]
     paths: &audit-paths
       - 'apps/extension/panorama-agent-rules.js'
+      - 'apps/extension/chart/field-entry.js'
       - 'apps/extension/chart/vaccine-selection.js'
       - 'apps/extension/shared/panorama-agent-mapping.js'
       - 'apps/extension/shared/expiry-date.js'

@@ -115,6 +115,70 @@ test('audit detects complete zero and fails closed on unknown required data', ()
   assert.throws(() => auditBundle(bundle, run), /Invalid NVC catalogue/);
 });
 
+test('offline Panorama comparison distinguishes Agent availability from mapping gaps', () => {
+  const bundle = fixture('GARDASIL 9');
+  first(bundle).push(
+    ...[
+      ['hb', '8771000087109'],
+      ['hb-child', '9831000087108'],
+      ['ha', '19371000087102']
+    ].map(([code, concept]) => ({
+      code,
+      display: code,
+      extension: [status('active'), generic(concept)]
+    }))
+  );
+  const [lot] = lots(bundle);
+  const withLot = structuredClone(lot);
+  withLot.code = withLot.property[0].valueString = 'ANOTHERLOT';
+  withLot.extension = [linked(lot, 'hb')];
+  lots(bundle).push(withLot);
+
+  const panoramaAgents = [
+    { id: '1', label: '[HB] Hepatitis B' },
+    { id: '2', label: 'HA' },
+    { id: '2', label: 'Td', disabled: true },
+    { id: '4', label: 'MMR' },
+    { id: '5', label: 'HB-pediatric', disabled: true },
+    { id: '3', label: 'HPV-9' }
+  ];
+  const { panorama, ...report } = auditBundle(bundle, {
+    ...run,
+    panoramaAgents
+  });
+  assert.deepEqual(report, auditBundle(bundle, run));
+  assert.deepEqual(panorama, {
+    optionCount: 6,
+    targets: [
+      { agent: 'HA', status: 'ambiguous' },
+      { agent: 'HB', status: 'available' },
+      { agent: 'HB-pediatric', status: 'unavailable' },
+      { agent: 'HPV-9', status: 'available' }
+    ],
+    unusedOptions: [{ id: '4', label: 'MMR' }]
+  });
+  assert.deepEqual(
+    report.findings.map(({ label }) => label),
+    ['GARDASIL 9']
+  );
+  assert.match(
+    formatReport({ ...report, panorama }),
+    /Observed Panorama Agent choices/
+  );
+  assert.doesNotMatch(formatReport(report), /Observed Panorama Agent choices/);
+  for (const invalid of [
+    null,
+    [],
+    [{ id: 7, label: 'HB' }],
+    [{ id: '1', label: ' ' }]
+  ]) {
+    assert.throws(
+      () => auditBundle(bundle, { ...run, panoramaAgents: invalid }),
+      /Panorama Agent option/
+    );
+  }
+});
+
 test('correction review isolates each input and distinguishes assessed outcomes', () => {
   const bundle = fixture('RECOMBIVAX HB Pediatric 5 mcg/0.5 mL');
   first(bundle)[0].code = '6931000087109';
