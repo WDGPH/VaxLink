@@ -17,6 +17,14 @@ export const layouts = {
     pitch: 301.5,
     columns: 2,
     count: 10
+  },
+  'S-16991': {
+    width: 144,
+    height: 90,
+    left: 18,
+    pitch: 144,
+    columns: 4,
+    count: 32
   }
 };
 
