@@ -105,6 +105,17 @@
   }
 
   function lookupResult(lookup) {
+    if (lookup?.nvc_lot_status === 'conflict') return 'conflict';
+    if (
+      lookup?.nvc_lot_status === 'ambiguous' ||
+      lookup?.nvc_product_status === 'ambiguous'
+    )
+      return 'ambiguous';
+    if (
+      lookup?.nvc_lot_status === 'missing' &&
+      lookup?.nvc_product_status === 'resolved'
+    )
+      return 'product_only';
     if (lookup && !lookup.error) return 'found';
     if (
       ['not_found', 'incomplete', 'initializing', 'invalid'].includes(
@@ -120,8 +131,50 @@
     return {
       result,
       catalogueVersion: catalogueVersion(version) ? version : null,
-      identifiers: identifiers(parsed)
+      identifiers: identifiers(parsed),
+      ...lookupEvidence(response)
     };
+  }
+
+  // Keep the catalogue evidence on the lookup event that already belongs to this
+  // scan. Older saved Debug events can omit these fields.
+  const conceptCode = (value) =>
+    typeof value === 'string' && /^\d{6,18}$/.test(value);
+  const evidenceFields = {
+    nvc_product_status: choices(
+      'resolved',
+      'ambiguous',
+      'unidentified',
+      'unavailable'
+    ),
+    nvc_lot_status: choices(
+      'matched',
+      'missing',
+      'conflict',
+      'ambiguous',
+      'unavailable'
+    ),
+    nvc_product_source: choices(
+      'gtin',
+      'lot',
+      'gtin_correction',
+      'lot_correction',
+      'gtin_lot'
+    ),
+    nvc_concept_code: conceptCode,
+    nvc_gtin_din: (value) => typeof value === 'string' && /^\d{8}$/.test(value),
+    nvc_candidate_codes: (value) =>
+      Array.isArray(value) &&
+      value.length > 0 &&
+      value.length <= 16 &&
+      value.every(conceptCode)
+  };
+  function lookupEvidence(response) {
+    return Object.fromEntries(
+      Object.entries(evidenceFields)
+        .filter(([key, accepts]) => accepts(response?.[key]))
+        .map(([key]) => [key, response[key]])
+    );
   }
 
   function barcodeEventFields(row) {
@@ -148,6 +201,9 @@
   const lookupEventFields = {
     result: choices(
       'found',
+      'product_only',
+      'ambiguous',
+      'conflict',
       'not_found',
       'incomplete',
       'initializing',
@@ -164,6 +220,7 @@
   globalThis.VaxLinkBarcodeDebug = Object.freeze({
     barcode,
     lookup,
+    evidenceFields,
     barcodeEventFields,
     lookupEventFields
   });
