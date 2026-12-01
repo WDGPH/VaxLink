@@ -1,5 +1,7 @@
 importScripts(
   'build-info.js',
+  'panorama-agent-rules.js',
+  'shared/panorama-agent-mapping.js',
   'shared/gs1-parser.js',
   'shared/expiry-date.js',
   'shared/scan-data.js',

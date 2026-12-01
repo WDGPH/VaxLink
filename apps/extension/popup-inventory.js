@@ -1,5 +1,7 @@
 import './shared/nvc-lot-report.js';
 import './shared/tray-doses.js';
+import './panorama-agent-rules.js';
+import './shared/panorama-agent-mapping.js';
 import { buildLegacyQueueRecord } from './queue-record.js';
 import { getExpiryStatus, parseDateToLocal } from './popup-parser.js';
 import { escapeHtml } from './popup-ui.js';
@@ -416,10 +418,16 @@ function buildQueueItemMarkup(row, index, options) {
       .join(' · ')
   );
   const id = escapeHtml(row.id || '');
-  const { showCatalogueMiss, makeDraft, catalogueMissLabel } =
-    globalThis.VaxLinkNvcLotReport;
+  const {
+    showCatalogueMiss,
+    makeDraft,
+    makeAgentMappingDraft,
+    catalogueMissLabel
+  } = globalThis.VaxLinkNvcLotReport;
   const catalogueMiss = showCatalogueMiss(row);
   const reportUrl = makeDraft(row);
+  const agentReportUrl =
+    options.showUseAction && makeAgentMappingDraft(row, row.raw_barcode);
   const issue = globalThis.VaxLinkScanData.productUseIssue(row);
   const lookupMessage = [
     issue || (row.lookup_error_category !== 'not_found' && row.lookup_error),
@@ -464,6 +472,7 @@ function buildQueueItemMarkup(row, index, options) {
       ${row.reference_only ? '<div class="inventory-lot-report">Reference only</div>' : ''}
       ${held ? `<div class="inventory-lot-report">${row.dose_reservations.some((dose) => dose.review) ? 'Check original chart' : 'Reserved on chart'}</div>` : ''}
       ${lookupMessage ? `<div class="inventory-lot-report"><span>${escapeHtml(lookupMessage)}</span>${reportUrl ? `<a href="${escapeHtml(reportUrl)}">Draft catalogue report</a>` : ''}${catalogueMiss && id ? `<button type="button" data-dismiss-catalogue-id="${id}" aria-label="Dismiss catalogue notice for lot ${lot}">Dismiss</button>` : ''}</div>` : ''}
+      ${agentReportUrl ? `<div class="inventory-lot-report"><span>Agent mapping needs review. Verify the Agent in Panorama.</span><a href="${escapeHtml(agentReportUrl)}">Draft email to VaxLink support</a></div>` : ''}
     </div>
   `;
 }

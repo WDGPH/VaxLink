@@ -137,6 +137,21 @@ async function renderHeldScannerScans() {
       row.append(checkbox, label, menu, barcode);
       hasCatalogueMiss =
         appendHeldCatalogueNotice(row, scan, parsed) || hasCatalogueMiss;
+      if (scan.reviewState === 'unknown_agent') {
+        const draft = globalThis.VaxLinkNvcLotReport.makeAgentMappingDraft(
+          { ...scan.vaccine, lot: parsed?.lot, barcode_expiry: parsed?.expiry },
+          scan.rawText
+        );
+        if (draft) {
+          const notice = document.createElement('div');
+          notice.className = 'inventory-lot-report';
+          const link = document.createElement('a');
+          link.href = draft;
+          link.textContent = 'Draft email to VaxLink support';
+          notice.append(link);
+          row.append(notice);
+        }
+      }
       list.append(row);
     }
     document.getElementById('heldScannerScanCount').textContent =

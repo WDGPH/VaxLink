@@ -30,11 +30,19 @@ function parseImmunizationInput(raw, workflow, source) {
   return null;
 }
 
-async function lookupVaccineInfo(lot, gtin, waitForDownload) {
-  const message = { action: 'lookupVaccineInfo', lot, waitForDownload };
+async function lookupVaccineInfo(data, popupMode, startedAt) {
+  const { lot, gtin, expiry } = data;
+  const message = {
+    action: 'lookupVaccineInfo',
+    lot,
+    popupMode,
+    startedAt,
+    waitForDownload: popupMode !== 'inventory'
+  };
   if (gtin) {
     message.gtin = gtin;
   }
+  if (data.barcode_input) message.barcodeIdentifiers = { lot, gtin, expiry };
   return sendRuntimeMessage(message);
 }
 
@@ -56,11 +64,7 @@ async function enrichParsedData(
 
   if (hasLot || productOnly) {
     try {
-      vaccineInfo = await lookupVaccineInfo(
-        baseData.lot,
-        baseData.gtin,
-        mode !== 'inventory'
-      );
+      vaccineInfo = await lookupVaccineInfo(baseData, mode, startedAt);
     } catch (error) {
       vaccineInfo = {
         error: error.message || 'Lookup failed',

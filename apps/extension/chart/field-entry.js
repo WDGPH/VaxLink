@@ -43,12 +43,6 @@ function isPanoramaAgentControl(field) {
   );
 }
 
-function extractBracketAgentCode(optionText) {
-  const m = String(optionText || '').match(/^\s*\[([^\]]+)\]/);
-  if (!m) return '';
-  return normalizePanoramaAgentCode(m[1]);
-}
-
 function fillField(field, value) {
   if (!field || value === undefined || value === null || value === '') {
     return false;
@@ -103,17 +97,8 @@ function fillField(field, value) {
   return true;
 }
 
-function normalizeForMatch(value) {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/\(.*?\)/g, ' ')
-    .replace(/[:/,_-]/g, ' ')
-    .replace(/\broute\b/g, ' ')
-    .replace(/\bqualifier\b/g, ' ')
-    .replace(/\bvalue\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+const { normalizeForMatch, extractBracketAgentCode } =
+  globalThis.VaxLinkPanoramaAgentMapping;
 
 function getValueAliases(rawValue, contextField) {
   const aliases = [];

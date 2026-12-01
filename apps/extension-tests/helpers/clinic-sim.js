@@ -524,6 +524,7 @@ export function createBackgroundHarness(bundle, options = {}) {
   }
 
   return {
+    context: sandbox,
     sendMessage,
     context: sandbox,
     createPopupChrome,

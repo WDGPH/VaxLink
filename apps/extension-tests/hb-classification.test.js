@@ -353,3 +353,13 @@ test('an incompatible pre-selected Agent cannot promote unresolved hepatitis evi
   assert.equal(context.fillPanoramaMultipleGridRow(0, data), false);
   assert.deepEqual(events, []);
 });
+
+test('legacy input can still use an exact native Agent label', () => {
+  const label = 'Staff-selected Agent';
+  const { context, select } = agentControls([label]);
+  const legacy = { tradename: label, lot: 'TEST' };
+  assert.equal(context.getAuthoritativePanoramaAgent(legacy), undefined);
+  assert.equal(context.tryFillPanoramaAgent(legacy), true);
+  assert.equal(select.value, '1');
+  assert.equal(context.hasPanoramaAgentSelection(legacy), true);
+});

@@ -110,11 +110,16 @@
     result = globalThis.VaxLinkActivityEvents.lookupResult(response)
   ) {
     const version = response?.catalogueVersion;
+    const ruleIndexes =
+      response?.nvc_product_status === 'resolved'
+        ? globalThis.VaxLinkPanoramaAgentMapping.evaluate(response).ruleIndexes
+        : [];
     return {
       result,
       catalogueVersion: catalogueVersion(version) ? version : null,
       identifiers: identifiers(parsed),
-      ...lookupEvidence(response)
+      ...lookupEvidence(response),
+      ...(ruleIndexes.length && { ruleIndexes })
     };
   }
 
@@ -144,6 +149,7 @@
       'gtin_lot'
     ),
     nvc_concept_code: conceptCode,
+    nvc_generic_code: conceptCode,
     nvc_gtin_din: (value) => typeof value === 'string' && /^\d{8}$/.test(value),
     nvc_candidate_codes: (value) =>
       Array.isArray(value) &&
@@ -206,7 +212,20 @@
         Object.entries(evidenceFields).filter(([key]) =>
           Object.hasOwn(row, key)
         )
-      )
+      ),
+      ...(Object.hasOwn(row, 'ruleIndexes') && {
+        ruleIndexes: (values) =>
+          Array.isArray(values) &&
+          values.length > 0 &&
+          values.length <= globalThis.VAXLINK_PANORAMA_AGENT_RULES.length &&
+          Array.from(values).every(
+            (value, index) =>
+              Number.isInteger(value) &&
+              value >= 0 &&
+              value < globalThis.VAXLINK_PANORAMA_AGENT_RULES.length &&
+              (!index || value > values[index - 1])
+          )
+      })
     };
   }
 

@@ -208,6 +208,15 @@ chart. If the catalogue matched and Panorama could not find the lot, the
 chart offers a draft for the Panorama support contact. Staff choose that
 recipient, review the vaccine details, and decide whether to send.
 
+The worker keeps the NVC concept, generic code and resolution source with an
+enriched scan. The chart, Immunization tray and catalogue audit share the
+product-to-Agent decision in `shared/panorama-agent-mapping.js`. The chart
+checks the clinical lot, limits selection to the exact Agent where required,
+and verifies the Panorama control after selection. The Immunization tray and
+held scans offer a support draft when an identified product has no supported
+Agent mapping. An unmatched scanned lot can still carry a verified product
+identity.
+
 Local Activity is available from the header and shows a table with Today and All
 time columns and a JSON export button. JSON exports cover
 today in local time or all activity since the last reset. The popup reports
@@ -246,7 +255,12 @@ Turning Debug off clears the session details without changing Local Activity. Th
 includes the build, autofill settings at download, and the observed route and
 chart checks. The export groups related events by operation. For a physical
 scan, barcode and lookup events can identify the scanned product fields and
-the catalogue version that returned a match or miss. For unreadable input,
+the catalogue version that returned a match or miss. A lookup can include
+product and lot statuses, the source of identification, public concept and
+generic codes, and matching Agent rule positions in table order, starting at
+zero. Popup lookup events can include scanned barcode identifiers or a
+catalogue-confirmed lot for manually entered input.
+For unreadable input,
 Debug records a parser reason and length and can retain a recognized product
 identifier. Chart field checks record statuses, and repeated
 observations are summarized. Detail readbacks record the funding radio, the native

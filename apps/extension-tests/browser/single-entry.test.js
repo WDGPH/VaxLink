@@ -104,24 +104,27 @@ function chartPage({
 
 const fictionalPackage = '00012345600012';
 
-async function prepareScanner(worker, lot, withGtin = false) {
+async function prepareScanner(worker, lot, { withGtin, unmapped } = {}) {
   const bundle = makeTestNvcBundle(lot);
   const product = bundle.entry[0].resource.compose.include[0].concept[0];
-  product.display = 'Fictional measles mumps rubella vaccine';
+  product.display = unmapped
+    ? 'Staff-selected Agent'
+    : 'Fictional measles mumps rubella vaccine';
   if (withGtin) {
-    product.extension = [
-      {
-        url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-generic-concept',
-        valueCodeableConcept: {
-          coding: [
-            {
-              code: '871831003',
-              display: '[MMR] Measles, mumps and rubella vaccine'
-            }
-          ]
+    if (!unmapped)
+      product.extension = [
+        {
+          url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-generic-concept',
+          valueCodeableConcept: {
+            coding: [
+              {
+                code: '871831003',
+                display: '[MMR] Measles, mumps and rubella vaccine'
+              }
+            ]
+          }
         }
-      }
-    ];
+      ];
     addTestGtin(bundle, product, fictionalPackage, '00000001');
   }
   await simulateUnlockedWorkstation(worker);
@@ -171,7 +174,7 @@ test(
     await page.route(url, (route) =>
       route.fulfill({ contentType: 'text/html', body: chartPage() })
     );
-    await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', true);
+    await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', { withGtin: true });
     await page.goto(url);
     await page.bringToFront();
     const { result, route } = await scan(worker, lot, fictionalPackage);
@@ -246,6 +249,57 @@ test(
     );
   }
 );
+
+test('a held Agent gap offers a support draft before chart ownership and after recovery', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: chartPage() })
+  );
+  await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', {
+    withGtin: true,
+    unmapped: true
+  });
+  await page.goto(url);
+  await page.bringToFront();
+  await scan(worker, 'GAP-TRAINING', fictionalPackage);
+  const [held] = await worker.evaluate(() => getHeldScannerScans());
+  assert.equal(held.reviewState, 'unknown_agent');
+  assert.equal(held.vaccine.nvc_lot_status, 'missing');
+  assert.deepEqual(await page.evaluate(() => window.fieldChanges), []);
+  await page.close();
+
+  const popup = await context.newPage();
+  await popup.goto(new URL('popup.html', worker.url()).href);
+  await popup.locator('#continueWithoutScannerBtn').click();
+  await popup.locator('#heldScannerScanCount').click();
+  const linkName = 'Draft email to VaxLink support';
+  const heldLink = popup.locator('#heldScannerScans').getByRole('link', {
+    name: linkName
+  });
+  const urlDraft = new URL(await heldLink.getAttribute('href'));
+  assert.equal(urlDraft.pathname, 'innovation@wdgpublichealth.ca');
+  assert.match(urlDraft.searchParams.get('body'), /Scanned lot: GAP-TRAINING/);
+  assert.match(urlDraft.searchParams.get('body'), /NVC concept: trade-1/);
+  assert.doesNotMatch(
+    urlDraft.searchParams.get('body'),
+    /Catalogue lot:|https?:\/\//
+  );
+  await popup
+    .getByRole('checkbox', { name: /^Select Staff-selected Agent/ })
+    .check();
+  await popup.getByRole('button', { name: 'Move to tray' }).click();
+  await popup
+    .getByRole('dialog')
+    .getByRole('button', {
+      name: 'Immunization',
+      exact: true
+    })
+    .click();
+  const trayLink = popup.locator('#multipleModeSection').getByRole('link', {
+    name: linkName
+  });
+  assert.equal(await trayLink.getAttribute('href'), urlDraft.href);
+});
 
 for (const kind of ['provider_single', 'non_provider_single'])
   test(
@@ -372,7 +426,7 @@ test(
         body: chartPage({ nonProvider: true, missingLot: true })
       })
     );
-    await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', true);
+    await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', { withGtin: true });
     await page.goto(url);
     await page.bringToFront();
     const { result, route } = await scan(worker, scannedLot, fictionalPackage);
