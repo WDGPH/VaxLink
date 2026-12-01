@@ -144,28 +144,41 @@ test('invalid data and failed writes preserve accepted catalogue, indexes, and h
   }
 });
 
-test('a malformed optional GTIN mapping keeps the previous catalogue usable', async () => {
-  const malformed = bundle('LOT2');
-  malformed.entry.push({
-    resource: {
-      resourceType: 'CodeSystem',
-      id: 'nvc-gtin',
-      concept: [
-        {
-          code: '00067055051005',
-          property: [
-            { code: 'drugIdentificationNumber', valueCoding: { code: 2561484 } }
-          ]
+test('a malformed optional GTIN or tradename field keeps the previous catalogue usable', async () => {
+  const din = (code) => ({
+    code: 'drugIdentificationNumber',
+    valueCoding: { code }
+  });
+  const invalidFields = [
+    [din(2561484)],
+    [
+      din('02561484'),
+      { code: 'brand', valueString: { text: 'RECOMBIVAX HB' } }
+    ],
+    null
+  ];
+  for (const property of invalidFields) {
+    const malformed = bundle('LOT2');
+    if (property) {
+      malformed.entry.push({
+        resource: {
+          resourceType: 'CodeSystem',
+          id: 'nvc-gtin',
+          concept: [{ code: '00067055051005', property }]
         }
-      ]
+      });
+    } else {
+      malformed.entry[0].resource.compose.include[0].concept[0].extension = [
+        { url: 7 }
+      ];
     }
-  });
-  const harness = createBackgroundHarness(bundle('LOT1'), {
-    fetch: fetchCatalogue(() => response(malformed))
-  });
-  assert.equal((await refresh(harness)).errorCategory, 'invalid');
-  assert.equal((await lookup(harness)).lot_number, 'LOT1');
-  assert.equal((await lookup(harness, 'LOT2')).errorCategory, 'not_found');
+    const harness = createBackgroundHarness(bundle('LOT1'), {
+      fetch: fetchCatalogue(() => response(malformed))
+    });
+    assert.equal((await refresh(harness)).errorCategory, 'invalid');
+    assert.equal((await lookup(harness)).lot_number, 'LOT1');
+    assert.equal((await lookup(harness, 'LOT2')).errorCategory, 'not_found');
+  }
 });
 
 test('missing or invalid cache shares initialization with lookups and reports bounded waiting', async () => {
