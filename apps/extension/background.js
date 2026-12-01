@@ -6,6 +6,7 @@ importScripts(
   'shared/panorama-page.js',
   'shared/workflow.js',
   'shared/vaccine-label.js',
+  'shared/nvc-lot-report.js',
   'shared/tray-doses.js',
   'scanner/scanner-lock-session.js',
   'scanner/scanner-daemon-protocol.js',

@@ -39,7 +39,8 @@ async function handleHandsFreeScan(
   source,
   scannerDelivery,
   activity,
-  scannerResultSound
+  scannerResultSound,
+  capturedAt
 ) {
   const {
     contextToken,
@@ -76,7 +77,7 @@ async function handleHandsFreeScan(
     };
   }
 
-  const scanCapturedAt = new Date().toISOString();
+  const scanCapturedAt = capturedAt || new Date().toISOString();
 
   const now = Date.now();
   if (
@@ -158,6 +159,8 @@ async function handleHandsFreeScan(
   parsed.scanned_at = parsed.scanned_at || scanCapturedAt;
   parsed.barcode_expiry = parsed.expiry || '';
   parsed._scannerResultSound = scannerResultSound;
+  const { applyScannerLookup, productUseIssue, scannerLookupSnapshot } =
+    globalThis.VaxLinkScanData;
 
   try {
     if (!globalThis.VaxLinkExpiryDate.isExpiredVaccine(parsed)) {
@@ -173,18 +176,28 @@ async function handleHandsFreeScan(
           diagnostics.lookup(parsed, lookup)
         );
       }
-      globalThis.VaxLinkScanData.applyScannerLookup(parsed, lookup, toIsoDate);
+      applyScannerLookup(parsed, lookup);
+      if (!parsed.expiry && parsed.nvc_lot_expiry) {
+        parsed.expiry =
+          toIsoDate(parsed.nvc_lot_expiry) || parsed.nvc_lot_expiry;
+        parsed.expiry_source = 'nvc';
+      }
       const matched = parsed.nvc_lot_matched === true;
-      if (!matched && !scannerResultSound) playAudioCue('error');
-      logAnalyticsEvent(matched ? 'lookup_success' : 'lookup_error', {
-        workflow,
-        source,
-        vaccineLabel: parsed.tradename || parsed.generic_name || '',
-        manufacturer: parsed.manufacturer || '',
-        expiryFlag: VaxLinkExpiryDate.getExpiryStatus(
-          parsed.expiry || parsed.nvc_lot_expiry
-        ).flag
-      });
+      const unusable = !!parsed.lookup_error || !!productUseIssue(parsed);
+      if (
+        unusable &&
+        !scannerResultSound &&
+        !VaxLinkExpiryDate.isExpiredVaccine(parsed)
+      )
+        playAudioCue('error');
+      if (matched || unusable)
+        logAnalyticsEvent(matched ? 'lookup_success' : 'lookup_error', {
+          workflow,
+          source,
+          vaccineLabel: parsed.tradename || parsed.generic_name || '',
+          manufacturer: parsed.manufacturer || '',
+          expiryFlag: VaxLinkExpiryDate.getVaccineExpiryStatus(parsed).flag
+        });
     } else if (chartActivity?.isCurrent(activity))
       chartActivity.record(
         activity,
@@ -205,9 +218,11 @@ async function handleHandsFreeScan(
   }
 
   const catalogueMiss =
-    parsed.lookup_error_category === 'not_found'
+    (globalThis.VaxLinkNvcLotReport?.isCatalogueMiss?.(parsed) ??
+    parsed.lookup_error_category === 'not_found')
       ? { missingCatalogueVersion: parsed.nvc_catalogue_version ?? null }
       : {};
+  const vaccine = scannerLookupSnapshot(parsed);
 
   // The saved scan still belongs to its original Single form while lookup runs.
   if (
@@ -217,6 +232,7 @@ async function handleHandsFreeScan(
   ) {
     return {
       ...catalogueMiss,
+      vaccine,
       accepted: false,
       success: false,
       status: 'cancelled',
@@ -239,7 +255,7 @@ async function handleHandsFreeScan(
   logAnalyticsEvent('scan_captured', analytics);
 
   const blocked = blockIneligibleChartUse(parsed);
-  if (blocked) return { accepted: true, ...blocked };
+  if (blocked) return { accepted: true, ...catalogueMiss, ...blocked, vaccine };
 
   showChartCatalogueNotice(parsed, scannerDelivery.captureId, { held: true });
 
@@ -253,6 +269,7 @@ async function handleHandsFreeScan(
       success: false,
       status: 'unknown_agent',
       ...catalogueMiss,
+      vaccine,
       error: warning
     };
   }
@@ -264,6 +281,7 @@ async function handleHandsFreeScan(
   ) {
     return {
       ...catalogueMiss,
+      vaccine,
       accepted: false,
       success: false,
       status: 'cancelled',
@@ -296,6 +314,7 @@ async function handleHandsFreeScan(
   }
   return {
     ...catalogueMiss,
+    vaccine,
     accepted: true,
     success,
     pending,

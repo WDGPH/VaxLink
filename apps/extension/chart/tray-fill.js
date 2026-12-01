@@ -1,10 +1,8 @@
 function buildAutofillPayloadFromQueueRecord(record) {
   if (!record) return null;
   const payload = {
+    ...globalThis.VaxLinkScanData.queueRecordVaccineFields(record),
     scanned_at: record.scanned_at || '',
-    gtin: record.gtin || '',
-    lot: record.lot || '',
-    serial: record.serial || '',
     expiry:
       record.expiry || record.barcode_expiry || record.inventory_expiry || '',
     inventory_expiry: record.inventory_expiry || record.barcode_expiry || '',
@@ -13,25 +11,8 @@ function buildAutofillPayloadFromQueueRecord(record) {
     expiry_days_remaining: record.expiry_days_remaining ?? '',
     expiry_source:
       record.expiry_source || (record.barcode_expiry ? 'barcode' : 'none'),
-    tradename: record.tradename || '',
-    generic_name: record.generic_name || '',
-    disease: record.disease || '',
-    antigen: record.antigen || '',
-    manufacturer: record.manufacturer || '',
-    route: record.route || '',
-    strength: record.strength || '',
-    dose_value: record.dose_value || '',
-    dose_unit: record.dose_unit || '',
-    din: record.din || '',
-    drug_code: record.drug_code || record.din || '',
-    lookup_error: record.lookup_error || '',
-    lookup_error_category: record.lookup_error_category || '',
-    nvc_catalogue_version: record.nvc_catalogue_version || '',
-    nvc_lot_matched: record.nvc_lot_matched === true,
     reference_only: record.reference_only === true,
-    barcode_expiry: record.barcode_expiry || '',
-    name:
-      record.name || record.generic_name || record.tradename || record.din || ''
+    barcode_expiry: record.barcode_expiry || ''
   };
   return payload;
 }

@@ -92,7 +92,6 @@ function schedulePanoramaLotOrTradeSelection(
   const attempt = (now, wake) => {
     if (blockIneligibleChartUse(data)) {
       if (finalizeOnResolved) recordDeferredAutofillResult(data, false);
-      // The expiry guard already recorded this stop on the same owner.
       stopUnverified(null);
       return;
     }

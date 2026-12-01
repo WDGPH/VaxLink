@@ -115,24 +115,7 @@ async function reportPanoramaScannerVerification(owner, verified, data) {
   owner.scannerVerificationSent = true;
   const vaccine =
     verified && data
-      ? {
-          lot: data.lot,
-          gtin: data.gtin,
-          din: data.din,
-          drug_code: data.drug_code,
-          tradename: data.tradename,
-          generic_name: data.generic_name,
-          name: data.name,
-          disease: data.disease,
-          antigen: data.antigen,
-          manufacturer: data.manufacturer,
-          inventory_expiry: data.inventory_expiry,
-          barcode_expiry: data.barcode_expiry,
-          expiry: data.expiry,
-          nvc_lot_expiry: data.nvc_lot_expiry,
-          nvc_lot_matched: data.nvc_lot_matched,
-          nvc_catalogue_version: data.nvc_catalogue_version
-        }
+      ? globalThis.VaxLinkScanData.verifiedVaccineFields(data)
       : undefined;
   try {
     const result = await chrome.runtime.sendMessage({
@@ -311,7 +294,8 @@ function setupMessageListener() {
             scannerRoute: request.scannerRoute
           },
           activity,
-          request.scannerResultSound === true
+          request.scannerResultSound === true,
+          request.scan?.capturedAt
         )
       )
         .then((result) => {
@@ -327,6 +311,7 @@ function setupMessageListener() {
             pending: !!result?.pending,
             status: result?.status || (result?.success ? 'success' : 'failed'),
             missingCatalogueVersion: result?.missingCatalogueVersion,
+            vaccine: result?.vaccine,
             error: result?.error || '',
             chartNeedsReview: result?.chartNeedsReview === true,
             duplicate_ignored: !!result?.duplicate_ignored

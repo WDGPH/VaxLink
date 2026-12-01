@@ -26,7 +26,7 @@ function buildQueueRecordFromParsed(data, rawBarcode, context = {}) {
   const inventoryExpiry =
     data.inventory_expiry || data.expiry || data.nvc_lot_expiry || '';
   const expiryStatus =
-    globalThis.VaxLinkExpiryDate.getExpiryStatus(inventoryExpiry);
+    globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(data);
   const barcodeExpiry = data.barcode_expiry ?? data.expiry ?? '';
   const expirySource = barcodeExpiry
     ? 'barcode'
@@ -107,7 +107,12 @@ async function prepareScannerQueueRecord(scan, mode, options) {
   parsed.scanned_at = scan.capturedAt || new Date().toISOString();
 
   parsed.barcode_expiry = parsed.expiry || '';
-  if (!parsed.lot) {
+  if (options.lookupSnapshot) {
+    Object.assign(parsed, options.lookupSnapshot);
+  } else if (
+    !parsed.lot &&
+    !(mode === 'inventory' && /^\d{14}$/.test(parsed.gtin))
+  ) {
     recordLookup(null, status === 'parse_error' ? 'not_attempted' : 'no_lot');
   } else if (
     immunization &&

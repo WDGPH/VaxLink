@@ -32,7 +32,7 @@ function buildExpiryFields(data, inventoryExpiry) {
     : getExpiryStatus(inventoryExpiry);
 
   return {
-    barcode_expiry: data?.barcode_expiry || data?.expiry || '',
+    barcode_expiry: data?.barcode_expiry ?? data?.expiry ?? '',
     inventory_expiry: inventoryExpiry,
     nvc_lot_expiry: data?.nvc_lot_expiry || '',
     expiry_flag: status.flag || '',
