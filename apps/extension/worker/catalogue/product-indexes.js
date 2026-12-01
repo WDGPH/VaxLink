@@ -17,14 +17,25 @@ function buildProductIndexes(bundle, tradenames, lots) {
   const productsByDin = Object.create(null);
   const productsByName = Object.create(null);
   const lotsByNumber = Object.create(null);
+  const lotsByMappingKey = Object.create(null);
   const gtinsByCode = Object.create(null);
   const seenProducts = new Set();
   for (const concept of tradenames) {
     const code = normalizeCodeKey(concept.code);
     if (!code) continue;
-    const genericCode = concept.extension?.find(
-      ({ url }) => url === NVC_EXTENSION + 'nvc-linked-generic-concept'
-    )?.valueCodeableConcept?.coding?.[0]?.code;
+    const genericCodes = [
+      ...new Set(
+        (concept.extension || [])
+          .filter(
+            ({ url }) => url === NVC_EXTENSION + 'nvc-linked-generic-concept'
+          )
+          .flatMap(
+            ({ valueCodeableConcept }) => valueCodeableConcept?.coding || []
+          )
+          .map(({ code }) => normalizeCodeKey(code))
+          .filter(Boolean)
+      )
+    ];
     const names = new Set(
       [
         concept.display,
@@ -34,11 +45,14 @@ function buildProductIndexes(bundle, tradenames, lots) {
         .filter(Boolean)
     );
     for (const { din, fields } of readNvcDinAssociations(concept)) {
+      const info = readTradenameInfo(concept);
       const candidate = {
         code,
-        genericCode: normalizeCodeKey(genericCode),
+        genericCode: genericCodes.length === 1 ? genericCodes[0] : '',
+        conflictingGenericCodes: genericCodes.length > 1,
         din,
-        info: { ...readTradenameInfo(concept), ...fields }
+        presentation: nvcPresentationName(concept, code, info.tradename),
+        info: { ...info, ...fields }
       };
       const signature = JSON.stringify([candidate, [...names].sort()]);
       if (seenProducts.has(signature)) continue;
@@ -49,11 +63,22 @@ function buildProductIndexes(bundle, tradenames, lots) {
         addNvcIndexValue(productsByName, name, candidate);
     }
   }
+  const seenLots = Object.create(null);
   for (const concept of lots) {
     const lot = extractLotNumber(concept);
-    if (typeof lot === 'string') {
-      addNvcIndexValue(lotsByNumber, normalizeCodeKey(lot), concept);
+    if (typeof lot !== 'string') continue;
+    const lotCode = normalizeCodeKey(concept.code);
+    const previous = seenLots[lotCode] || [];
+    if (
+      previous.some(
+        (record) => JSON.stringify(record) === JSON.stringify(concept)
+      )
+    ) {
+      continue;
     }
+    addNvcIndexValue(seenLots, lotCode, concept);
+    addNvcIndexValue(lotsByNumber, normalizeCodeKey(lot), concept);
+    addNvcIndexValue(lotsByMappingKey, normalizeLotMapKey(lot), concept);
   }
   for (const { resource } of bundle.entry) {
     if (resource.resourceType !== 'CodeSystem' || resource.id !== 'nvc-gtin') {
@@ -85,8 +110,36 @@ function buildProductIndexes(bundle, tradenames, lots) {
     productsByDin,
     productsByName,
     lotsByNumber,
+    lotsByMappingKey,
     gtinsByCode
   };
+}
+
+function nvcPresentationName(concept, code, brand) {
+  const clinical = concept.designation?.find(
+    ({ language, use }) =>
+      language === 'en' && use?.code === '900000000000013009'
+  )?.value;
+  if (!clinical) return brand;
+  const name = clinical.replace(/^\[[^\]]+\]\s*/, '');
+  if (['6901000087101', '6911000087104', '6951000087100'].includes(code)) {
+    return brand + ' (adult)';
+  }
+  if (
+    [
+      '6891000087102',
+      '6921000087107',
+      '6931000087109',
+      '6941000087103',
+      '51481000087102',
+      '60671000087102',
+      '58291000087105',
+      '58301000087109'
+    ].includes(code)
+  ) {
+    return name;
+  }
+  return brand;
 }
 
 function readNvcDinAssociations(concept) {

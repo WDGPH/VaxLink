@@ -58,7 +58,7 @@ function buildNVCIndexes(bundle) {
     }
   }
 
-  const lotAgentMappingByLot = buildLotAgentMappingIndex(bundle);
+  const mapping = buildLotAgentMappingIndex(bundle);
 
   const lotResource = bundle.entry.find(
     ({ resource }) =>
@@ -85,7 +85,9 @@ function buildNVCIndexes(bundle) {
     lotByLotNumber,
     lotByCode,
     lotByCodePrefix,
-    lotAgentMappingByLot
+    lotAgentMappingByLot: mapping.legacy,
+    lotMappingsByCode: mapping.byCode,
+    lotMappingsByNumber: mapping.byNumber
   };
 }
 
@@ -216,7 +218,7 @@ function parseLotAgentMappingConcept(concept) {
       mapped.dose_unit = value;
     else if (key.includes('dose')) mapped.dose_value = value;
     else if (key === 'din' || key.includes('drugidentificationnumber'))
-      mapped.din = value;
+      mapped.din = prop.valueCoding?.code || value;
   }
 
   if (!lotKeys.length) {
@@ -227,7 +229,9 @@ function parseLotAgentMappingConcept(concept) {
 }
 
 function buildLotAgentMappingIndex(bundle) {
-  const index = {};
+  const index = Object.create(null);
+  const byCode = Object.create(null);
+  const byNumber = Object.create(null);
   for (const { resource } of bundle.entry) {
     if (
       resource?.resourceType !== 'CodeSystem' &&
@@ -248,7 +252,9 @@ function buildLotAgentMappingIndex(bundle) {
     for (const concept of concepts) {
       const parsed = parseLotAgentMappingConcept(concept);
       if (!parsed) continue;
+      addNvcIndexValue(byCode, normalizeCodeKey(concept.code), parsed.mapped);
       for (const lotKey of parsed.lotKeys) {
+        addNvcIndexValue(byNumber, lotKey, parsed.mapped);
         if (!index[lotKey]) {
           index[lotKey] = { ...parsed.mapped };
           continue;
@@ -260,7 +266,7 @@ function buildLotAgentMappingIndex(bundle) {
       }
     }
   }
-  return index;
+  return { legacy: index, byCode, byNumber };
 }
 
 function extractLotNumber(concept) {
@@ -296,6 +302,22 @@ function extractLotExpiry(concept) {
   return null;
 }
 
+function extractLotDINs(concept) {
+  return [
+    ...new Set(
+      (concept.property || [])
+        .filter(({ code }) => code === 'drugIdentificationNumber')
+        .flatMap(({ valueCoding, valueString, valueCodeableConcept }) => [
+          valueCoding?.code,
+          valueString,
+          ...(valueCodeableConcept?.coding || []).map(({ code }) => code)
+        ])
+        .map(exactNvcDin)
+        .filter(Boolean)
+    )
+  ];
+}
+
 function extractLotManufacturer(concept) {
   // First try extensions (market authorization holder)
   for (const ext of concept.extension || []) {
@@ -329,12 +351,13 @@ function getLotTradenameReferences(concept) {
       continue;
     }
     const cc = ext.valueCodeableConcept || null;
-    const coding = cc?.coding?.[0] || null;
-    refs.push({
-      code: coding?.code || '',
-      display: coding?.display || cc?.text || '',
-      raw: cc?.text || ''
-    });
+    for (const coding of cc?.coding?.length ? cc.coding : [null]) {
+      refs.push({
+        code: coding?.code || '',
+        display: coding?.display || cc?.text || '',
+        raw: cc?.text || ''
+      });
+    }
   }
 
   for (const prop of concept.property || []) {
@@ -346,13 +369,14 @@ function getLotTradenameReferences(concept) {
     ) {
       continue;
     }
-    const coding =
-      prop.valueCoding || prop.valueCodeableConcept?.coding?.[0] || null;
-    refs.push({
-      code: coding?.code || '',
-      display: coding?.display || prop.valueCodeableConcept?.text || '',
-      raw: prop.valueString || ''
-    });
+    const codings = prop.valueCodeableConcept?.coding;
+    for (const coding of codings?.length ? codings : [prop.valueCoding]) {
+      refs.push({
+        code: coding?.code || '',
+        display: coding?.display || prop.valueCodeableConcept?.text || '',
+        raw: prop.valueString || ''
+      });
+    }
   }
 
   const seen = new Set();
@@ -362,7 +386,7 @@ function getLotTradenameReferences(concept) {
       normalizeNameKey(ref.display),
       normalizeNameKey(ref.raw)
     ].join('|');
-    if (!key || seen.has(key)) return false;
+    if (key === '||' || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
