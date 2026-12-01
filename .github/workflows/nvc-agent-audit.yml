@@ -1,0 +1,103 @@
+name: NVC Agent coverage
+
+on:
+  push:
+    branches: [alpha]
+    paths: &audit-paths
+      - 'apps/extension/panorama-agent-rules.js'
+      - 'apps/extension/chart/vaccine-selection.js'
+      - 'apps/extension/shared/panorama-agent-mapping.js'
+      - 'apps/extension/shared/expiry-date.js'
+      - 'apps/extension/shared/scan-data.js'
+      - 'apps/extension/worker/catalogue/**'
+      - 'apps/extension-tests/nvc-agent-audit.test.js'
+      - 'scripts/*nvc-agent-audit.js'
+      - 'scripts/fetch-nvc.sh'
+      - '.github/workflows/nvc-agent-audit.yml'
+  pull_request:
+    paths: *audit-paths
+  schedule:
+    - cron: '23 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: node --test apps/extension-tests/nvc-agent-audit.test.js
+
+  publish:
+    if: >-
+      github.repository == 'WDGPH/VaxLink' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/alpha') ||
+      (github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/alpha' || github.ref == 'refs/heads/main')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    concurrency:
+      group: nvc-agent-audit-alpha
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/heads/alpha
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Restore latest trusted audit checkpoint
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/actions"
+          workflow=$(gh api "$endpoint/runs/$GITHUB_RUN_ID" --jq '.workflow_id')
+          # An earlier attempt's artifact can still be current while its run is being retried.
+          artifacts=$(gh api --paginate "$endpoint/artifacts?per_page=100" |
+            jq -sr '[.[].artifacts[] | select((.expired | not) and (.name | test("^nvc-agent-audit-alpha-[0-9]+$"))) |
+              select(.workflow_run.head_branch == "alpha" or .workflow_run.head_branch == "main")] |
+              sort_by(.created_at, .id) | reverse | .[] | [.name, .workflow_run.id] | @tsv')
+          while IFS=$'\t' read -r artifact previous; do
+            [[ -n "$previous" ]] || break
+            trusted=$(gh api "$endpoint/runs/$previous" --jq "
+              select(.workflow_id == $workflow and .head_repository.id == .repository.id) |
+              select((.event == \"push\" and .head_branch == \"alpha\") or
+                (.event == \"schedule\" and .head_branch == \"main\") or
+                (.event == \"workflow_dispatch\" and (.head_branch == \"alpha\" or .head_branch == \"main\"))) | .id")
+            [[ -n "$trusted" ]] || continue
+            gh run download "$trusted" --name "$artifact" --dir "$RUNNER_TEMP/previous-nvc-audit"
+            test -s "$RUNNER_TEMP/previous-nvc-audit/catalogue.json"
+            break
+          done <<< "$artifacts"
+
+      - name: Download official NVC bundle
+        run: ./scripts/fetch-nvc.sh "$RUNNER_TEMP/nvc.json"
+
+      - name: Audit and publish changed findings
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          VAXLINK_AUDIT_COMMIT="$(git rev-parse HEAD)" node scripts/publish-nvc-agent-audit.js \
+            "$RUNNER_TEMP/nvc.json" "$RUNNER_TEMP/previous-nvc-audit/catalogue.json" "$RUNNER_TEMP/catalogue.json"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: nvc-agent-audit-alpha-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/catalogue.json
+          if-no-files-found: error

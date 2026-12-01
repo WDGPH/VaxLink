@@ -92,6 +92,43 @@ and `docs:` remain valid without forcing a release. See the
 - Let `scripts/package-extension.sh` set the extension name for each channel. Release-please manages versions separately on `alpha` and `main`; do not change them by hand.
 - Run `npm test` for extension changes. Run the strict build below for documentation changes.
 
+## NVC Agent coverage
+
+Use a local NVC bundle to check the extension's Agent mapping offline. Pass a UTC
+date to reproduce the expiry counts. Omit it to use today's UTC date.
+
+```bash
+./scripts/fetch-nvc.sh tmp/nvc.json
+node scripts/nvc-agent-audit.js tmp/nvc.json 2026-12-01
+node scripts/nvc-agent-audit.js tmp/nvc.json 2026-12-01 --json
+```
+
+The audit checks each indexed tradename presentation and resolves each distinct
+indexed lot with the extension's resolver. The authoritative Tradename ValueSet
+supplies concept status. Active gaps can include products with no lots or only
+expired lots. The report shows inactive gaps and known uncertainties, such as
+duplicate lots, separately. Missing statuses, unreadable identities and invalid
+catalogues prevent issue updates. Verify picklist availability in Panorama.
+
+The correction review compares the resolved product, formulation and Agent
+with one GTIN or lot correction disabled at a time. It uses either the GTIN
+or the lot as input. The report flags absent records and results that cannot
+be assessed. Review supported catalogue caches before removing a correction.
+
+Relevant pull requests run offline fixtures. Relevant pushes to `alpha` run the
+live audit and can publish one workflow-owned issue for `alpha`. Changed active
+gaps update the issue and can reopen it. The issue tracks affected active
+presentations. The run summary carries the current lot and expiry counts. A
+complete audit with no active gaps updates an open report once and leaves
+closure to a maintainer. Runs serialize through publication, check the current
+`alpha` commit, and compare catalogue freshness with the latest retained
+trusted checkpoint and the issue record. Run summaries show the catalogue and
+commit evaluated.
+
+Scheduled runs start when the workflow reaches the default branch (`main`).
+Manual dispatch also depends on registration there. Both evaluate the current
+`alpha` branch.
+
 ## Documentation
 
 This repository owns the Markdown, navigation, Markdown extensions and locked
