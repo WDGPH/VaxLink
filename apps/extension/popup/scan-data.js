@@ -38,8 +38,11 @@ async function lookupVaccineInfo(lot, gtin, waitForDownload) {
   return sendRuntimeMessage(message);
 }
 
-async function enrichParsedData(baseData, mode) {
-  const startedAt = Date.now();
+async function enrichParsedData(
+  baseData,
+  mode,
+  { startedAt = Date.now() } = {}
+) {
   const merged = { ...baseData, barcode_expiry: baseData.expiry || '' };
   if (!baseData.lot && baseData.gtin) merged.barcode_lot_missing = true;
   let vaccineInfo = null;

@@ -136,12 +136,16 @@ export class ScanQueueManager {
       ?.focus({ preventScroll: true });
   }
 
-  async add(record, { confirmExpired } = {}) {
-    await this.mutateRows('add', { records: [record], confirmExpired });
+  async add(record, { confirmExpired, startedAt } = {}) {
+    await this.mutateRows('add', {
+      records: [record],
+      confirmExpired,
+      startedAt
+    });
   }
 
-  async addMany(records) {
-    await this.mutateRows('add', { records });
+  async addMany(records, startedAt) {
+    await this.mutateRows('add', { records, startedAt });
   }
 
   async clear() {

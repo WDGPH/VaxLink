@@ -24,3 +24,29 @@ test('only a confirmed popup request can clear activity, after reserved doses ar
   assert.match(response.error, /reserved dose/);
   assert.deepEqual(worker.storageData.get(tray), rows);
 });
+
+test('a manual entry from another popup cannot restore a tray after clear', async () => {
+  const worker = createBackgroundHarness(makeTestNvcBundle());
+  const storageKey = 'inventory_scan_batch_v1';
+  const startedAt = Date.now();
+  const clear = await worker.sendMessage(
+    { action: 'clearLocalActivity', confirmed: true },
+    popupSender
+  );
+  assert.equal(clear.success, true);
+  const append = (startedAt) =>
+    worker.sendMessage(
+      {
+        action: 'mutateQueue',
+        storageKey,
+        operation: 'add',
+        payload: { startedAt, records: [{ id: 'sample', lot: 'TRAIN-A' }] }
+      },
+      popupSender
+    );
+  assert.equal((await append(startedAt)).success, false);
+  assert.equal(worker.storageData.has(storageKey), false);
+  const cutoff = worker.storageData.get('vaxlink_analytics_v1').resetAt;
+  assert.equal((await append(cutoff + 1)).success, true);
+  assert.equal(worker.storageData.get(storageKey)[0].lot, 'TRAIN-A');
+});

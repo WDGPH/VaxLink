@@ -104,7 +104,7 @@ export function bindTrayEntry(
       // Hiding the entry cannot cancel a save that has already started.
       toggle.disabled = cancel.disabled = true;
       try {
-        const result = await save(draft, clearSaveFailure);
+        const result = await save(draft, clearSaveFailure, Date.now());
         if (!result || input.value !== draft) return;
         input.value = result.pendingDraft;
         if (currentMode() !== mode) return;
@@ -138,7 +138,7 @@ export function bindTrayEntry(
     toggle.disabled = false;
   }
 
-  async function saveMultipleScan(draft, clearSaveFailure) {
+  async function saveMultipleScan(draft, clearSaveFailure, startedAt) {
     const rawBarcode = draft.trim();
     const baseData = parseImmunizationInput(
       rawBarcode,
@@ -149,7 +149,9 @@ export function bindTrayEntry(
     if (!baseData.scanned_at) {
       baseData.scanned_at = new Date().toISOString();
     }
-    const enriched = await enrichParsedData(baseData, 'multiple');
+    const enriched = await enrichParsedData(baseData, 'multiple', {
+      startedAt
+    });
     const record = buildQueueRecord(enriched, rawBarcode, {
       chartDose: true
     });
@@ -161,12 +163,16 @@ export function bindTrayEntry(
       ))
     )
       return;
-    await multipleInjectManager.add(record, { confirmExpired: expired });
+    await multipleInjectManager.add(record, {
+      confirmExpired: expired,
+      startedAt
+    });
     clearSaveFailure();
     logAnalyticsEvent('queue_saved', {
       workflow: 'multiple',
       queue: 'multiple',
       source: 'popup_manual_entry',
+      startedAt,
       count: 1,
       queueSizeAfter: multipleInjectManager.count,
       vaccineLabel: globalThis.vaxlinkVaccineLabel(enriched),
@@ -189,7 +195,7 @@ export function bindTrayEntry(
     };
   }
 
-  async function saveInventoryBatch(draft, clearSaveFailure) {
+  async function saveInventoryBatch(draft, clearSaveFailure, startedAt) {
     const lines = draft
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -203,7 +209,9 @@ export function bindTrayEntry(
       const rawBarcode = lines[index];
       try {
         const baseData = parseInputData(rawBarcode);
-        const enriched = await enrichParsedData(baseData, 'inventory');
+        const enriched = await enrichParsedData(baseData, 'inventory', {
+          startedAt
+        });
         records.push(buildQueueRecord(enriched, rawBarcode));
         lastRecord = enriched;
       } catch (error) {
@@ -214,12 +222,13 @@ export function bindTrayEntry(
 
     const addedCount = records.length;
     if (records.length) {
-      await inventoryManager.addMany(records);
+      await inventoryManager.addMany(records, startedAt);
       if (!errors.length) clearSaveFailure();
       logAnalyticsEvent('queue_saved', {
         workflow: 'inventory',
         queue: 'inventory',
         source: 'popup_manual_batch',
+        startedAt,
         count: addedCount,
         queueSizeAfter: inventoryManager.count,
         vaccineLabel: globalThis.vaxlinkVaccineLabel(lastRecord),
@@ -239,6 +248,7 @@ export function bindTrayEntry(
         {
           workflow: 'inventory',
           source: 'popup_batch',
+          startedAt,
           count: errors.length
         }
       );

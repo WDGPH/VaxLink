@@ -104,6 +104,15 @@ function mutateQueue(
 
     let record = null;
     if (operation === 'add') {
+      // Another popup may have cleared the trays while this entry was looking
+      // up its first barcode or waiting for staff to confirm an expired lot.
+      if (popup && payload.startedAt !== undefined) {
+        if (!Number.isFinite(payload.startedAt))
+          throw new Error('Invalid tray entry time.');
+        const activity = await analyticsStore.load();
+        if (scannerActivityReset || payload.startedAt <= activity?.resetAt)
+          throw new Error('Local data was cleared. Enter the barcodes again.');
+      }
       const records =
         storageKey === MULTIPLE_INJECT_QUEUE_KEY
           ? payload.records.map((row) => {

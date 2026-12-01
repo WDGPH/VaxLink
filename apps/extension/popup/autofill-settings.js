@@ -5,6 +5,7 @@ const {
   AUTO_RESOLVE_FUNDING_KEY,
   AUTOFILL_PREFERENCES,
   AUTOFILL_STORAGE_KEYS,
+  HUD_POSITION_KEY,
   readAutofillPreferences
 } = globalThis.VaxLinkWorkflow;
 const toggleIds = {
@@ -38,6 +39,19 @@ async function setAutofillSetting(key, enabled) {
 }
 
 function bindAutofillSettings() {
+  const resetHud = document.getElementById('resetHudPositionBtn');
+  resetHud?.addEventListener('click', async () => {
+    const status = document.getElementById('resetHudPositionStatus');
+    try {
+      await globalThis.withVaxLinkStorage(() =>
+        chrome.storage.local.remove(HUD_POSITION_KEY)
+      );
+      status.textContent = 'HUD position reset.';
+    } catch {
+      status.textContent = 'Could not reset the HUD position. Try again.';
+    }
+  });
+
   for (const [name, id] of Object.entries(toggleIds)) {
     const field = document.getElementById(id);
     const [key] = AUTOFILL_PREFERENCES[name];
