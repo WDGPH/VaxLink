@@ -5,14 +5,16 @@ const analyticsStore = createEventStore(ANALYTICS_STORAGE_KEY, {
   set: setStorage
 });
 
+function analyticsDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? new Date() : date;
+}
+
 function analyticsDayKey(value = Date.now()) {
   // Bucket by LOCAL calendar day: clinics run evenings, and UTC bucketing
   // splits a single Ontario clinic day at 8pm EDT (and mis-scopes the
   // "today" export filter, which uses this same key).
-  let d = new Date(value);
-  if (Number.isNaN(d.getTime())) {
-    d = new Date();
-  }
+  const d = analyticsDate(value);
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${mm}-${dd}`;
@@ -289,7 +291,7 @@ function applyAnalyticsEvent(day, event) {
 }
 
 function makeAnalyticsEvent(eventType, payload = {}) {
-  const ts = payload.ts || new Date().toISOString();
+  const ts = analyticsDate(payload.ts || Date.now()).toISOString();
   return {
     ts,
     day: analyticsDayKey(ts),
@@ -330,6 +332,10 @@ async function logAnalyticsEvent(eventType, payload = {}) {
   return accessAnalyticsStore((store) => {
     const day = ensureAnalyticsDay(store, event.day);
     applyAnalyticsEvent(day, event);
-    store.lastEventAt = event.ts;
+    // A chart can deliver an older observation after the popup records a newer one.
+    const lastEventTime = new Date(store.lastEventAt ?? NaN).getTime();
+    if (Number.isNaN(lastEventTime) || Date.parse(event.ts) > lastEventTime) {
+      store.lastEventAt = event.ts;
+    }
   });
 }

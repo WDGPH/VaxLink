@@ -56,6 +56,30 @@ test('a malformed ts falls back to today instead of throwing', async () => {
     true,
     'invalid ts must not crash the analytics writer'
   );
+  assert.ok(
+    Number.isFinite(
+      Date.parse(harness.storageData.get(ANALYTICS_KEY).lastEventAt)
+    )
+  );
+});
+
+test('a late observation counts on its own clinic day and preserves the latest activity time', async () => {
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    storage: { [ANALYTICS_KEY]: { lastEventAt: 'not-a-date' } }
+  });
+  const latest = '2026-06-12T04:00:01.000Z';
+  for (const ts of [latest, '2026-06-12T03:59:59.000Z']) {
+    const result = await harness.sendMessage({
+      action: 'logAnalyticsEvent',
+      eventType: 'scan_captured',
+      payload: { ts }
+    });
+    assert.equal(result.success, true);
+  }
+  const { data } = await harness.sendMessage({ action: 'getAnalyticsExport' });
+  assert.equal(data.days['2026-06-11'].workflows.single.liveScans, 1);
+  assert.equal(data.days['2026-06-12'].workflows.single.liveScans, 1);
+  assert.equal(data.lastEventAt, latest);
 });
 
 test('simultaneous first use and export share the saved Activity identity', async () => {
