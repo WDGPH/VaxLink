@@ -136,9 +136,9 @@ Settings and Local Activity controls. Each view uses the top bar for its title
 and a close button that returns to the workflow.
 Settings includes Scanner, Autofill, National Vaccine Catalogue, and Troubleshooting.
 
-**Create barcode stickers** opens `stickers/index.html` from Inventory Tray
-actions. The editor searches the active catalogue by product name, DIN, GTIN or
-lot. Compare the offered GTIN with the source package. When several GTINs fit a
+**Create barcode stickers** beside the Inventory Tray heading opens
+`stickers/index.html`. The editor searches the active catalogue by product name,
+DIN, GTIN or lot. Compare the offered GTIN with the source package. When several GTINs fit a
 product, choose the one on the package. The editor shows NVC package information
 where available and labels reviewed local corrections separately. You can also
 enter package details manually.

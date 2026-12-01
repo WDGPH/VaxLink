@@ -36,8 +36,9 @@ test('Inventory saves a product-only sticker and opens the editor for matching p
     async () => (await menu.isVisible()) || (await bypass.isVisible())
   );
   if (await bypass.isVisible()) await bypass.click();
-  await menu.click();
-  const link = page.getByRole('link', { name: 'Create barcode stickers' });
+  const link = page.locator('#inventoryModeSection').getByRole('link', {
+    name: 'Create barcode stickers'
+  });
   const opened = context.waitForEvent('page');
   await link.click();
   const editor = await opened;

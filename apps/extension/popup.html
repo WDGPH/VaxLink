@@ -620,6 +620,18 @@
         font-variant-numeric: tabular-nums;
       }
 
+      .sticker-link {
+        margin-left: auto;
+        padding: 6px 0;
+        color: var(--tray-accent);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .sticker-link + .tray-menu {
+        margin-left: 0;
+      }
+
       .tray-menu {
         position: relative;
         margin-left: auto;
@@ -1551,6 +1563,13 @@
                     aria-label="Saved inventory scans"
                     >0</span
                   >
+                  <a
+                    class="sticker-link"
+                    href="stickers/index.html"
+                    target="_blank"
+                    rel="noopener"
+                    >Create barcode stickers</a
+                  >
                   <details id="inventoryTrayMenu" class="tray-menu">
                     <summary
                       aria-label="Inventory Tray actions"
@@ -1571,12 +1590,6 @@
                       <button id="moveToImmunizationBtn" type="button" disabled>
                         Move selected to Immunization
                       </button>
-                      <a
-                        href="stickers/index.html"
-                        target="_blank"
-                        rel="noopener"
-                        >Create barcode stickers</a
-                      >
                       <button id="exportCsvBtn" type="button" disabled>
                         Export CSV
                       </button>
