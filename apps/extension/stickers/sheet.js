@@ -25,6 +25,16 @@ export const layouts = {
     pitch: 144,
     columns: 4,
     count: 32
+  },
+  'S-15183': {
+    width: 126,
+    height: 36,
+    left: 19.5,
+    top: 37.5,
+    pitch: 147.75,
+    columns: 4,
+    count: 80,
+    flag: true
   }
 };
 
@@ -44,7 +54,7 @@ export function sheetPositions(layout, first, quantity) {
     if (!pages.length || !slot) pages.push([]);
     pages.at(-1).push({
       x: layout.left + (slot % layout.columns) * layout.pitch,
-      y: 36 + Math.floor(slot / layout.columns) * layout.height
+      y: (layout.top ?? 36) + Math.floor(slot / layout.columns) * layout.height
     });
   }
   return pages;
@@ -112,26 +122,30 @@ export function drawSticker(data, layout, showLot) {
   ctx.fillStyle = 'white';
   ctx.fillRect(0, 0, layout.width, layout.height);
   ctx.fillStyle = 'black';
+  // Put the symbol near the free tip. The middle can wrap around the barrel.
+  const moduleSize = layout.flag ? 1 : 1.25;
+  const symbolTop = (layout.height - 26 * moduleSize) / 2;
   dataMatrix(data.payload).forEach((row, y) =>
     row.forEach((dark, x) => {
       if (dark)
         ctx.fillRect(
-          8 + x * 1.25,
-          (layout.height - 32.5) / 2 + y * 1.25,
-          1.25,
-          1.25
+          (layout.flag ? 2 : 8) + x * moduleSize,
+          symbolTop + y * moduleSize,
+          moduleSize,
+          moduleSize
         );
     })
   );
-  const x = 48,
-    width = layout.width - x - 7;
+  const x = layout.flag ? layout.width / 2 + 2 : 48,
+    width = layout.width - x - (layout.flag ? 2 : 7);
   // Wrap the full product name. A strength or presentation can be at the end.
   const details = [];
   if (showLot && data.lot)
     details.push('Lot  ' + data.lot, 'Expiry  ' + data.expiry);
   if (data.gtin) details.push('GTIN  ' + data.gtin);
   let lines, font;
-  for (font = 10; font >= 6; font--) {
+  const detailSpacing = layout.flag ? 7 : 9;
+  for (font = layout.flag ? 8 : 10; font >= 6; font--) {
     ctx.font = 'bold ' + font + 'px Arial';
     lines = [''];
     for (const word of data.name.split(/\s+/)) {
@@ -139,22 +153,27 @@ export function drawSticker(data, layout, showLot) {
       if (lines.at(-1) && ctx.measureText(line).width > width) lines.push(word);
       else lines[lines.length - 1] = line;
     }
-    if (lines.length * (font + 1) + details.length * 9 <= layout.height - 10)
+    if (
+      lines.length * (font + 1) + details.length * detailSpacing <=
+      layout.height - (layout.flag ? 2 : 10)
+    )
       break;
   }
   if (font < 6)
     throw Error('Choose a larger sticker or shorten the product name.');
   let y =
-    (layout.height - (lines.length * (font + 1) + details.length * 9)) / 2 +
+    (layout.height -
+      (lines.length * (font + 1) + details.length * detailSpacing)) /
+      2 +
     font;
   for (const line of lines) {
     ctx.fillText(line, x, y, width);
     y += font + 1;
   }
-  ctx.font = '8px Arial';
+  ctx.font = layout.flag ? '6.5px Arial' : '8px Arial';
   for (const line of details) {
     ctx.fillText(line, x, y, width);
-    y += 9;
+    y += detailSpacing;
   }
   return canvas;
 }
