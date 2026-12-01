@@ -2,14 +2,17 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
-import { openExtensionProfile } from './extension.js';
+import {
+  openExtensionProfile,
+  simulateUnlockedWorkstation
+} from './extension.js';
 
 test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
   const { worker, page } = await openExtensionProfile(t);
+  await simulateUnlockedWorkstation(worker);
   const firstSeenAt = '2026-06-09T15:00:00.000Z';
   const [yesterday, today, tomorrow] = await worker.evaluate(
     async ({ bundle, firstSeenAt }) => {
-      chrome.idle.queryState = (_seconds, reply) => reply('active');
       const dates = [-1, 0, 1].map((offset) => {
         const date = new Date();
         date.setDate(date.getDate() + offset);

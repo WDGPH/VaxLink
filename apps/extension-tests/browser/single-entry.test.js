@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openExtensionProfile, until } from './extension.js';
+import {
+  openExtensionProfile,
+  simulateUnlockedWorkstation,
+  until
+} from './extension.js';
 import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
 import { lotField } from './multiple-chart.js';
 
@@ -102,10 +106,8 @@ async function prepareScanner(worker, lot) {
   const bundle = makeTestNvcBundle(lot);
   bundle.entry[0].resource.compose.include[0].concept[0].display =
     'Fictional measles mumps rubella vaccine';
+  await simulateUnlockedWorkstation(worker);
   await worker.evaluate(async (bundle) => {
-    chrome.idle.queryState = (_seconds, reply) => reply('active');
-    lastScannerIdleState = 'active';
-    await updateScannerLockState('active');
     await chrome.storage.local.set({
       nvc_bundle_override: bundle,
       nvc_bundle_last_check_at: new Date().toISOString()
@@ -256,7 +258,7 @@ for (const kind of ['provider_single', 'non_provider_single'])
           // Only the OS idle signal is simulated. Chrome still checks the active
           // tab and exchanges the original form anchor with the content script.
           chrome.idle.queryState = (_seconds, reply) => reply(state);
-          chrome.idle.onStateChanged.dispatch(state);
+          handleScannerIdleStateChanged(state);
           await scannerLockStateWrites;
           const stored = await chrome.storage.local.get(
             SCANNER_LOCK_SESSION_KEY

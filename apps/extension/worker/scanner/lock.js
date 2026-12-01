@@ -227,64 +227,71 @@ async function observeScannerLockWitness(observation, lockedAt) {
     : outsideGrace;
 }
 
+let pendingScannerLockWitness;
+
+function cancelScannerLockWitness() {
+  pendingScannerLockWitness?.wake?.();
+  pendingScannerLockWitness = null;
+}
+
+function forgetScannerForeground() {
+  scannerForegroundChanges++;
+  void saveScannerResumeWitness(null);
+}
+
+function handleScannerIdleStateChanged(state) {
+  let observation;
+  if (state === 'locked' && lastScannerIdleState !== 'locked') {
+    const lockedAt = Date.now();
+    observation = {
+      until: performance.now() + LOCK_FOCUS_EVENT_WAIT_MS,
+      isCurrent: () => pendingScannerLockWitness === observation
+    };
+    pendingScannerLockWitness = observation;
+    observation.witness = observeScannerLockWitness(
+      observation,
+      lockedAt
+    ).catch(() => ({ result: 'anchor_unavailable' }));
+    forgetScannerForeground();
+    invalidateScannerChartRoute();
+  } else if (state !== 'locked') cancelScannerLockWitness();
+  lastScannerIdleState = normalizeMachineIdleState(state);
+  void updateScannerLockState(state, observation)
+    .catch((error) => {
+      console.warn('Could not update scanner lock state:', error);
+    })
+    .finally(() => {
+      if (pendingScannerLockWitness === observation)
+        pendingScannerLockWitness = null;
+    });
+}
+
 function initializeScannerLockMonitoring() {
-  let pendingLock;
-  const cancelLockWitness = () => {
-    pendingLock?.wake?.();
-    pendingLock = null;
-  };
-  const forgetForeground = () => {
-    scannerForegroundChanges++;
-    void saveScannerResumeWitness(null);
-  };
   chrome.tabs.onActivated?.addListener(() => {
-    cancelLockWitness();
-    forgetForeground();
+    cancelScannerLockWitness();
+    forgetScannerForeground();
     invalidateScannerChartRoute();
   });
   chrome.windows?.onFocusChanged?.addListener((windowId) => {
     // The focus loss caused by locking can arrive on either side of the
     // idle event. A switch to a tab or window cannot supply that evidence.
     if (windowId >= 0) {
-      cancelLockWitness();
-      forgetForeground();
+      cancelScannerLockWitness();
+      forgetScannerForeground();
     } else {
       scannerForegroundChanges++;
       void saveScannerResumeWitness(null, Date.now());
-      if (pendingLock && performance.now() <= pendingLock.until) {
-        pendingLock.lateLoss = true;
-        pendingLock.wake?.();
+      if (
+        pendingScannerLockWitness &&
+        performance.now() <= pendingScannerLockWitness.until
+      ) {
+        pendingScannerLockWitness.lateLoss = true;
+        pendingScannerLockWitness.wake?.();
       }
     }
     invalidateScannerChartRoute();
   });
-  if (chrome.idle?.onStateChanged) {
-    chrome.idle.onStateChanged.addListener((state) => {
-      let observation;
-      if (state === 'locked' && lastScannerIdleState !== 'locked') {
-        const lockedAt = Date.now();
-        observation = {
-          until: performance.now() + LOCK_FOCUS_EVENT_WAIT_MS,
-          isCurrent: () => pendingLock === observation
-        };
-        pendingLock = observation;
-        observation.witness = observeScannerLockWitness(
-          observation,
-          lockedAt
-        ).catch(() => ({ result: 'anchor_unavailable' }));
-        forgetForeground();
-        invalidateScannerChartRoute();
-      } else if (state !== 'locked') cancelLockWitness();
-      lastScannerIdleState = normalizeMachineIdleState(state);
-      void updateScannerLockState(state, observation)
-        .catch((error) => {
-          console.warn('Could not update scanner lock state:', error);
-        })
-        .finally(() => {
-          if (pendingLock === observation) pendingLock = null;
-        });
-    });
-  }
+  chrome.idle?.onStateChanged?.addListener(handleScannerIdleStateChanged);
 }
 
 function synchronizeScannerLockState() {
