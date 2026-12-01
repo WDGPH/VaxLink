@@ -1,5 +1,5 @@
 import { writeOutput, sendRuntimeMessage } from './browser.js';
-import { logAnalyticsEvent } from './activity.js';
+import { recordPopupEvent } from './activity.js';
 import { parseInputData } from '../popup-parser.js';
 import '../shared/scan-data.js';
 
@@ -15,21 +15,18 @@ function showBarcodeHelp(status) {
 }
 
 function parseImmunizationInput(raw, workflow, source) {
-  let status;
+  let result;
   try {
     const parsed = globalThis.VaxLinkGS1Parser.isRetailBarcode(raw)
       ? {}
       : parseInputData(raw);
     if (String(parsed.lot || '').trim()) return parsed;
-    status = 'missing_lot';
+    result = 'missing_lot';
   } catch (_) {
-    status = 'parse_error';
+    result = 'malformed';
   }
-  logAnalyticsEvent(status === 'missing_lot' ? 'barcode_missing_lot' : status, {
-    workflow,
-    source
-  });
-  showBarcodeHelp(status);
+  recordPopupEvent('barcode', { result }, { workflow, source });
+  showBarcodeHelp(result);
   return null;
 }
 
@@ -60,7 +57,7 @@ async function enrichParsedData(baseData, mode) {
       };
     }
   }
-  const { applyScannerLookup, productUseIssue } = globalThis.VaxLinkScanData;
+  const { applyScannerLookup } = globalThis.VaxLinkScanData;
   applyScannerLookup(merged, vaccineInfo);
   const expiryStatus =
     globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(merged);
@@ -72,14 +69,12 @@ async function enrichParsedData(baseData, mode) {
     : merged.nvc_lot_expiry
       ? 'nvc'
       : 'none';
-
-  const event = merged.nvc_lot_matched
-    ? 'lookup_success'
-    : merged.lookup_error || (merged.lot && productUseIssue(merged))
-      ? 'lookup_error'
-      : '';
-  if (event) {
-    logAnalyticsEvent(event, {
+  if (baseData.lot) {
+    const observation = globalThis.VaxLinkActivityEvents.lookupObservation(
+      vaccineInfo,
+      merged
+    );
+    recordPopupEvent('nvc_lookup', observation, {
       workflow: mode,
       source: 'popup_lookup',
       vaccineLabel: merged.tradename || merged.generic_name || '',

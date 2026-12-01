@@ -1,6 +1,9 @@
 const ANALYTICS_STORAGE_KEY = 'vaxlink_analytics_v1';
 const ANALYTICS_TOP_LIMIT = 12;
-let analyticsWriteQueue = Promise.resolve();
+const analyticsStore = createEventStore(ANALYTICS_STORAGE_KEY, {
+  get: getStorage,
+  set: setStorage
+});
 
 function analyticsDayKey(value = Date.now()) {
   // Bucket by LOCAL calendar day: clinics run evenings, and UTC bucketing
@@ -310,20 +313,16 @@ function makeAnalyticsEvent(eventType, payload = {}) {
 }
 
 function accessAnalyticsStore(mutator) {
-  analyticsWriteQueue = analyticsWriteQueue
-    .catch(() => undefined)
-    .then(async () => {
-      const stored = await getStorage([ANALYTICS_STORAGE_KEY]);
-      const existing = stored[ANALYTICS_STORAGE_KEY];
-      const normalized = normalizeAnalyticsStore(existing);
-      const store = mutator?.(normalized) ?? normalized;
-      // First use needs a lasting identity even when Activity opens before a scan.
-      if (mutator || !existing?.deviceId || !existing.firstSeenAt) {
-        await setStorage({ [ANALYTICS_STORAGE_KEY]: store });
-      }
-      return store;
-    });
-  return analyticsWriteQueue;
+  return analyticsStore.run(async () => {
+    const existing = await analyticsStore.load();
+    const normalized = normalizeAnalyticsStore(existing);
+    const store = mutator?.(normalized) ?? normalized;
+    // First use needs a lasting identity even when Activity opens before a scan.
+    if (mutator || !existing?.deviceId || !existing.firstSeenAt) {
+      await analyticsStore.save(store);
+    }
+    return store;
+  });
 }
 
 async function logAnalyticsEvent(eventType, payload = {}) {

@@ -4,6 +4,10 @@ import {
   downloadJsonFile
 } from './browser.js';
 import { escapeHtml } from '../popup-ui.js';
+import '../shared/activity-events.js';
+
+const recordPopupEvent =
+  globalThis.VaxLinkActivityEvents.createRecorder(logAnalyticsEvent);
 
 function logAnalyticsEvent(eventType, payload = {}) {
   void sendRuntimeMessage({ action: 'logAnalyticsEvent', eventType, payload })
@@ -141,5 +145,6 @@ export {
   loadAnalyticsSummary,
   renderAnalyticsSummary,
   exportAnalyticsJson,
+  recordPopupEvent,
   logAnalyticsEvent
 };

@@ -352,8 +352,7 @@ function showFundingChoiceToast(data) {
           <button class="vl-toast-action secondary" type="button" data-vl-funded-choice-dismiss>Not now</button>
         </div>
       </div>`;
-  chartActivity?.record(owner.activity, 'funding_prompt', { reason });
-  logAnalyticsEvent('funding_prompt_shown', { workflow });
+  recordChartEvent('funding_prompt', { reason }, { workflow }, owner.activity);
   let answered = false;
   toastFundingSlot
     .querySelectorAll('[data-vl-funded-choice]')
@@ -385,8 +384,12 @@ function showFundingChoiceToast(data) {
           stopPanoramaFillOwner(data._vaxlinkOwner);
           return;
         }
-        chartActivity?.record(owner.activity, 'funding_choice', { funding });
-        logAnalyticsEvent('funding_choice_made', { workflow });
+        recordChartEvent(
+          'funding_choice',
+          { funding },
+          { workflow },
+          owner.activity
+        );
         const { _fundingChoiceRequired, _lotNeedsReview, ...rest } = data;
         const next = { ...rest, _fundedRadioChoice: funding };
         const result = autoFillPanorama(next);

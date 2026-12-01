@@ -84,7 +84,7 @@ async function prepareScannerQueueRecord(scan, mode, options) {
     }
     status = 'parse_error';
   }
-  const recordLookup = (response, result) =>
+  const recordLookup = (response, result, usage) =>
     recordScannerQueueLookup(
       mode,
       diagnostics.lookup(
@@ -92,14 +92,14 @@ async function prepareScannerQueueRecord(scan, mode, options) {
         response,
         result
       ),
-      invalid
+      invalid,
+      usage
     );
   if (status && !options.fromReview) {
-    recordLookup(null, status === 'missing_lot' ? 'no_lot' : 'not_attempted');
-    void logAnalyticsEvent(
-      status === 'missing_lot' ? 'barcode_missing_lot' : status,
-      { workflow: mode, source: scan.source }
-    ).catch(() => {});
+    recordLookup(null, status === 'missing_lot' ? 'no_lot' : 'not_attempted', {
+      workflow: mode,
+      source: scan.source
+    });
     return { rejection: { status } };
   }
 

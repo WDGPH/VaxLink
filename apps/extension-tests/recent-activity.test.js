@@ -350,6 +350,13 @@ test('Debug records safe fields for unreadable tray scans and looks up held scan
     expiry: '12/31/2099'
   });
   assert.doesNotMatch(JSON.stringify(rows), /PRIVATE|🙂/u);
+  const { data } = await worker.manage('getAnalyticsExport');
+  assert.equal(
+    data.rollup.parsing.error,
+    1,
+    'review does not recount the rejected scan'
+  );
+  assert.doesNotMatch(JSON.stringify(data), /00012345600012|TESTLOT|PRIVATE/);
 });
 
 test('workflow Debug links the kept scan to the saved tray without exporting identifiers', async () => {
@@ -958,6 +965,11 @@ test('Debug storage can fail without delaying capture, and disabling preserves L
       )?.queued,
       true
     );
+    const report = await Promise.race([
+      worker.manage('getAnalyticsExport'),
+      new Promise((resolve) => setImmediate(resolve))
+    ]);
+    assert.equal(report?.data.rollup.workflows.inventory.liveScans, 1);
   } finally {
     waiting.resolve();
   }
@@ -1039,14 +1051,12 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
     [true, 'TRAIN-ON']
   ]) {
     await setDebug(enabled);
-    if (enabled) {
-      for (const [raw, status] of [
-        [malformed, 'parse_error'],
-        [lotless, 'missing_lot']
-      ]) {
-        const rejected = await deliverScannerScanToChart(integration, raw);
-        assert.equal(rejected.status, status);
-      }
+    for (const [raw, status] of [
+      [malformed, 'parse_error'],
+      [lotless, 'missing_lot']
+    ]) {
+      const rejected = await deliverScannerScanToChart(integration, raw);
+      assert.equal(rejected.status, status);
     }
     const result = await deliverScannerScanToChart(
       integration,
@@ -1087,13 +1097,48 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
   assert.match(funding[0].barcode, /TRAIN-ON\x1d21VALID-SERIAL$/);
   await setDebug(false);
   const { data } = await worker.sendMessage({ action: 'getAnalyticsExport' });
+  assert.deepEqual(structuredClone(data.rollup.parsing), {
+    success: 2,
+    error: 2,
+    missingLot: 2
+  });
+  assert.deepEqual(structuredClone(data.rollup.lookup), {
+    success: 0,
+    error: 2
+  });
   assert.equal(data.rollup.funding.prompts, 2);
   assert.equal(data.rollup.autofill.attempts, 2);
   assert.equal(data.rollup.autofill.failure, 0);
   assert.doesNotMatch(
     JSON.stringify(data),
-    /TRAIN-ON|TRAIN-OFF|00123456789012/
+    /TRAIN-ON|TRAIN-OFF|00123456789012|SECRET|VALID-SERIAL/
   );
+});
+
+test('resetting Activity preserves the Debug ticket and a late batch cannot restore counts', async () => {
+  const worker = fixture();
+  const ticket = await worker.open();
+  await worker.captureScannerScan({ rawText: '(01)00012345600012' });
+  const before = await worker.manage('getAnalyticsExport');
+  assert.equal(before.data.rollup.parsing.missingLot, 1);
+  const trace = await worker.manage('exportRecentActivity');
+  assert.ok(trace.rows.some(({ event }) => event === 'barcode'));
+
+  const reset = await worker.manage('resetAnalyticsStore');
+  assert.equal(reset.summary.daysTracked, 0);
+  const prompt = {
+    event: 'funding_prompt',
+    reason: 'both',
+    operation: 1,
+    ms: 0,
+    mode: 'single',
+    stage: 'detail'
+  };
+  assert.equal((await worker.append(ticket, [prompt])).success, true);
+  const after = await worker.manage('exportRecentActivity');
+  assert.equal(after.retained, trace.retained + 1);
+  assert.equal(after.rows.at(-1).event, 'funding_prompt');
+  assert.equal((await worker.manage('getAnalyticsExport')).data.daysTracked, 0);
 });
 
 test('detailed Debug checks retain statuses under the byte cap and reject field values', async () => {

@@ -253,11 +253,14 @@ function recordFundingComparison(data, outcome) {
   )
     return;
   owner.fundingComparisonRecorded = true;
-  chartActivity?.record(owner.activity, 'funding_comparison', { outcome });
-  logAnalyticsEvent('funding_comparison', {
-    workflow: data._vaxlinkQueueContext?.workflow || owner.mode,
-    outcome
-  });
+  recordChartEvent(
+    'funding_comparison',
+    { outcome },
+    {
+      workflow: data._vaxlinkQueueContext?.workflow || owner.mode
+    },
+    owner.activity
+  );
 }
 
 // Compare successive reads on this operation. DOM nodes and option text stay

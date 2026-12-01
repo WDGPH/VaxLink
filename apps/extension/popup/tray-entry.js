@@ -2,7 +2,7 @@ import { buildQueueRecord } from '../popup-inventory.js';
 import { getExpiryStatus, parseInputData } from '../popup-parser.js';
 import { escapeHtml, setButtonBusy } from '../popup-ui.js';
 import { readDialogChoice, writeOutput } from './browser.js';
-import { logAnalyticsEvent } from './activity.js';
+import { logAnalyticsEvent, recordPopupEvent } from './activity.js';
 import { enrichParsedData, parseImmunizationInput } from './scan-data.js';
 export function bindTrayTransfer(button, source, destination) {
   button?.addEventListener('click', async () => {
@@ -225,11 +225,15 @@ export function bindTrayEntry(
       showQueueSaveFailure(
         `Inventory batch: ${errors.length} barcode(s) could not be added. ${errors.join('; ')}`
       );
-      logAnalyticsEvent('parse_error', {
-        workflow: 'inventory',
-        source: 'popup_batch',
-        count: errors.length
-      });
+      recordPopupEvent(
+        'barcode',
+        { result: 'malformed' },
+        {
+          workflow: 'inventory',
+          source: 'popup_batch',
+          count: errors.length
+        }
+      );
     }
 
     // Only failed lines remain, so retrying does not add confirmed rows twice.

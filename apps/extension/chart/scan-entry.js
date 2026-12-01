@@ -34,6 +34,26 @@ function getLocalStorage(keys) {
     });
   });
 }
+
+function recordChartBarcode(trace, result, raw, usage, parsed, error) {
+  const diagnostics = globalThis.VaxLinkBarcodeDebug;
+  const fields = chartActivity?.isCurrent(trace)
+    ? diagnostics.barcode(raw, result, parsed, error)
+    : { result };
+  recordChartEvent('barcode', fields, usage, trace);
+  if (fields.identifiers && result !== 'parsed') {
+    chartActivity.record(
+      trace,
+      'nvc_lookup',
+      diagnostics.lookup(
+        fields.identifiers,
+        null,
+        result === 'missing_lot' ? 'no_lot' : 'not_attempted'
+      )
+    );
+  }
+}
+
 async function handleHandsFreeScan(
   scanValue,
   source,
@@ -93,6 +113,8 @@ async function handleHandsFreeScan(
     };
   }
   const diagnostics = globalThis.VaxLinkBarcodeDebug;
+  const { lookupObservation } = globalThis.VaxLinkActivityEvents;
+  const usage = { workflow, source };
   let parsed;
   try {
     const parser = globalThis.VaxLinkGS1Parser;
@@ -100,22 +122,10 @@ async function handleHandsFreeScan(
       ? {}
       : parser.parseGS1Barcode(trimmed);
   } catch (error) {
-    if (chartActivity?.isCurrent(activity)) {
-      const barcode = diagnostics.barcode(trimmed, 'malformed', null, error);
-      chartActivity.record(activity, 'barcode', barcode);
-      chartActivity.record(
-        activity,
-        'nvc_lookup',
-        diagnostics.lookup(barcode.identifiers, null, 'not_attempted')
-      );
-    }
+    recordChartBarcode(activity, 'malformed', trimmed, usage, null, error);
     console.warn('Hands-free scan ignored (not valid GS1):', error.message);
     if (!scannerResultSound) playAudioCue('error');
     showVaxlinkToast({ _barcodeFeedback: 'parse_error' });
-    logAnalyticsEvent('parse_error', {
-      workflow,
-      source
-    });
     return {
       accepted: true,
       success: false,
@@ -124,19 +134,7 @@ async function handleHandsFreeScan(
     };
   }
   if (!String(parsed.lot || '').trim()) {
-    if (chartActivity?.isCurrent(activity)) {
-      const barcode = diagnostics.barcode(trimmed, 'missing_lot');
-      chartActivity.record(activity, 'barcode', barcode);
-      chartActivity.record(
-        activity,
-        'nvc_lookup',
-        diagnostics.lookup(barcode.identifiers, null, 'no_lot')
-      );
-    }
-    logAnalyticsEvent('barcode_missing_lot', {
-      workflow,
-      source
-    });
+    recordChartBarcode(activity, 'missing_lot', trimmed, usage);
     showVaxlinkToast({ _barcodeFeedback: 'missing_lot' });
     return {
       accepted: true,
@@ -145,17 +143,16 @@ async function handleHandsFreeScan(
       error: 'The barcode has no lot number'
     };
   }
-  if (chartActivity?.isCurrent(activity))
-    chartActivity.record(
-      activity,
-      'barcode',
-      diagnostics.barcode(trimmed, 'parsed', parsed)
-    );
-  logAnalyticsEvent('parse_success', {
-    workflow,
-    source,
-    expiryFlag: VaxLinkExpiryDate.getExpiryStatus(parsed.expiry).flag
-  });
+  recordChartBarcode(
+    activity,
+    'parsed',
+    trimmed,
+    {
+      ...usage,
+      expiryFlag: VaxLinkExpiryDate.getExpiryStatus(parsed.expiry).flag
+    },
+    parsed
+  );
   parsed.scanned_at = parsed.scanned_at || scanCapturedAt;
   parsed.barcode_expiry = parsed.expiry || '';
   parsed._scannerResultSound = scannerResultSound;
@@ -169,35 +166,36 @@ async function handleHandsFreeScan(
         parsed.gtin,
         true
       );
-      if (chartActivity?.isCurrent(activity)) {
-        chartActivity.record(
-          activity,
-          'nvc_lookup',
-          diagnostics.lookup(parsed, lookup)
-        );
-      }
       applyScannerLookup(parsed, lookup);
       if (!parsed.expiry && parsed.nvc_lot_expiry) {
         parsed.expiry =
           toIsoDate(parsed.nvc_lot_expiry) || parsed.nvc_lot_expiry;
         parsed.expiry_source = 'nvc';
       }
-      const matched = parsed.nvc_lot_matched === true;
-      const unusable = !!parsed.lookup_error || !!productUseIssue(parsed);
       if (
-        unusable &&
+        (parsed.lookup_error || productUseIssue(parsed)) &&
         !scannerResultSound &&
         !VaxLinkExpiryDate.isExpiredVaccine(parsed)
       )
         playAudioCue('error');
-      if (matched || unusable)
-        logAnalyticsEvent(matched ? 'lookup_success' : 'lookup_error', {
-          workflow,
-          source,
+      const observation = lookupObservation(lookup, parsed);
+      const fields = chartActivity?.isCurrent(activity)
+        ? {
+            ...diagnostics.lookup(parsed, lookup, observation.result),
+            ...observation
+          }
+        : observation;
+      recordChartEvent(
+        'nvc_lookup',
+        fields,
+        {
+          ...usage,
           vaccineLabel: parsed.tradename || parsed.generic_name || '',
           manufacturer: parsed.manufacturer || '',
           expiryFlag: VaxLinkExpiryDate.getVaccineExpiryStatus(parsed).flag
-        });
+        },
+        activity
+      );
     } else if (chartActivity?.isCurrent(activity))
       chartActivity.record(
         activity,
@@ -205,16 +203,15 @@ async function handleHandsFreeScan(
         diagnostics.lookup(parsed, null, 'skipped_expired')
       );
   } catch (error) {
-    chartActivity?.record(
-      activity,
-      'nvc_lookup',
-      diagnostics.lookup(parsed, null)
-    );
+    const observation = lookupObservation(null, null);
+    const fields = chartActivity?.isCurrent(activity)
+      ? {
+          ...diagnostics.lookup(parsed, null, observation.result),
+          ...observation
+        }
+      : observation;
+    recordChartEvent('nvc_lookup', fields, usage, activity);
     console.warn('Hands-free lookup error:', error);
-    logAnalyticsEvent('lookup_error', {
-      workflow,
-      source
-    });
   }
 
   const catalogueMiss =

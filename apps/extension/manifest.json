@@ -47,6 +47,7 @@
         "shared/scan-data.js",
         "shared/tray-doses.js",
         "shared/workflow.js",
+        "shared/activity-events.js",
         "shared/vaccine-label.js",
         "shared/nvc-lot-report.js",
         "debug/detail-fields.js",

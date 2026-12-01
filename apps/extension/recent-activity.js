@@ -47,6 +47,7 @@
   }
 
   function createRecorder(
+    store,
     getLocal,
     setLocal,
     getSettingsAtExport = async () => null,
@@ -54,7 +55,6 @@
       enqueueExport(async () => null)
   ) {
     const session = chrome.storage.session;
-    let queue = Promise.resolve();
     let trayCapture = null;
     const empty = () => ({
       token: crypto.randomUUID(),
@@ -64,21 +64,12 @@
     });
     const enabled = async () =>
       debugEnabled((await getLocal([preferenceKey]))[preferenceKey]) === true;
-    const load = async () => (await session.get(sessionKey))[sessionKey];
-    const save = (state) => session.set({ [sessionKey]: state });
+    const { load, save, run: serialize } = store;
     const summary = (isEnabled, state) => ({
       enabled: isEnabled,
       retained: state?.rows.length ?? 0,
       overwritten: state?.overwritten ?? 0
     });
-
-    // Sharing one writer with clear and disable prevents an in-flight append
-    // from restoring rows after either command completes.
-    function serialize(work) {
-      const result = queue.then(work);
-      queue = result.catch(() => {});
-      return result;
-    }
 
     function afterTrayCapture(work) {
       // Preserve request order across export, preference changes and chart

@@ -17,6 +17,10 @@ let panoramaSettingsInitialized = false;
 const chartActivity = isHandsFreeSupportedPage()
   ? globalThis.VaxLinkRecentActivity.createChartRecorder()
   : null;
+const recordChartEvent = globalThis.VaxLinkActivityEvents.createRecorder(
+  (metric, usage) => logAnalyticsEvent(metric, usage),
+  (event, fields, trace) => chartActivity?.record(trace, event, fields)
+);
 
 const {
   WORKFLOW_MODE_KEY,

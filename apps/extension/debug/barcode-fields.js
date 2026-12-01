@@ -104,33 +104,11 @@
     };
   }
 
-  function lookupResult(lookup) {
-    if (lookup?.nvc_lot_status === 'conflict') return 'conflict';
-    if (
-      lookup?.nvc_lot_status === 'ambiguous' ||
-      lookup?.nvc_product_status === 'ambiguous'
-    )
-      return 'ambiguous';
-    if (
-      lookup?.nvc_lot_status === 'missing' &&
-      lookup?.nvc_product_status === 'resolved'
-    )
-      return 'product_only';
-    if (lookup?.nvc_product_status === 'unidentified' && !lookup.error)
-      return lookup.nvc_lot_status === 'missing' ? 'not_found' : 'incomplete';
-    if (lookup?.nvc_product_status === 'unavailable' && !lookup.error)
-      return 'unavailable';
-    if (lookup && !lookup.error) return 'found';
-    if (
-      ['not_found', 'incomplete', 'initializing', 'invalid'].includes(
-        lookup?.errorCategory
-      )
-    )
-      return lookup.errorCategory;
-    return 'unavailable';
-  }
-
-  function lookup(parsed, response, result = lookupResult(response)) {
+  function lookup(
+    parsed,
+    response,
+    result = globalThis.VaxLinkActivityEvents.lookupResult(response)
+  ) {
     const version = response?.catalogueVersion;
     return {
       result,

@@ -188,6 +188,15 @@ activity and starts downloads. The background worker saves the daily totals and
 prepares the summaries and JSON export. The totals describe extension activity,
 and staff verify and save clinical records in Panorama.
 
+`shared/activity-events.js` translates barcode, catalogue lookup, funding and
+locked-batch resume observations into usage counts when the workflow tracks them.
+It submits the count as soon as the event occurs. Debug can then record details
+from the same observation, including product identifiers where its schema permits.
+`worker/event-store.js` orders reads and writes separately for each history.
+Local Activity uses persistent local storage for daily totals. Debug uses session
+storage for detailed rows. Resetting Local Activity leaves an active Debug session
+and its pending rows intact.
+
 Troubleshooting keeps a separate session history. Packaged
 Alpha starts with Debug on. Production and development start with Debug off.
 A saved preference overrides the starting value. Staff can download the

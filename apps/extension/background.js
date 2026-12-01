@@ -5,6 +5,7 @@ importScripts(
   'shared/scan-data.js',
   'shared/panorama-page.js',
   'shared/workflow.js',
+  'shared/activity-events.js',
   'shared/vaccine-label.js',
   'shared/nvc-lot-report.js',
   'shared/tray-doses.js',
@@ -18,6 +19,7 @@ importScripts(
 
 importScripts(
   'worker/browser.js',
+  'worker/event-store.js',
   'worker/catalogue/validate.js',
   'worker/catalogue/vaccine-fields.js',
   'worker/catalogue/product-indexes.js',
