@@ -143,10 +143,7 @@ function mutateQueue(
         rows.findLastIndex((row) => row?.id === payload.id) !== index
       )
         throw new Error('The scan changed. Check the tray and try again.');
-      if (
-        current?.lookup_error_category !== 'not_found' ||
-        current.catalogue_notice_dismissed === true
-      )
+      if (!globalThis.VaxLinkNvcLotReport.showCatalogueMiss(current))
         return { rows, record, consumed: null };
       record = { ...current, catalogue_notice_dismissed: true };
       rows = rows.map((row) => (row === current ? record : row));

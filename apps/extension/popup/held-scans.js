@@ -22,7 +22,9 @@ async function renderHeldScannerScans() {
     host.hidden = !result.scans.length;
     const hasCatalogueMiss = result.scans.some(
       (scan) =>
-        Object.hasOwn(scan, 'missing_catalogue_version') &&
+        (scan.vaccine?.nvc_lot_status
+          ? scan.vaccine.nvc_lot_status === 'missing'
+          : Object.hasOwn(scan, 'missing_catalogue_version')) &&
         scan.catalogue_notice_dismissed !== true
     );
     document.getElementById('heldScannerScanCount').textContent =
@@ -60,6 +62,7 @@ async function renderHeldScannerScans() {
       const reason =
         {
           unknown_agent: 'Agent unknown',
+          product_review: 'Verify the vaccine and lot on the package',
           stale_chart: 'Chart needs refresh',
           inactive_chart: 'Chart unavailable',
           lock_unavailable: 'Lock check unavailable',
@@ -71,7 +74,13 @@ async function renderHeldScannerScans() {
           checking_chart: 'Awaiting verification'
         }[scan.reviewState] ||
         (scan.lock_session_id ? 'Captured while locked' : '');
-      label.append(title, [time, reason].filter(Boolean).join(' · '));
+      const issue =
+        scan.vaccine &&
+        globalThis.VaxLinkScanData.productUseIssue({
+          ...scan.vaccine,
+          lot: parsed?.lot
+        });
+      label.append(title, [time, issue || reason].filter(Boolean).join(' · '));
 
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
@@ -150,7 +159,7 @@ function appendHeldCatalogueNotice(row, scan, parsed) {
   const notice = document.createElement('div');
   notice.className = 'inventory-lot-report';
   const title = document.createElement('span');
-  title.textContent = 'Lot missing from the National Vaccine Catalogue';
+  title.textContent = report.catalogueMissLabel(data);
   notice.append(title);
   const draft = report.makeDraft(data);
   if (draft) {

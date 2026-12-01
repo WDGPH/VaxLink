@@ -11,6 +11,8 @@ function recordPopupTrayUse(result) {
 async function useTrayDose(record, mode) {
   if (trayUseInFlight || mode !== 'immunization') return;
   if (globalThis.VaxLinkExpiryDate.blocksChartUse(record)) return;
+  const issue = globalThis.VaxLinkScanData.productUseIssue(record);
+  if (issue) return writeOutput(escapeHtml(issue), 'error');
   trayUseInFlight = true;
   let outcome = 'blocked';
   recordPopupTrayUse('selected');

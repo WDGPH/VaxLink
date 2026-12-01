@@ -3,32 +3,53 @@
   const cc = 'innovation@wdgpublichealth.ca';
   const project = 'https://github.com/WDGPH/VaxLink';
 
+  function isCatalogueMiss(data) {
+    return data?.nvc_lot_status
+      ? data.nvc_lot_status === 'missing' && !!data.lot
+      : data?.lookup_error_category === 'not_found';
+  }
+
   function showCatalogueMiss(data) {
-    return (
-      data?.lookup_error_category === 'not_found' &&
-      data.catalogue_notice_dismissed !== true
-    );
+    return isCatalogueMiss(data) && data.catalogue_notice_dismissed !== true;
+  }
+
+  function catalogueMissLabel(data) {
+    return data?.nvc_product_status === 'resolved'
+      ? 'Product identified. Lot missing from the National Vaccine Catalogue.'
+      : 'Lot missing from the National Vaccine Catalogue';
   }
 
   function heldCatalogueMiss(scan, barcode) {
-    if (!barcode?.lot || !Object.hasOwn(scan, 'missing_catalogue_version'))
+    if (!barcode?.lot) return null;
+    const snapshot = scan.vaccine;
+    if (
+      !snapshot?.nvc_lot_status &&
+      !Object.hasOwn(scan, 'missing_catalogue_version')
+    )
       return null;
     return {
+      ...snapshot,
       lot: barcode.lot,
       gtin: barcode.gtin,
       barcode_expiry: barcode.expiry,
-      lookup_error_category: 'not_found',
-      nvc_catalogue_version: scan.missing_catalogue_version,
+      lookup_error_category: snapshot?.nvc_lot_status
+        ? snapshot.lookup_error_category || ''
+        : 'not_found',
+      nvc_catalogue_version:
+        snapshot?.nvc_catalogue_version || scan.missing_catalogue_version,
       catalogue_notice_dismissed: scan.catalogue_notice_dismissed
     };
   }
 
   function hasCatalogueMatch(data) {
+    if (data?.nvc_lot_status) return data.nvc_lot_status === 'matched';
     return (
       !!data &&
       !data.lookup_error &&
       !data.lookup_error_category &&
-      (data.nvc_lot_matched === true || !!formatExpiry(data.nvc_lot_expiry))
+      (data.nvc_lot_matched === true ||
+        (data.nvc_lot_matched === undefined &&
+          !!formatExpiry(data.nvc_lot_expiry)))
     );
   }
 
@@ -74,7 +95,9 @@
     const fields = [
       product && `Vaccine name: ${product}`,
       manufacturer && `Manufacturer: ${manufacturer}`,
-      panorama && /^\d{8}$/.test(din) && `DIN: ${din}`,
+      (panorama || data.nvc_product_status === 'resolved') &&
+        /^\d{8}$/.test(din) &&
+        `DIN: ${din}`,
       /^\d{8,14}$/.test(gtin) && `GTIN: ${gtin}`,
       `Lot number: ${lot}`,
       expiryDate && `Expiry date on barcode: ${expiryDate}`,
@@ -91,7 +114,10 @@
       ? `The National Vaccine Catalogue matched this lot. VaxLink could not find a matching option in ${site}` +
         (bothFundingCategories ? ' under either funding category' : '') +
         `. Could you check whether this lot is available in ${site}?`
-      : 'VaxLink could not find this vaccine lot in its copy of the National Vaccine Catalogue. Could you check whether the lot should be listed?';
+      : (data.nvc_product_status === 'resolved'
+          ? 'VaxLink identified the product from its barcode. '
+          : '') +
+        'VaxLink could not find this vaccine lot in its copy of the National Vaccine Catalogue. Could you check whether the lot should be listed?';
     const body = [
       request,
       '',
@@ -103,6 +129,8 @@
   }
 
   globalThis.VaxLinkNvcLotReport = {
+    isCatalogueMiss,
+    catalogueMissLabel,
     hasCatalogueMatch,
     showCatalogueMiss,
     heldCatalogueMiss,

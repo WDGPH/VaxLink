@@ -40,7 +40,13 @@ function renderHudQueueList(rows, visible) {
     use.className = 'vl-hud-btn';
     use.textContent = 'Use';
     use.setAttribute('aria-label', `Use ${label.textContent}`);
-    use.disabled = globalThis.VaxLinkExpiryDate.blocksChartUse(row);
+    const productIssue = globalThis.VaxLinkScanData.productUseIssue(row);
+    use.disabled =
+      !!productIssue || globalThis.VaxLinkExpiryDate.blocksChartUse(row);
+    if (productIssue) {
+      use.title = productIssue;
+      label.title += ' — ' + productIssue;
+    }
     use.addEventListener('click', (event) => {
       const context = getPanoramaFormContext();
       const trace = event.isTrusted

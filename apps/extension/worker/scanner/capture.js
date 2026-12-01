@@ -109,7 +109,13 @@ async function assessLiveScannerCapture(rawText) {
     if (isExpiredVaccine(expiry)) return 'expired';
     if (info?.lot_expiry && !parseDateToLocal(info.lot_expiry))
       return 'attention';
-    return !info?.error && hasNVCVaccineIdentity(info) ? 'works' : 'attention';
+    const issue = globalThis.VaxLinkScanData.productUseIssue({
+      ...info,
+      lot: parsed.lot
+    });
+    return !issue && !info?.error && hasNVCVaccineIdentity(info)
+      ? 'works'
+      : 'attention';
   } catch {
     return 'attention';
   }

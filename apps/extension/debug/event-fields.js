@@ -192,6 +192,7 @@
         'parse_error',
         'expired',
         'unknown_agent',
+        'product_review',
         'fill_stopped',
         'error'
       ),
