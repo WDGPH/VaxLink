@@ -198,7 +198,7 @@
     };
   }
 
-  const lookupEventFields = {
+  const requiredLookupFields = {
     result: choices(
       'found',
       'product_only',
@@ -217,10 +217,20 @@
     identifiers: validIdentifiers
   };
 
+  function lookupEventFields(row) {
+    return {
+      ...requiredLookupFields,
+      ...Object.fromEntries(
+        Object.entries(evidenceFields).filter(([key]) =>
+          Object.hasOwn(row, key)
+        )
+      )
+    };
+  }
+
   globalThis.VaxLinkBarcodeDebug = Object.freeze({
     barcode,
     lookup,
-    evidenceFields,
     barcodeEventFields,
     lookupEventFields
   });

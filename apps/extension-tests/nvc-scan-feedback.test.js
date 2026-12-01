@@ -251,6 +251,7 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
       getPanoramaAutofillForm: () => form,
       getPanoramaFormContext: () => ({ kind: 'provider_single', ready: true }),
       getPanoramaAgentCandidates: () => ['Training vaccine'],
+      showChartCatalogueNotice() {},
       getPanoramaMultiStepIndicatorKey: () => '',
       playAudioCue: (cue) => sounds.push(cue),
       showVaxlinkToast: (data) => notices.push(data),

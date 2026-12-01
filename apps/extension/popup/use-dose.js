@@ -1,3 +1,4 @@
+import '../shared/scan-data.js';
 import { sendRuntimeMessage, writeOutput } from './browser.js';
 import { escapeHtml } from '../popup-ui.js';
 let trayUseInFlight = false;
