@@ -1,19 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import '../extension/shared/activity-events.js';
+import { enrichParsedData } from '../extension/popup/scan-data.js';
 
 test('shared workflow observations produce the expected Local Activity counts', () => {
   const cases = [
     ['barcode', ['parsed'], 'parse_success'],
     ['barcode', ['missing_lot'], 'barcode_missing_lot'],
     ['barcode', ['malformed'], 'parse_error'],
-    ['nvc_lookup', ['found'], 'lookup_success'],
-    [
-      'nvc_lookup',
-      ['not_found', 'incomplete', 'initializing', 'invalid', 'unavailable'],
-      'lookup_error'
-    ],
-    ['nvc_lookup', ['not_attempted', 'no_lot', 'skipped_expired'], null],
     ['funding_prompt', ['manual'], 'funding_prompt_shown'],
     ['funding_choice', ['PUBLICLY_FUNDED'], 'funding_choice_made'],
     [
@@ -61,5 +55,80 @@ test('shared workflow observations produce the expected Local Activity counts', 
         `${event}: ${outcome}`
       );
     }
+  }
+});
+
+const resolved = {
+  tradename: 'Sample vaccine',
+  nvc_product_status: 'resolved',
+  nvc_product_source: 'gtin',
+  nvc_concept_code: '123456'
+};
+const lookupCases = [
+  [{ ...resolved, nvc_lot_status: 'missing' }, 'product_only'],
+  [
+    { nvc_product_status: 'ambiguous', nvc_lot_status: 'matched' },
+    'ambiguous',
+    'lookup_success'
+  ],
+  [{ ...resolved, nvc_lot_status: 'ambiguous' }, 'ambiguous', 'lookup_error'],
+  [{ ...resolved, nvc_lot_status: 'conflict' }, 'conflict', 'lookup_error'],
+  [
+    { error: 'Lookup failed', errorCategory: 'initializing' },
+    'initializing',
+    'lookup_error'
+  ],
+  [{ tradename: 'Sample vaccine' }, 'found', 'lookup_success']
+];
+
+test('the lookup observation keeps Debug classification separate from batch counts', () => {
+  const { createRecorder, lookupObservation } =
+    globalThis.VaxLinkActivityEvents;
+  const { applyScannerLookup } = globalThis.VaxLinkScanData;
+  for (const [response, result, metric] of lookupCases) {
+    const scan = { lot: 'SAMPLE' };
+    applyScannerLookup(scan, response);
+    const counts = [];
+    let debug;
+    const record = createRecorder(
+      (name) => counts.push(name),
+      (_event, fields) => (debug = fields)
+    );
+    record('nvc_lookup', lookupObservation(response, scan), {
+      workflow: 'single'
+    });
+    assert.equal(debug.result, result);
+    assert.equal(Object.hasOwn(debug, 'lookupMetric'), false);
+    assert.deepEqual(counts, metric ? [metric] : []);
+  }
+});
+
+test('popup enrichment counts one actual batch lookup, including ambiguous products', async (t) => {
+  const original = globalThis.chrome;
+  t.after(() => {
+    if (original) globalThis.chrome = original;
+    else delete globalThis.chrome;
+  });
+  for (const [response, , metric] of lookupCases) {
+    const counts = [];
+    const requests = [];
+    globalThis.chrome = {
+      runtime: {
+        sendMessage(request, reply) {
+          requests.push(request.action);
+          if (request.action === 'logAnalyticsEvent') {
+            counts.push(request.eventType);
+            assert.equal(request.payload.source, 'popup_lookup');
+          }
+          reply(request.action === 'lookupVaccineInfo' ? response : {});
+        }
+      }
+    };
+    await enrichParsedData({ lot: 'SAMPLE' }, 'inventory');
+    assert.deepEqual(requests, [
+      'lookupVaccineInfo',
+      ...(metric ? ['logAnalyticsEvent'] : [])
+    ]);
+    assert.deepEqual(counts, metric ? [metric] : []);
   }
 });

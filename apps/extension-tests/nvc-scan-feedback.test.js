@@ -290,20 +290,23 @@ test('support drafts distinguish a recognized package from a compatible catalogu
 
 test('chart fill retains barcode fields on lookup failure and normalizes a catalogue fallback', async () => {
   const barcode = '01001234567890121799123110TRAININGLOT';
-  for (const { raw, lookup, expectedExpiry } of [
+  for (const { raw, lookup, expectedExpiry, metric } of [
     {
       raw: barcode,
       lookup: { error: 'NVC catalogue is unavailable' },
+      metric: 'lookup_error',
       expectedExpiry: '12/31/2099'
     },
     {
       raw: barcode,
       lookup: { error: 'Lot not found in the NVC catalogue' },
+      metric: 'lookup_error',
       expectedExpiry: '12/31/2099'
     },
     {
       raw: '010012345678901210TRAININGLOT',
       lookup: { tradename: 'Test vaccine', lot_expiry: '12/31/2099' },
+      metric: 'lookup_success',
       expectedExpiry: '2099-12-31'
     },
     {
@@ -342,7 +345,13 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
         return { status: lookup.nvc_product_status ? 'pending' : 'failed' };
       }
     });
+    const lookupCounts = [];
     context.chrome.runtime.sendMessage = (request, done) => {
+      if (
+        request.action === 'logAnalyticsEvent' &&
+        request.eventType.startsWith('lookup_')
+      )
+        lookupCounts.push(request.eventType);
       const response =
         request.action === 'lookupVaccineInfo' ? lookup : { success: true };
       if (done) done(response);
@@ -350,6 +359,7 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
     };
     const result = await deliverScannerScanToChart(chart, raw);
     assert.equal(result.success, false);
+    assert.deepEqual(lookupCounts, metric ? [metric] : []);
     assert.equal(fillPayload.lot, 'TRAININGLOT');
     assert.equal(fillPayload.gtin, '00123456789012');
     assert.equal(fillPayload.expiry, expectedExpiry);

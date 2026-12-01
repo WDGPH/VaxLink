@@ -54,6 +54,24 @@ function recordChartBarcode(trace, result, raw, usage, parsed, error) {
   }
 }
 
+function recordChartLookup(trace, parsed, response, usage) {
+  const observation = globalThis.VaxLinkActivityEvents.lookupObservation(
+    response,
+    response ? parsed : null
+  );
+  const fields = chartActivity?.isCurrent(trace)
+    ? {
+        ...globalThis.VaxLinkBarcodeDebug.lookup(
+          parsed,
+          response,
+          observation.result
+        ),
+        lookupMetric: observation.lookupMetric
+      }
+    : observation;
+  recordChartEvent('nvc_lookup', fields, usage, trace);
+}
+
 async function handleHandsFreeScan(
   scanValue,
   source,
@@ -113,7 +131,6 @@ async function handleHandsFreeScan(
     };
   }
   const diagnostics = globalThis.VaxLinkBarcodeDebug;
-  const { lookupObservation } = globalThis.VaxLinkActivityEvents;
   const usage = { workflow, source };
   let parsed;
   try {
@@ -178,24 +195,12 @@ async function handleHandsFreeScan(
         !VaxLinkExpiryDate.isExpiredVaccine(parsed)
       )
         playAudioCue('error');
-      const observation = lookupObservation(lookup, parsed);
-      const fields = chartActivity?.isCurrent(activity)
-        ? {
-            ...diagnostics.lookup(parsed, lookup, observation.result),
-            ...observation
-          }
-        : observation;
-      recordChartEvent(
-        'nvc_lookup',
-        fields,
-        {
-          ...usage,
-          vaccineLabel: parsed.tradename || parsed.generic_name || '',
-          manufacturer: parsed.manufacturer || '',
-          expiryFlag: VaxLinkExpiryDate.getVaccineExpiryStatus(parsed).flag
-        },
-        activity
-      );
+      recordChartLookup(activity, parsed, lookup, {
+        ...usage,
+        vaccineLabel: parsed.tradename || parsed.generic_name || '',
+        manufacturer: parsed.manufacturer || '',
+        expiryFlag: VaxLinkExpiryDate.getVaccineExpiryStatus(parsed).flag
+      });
     } else if (chartActivity?.isCurrent(activity))
       chartActivity.record(
         activity,
@@ -203,14 +208,7 @@ async function handleHandsFreeScan(
         diagnostics.lookup(parsed, null, 'skipped_expired')
       );
   } catch (error) {
-    const observation = lookupObservation(null, null);
-    const fields = chartActivity?.isCurrent(activity)
-      ? {
-          ...diagnostics.lookup(parsed, null, observation.result),
-          ...observation
-        }
-      : observation;
-    recordChartEvent('nvc_lookup', fields, usage, activity);
+    recordChartLookup(activity, parsed, null, usage);
     console.warn('Hands-free lookup error:', error);
   }
 

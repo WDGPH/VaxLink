@@ -1104,7 +1104,7 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
   });
   assert.deepEqual(structuredClone(data.rollup.lookup), {
     success: 0,
-    error: 2
+    error: 0
   });
   assert.equal(data.rollup.funding.prompts, 2);
   assert.equal(data.rollup.autofill.attempts, 2);
