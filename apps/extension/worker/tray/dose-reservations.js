@@ -21,6 +21,49 @@ function withDoseReservations(row, reservations) {
   return updated;
 }
 
+async function refreshOlderTrayEvidence(row) {
+  if (
+    !String(row.lot || '').trim() ||
+    (row.nvc_product_status &&
+      !(
+        typeof row.gtin === 'string' &&
+        /^\d{14}$/.test(row.gtin) &&
+        ['lot', 'lot_correction'].includes(row.nvc_product_source)
+      ))
+  )
+    return row;
+
+  const lookup = await lookupVaccineInfo(row.lot, {
+    gtin: row.gtin,
+    waitForDownload: false
+  });
+  if (
+    !lookup?.nvc_product_status ||
+    (['unavailable', 'unidentified'].includes(lookup.nvc_product_status) &&
+      !['ambiguous', 'conflict'].includes(lookup.nvc_lot_status))
+  )
+    return row;
+
+  // Preserve the captured barcode and quantity. Replace older product fields
+  // together so a label or expiry from another association cannot survive.
+  const updated = { ...row };
+  globalThis.VaxLinkScanData.applyScannerLookup(updated, lookup);
+  const barcodeExpiry =
+    row.barcode_expiry ?? (row.expiry_source !== 'nvc' ? row.expiry : '') ?? '';
+  updated.barcode_expiry = barcodeExpiry;
+  updated.inventory_expiry = barcodeExpiry || updated.nvc_lot_expiry || '';
+  updated.expiry_source = barcodeExpiry
+    ? 'barcode'
+    : updated.nvc_lot_expiry
+      ? 'nvc'
+      : 'none';
+  if (row.expiry_source === 'nvc') delete updated.expiry;
+  const expiry = globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(updated);
+  updated.expiry_flag = expiry.flag;
+  updated.expiry_days_remaining = expiry.daysRemaining ?? '';
+  return updated;
+}
+
 // Called inside the tray writer after reading the current rows.
 async function changeTrayDose(
   storageKey,
@@ -32,7 +75,7 @@ async function changeTrayDose(
   inactiveDose
 ) {
   const index = rows.findIndex((row) => row?.id === payload.id);
-  const current = rows[index];
+  let current = rows[index];
   const reservations = doseReservations(current);
   const reservation =
     typeof payload.token === 'string'
@@ -82,11 +125,30 @@ async function changeTrayDose(
       throw new Error(
         'This lot is expired or saved for reference. Choose another tray item.'
       );
+    const productUseIssue = globalThis.VaxLinkScanData.productUseIssue;
+    const issue = productUseIssue(current);
+    if (issue) throw new Error(issue);
     if (
       (payload.requireReservation === true && !reservation) ||
       (reservation && (!ownsReservation || reservation.review))
     )
       throw new Error(DOSE_REVIEW);
+    if (!reservation) {
+      current = await refreshOlderTrayEvidence(current);
+      const currentIssue =
+        productUseIssue(current) ||
+        (globalThis.VaxLinkExpiryDate.isExpiredVaccine(current)
+          ? 'This lot has expired. Choose another tray item.'
+          : '');
+      if (currentIssue) {
+        // Keep newly discovered unsafe evidence even if the next
+        // attempt takes place while the catalogue is unavailable.
+        const updatedRows = rows.slice();
+        updatedRows[index] = current;
+        await setStorage({ [storageKey]: updatedRows });
+        throw new Error(currentIssue);
+      }
+    }
     const remaining = getTrayRemainingDoses(current);
     if (remaining === null) return { record: current, reserved: false };
     if (reservation) return { record: current, reserved: true };

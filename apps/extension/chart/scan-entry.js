@@ -254,6 +254,21 @@ async function handleHandsFreeScan(
   };
   logAnalyticsEvent('scan_captured', analytics);
 
+  if (
+    !expired &&
+    parsed.nvc_product_status === 'unidentified' &&
+    Object.hasOwn(catalogueMiss, 'missingCatalogueVersion')
+  ) {
+    showChartCatalogueNotice(parsed, scannerDelivery.captureId, { held: true });
+    return {
+      ...catalogueMiss,
+      vaccine,
+      accepted: false,
+      success: false,
+      status: 'unknown_agent',
+      error: productUseIssue(parsed)
+    };
+  }
   const blocked = blockIneligibleChartUse(parsed);
   if (blocked) return { accepted: true, ...catalogueMiss, ...blocked, vaccine };
 

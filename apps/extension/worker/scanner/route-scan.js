@@ -214,7 +214,8 @@ async function routeScannerScan(
     if (
       immunization &&
       queued &&
-      saved?.lookup_error_category === 'not_found'
+      (globalThis.VaxLinkNvcLotReport?.isCatalogueMiss?.(saved) ??
+        saved?.lookup_error_category === 'not_found')
     ) {
       void sendScannerBarcodeFeedback(destination, chart, scannerRoute, {
         status: 'catalogue_miss',
@@ -222,7 +223,12 @@ async function routeScannerScan(
       }).catch(() => {});
     }
     let response;
-    if (sendToGrid && queued && saved?.id) {
+    if (
+      sendToGrid &&
+      queued &&
+      saved?.id &&
+      !globalThis.VaxLinkScanData.productUseIssue(saved)
+    ) {
       await earlierGridScans;
       if (
         (await getActiveScannerChartRoute(destination.id, scannerRoute)).success
@@ -308,7 +314,8 @@ async function routeScannerScan(
             delivery.acknowledged = await updateScannerDelivery(
               delivery,
               'checking_chart',
-              response.missingCatalogueVersion
+              response.missingCatalogueVersion,
+              response.vaccine
             );
           }
           return response;
@@ -336,16 +343,18 @@ async function routeScannerScan(
             tabId: destination.id,
             response
           };
-        const reason =
-          response?.status === 'unknown_agent'
-            ? 'unknown_agent'
-            : response?.accepted === false && !response.chartNeedsReview
-              ? 'inactive_chart'
-              : 'check_chart';
+        const reason = ['unknown_agent', 'product_review'].includes(
+          response?.status
+        )
+          ? response.status
+          : response?.accepted === false && !response.chartNeedsReview
+            ? 'inactive_chart'
+            : 'check_chart';
         await updateScannerDelivery(
           held,
           reason,
-          response?.missingCatalogueVersion
+          response?.missingCatalogueVersion,
+          response?.vaccine
         );
       } catch (_) {
         activeScannerDeliveries.delete(held.captureId);

@@ -50,6 +50,10 @@ async function dismissHeldCatalogueNotice(id) {
       !row ||
       row.catalogue_notice_dismissed ||
       (!Object.hasOwn(row, 'missing_catalogue_version') &&
+        !globalThis.VaxLinkNvcLotReport?.isCatalogueMiss?.({
+          ...row.vaccine,
+          lot: row.rawText
+        }) &&
         row.reviewState !== 'checking_chart')
     )
       return;
@@ -64,10 +68,21 @@ async function dismissHeldCatalogueNotice(id) {
 async function prepareHeldScannerScan(scan) {
   const prepared = await prepareScannerQueueRecord(scan, 'inventory', {
     reviewOnly: true,
-    fromReview: true
+    fromReview: true,
+    lookupSnapshot:
+      scan.vaccine &&
+      globalThis.VaxLinkScanData.scannerLookupSnapshot(scan.vaccine)
   });
   if (scan.reviewState === 'expired') prepared.record.expiry_flag = 'expired';
   return prepared;
+}
+
+function sameHeldScan(current, selection) {
+  return selection.captureId
+    ? current.captureId === selection.captureId &&
+        current.rawText === selection.rawText &&
+        current.capturedAt === selection.capturedAt
+    : JSON.stringify(current) === JSON.stringify(selection);
 }
 
 async function actOnHeldScannerScans({ operation, scans, destination }) {
@@ -86,12 +101,17 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
   )
     throw new Error('Choose the scans to review again.');
 
-  const prepared =
-    operation === 'clear'
-      ? []
-      : await Promise.all(scans.map(prepareHeldScannerScan));
+  const stored = operation === 'clear' ? [] : await getHeldScannerScans();
+  const prepared = await Promise.all(
+    scans.map(async (selection) => {
+      const current = stored.find((row) => sameHeldScan(row, selection));
+      return current
+        ? { current, ...(await prepareHeldScannerScan(current)) }
+        : null;
+    })
+  );
   if (operation === 'export')
-    return { records: prepared.map(({ record }) => record) };
+    return { records: prepared.filter(Boolean).map(({ record }) => record) };
 
   const update = () =>
     mutatePendingInbox(async () => {
@@ -102,29 +122,27 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
       for (const [index, scan] of scans.entries()) {
         // Match each legacy snapshot once, even when it has an identical copy.
         const position = rows.findIndex(
-          (row, i) =>
-            !processed.has(i) &&
-            (scan.captureId
-              ? row.captureId === scan.captureId
-              : JSON.stringify(row) === JSON.stringify(scan))
+          (row, i) => !processed.has(i) && sameHeldScan(row, scan)
         );
         if (position < 0) continue;
         if (operation === 'move') {
-          const { record, rejection } = prepared[index];
+          const entry = prepared[index];
           const current = rows[position];
           if (
-            rejection ||
+            !entry ||
+            entry.rejection ||
             current.reviewState === 'checking_chart' ||
             current.reviewState !== scan.reviewState ||
-            current.rawText !== scan.rawText ||
-            current.capturedAt !== scan.capturedAt
+            JSON.stringify(current.vaccine) !==
+              JSON.stringify(entry.current.vaccine)
           )
             continue;
+          const { record } = entry;
           const immunization = destination === 'multiple';
           if (
-            Object.hasOwn(current, 'missing_catalogue_version') &&
             current.catalogue_notice_dismissed &&
-            record.lookup_error_category === 'not_found'
+            (globalThis.VaxLinkNvcLotReport?.isCatalogueMiss?.(record) ??
+              record.lookup_error_category === 'not_found')
           )
             record.catalogue_notice_dismissed = true;
           if (

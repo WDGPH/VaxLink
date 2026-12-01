@@ -70,6 +70,7 @@ function eligibleLockedScans(session, rows) {
         getTrayRemainingDoses(row) === 1 &&
         !doseReservations(row).length &&
         !row.lookup_error &&
+        !globalThis.VaxLinkScanData.productUseIssue(row) &&
         (globalThis.vaxlinkVaccineLabel(row) || row.din) &&
         !globalThis.VaxLinkExpiryDate.blocksChartUse(row)
     )
@@ -240,20 +241,36 @@ async function resumeLockedScan(target, { sessionId, captureId, token }) {
       )
         return report('scan_unavailable');
 
-      const reserved = withDoseReservations(next, [
-        { token, tabId: target.tabId, documentId: target.documentId }
-      ]);
-      delete reserved.locked_resume_order;
+      const updated = await refreshOlderTrayEvidence(next);
+      if (snapshot !== scannerChartRoute) return report('route_unavailable');
+      if (
+        captures !== lockedScannerCaptureWrites ||
+        uploads !== longRangeScanWrites ||
+        statuses !== scannerStatusWriteQueue ||
+        workflows !== scannerWorkflowReceipts
+      )
+        return report('capture_changed');
+      if (lastScannerIdleState === 'locked') return report('lock_active');
+      const blockedUse =
+        globalThis.VaxLinkScanData.productUseIssue(updated) ||
+        globalThis.VaxLinkExpiryDate.blocksChartUse(updated);
+      const saved = blockedUse
+        ? updated
+        : withDoseReservations(updated, [
+            { token, tabId: target.tabId, documentId: target.documentId }
+          ]);
+      if (!blockedUse) delete saved.locked_resume_order;
       try {
         await setStorage({
           [MULTIPLE_INJECT_QUEUE_KEY]: tray.map((row) =>
-            row === next ? reserved : row
+            row === next ? saved : row
           )
         });
       } catch (error) {
         report('save_failed');
         throw error;
       }
+      if (blockedUse) return report('scan_unavailable');
       report('reserved');
       return {
         success: true,

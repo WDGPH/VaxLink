@@ -137,6 +137,109 @@ test('a confirmed Single catalogue miss follows the active held capture until di
   assert.equal(dismissed.reviewState, 'unknown_agent');
 });
 
+test('a held contradiction survives re-use even when the raw lot resolves by itself', async () => {
+  const h = harness({
+    tabResponse: {
+      supported: true,
+      contextToken: 'document-1',
+      accepted: true,
+      status: 'product_review',
+      vaccine: {
+        tradename: 'Test vaccine',
+        nvc_product_status: 'resolved',
+        nvc_product_source: 'gtin',
+        nvc_lot_status: 'conflict',
+        nvc_concept_code: '123',
+        nvc_generic_code: '456',
+        nvc_lot_expiry: '2098-01-01',
+        nvc_lot_matched: true
+      }
+    }
+  });
+  await capture(h, '10TESTLOT');
+  const [held] = h.storageData.get(inbox);
+  assert.equal(held.reviewState, 'product_review');
+  assert.equal(held.vaccine.nvc_lot_status, 'conflict');
+  assert.equal(held.vaccine.nvc_lot_matched, false);
+  assert.equal(held.vaccine.nvc_lot_expiry, undefined);
+
+  const moved = await h.sendMessage(
+    heldAction('move', [held], 'multiple'),
+    popup
+  );
+  assert.equal(moved.count, 1);
+  const [saved] = h.storageData.get(immunizationTray);
+  assert.equal(saved.raw_barcode, '10TESTLOT');
+  assert.equal(saved.scanned_at, held.capturedAt);
+  assert.equal(saved.nvc_lot_status, 'conflict');
+  assert.equal(saved.nvc_concept_code, '123');
+  assert.equal(saved.nvc_lot_expiry, '');
+
+  for (const row of [saved, { ...saved, lot: '', nvc_lot_status: 'missing' }]) {
+    h.storageData.set(immunizationTray, [row]);
+    const claim = await h.sendMessage(
+      {
+        action: 'mutateQueue',
+        storageKey: immunizationTray,
+        operation: 'reserve_dose',
+        payload: { id: row.id, token: crypto.randomUUID() }
+      },
+      chart
+    );
+    assert.equal(claim.success, false);
+    assert.equal(
+      h.storageData.get(immunizationTray)[0].dose_reservations,
+      undefined
+    );
+  }
+});
+
+test('verified product-only tray doses keep their presentation when reused from Recent', async () => {
+  const sessionStorage = new Map();
+  const stored = {
+    id: 'known-product',
+    scanned_at: '2026-07-28T12:00:00.000Z',
+    lot: 'UNLISTED',
+    barcode_expiry: '',
+    inventory_expiry: '',
+    tradename: 'Training vaccine',
+    strength: '5',
+    nvc_product_status: 'resolved',
+    nvc_product_source: 'gtin',
+    nvc_lot_status: 'missing',
+    nvc_concept_code: '123',
+    nvc_generic_code: '456',
+    dose_tracking: 'single_use'
+  };
+  const h = harness({
+    sessionStorage,
+    storage: { [immunizationTray]: [stored] }
+  });
+  const token = crypto.randomUUID();
+  const mutate = (operation, id, sender = chart) =>
+    h.sendMessage(
+      {
+        action: 'mutateQueue',
+        storageKey: immunizationTray,
+        operation,
+        payload: { id, token, confirmed: true }
+      },
+      sender
+    );
+  assert.equal((await mutate('reserve_dose', stored.id)).reserved, true);
+  assert.equal((await mutate('consume', stored.id)).success, true);
+  const [recent] = sessionStorage.get('vaxlink_recent_chart_lots_v1');
+  const { record } = await mutate('add_from_history', recent.id, popup);
+  assert.equal(record.nvc_lot_matched, false);
+  assert.equal(record.nvc_lot_status, 'missing');
+  assert.equal(record.nvc_concept_code, '123');
+  assert.equal(record.nvc_generic_code, '456');
+  assert.equal(record.strength, '5');
+  assert.equal(record.scanned_at, stored.scanned_at);
+  assert.equal(record.barcode_expiry, '');
+  assert.equal(record.expiry_flag, 'unknown');
+});
+
 test('unacknowledged chart attempts retain their scan', async () => {
   for (const tabResponse of [
     { supported: true, contextToken: 'document-1', success: true },
