@@ -123,7 +123,10 @@ test('an Activity reset and export wait for an earlier delayed count', async () 
     delayStorageSet(values, resume) {
       if (!values[ANALYTICS_KEY] || resumeCount) return false;
       resumeCount = resume;
-      counting.resolve(values[ANALYTICS_KEY].deviceId);
+      counting.resolve({
+        deviceId: values[ANALYTICS_KEY].deviceId,
+        startedAt: Date.now() - 1
+      });
       return true;
     }
   });
@@ -132,7 +135,7 @@ test('an Activity reset and export wait for an earlier delayed count', async () 
     eventType: 'inventory_export',
     payload: { rows: 2 }
   });
-  const oldDeviceId = await counting.promise;
+  const { deviceId: oldDeviceId, startedAt } = await counting.promise;
   const beforeReset = harness.sendMessage({ action: 'getAnalyticsExport' });
   const reset = harness.sendMessage(
     { action: 'clearLocalActivity', confirmed: true },
@@ -161,6 +164,23 @@ test('an Activity reset and export wait for an earlier delayed count', async () 
     harness.storageData.get(ANALYTICS_KEY).lastExportAt,
     after.exportedAt
   );
+
+  for (const payload of [
+    { startedAt },
+    { ts: new Date(startedAt).toISOString() },
+    {}
+  ]) {
+    await harness.sendMessage({
+      action: 'logAnalyticsEvent',
+      eventType: 'lookup_success',
+      payload
+    });
+  }
+  const { summary: fresh } = await harness.sendMessage({
+    action: 'getAnalyticsSummary'
+  });
+  assert.equal(fresh.rollup.lookup.success, 1);
+  assert.equal(Object.hasOwn(fresh, 'resetAt'), false);
 });
 
 test('Activity accepts older product names and skips barcode identifiers used as display names', () => {

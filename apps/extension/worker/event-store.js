@@ -13,6 +13,9 @@ function createEventStore(key, area) {
     },
     save(value) {
       return area.set({ [key]: value });
+    },
+    remove() {
+      return area.remove(key);
     }
   };
 }

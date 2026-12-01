@@ -241,6 +241,7 @@ async function downloadNVCCatalogue(headers) {
 }
 
 async function performNVCRefresh(options) {
+  const startedAt = Date.now();
   await loadNVCBundle();
   const trigger = options.trigger === 'manual' ? 'manual' : 'auto';
   nvcHealth.lastAttemptAt = new Date().toISOString();
@@ -336,6 +337,7 @@ async function performNVCRefresh(options) {
     });
     await logAnalyticsEvent('nvc_refresh_result', {
       trigger,
+      startedAt,
       success: true
     }).catch(() => undefined);
     return {
@@ -359,6 +361,7 @@ async function performNVCRefresh(options) {
     }).catch(() => undefined);
     await logAnalyticsEvent('nvc_refresh_result', {
       trigger,
+      startedAt,
       success: false
     }).catch(() => undefined);
     return nvcFailure(nvcHealth.lastError);

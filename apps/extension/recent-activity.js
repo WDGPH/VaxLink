@@ -54,7 +54,6 @@
     captureTrayForExport = async (enqueueExport) =>
       enqueueExport(async () => null)
   ) {
-    const session = chrome.storage.session;
     let trayCapture = null;
     const empty = () => ({
       token: crypto.randomUUID(),
@@ -64,7 +63,7 @@
     });
     const enabled = async () =>
       debugEnabled((await getLocal([preferenceKey]))[preferenceKey]) === true;
-    const { load, save, run: serialize } = store;
+    const { load, save, remove, run: serialize } = store;
     const summary = (isEnabled, state) => ({
       enabled: isEnabled,
       retained: state?.rows.length ?? 0,
@@ -158,12 +157,11 @@
         const wasEnabled = await enabled();
         if (action === 'setRecentActivity' && nextEnabled !== wasEnabled) {
           if (nextEnabled) await save(empty());
-          else await session.remove(sessionKey);
+          else await remove();
           await setLocal({ [preferenceKey]: nextEnabled });
           return summary(nextEnabled);
         }
-        if (action === 'setRecentActivity' && !nextEnabled)
-          await session.remove(sessionKey);
+        if (action === 'setRecentActivity' && !nextEnabled) await remove();
         if (!wasEnabled) {
           return action === 'exportRecentActivity'
             ? { success: false }
@@ -204,7 +202,7 @@
       append,
       recordWorker,
       manage,
-      clear: () => afterTrayCapture(() => session.remove(sessionKey))
+      clear: () => afterTrayCapture(remove)
     };
   }
 

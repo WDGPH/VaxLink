@@ -1115,7 +1115,7 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
   );
 });
 
-test('resetting Activity preserves the Debug ticket and a late batch cannot restore counts', async () => {
+test('clearing local activity rejects an old Debug batch and creates a new recording', async () => {
   const worker = fixture();
   const ticket = await worker.open();
   await worker.captureScannerScan({ rawText: '(01)00012345600012' });
@@ -1124,8 +1124,8 @@ test('resetting Activity preserves the Debug ticket and a late batch cannot rest
   const trace = await worker.manage('exportRecentActivity');
   assert.ok(trace.rows.some(({ event }) => event === 'barcode'));
 
-  const reset = await worker.manage('resetAnalyticsStore');
-  assert.equal(reset.summary.daysTracked, 0);
+  const reset = await worker.manage('clearLocalActivity', { confirmed: true });
+  assert.equal(reset.success, true);
   const prompt = {
     event: 'funding_prompt',
     reason: 'both',
@@ -1134,10 +1134,15 @@ test('resetting Activity preserves the Debug ticket and a late batch cannot rest
     mode: 'single',
     stage: 'detail'
   };
-  assert.equal((await worker.append(ticket, [prompt])).success, true);
+  assert.equal((await worker.append(ticket, [prompt])).stale, true);
+  const freshTicket = await worker.open();
+  assert.notEqual(freshTicket.token, ticket.token);
+  assert.equal((await worker.append(freshTicket, [prompt])).success, true);
   const after = await worker.manage('exportRecentActivity');
-  assert.equal(after.retained, trace.retained + 1);
-  assert.equal(after.rows.at(-1).event, 'funding_prompt');
+  assert.deepEqual(
+    Array.from(after.rows, (row) => row.event),
+    ['funding_prompt']
+  );
   assert.equal((await worker.manage('getAnalyticsExport')).data.daysTracked, 0);
 });
 

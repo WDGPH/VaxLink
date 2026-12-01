@@ -40,8 +40,11 @@ input in the checkout. See the contributor guide for the command that extracts
 one observation for a regression test.
 
 Local Activity has separate daily totals. Compare Today or All time in the
-same installation when checking counts. Clearing Debug leaves both counts
-available.
+same installation when checking counts. Turning off Debug clears its session
+history and keeps the counts. **Settings ? Local data ? Clear all data**
+clears both histories, both trays, held scans and paired scanner settings.
+**Settings ? Chart display ? Reset HUD position** restores the default
+position independently.
 
 ## Validation
 

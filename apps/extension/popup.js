@@ -81,7 +81,8 @@ let scannerStatusRequest = 0;
 let scannerCaptureError = false;
 const HELD_SCANS_KEY = 'vaxlink_pending_scan_inbox_v1';
 
-const { WORKFLOW_MODE_KEY, normalizeWorkflowMode } = globalThis.VaxLinkWorkflow;
+const { WORKFLOW_MODE_KEY, HUD_POSITION_KEY, normalizeWorkflowMode } =
+  globalThis.VaxLinkWorkflow;
 const SETTINGS_PANEL_OPEN_KEY = 'vaxlink_settings_panel_open_v1';
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -299,6 +300,19 @@ document.addEventListener('DOMContentLoaded', async () => {
       await exportAnalyticsJson();
     });
   }
+
+  const resetHud = document.getElementById('resetHudPositionBtn');
+  resetHud?.addEventListener('click', async () => {
+    const status = document.getElementById('resetHudPositionStatus');
+    try {
+      await globalThis.withVaxLinkStorage(() =>
+        chrome.storage.local.remove(HUD_POSITION_KEY)
+      );
+      status.textContent = 'HUD position reset.';
+    } catch {
+      status.textContent = 'Could not reset the HUD position. Try again.';
+    }
+  });
 
   const clearActivity = document.getElementById('clearActivityBtn');
   clearActivity?.addEventListener('click', async () => {

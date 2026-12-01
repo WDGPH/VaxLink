@@ -81,6 +81,8 @@ function sendRuntimeMessage(message) {
 
 async function sendScannerDaemonMessage(message) {
   await ensureScannerDaemon();
+  if (message.action === SCANNER_DAEMON_ACTIONS.CONNECT_GRANTED)
+    scannerStatusUpdatesPaused = false;
   return sendRuntimeMessage({ ...message, target: SCANNER_DAEMON_TARGET });
 }
 

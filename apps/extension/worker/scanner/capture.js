@@ -1,6 +1,7 @@
 let scannerWorkflowReceipts = Promise.resolve();
 let longRangeScanWrites = Promise.resolve();
 let liveScannerFeedbackWrites = Promise.resolve();
+let scannerFeedbackGeneration = 0;
 const scannerCaptureOperations = new Set();
 let scannerActivityReset;
 
@@ -19,6 +20,8 @@ function withScannerActivityPaused(clear) {
 }
 
 async function clearScannerActivity() {
+  scannerFeedbackGeneration++;
+  liveScannerFeedbackWrites = Promise.resolve();
   await invalidateScannerChartRoute({ freshEpoch: true });
   await clearScannerLockActivity();
   await acknowledgeCaptureWarning();
@@ -170,12 +173,14 @@ function sendLiveScannerFeedback(scan, feedbackToken) {
   ) {
     return;
   }
+  const generation = scannerFeedbackGeneration;
   const assessment = assessLiveScannerCapture(scan.rawText);
   // A fast expiry check must not sound before an earlier catalogue lookup.
   // The port owner discards old tokens while chart and tray work continues.
   liveScannerFeedbackWrites = liveScannerFeedbackWrites
     .then(async () => {
       const result = await assessment;
+      if (generation !== scannerFeedbackGeneration) return;
       void sendRuntimeMessage({
         target: SCANNER_DAEMON_TARGET,
         action: SCANNER_DAEMON_ACTIONS.FEEDBACK,

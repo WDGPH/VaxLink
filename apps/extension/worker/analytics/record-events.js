@@ -334,6 +334,11 @@ function accessAnalyticsStore(mutator) {
 async function logAnalyticsEvent(eventType, payload = {}) {
   const event = makeAnalyticsEvent(eventType, payload);
   return accessAnalyticsStore((store) => {
+    // A lookup or refresh can finish after the Activity that started it was cleared.
+    const startedAt = Number.isFinite(payload.startedAt)
+      ? payload.startedAt
+      : Date.parse(event.ts);
+    if (startedAt < store.resetAt) return;
     const day = ensureAnalyticsDay(store, event.day);
     applyAnalyticsEvent(day, event);
     // A chart can deliver an older observation after the popup records a newer one.

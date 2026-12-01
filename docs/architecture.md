@@ -201,6 +201,8 @@ recent scans and lots, scanner history, Debug and daily totals. A reserved
 dose must be reviewed first. The next activity uses a fresh device identifier.
 The worker stops the scanner, clears its saved configuration and forgets
 the serial ports the browser exposes. Preferences and the cached catalogue are kept.
+**Settings ? Chart display ? Reset HUD position** restores the default
+placement while keeping the dashboard?s visibility preference.
 
 Starting with 2.0.0-rc6, a packaged update from 1.x discards the previous
 installation’s data, settings and saved scanners. Staff pair their scanner again.

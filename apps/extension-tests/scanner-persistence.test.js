@@ -155,6 +155,17 @@ test('reset forgets scanner grants and clears any setup test owner', async () =>
     }
   );
   assert.ok(!requests.includes('scannerDaemon.connectGranted'));
+  await harness.sendMessage({
+    target: 'scannerDaemonBackground',
+    action: 'scannerDaemon.statusUpdate',
+    status: { state: 'connected', captureCount: 8 }
+  });
+  assert.ok(keys.every((key) => !harness.storageData.has(key)));
+  const { status } = await harness.sendMessage({
+    action: 'scannerDaemon.getStatus'
+  });
+  assert.equal(status.state, 'never_configured');
+  assert.equal(status.captureCount, 0);
 });
 
 test('pending capacity and failed writes preserve existing records', async () => {

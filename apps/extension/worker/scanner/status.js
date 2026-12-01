@@ -1,4 +1,5 @@
 let scannerStatusWriteQueue = Promise.resolve();
+let scannerStatusUpdatesPaused = false;
 let scannerDaemonStatusCache = createScannerStatusSnapshot();
 
 const SCANNER_PROFILE_STORAGE_KEY = 'vaxlink_serial_scanner_profile_v1';
@@ -161,6 +162,10 @@ function handleScannerStatusMessage(request, sender, sendResponse) {
     request?.target === SCANNER_DAEMON_BACKGROUND_TARGET &&
     request.action === SCANNER_DAEMON_ACTIONS.STATUS_UPDATE
   ) {
+    if (scannerStatusUpdatesPaused) {
+      sendResponse({ success: true });
+      return false;
+    }
     const result = persistScannerStatusSnapshot(request.status || null).then(
       async (status) => {
         await broadcastScannerStatus(status);

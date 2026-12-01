@@ -143,7 +143,7 @@ async function handleHandsFreeScan(
     };
   }
   const diagnostics = globalThis.VaxLinkBarcodeDebug;
-  const usage = { workflow, source };
+  const usage = { workflow, source, startedAt: now };
   let parsed;
   try {
     const parser = globalThis.VaxLinkGS1Parser;

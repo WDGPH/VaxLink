@@ -1,5 +1,6 @@
 (() => {
   const WORKFLOW_MODE_KEY = 'vaxlink_workflow_mode_v1';
+  const HUD_POSITION_KEY = 'vaxlink_hud_position_v1';
   const SINGLE_SCAN_AUTOFILL_KEY = 'vaxlink_single_scan_autofill_v1';
   const GRID_SCAN_AUTOFILL_KEY = 'vaxlink_grid_scan_autofill_v1';
   const GRID_DETAIL_AUTOFILL_KEY = 'vaxlink_grid_detail_autofill_v1';
@@ -44,6 +45,7 @@
 
   globalThis.VaxLinkWorkflow = Object.freeze({
     WORKFLOW_MODE_KEY,
+    HUD_POSITION_KEY,
     SINGLE_SCAN_AUTOFILL_KEY,
     GRID_SCAN_AUTOFILL_KEY,
     GRID_DETAIL_AUTOFILL_KEY,

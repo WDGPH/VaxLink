@@ -392,6 +392,20 @@ function initHud() {
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
+    if (HUD_POSITION_KEY in changes) {
+      const position = changes[HUD_POSITION_KEY].newValue;
+      if (position) {
+        applyHudPosition(position);
+      } else {
+        hudIsDragging = hudMiniPointerDown = false;
+        head.classList.remove('dragging');
+        hudMiniEl.style.cursor = '';
+        hudCurrentLeft = hudCurrentTop = null;
+        for (const property of ['left', 'top', 'right', 'bottom'])
+          hudContainer.style.removeProperty(property);
+      }
+      applyMiniPosition();
+    }
     updateChartCatalogueNotice(changes);
     if (SCANNER_LOCK_SESSION_KEY in changes) {
       scannerLockedForResume =

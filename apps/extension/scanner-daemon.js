@@ -133,6 +133,7 @@ async function sendRuntimeMessage(message) {
 }
 
 async function routeScannerScan(scan, feedbackToken) {
+  const connection = desiredConnection;
   let response = null;
   try {
     response = await sendRuntimeMessage({
@@ -143,7 +144,7 @@ async function routeScannerScan(scan, feedbackToken) {
   } catch (error) {
     response = { success: false, error: error.message || 'Scan route failed.' };
   }
-  broadcastScanEcho(scan, response);
+  if (connection === desiredConnection) broadcastScanEcho(scan, response);
 }
 
 function requestConnect(message = {}) {

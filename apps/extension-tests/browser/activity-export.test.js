@@ -206,6 +206,8 @@ test('Settings clears retained activity only after confirmation', async (t) => {
         usbProductId: 4608
       },
       [WORKFLOW_MODE_KEY]: 'inventory',
+      [VaxLinkWorkflow.HUD_POSITION_KEY]: { left: 150, top: 250 },
+      vaxlink_hud_hidden_v1: true,
       [VaxLinkRecentActivity.preferenceKey]: true
     });
     await chrome.storage.session.set({
@@ -259,6 +261,8 @@ test('Settings clears retained activity only after confirmation', async (t) => {
         !!local[SCANNER_PORT_INFO_STORAGE_KEY] ||
         local[SCANNER_DAEMON_ENABLED_KEY] === true,
       mode: local[WORKFLOW_MODE_KEY],
+      hud: local[VaxLinkWorkflow.HUD_POSITION_KEY],
+      hudHidden: local.vaxlink_hud_hidden_v1,
       days: local[ANALYTICS_STORAGE_KEY].days
     };
   });
@@ -269,6 +273,41 @@ test('Settings clears retained activity only after confirmation', async (t) => {
     enabled: true,
     configured: false,
     mode: 'inventory',
+    hud: { left: 150, top: 250 },
+    hudHidden: true,
     days: {}
+  });
+});
+
+test('Settings resets the HUD position independently of activity and preferences', async (t) => {
+  const { worker, page } = await openExtensionProfile(t);
+  await worker.evaluate(async () => {
+    await chrome.storage.local.set({
+      [VaxLinkWorkflow.HUD_POSITION_KEY]: { left: 1200, top: 900 },
+      vaxlink_hud_hidden_v1: true,
+      [GRID_SCAN_AUTOFILL_KEY]: false,
+      [INVENTORY_BATCH_KEY]: [{ id: 'inventory', lot: 'SAMPLE' }]
+    });
+  });
+  await page.goto(new URL('popup.html', worker.url()).href);
+  await page.locator('#settingsToggleBtn').click();
+  const reset = page.getByRole('button', { name: 'Reset HUD position' });
+  await reset.click();
+  await page.getByText('HUD position reset.', { exact: true }).waitFor();
+  assert.ok(await reset.isEnabled());
+  const retained = await worker.evaluate(async () => {
+    const local = await chrome.storage.local.get(null);
+    return {
+      savedPosition: VaxLinkWorkflow.HUD_POSITION_KEY in local,
+      hidden: local.vaxlink_hud_hidden_v1,
+      gridAutofill: local[GRID_SCAN_AUTOFILL_KEY],
+      inventoryLot: local[INVENTORY_BATCH_KEY][0].lot
+    };
+  });
+  assert.deepEqual(retained, {
+    savedPosition: false,
+    hidden: true,
+    gridAutofill: false,
+    inventoryLot: 'SAMPLE'
   });
 });

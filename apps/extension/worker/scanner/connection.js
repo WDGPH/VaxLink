@@ -24,9 +24,7 @@ async function startConfiguredScanner(trigger) {
   ) {
     return { started: false, status: bootstrap.status };
   }
-  await ensureScannerDaemon();
-  const response = await sendRuntimeMessage({
-    target: SCANNER_DAEMON_TARGET,
+  const response = await sendScannerDaemonMessage({
     action: SCANNER_DAEMON_ACTIONS.CONNECT_GRANTED,
     profileId: bootstrap.profileId,
     preferredPortInfo: bootstrap.portInfo,
@@ -55,6 +53,8 @@ function forgetSavedScanners() {
   return queueScannerControl(async () => {
     // Prevent a failed disconnect from restarting capture on the next launch.
     await setStorage({ [SCANNER_DAEMON_ENABLED_KEY]: false });
+    // A status callback from the retired host must not restore its snapshot.
+    scannerStatusUpdatesPaused = true;
     try {
       await stopConfiguredScanner(SCANNER_DAEMON_ACTIONS.FORGET_ALL);
       await chrome.offscreen.closeDocument();

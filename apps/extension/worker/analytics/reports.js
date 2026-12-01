@@ -107,7 +107,10 @@ async function getAnalyticsExport(scope = 'pilot') {
 }
 
 async function resetAnalyticsStore() {
-  return accessAnalyticsStore(() => createAnalyticsStore());
+  return accessAnalyticsStore(() => ({
+    ...createAnalyticsStore(),
+    resetAt: Date.now()
+  }));
 }
 
 function handleAnalyticsMessage(request, sender, sendResponse) {

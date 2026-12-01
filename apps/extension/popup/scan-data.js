@@ -39,6 +39,7 @@ async function lookupVaccineInfo(lot, gtin, waitForDownload) {
 }
 
 async function enrichParsedData(baseData, mode) {
+  const startedAt = Date.now();
   const merged = { ...baseData, barcode_expiry: baseData.expiry || '' };
   if (!baseData.lot && baseData.gtin) merged.barcode_lot_missing = true;
   let vaccineInfo = null;
@@ -77,6 +78,7 @@ async function enrichParsedData(baseData, mode) {
     recordPopupEvent('nvc_lookup', observation, {
       workflow: mode,
       source: 'popup_lookup',
+      startedAt,
       vaccineLabel: merged.tradename || merged.generic_name || '',
       manufacturer: merged.manufacturer || '',
       expiryFlag: expiryStatus.flag
