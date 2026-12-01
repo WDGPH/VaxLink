@@ -51,6 +51,8 @@ async function renderHeldScannerScans() {
         // A held capture may contain a partial barcode.
       }
       title.textContent = parsed?.lot ? `Lot ${parsed.lot}` : 'Scanner capture';
+      if (scan.vaccine?.tradename && parsed?.lot)
+        title.textContent = `${scan.vaccine.tradename} · Lot ${parsed.lot}`;
       const captured = new Date(scan.capturedAt);
       const time =
         scan.capturedAt && Number.isFinite(captured.getTime())

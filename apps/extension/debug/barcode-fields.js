@@ -116,6 +116,10 @@
       lookup?.nvc_product_status === 'resolved'
     )
       return 'product_only';
+    if (lookup?.nvc_product_status === 'unidentified' && !lookup.error)
+      return lookup.nvc_lot_status === 'missing' ? 'not_found' : 'incomplete';
+    if (lookup?.nvc_product_status === 'unavailable' && !lookup.error)
+      return 'unavailable';
     if (lookup && !lookup.error) return 'found';
     if (
       ['not_found', 'incomplete', 'initializing', 'invalid'].includes(

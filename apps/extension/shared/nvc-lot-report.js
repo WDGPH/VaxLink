@@ -14,9 +14,16 @@
   }
 
   function catalogueMissLabel(data) {
-    return data?.nvc_product_status === 'resolved'
+    return identifiedProduct(data)
       ? 'Product identified. Lot missing from the National Vaccine Catalogue.'
       : 'Lot missing from the National Vaccine Catalogue';
+  }
+
+  function identifiedProduct(data) {
+    return (
+      data?.nvc_product_status === 'resolved' &&
+      !globalThis.VaxLinkScanData.productUseIssue(data)
+    );
   }
 
   function heldCatalogueMiss(scan, barcode) {
@@ -42,7 +49,8 @@
   }
 
   function hasCatalogueMatch(data) {
-    if (data?.nvc_lot_status) return data.nvc_lot_status === 'matched';
+    if (data?.nvc_lot_status)
+      return data.nvc_lot_status === 'matched' && identifiedProduct(data);
     return (
       !!data &&
       !data.lookup_error &&
@@ -95,7 +103,7 @@
     const fields = [
       product && `Vaccine name: ${product}`,
       manufacturer && `Manufacturer: ${manufacturer}`,
-      (panorama || data.nvc_product_status === 'resolved') &&
+      (panorama || identifiedProduct(data)) &&
         /^\d{8}$/.test(din) &&
         `DIN: ${din}`,
       /^\d{8,14}$/.test(gtin) && `GTIN: ${gtin}`,
@@ -114,7 +122,7 @@
       ? `The National Vaccine Catalogue matched this lot. VaxLink could not find a matching option in ${site}` +
         (bothFundingCategories ? ' under either funding category' : '') +
         `. Could you check whether this lot is available in ${site}?`
-      : (data.nvc_product_status === 'resolved'
+      : (identifiedProduct(data)
           ? 'VaxLink identified the product from its barcode. '
           : '') +
         'VaxLink could not find this vaccine lot in its copy of the National Vaccine Catalogue. Could you check whether the lot should be listed?';

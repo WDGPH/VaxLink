@@ -276,7 +276,9 @@ async function handleHandsFreeScan(
 
   if (!getPanoramaAgentCandidates(parsed).length) {
     const warning =
-      'VaxLink could not identify the Agent for this lot. The scan was held. Verify the vaccine before entering it.';
+      parsed.nvc_product_status === 'resolved'
+        ? 'VaxLink identified the product but could not match its presentation to a Panorama Agent. The scan was held. Verify the vaccine before entering it.'
+        : 'VaxLink could not identify the Agent for this lot. The scan was held. Verify the vaccine before entering it.';
     if (parsed.lookup_error_category !== 'not_found')
       warnPanoramaEntryBlocked(warning);
     return {

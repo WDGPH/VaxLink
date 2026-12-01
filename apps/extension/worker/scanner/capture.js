@@ -105,9 +105,12 @@ async function assessLiveScannerCapture(rawText) {
       gtin: parsed.gtin,
       waitForDownload: false
     });
-    expiry.nvc_lot_expiry = info?.lot_expiry;
+    expiry.nvc_lot_expiry =
+      !info?.nvc_lot_status || info.nvc_lot_status === 'matched'
+        ? info?.lot_expiry
+        : null;
     if (isExpiredVaccine(expiry)) return 'expired';
-    if (info?.lot_expiry && !parseDateToLocal(info.lot_expiry))
+    if (expiry.nvc_lot_expiry && !parseDateToLocal(expiry.nvc_lot_expiry))
       return 'attention';
     const issue = globalThis.VaxLinkScanData.productUseIssue({
       ...info,
