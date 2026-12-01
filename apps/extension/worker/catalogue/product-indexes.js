@@ -17,7 +17,6 @@ function buildProductIndexes(bundle, tradenames, lots) {
   const productsByDin = Object.create(null);
   const productsByName = Object.create(null);
   const lotsByNumber = Object.create(null);
-  const lotsByMappingKey = Object.create(null);
   const gtinsByCode = Object.create(null);
   const seenProducts = new Set();
   for (const concept of tradenames) {
@@ -78,7 +77,6 @@ function buildProductIndexes(bundle, tradenames, lots) {
     }
     addNvcIndexValue(seenLots, lotCode, concept);
     addNvcIndexValue(lotsByNumber, normalizeCodeKey(lot), concept);
-    addNvcIndexValue(lotsByMappingKey, normalizeLotMapKey(lot), concept);
   }
   for (const { resource } of bundle.entry) {
     if (resource.resourceType !== 'CodeSystem' || resource.id !== 'nvc-gtin') {
@@ -87,21 +85,24 @@ function buildProductIndexes(bundle, tradenames, lots) {
     for (const concept of resource.concept || []) {
       const code = exactNvcGtin(concept.code);
       const properties = concept.property || [];
-      const sourceText = (name) =>
-        properties.find(({ code }) => code === name)?.valueString ?? null;
+      const sourceText = (name) => {
+        const value = properties.find(({ code }) => code === name)?.valueString;
+        return typeof value === 'string' ? value : null;
+      };
       const brand = sourceText('brand');
       const description = sourceText('shortDescriptionEnglish');
       const packageLevel = sourceText('packageLevel');
       for (const property of properties) {
         if (property.code !== 'drugIdentificationNumber') continue;
         const din = exactNvcDin(property.valueCoding?.code);
-        if (din)
+        if (din) {
           addNvcIndexValue(gtinsByCode, code, {
             din,
             brand,
             description,
             packageLevel
           });
+        }
       }
     }
   }
@@ -110,7 +111,6 @@ function buildProductIndexes(bundle, tradenames, lots) {
     productsByDin,
     productsByName,
     lotsByNumber,
-    lotsByMappingKey,
     gtinsByCode
   };
 }

@@ -228,6 +228,46 @@ function parseLotAgentMappingConcept(concept) {
   return { lotKeys, mapped };
 }
 
+function parseNvcLotEvidenceMapping(concept) {
+  const lotKeys = new Set([normalizeCodeKey(concept.code)]);
+  const names = [];
+  const dins = new Set();
+  for (const property of concept.property || []) {
+    const key = normalizeCodeKey(property.code).replace(/[^a-z0-9]/g, '');
+    const value =
+      property.valueString ||
+      property.valueCode ||
+      property.valueCoding?.code ||
+      extractCodeableConceptDisplay(property.valueCodeableConcept);
+    if (!value) continue;
+    if (
+      [
+        'sourcelot',
+        'sourcelotnumber',
+        'sourcelotcode',
+        'lotnumber',
+        'lotcode'
+      ].includes(key)
+    ) {
+      lotKeys.add(normalizeCodeKey(value));
+    }
+    if (key === 'targettradename' || key === 'tradename') {
+      names.push(property.valueCoding?.display || value);
+    }
+    if (key === 'din' || key === 'drugidentificationnumber') {
+      const din = exactNvcDin(value);
+      if (din) dins.add(din);
+    }
+  }
+  return {
+    lotKeys,
+    mapped: {
+      tradename: commonNvcValue(names) || concept.display,
+      dins: [...dins]
+    }
+  };
+}
+
 function buildLotAgentMappingIndex(bundle) {
   const index = Object.create(null);
   const byCode = Object.create(null);
@@ -252,9 +292,10 @@ function buildLotAgentMappingIndex(bundle) {
     for (const concept of concepts) {
       const parsed = parseLotAgentMappingConcept(concept);
       if (!parsed) continue;
-      addNvcIndexValue(byCode, normalizeCodeKey(concept.code), parsed.mapped);
+      const { lotKeys, mapped } = parseNvcLotEvidenceMapping(concept);
+      addNvcIndexValue(byCode, normalizeCodeKey(concept.code), mapped);
+      for (const lotKey of lotKeys) addNvcIndexValue(byNumber, lotKey, mapped);
       for (const lotKey of parsed.lotKeys) {
-        addNvcIndexValue(byNumber, lotKey, parsed.mapped);
         if (!index[lotKey]) {
           index[lotKey] = { ...parsed.mapped };
           continue;
