@@ -85,6 +85,8 @@
   }
 
   function productUseIssue(data) {
+    if (data?.barcode_lot_missing === true)
+      return 'This barcode has no lot number. Scan the 2D barcode with the lot number before entering it.';
     if (data?.nvc_lot_status === 'conflict')
       return 'The barcode product and catalogue lot disagree. Verify the vaccine and lot before entering it.';
     if (data?.nvc_product_status === 'ambiguous')
@@ -195,6 +197,7 @@
   function queueRecordVaccineFields(data, fallbackName) {
     const evidence = resolutionFields(data);
     return {
+      ...(data.barcode_lot_missing === true && { barcode_lot_missing: true }),
       name:
         data.name || data.generic_name || data.tradename || fallbackName || '',
       tradename: data.tradename || '',

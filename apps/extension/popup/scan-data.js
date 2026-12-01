@@ -43,12 +43,10 @@ async function lookupVaccineInfo(lot, gtin, waitForDownload) {
 
 async function enrichParsedData(baseData, mode) {
   const merged = { ...baseData, barcode_expiry: baseData.expiry || '' };
+  if (!baseData.lot && baseData.gtin) merged.barcode_lot_missing = true;
   let vaccineInfo = null;
 
-  if (
-    baseData.lot ||
-    (mode === 'inventory' && /^\d{14}$/.test(baseData.gtin))
-  ) {
+  if (baseData.lot) {
     try {
       vaccineInfo = await lookupVaccineInfo(
         baseData.lot,

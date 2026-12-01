@@ -56,8 +56,8 @@ const options = (extra = {}) => ({
   },
   ...extra
 });
-const harness = (extra) =>
-  createBackgroundHarness(makeTestNvcBundle(), options(extra));
+const harness = (extra, bundle = makeTestNvcBundle()) =>
+  createBackgroundHarness(bundle, options(extra));
 
 function gate() {
   let release;
@@ -313,25 +313,32 @@ test('grid fills follow scan receipt order when the first chart probe is delayed
   const secondInTray = new Promise((resolve) => {
     secondSaved = resolve;
   });
-  const h = harness({
-    tabResponse: {
-      supported: true,
-      contextToken: 'grid-document',
-      formContext: { kind: 'multiple_grid', ready: true },
-      status: 'grid_added'
-    },
-    delayTabMessage(_tabId, message, resume) {
-      if (message.action !== 'getPanoramaIntegration' || ++probeCount !== 1)
+  const bundle = makeTestNvcBundle('FIRST');
+  bundle.entry[1].resource.concept.push(
+    makeTestNvcBundle('SECOND').entry[1].resource.concept[0]
+  );
+  const h = harness(
+    {
+      tabResponse: {
+        supported: true,
+        contextToken: 'grid-document',
+        formContext: { kind: 'multiple_grid', ready: true },
+        status: 'grid_added'
+      },
+      delayTabMessage(_tabId, message, resume) {
+        if (message.action !== 'getPanoramaIntegration' || ++probeCount !== 1)
+          return false;
+        firstProbe.hold(resume);
+        return true;
+      },
+      delayStorageSet(values) {
+        if (values[immunizationTray]?.some((row) => row.lot === 'SECOND'))
+          secondSaved();
         return false;
-      firstProbe.hold(resume);
-      return true;
+      }
     },
-    delayStorageSet(values) {
-      if (values[immunizationTray]?.some((row) => row.lot === 'SECOND'))
-        secondSaved();
-      return false;
-    }
-  });
+    bundle
+  );
   const first = capture(h, '10FIRST');
   await firstProbe.started;
   const second = capture(h, '10SECOND');

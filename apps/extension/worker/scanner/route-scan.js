@@ -211,24 +211,23 @@ async function routeScannerScan(
     }
     const saved = workflowQueueResult.record;
     const queued = !saved?.duplicate_ignored;
+    const issue = globalThis.VaxLinkScanData.productUseIssue(saved);
+    const reviewProduct =
+      issue &&
+      (saved?.nvc_product_status === 'ambiguous' ||
+        ['conflict', 'ambiguous'].includes(saved?.nvc_lot_status));
     if (
       immunization &&
       queued &&
-      (globalThis.VaxLinkNvcLotReport?.isCatalogueMiss?.(saved) ??
-        saved?.lookup_error_category === 'not_found')
+      (reviewProduct || globalThis.VaxLinkNvcLotReport.isCatalogueMiss(saved))
     ) {
       void sendScannerBarcodeFeedback(destination, chart, scannerRoute, {
-        status: 'catalogue_miss',
+        status: reviewProduct ? 'product_review' : 'catalogue_miss',
         recordId: saved.id
       }).catch(() => {});
     }
     let response;
-    if (
-      sendToGrid &&
-      queued &&
-      saved?.id &&
-      !globalThis.VaxLinkScanData.productUseIssue(saved)
-    ) {
+    if (sendToGrid && queued && saved?.id && !issue) {
       await earlierGridScans;
       if (
         (await getActiveScannerChartRoute(destination.id, scannerRoute)).success
