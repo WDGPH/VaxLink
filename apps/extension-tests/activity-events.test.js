@@ -78,6 +78,16 @@ const lookupCases = [
     'initializing',
     'lookup_error'
   ],
+  [
+    {
+      error: 'Lookup failed',
+      errorCategory: 'not_found',
+      nvc_product_status: 'unidentified',
+      nvc_lot_status: 'missing'
+    },
+    'not_found',
+    'lookup_error'
+  ],
   [{ tradename: 'Sample vaccine' }, 'found', 'lookup_success']
 ];
 
@@ -103,7 +113,7 @@ test('the lookup observation keeps Debug classification separate from batch coun
   }
 });
 
-test('popup enrichment counts one actual batch lookup, including ambiguous products', async (t) => {
+test('popup enrichment counts batch lookups once and leaves product-only failures uncounted', async (t) => {
   const original = globalThis.chrome;
   t.after(() => {
     if (original) globalThis.chrome = original;
@@ -130,5 +140,15 @@ test('popup enrichment counts one actual batch lookup, including ambiguous produ
       ...(metric ? ['logAnalyticsEvent'] : [])
     ]);
     assert.deepEqual(counts, metric ? [metric] : []);
+    if (response.error) {
+      requests.length = counts.length = 0;
+      const gtin = '09504000059118';
+      const result = await enrichParsedData({ gtin }, 'inventory', {
+        rawBarcode: '01' + gtin
+      });
+      assert.equal(result.lookup_error_category, response.errorCategory);
+      assert.deepEqual(requests, ['lookupVaccineInfo']);
+      assert.deepEqual(counts, []);
+    }
   }
 });

@@ -51,10 +51,10 @@ async function enrichParsedData(
   const productOnly =
     mode === 'inventory' &&
     globalThis.VaxLinkGS1Parser.isProductOnlyBarcode(rawBarcode, baseData);
-  const lookupAttempted = Boolean(baseData.lot || productOnly);
+  const hasLot = Boolean(String(baseData.lot || '').trim());
   let vaccineInfo = null;
 
-  if (lookupAttempted) {
+  if (hasLot || productOnly) {
     try {
       vaccineInfo = await lookupVaccineInfo(
         baseData.lot,
@@ -82,7 +82,8 @@ async function enrichParsedData(
       : merged.nvc_lot_expiry
         ? 'nvc'
         : 'none';
-  if (lookupAttempted) {
+  // This counter measures batch lookups, including failures for a scanned lot.
+  if (hasLot) {
     const observation = globalThis.VaxLinkActivityEvents.lookupObservation(
       vaccineInfo,
       merged
