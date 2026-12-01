@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {
+  SerialPortOpenError,
+  classifyScannerConnectionFailure
+} from '../extension/scanner/scanner-daemon-shared.js';
 
 test('scanner errors stay visible and command acknowledgements cannot claim live connection', async (t) => {
   const profileId = 'zebra-ds8178-usb-cdc';
@@ -90,14 +94,14 @@ test('scanner errors stay visible and command acknowledgements cannot claim live
       }
     }
   };
-  const live = async (state, portInfo) => {
+  const live = async (state, portInfo, lastError = '') => {
     reader = {
       source: 'live',
       status: {
         state,
         profileId,
         portInfo,
-        lastError: state === 'error' ? 'Cable unavailable' : ''
+        lastError
       }
     };
     listener({ action: 'scannerDaemon.statusChanged', status: reader.status });
@@ -113,11 +117,23 @@ test('scanner errors stay visible and command acknowledgements cannot claim live
       /^Connection unknown · Last known capture/
     );
     assert.equal(nodes.connectGrantedBtn.hidden, false);
-    await live('error');
+    await live('error', null, 'Cable unavailable');
     assert.match(nodes.connectionStatus.textContent, /Cable unavailable/);
     nodes.requestPortBtn.listeners.click();
     assert.deepEqual(pairingRequests, [{ action: 'scannerPairing.open' }]);
     assert.match(nodes.connectionStatus.textContent, /Cable unavailable/);
+    const openFailure = classifyScannerConnectionFailure(
+      new SerialPortOpenError(
+        new DOMException('Failed to open serial port.', 'NetworkError')
+      )
+    );
+    await live(openFailure.state, null, openFailure.message);
+    assert.match(
+      nodes.connectionStatus.textContent,
+      /if another browser window or app/i
+    );
+    assert.equal(nodes.connectionStatus.className, 'status error');
+    assert.equal(nodes.connectGrantedBtn.hidden, false);
     await live('waiting_for_device');
     const started = new Promise((resolve) => {
       commandStarted = resolve;

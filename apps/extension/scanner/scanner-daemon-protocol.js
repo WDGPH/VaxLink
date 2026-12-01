@@ -53,6 +53,7 @@
     WAITING_FOR_DEVICE: 'waiting_for_device',
     PERMISSION_LOST: 'permission_lost',
     BUSY: 'busy',
+    OPEN_FAILED: 'open_failed',
     ERROR: 'error',
     DISABLED: 'disabled'
   });

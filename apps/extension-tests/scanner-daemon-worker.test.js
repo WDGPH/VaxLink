@@ -258,6 +258,78 @@ test('scanner reads and disconnects even when optional control signals fail', as
   delete globalThis.navigator;
 });
 
+test('the worker keeps open failure guidance visible until a retry connects', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = () => new Promise(setImmediate);
+  const messages = [];
+  let onMessage;
+  let controller;
+  let openCount = 0;
+  let finishOpen;
+  const retryOpen = new Promise((resolve) => {
+    finishOpen = resolve;
+  });
+  const port = {
+    readable: null,
+    getInfo: () => ({ usbVendorId: 0x05e0, usbProductId: 0x1200 }),
+    async open() {
+      if (++openCount === 1) {
+        throw new DOMException('Failed to open serial port.', 'NetworkError');
+      }
+      await retryOpen;
+      this.readable = new ReadableStream({
+        start(streamController) {
+          controller = streamController;
+        }
+      });
+    },
+    async close() {
+      this.readable = null;
+    }
+  };
+  globalThis.self = {
+    postMessage: (message) => messages.push(message),
+    addEventListener: (_type, listener) => {
+      onMessage = listener;
+    }
+  };
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { serial: { getPorts: async () => [port] } }
+  });
+  t.after(() => {
+    delete globalThis.self;
+    delete globalThis.navigator;
+  });
+
+  await import('../extension/scanner/scanner-daemon-worker.js?open-failure');
+  const send = (data) => onMessage({ data });
+  send({ type: 'connectGranted', profileId: 'zebra-ds8178-usb-cdc' });
+  await settle();
+  const failure = messages.at(-1).status;
+  assert.equal(failure.state, 'open_failed');
+  assert.match(failure.lastError, /if another browser window or app/i);
+
+  t.mock.timers.tick(0);
+  await settle();
+  assert.equal(openCount, 2);
+  assert.deepEqual(messages.at(-1).status, failure);
+
+  finishOpen();
+  await settle();
+  assert.equal(messages.at(-1).status.state, 'connected');
+  assert.equal(messages.at(-1).status.lastError, '');
+
+  controller.error(
+    new DOMException('Serial device disconnected.', 'NetworkError')
+  );
+  await settle();
+  assert.equal(messages.at(-1).status.state, 'recovering');
+  send({ type: 'disconnect' });
+  await settle();
+  assert.equal(messages.at(-1).status.state, 'disabled');
+});
+
 for (const [label, ports] of [
   [
     'ambiguous',

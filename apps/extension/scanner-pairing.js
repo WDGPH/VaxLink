@@ -29,6 +29,7 @@ const feedbackStatus = document.getElementById('feedbackStatus');
 const feedbackButtons = feedbackPanel.querySelectorAll('button');
 let testing = false;
 let finishing = false;
+let watchingConnection = false;
 let statusVersion = 0;
 
 profileSelect.addEventListener('change', showProfileInstructions);
@@ -79,12 +80,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     reply({ pairing: true });
     return;
   }
-  if (
-    testing &&
-    !finishing &&
-    message?.action === SCANNER_DAEMON_ACTIONS.STATUS_CHANGED
-  ) {
-    void readTestStatus();
+  if (message?.action === SCANNER_DAEMON_ACTIONS.STATUS_CHANGED) {
+    if (testing && !finishing) void readTestStatus();
+    else if (watchingConnection) void readPairingStatus();
   }
 });
 
@@ -110,6 +108,7 @@ if (!isWebSerialSupported()) {
 }
 
 testButton.addEventListener('click', async () => {
+  watchingConnection = false;
   chooseButton.disabled = testButton.disabled = closeButton.disabled = true;
   profileSelect.disabled = true;
   testing = true;
@@ -188,6 +187,7 @@ for (const button of feedbackButtons) {
 }
 
 chooseButton.addEventListener('click', async () => {
+  watchingConnection = false;
   chooseButton.disabled = testButton.disabled = true;
   profileSelect.disabled = true;
   try {
@@ -225,9 +225,10 @@ chooseButton.addEventListener('click', async () => {
       profileId: profile.id,
       preferredPortInfo: info
     });
-    // The background reader now owns connection attempts. Its live status in
-    // Settings confirms connection; this acknowledgement only accepts the request.
-    window.close();
+    // The background reader owns connection attempts. Keep setup open until
+    // it confirms the connection, so staff can see what to do if open fails.
+    watchingConnection = true;
+    await readPairingStatus();
   } catch (error) {
     showStatus(
       error.name === 'NotFoundError'
@@ -235,10 +236,53 @@ chooseButton.addEventListener('click', async () => {
         : error.message || 'Scanner pairing failed.',
       error.name !== 'NotFoundError'
     );
-    chooseButton.disabled = testButton.disabled = false;
-    profileSelect.disabled = false;
+    enablePairingControls();
   }
 });
+
+async function readPairingStatus() {
+  const version = ++statusVersion;
+  try {
+    const { source, status: snapshot } = await sendCommand(
+      SCANNER_DAEMON_ACTIONS.GET_STATUS
+    );
+    if (!watchingConnection || version !== statusVersion) return;
+    if (source !== 'live') {
+      showStatus(
+        'Scanner status unavailable. Check the connection in Settings.',
+        true
+      );
+      enablePairingControls();
+      return;
+    }
+    if (
+      snapshot.state === SCANNER_STATUS_STATES.CONNECTED &&
+      !snapshot.testing
+    ) {
+      watchingConnection = false;
+      window.close();
+    } else if (snapshot.lastError) {
+      showStatus(snapshot.lastError, true);
+      enablePairingControls();
+    } else if (
+      snapshot.state === SCANNER_STATUS_STATES.DISABLED ||
+      snapshot.state === SCANNER_STATUS_STATES.NEVER_CONFIGURED
+    ) {
+      showStatus(
+        'Scanner is disconnected. Choose Connect scanner to try again.'
+      );
+      enablePairingControls();
+    }
+  } catch (error) {
+    if (!watchingConnection || version !== statusVersion) return;
+    showStatus(error.message, true);
+    enablePairingControls();
+  }
+}
+
+function enablePairingControls() {
+  chooseButton.disabled = testButton.disabled = profileSelect.disabled = false;
+}
 
 function sendCommand(action, payload) {
   return new Promise((resolve, reject) => {

@@ -41,7 +41,7 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
   }));
   nodes.testFeedbackPanel.querySelectorAll = () => feedbackButtons;
   let portError, releaseCommand, commandStarted, pagehide;
-  let testProfileId = 'zebra-ds8178-usb-cdc';
+  let liveStatus = { state: 'starting' };
   let statusNotice;
   let requestCount = 0,
     closeCount = 0;
@@ -92,11 +92,7 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
           done({
             success: true,
             source: 'live',
-            status: {
-              testing: true,
-              state: 'connected',
-              profileId: testProfileId
-            }
+            status: liveStatus
           });
           return;
         }
@@ -169,8 +165,38 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
           nodes.pairingStatus.textContent,
           /Connection request failed|Background unavailable/
         );
-      } else assert.equal(closeCount, 1);
+      } else {
+        assert.equal(
+          closeCount,
+          0,
+          'accepting the request does not confirm connection'
+        );
+        assert.equal(nodes.chooseScannerBtn.disabled, true);
+      }
     }
+
+    const openFailure = {
+      state: 'open_failed',
+      lastError:
+        'Could not connect. If another browser window or app is using the scanner, disconnect it there and try again.'
+    };
+    liveStatus = { state: 'disabled' };
+    statusNotice({ action: 'scannerDaemon.statusChanged' });
+    await Promise.resolve();
+    assert.match(nodes.pairingStatus.textContent, /Scanner is disconnected/);
+    assert.equal(nodes.chooseScannerBtn.disabled, false);
+
+    liveStatus = openFailure;
+    statusNotice({ action: 'scannerDaemon.statusChanged' });
+    await Promise.resolve();
+    assert.equal(closeCount, 0);
+    assert.equal(nodes.pairingStatus.textContent, openFailure.lastError);
+    assert.equal(nodes.chooseScannerBtn.disabled, false);
+
+    liveStatus = { state: 'connected' };
+    statusNotice({ action: 'scannerDaemon.statusChanged' });
+    await Promise.resolve();
+    assert.equal(closeCount, 1);
 
     for (const [profileId, section] of [
       ['zebra-ds8178-ssi-live', nodes.liveSetup],
@@ -199,14 +225,24 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
     assert.equal(nodes.longRangeSetup.hidden, true);
 
     assert.equal(nodes.testScannerBtn.hidden, false);
+    liveStatus = { ...openFailure, testing: true };
     const begin = nodes.testScannerBtn.click();
     assert.equal(commands.at(-1).action, 'scannerDaemon.startTest');
     releaseCommand({ success: true });
     await begin;
     assert.equal(nodes.closePairingBtn.textContent, 'Finish test');
+    assert.equal(nodes.pairingStatus.textContent, openFailure.lastError);
+    assert.equal(nodes.pairingStatus.dataset.error, 'true');
+    liveStatus = {
+      state: 'connected',
+      testing: true,
+      profileId: 'zebra-ds8178-usb-cdc'
+    };
+    statusNotice({ action: 'scannerDaemon.statusChanged' });
+    await Promise.resolve();
     assert.match(nodes.pairingStatus.textContent, /Test scans stay out/);
     assert.equal(nodes.testFeedbackPanel.hidden, true);
-    testProfileId = 'zebra-ds8178-ssi-live';
+    liveStatus.profileId = 'zebra-ds8178-ssi-live';
     statusNotice({ action: 'scannerDaemon.statusChanged' });
     await Promise.resolve();
     assert.equal(nodes.testFeedbackPanel.hidden, false);
@@ -342,6 +378,8 @@ test('Scanner setup shares an in-flight window and restores the same open page a
 
   tabs.get(1).status = 'complete';
   const restarted = createBackgroundHarness(makeTestNvcBundle(), options);
+  const permanentUpdatedListeners = updatedListeners.size;
+  const permanentRemovedListeners = removedListeners.size;
   assert.equal((await restarted.sendMessage(request, sender)).success, true);
   assert.equal(created, 1);
   assert.deepEqual(updates.at(-1), { id: 101, focused: true, state: 'normal' });
@@ -359,18 +397,19 @@ test('Scanner setup shares an in-flight window and restores the same open page a
   );
   assert.equal(created, 1);
   tabs.get(1).status = 'complete';
-  for (const listener of updatedListeners) listener(1, { status: 'complete' });
+  for (const listener of updatedListeners)
+    listener(1, { status: 'complete' }, tabs.get(1));
   assert.equal((await navigated).success, true);
   assert.equal(
     created,
     2,
     'leave another page alone if the tab navigated away'
   );
-  assert.equal(updatedListeners.size, 0);
+  assert.equal(updatedListeners.size, permanentUpdatedListeners);
   assert.equal(
     removedListeners.size,
-    2,
-    'only the permanent test-close listeners remain'
+    permanentRemovedListeners,
+    'the setup wait removes its temporary listeners'
   );
   tabs.get(2).status = 'complete';
   closeOnFocus = true;

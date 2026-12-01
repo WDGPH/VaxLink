@@ -15,6 +15,16 @@ export const {
 } = globalThis.VaxLinkScannerDaemon;
 
 const RECONNECT_DELAYS_MS = [0, 1000, 3000, 10000, 30000, 60000];
+const BUSY_GUIDANCE =
+  'The scanner is already in use. Disconnect it in the browser window or app using it, then try again.';
+const OPEN_FAILED_GUIDANCE =
+  'Could not connect to the scanner. If another browser window or app is using it, disconnect it there, then try again. If needed, unplug and reconnect the scanner or cradle.';
+
+export class SerialPortOpenError extends Error {
+  constructor(cause) {
+    super('Could not open the serial port.', { cause });
+  }
+}
 
 function isScannerConnected(status) {
   const snapshot = normalizeScannerStatusSnapshot(status);
@@ -39,7 +49,7 @@ export function getScannerConnectionLabel(status, source = 'live') {
   if (state === SCANNER_STATUS_STATES.STOPPING) return 'Disconnecting';
   if (state === SCANNER_STATUS_STATES.UNAVAILABLE) return 'Connection unknown';
   if (snapshot.testing) return 'Scanner test in progress';
-  if (state === SCANNER_STATUS_STATES.BUSY) return 'In use elsewhere';
+  if (state === SCANNER_STATUS_STATES.BUSY) return 'Scanner in use';
   return 'Disconnected';
 }
 
@@ -115,9 +125,33 @@ export function classifyScannerConnectionFailure(
   error,
   fallbackState = SCANNER_STATUS_STATES.ERROR
 ) {
+  const opening = error instanceof SerialPortOpenError;
+  if (opening) error = error.cause || error;
   const rawMessage = normalizeScannerErrorMessage(error);
   const message = rawMessage.toLowerCase();
   const name = String(error?.name || '').toLowerCase();
+
+  if (
+    opening &&
+    /\b(already open|(port|device|resource) (is )?(busy|(currently )?in use))\b/.test(
+      message
+    )
+  ) {
+    return {
+      state: SCANNER_STATUS_STATES.BUSY,
+      recoverable: false,
+      message: BUSY_GUIDANCE
+    };
+  }
+
+  // Chromium's NetworkError from open() does not identify the underlying cause.
+  if (opening && name === 'networkerror') {
+    return {
+      state: SCANNER_STATUS_STATES.OPEN_FAILED,
+      recoverable: true,
+      message: OPEN_FAILED_GUIDANCE
+    };
+  }
 
   if (!rawMessage) {
     return {
@@ -138,21 +172,6 @@ export function classifyScannerConnectionFailure(
     return {
       state: SCANNER_STATUS_STATES.RECOVERING,
       recoverable: true,
-      message: rawMessage
-    };
-  }
-
-  if (
-    message.includes('access denied') ||
-    message.includes('resource busy') ||
-    message.includes('already open') ||
-    message.includes('the port is already open') ||
-    message.includes('failed to open serial port') ||
-    message.includes('busy')
-  ) {
-    return {
-      state: SCANNER_STATUS_STATES.BUSY,
-      recoverable: false,
       message: rawMessage
     };
   }
@@ -265,13 +284,18 @@ export function buildScannerStatusDescriptor(status) {
       descriptor.bannerTone = 'error';
       break;
     case SCANNER_STATUS_STATES.BUSY:
-      descriptor.label = 'Busy in Another App';
+    case SCANNER_STATUS_STATES.OPEN_FAILED:
+      descriptor.label =
+        snapshot.state === SCANNER_STATUS_STATES.BUSY
+          ? 'Scanner in use'
+          : 'Disconnected';
       descriptor.detail =
-        'Scanner is unavailable because another app or browser context is using the COM port.';
+        snapshot.state === SCANNER_STATUS_STATES.BUSY
+          ? BUSY_GUIDANCE
+          : OPEN_FAILED_GUIDANCE;
       descriptor.tone = 'error';
       descriptor.showReconnect = true;
-      descriptor.bannerText =
-        'Scanner COM port is busy in another app. Release it, then reconnect.';
+      descriptor.bannerText = descriptor.detail;
       descriptor.bannerTone = 'error';
       break;
     case SCANNER_STATUS_STATES.DISABLED:

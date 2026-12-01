@@ -85,16 +85,18 @@ function sendScannerDaemonCommand(action, payload = {}) {
 function applyDaemonStatus(status, source = 'live') {
   const scannerStatusSnapshot = normalizeScannerStatusSnapshot(status);
   const state = scannerStatusSnapshot.state;
+  const hasError =
+    state === SCANNER_STATUS_STATES.ERROR ||
+    state === SCANNER_STATUS_STATES.BUSY ||
+    state === SCANNER_STATUS_STATES.OPEN_FAILED ||
+    state === SCANNER_STATUS_STATES.UNAVAILABLE;
   const connected =
     state === SCANNER_STATUS_STATES.CONNECTED &&
     source === 'live' &&
     !scannerStatusSnapshot.testing;
   const tone = connected
     ? 'success'
-    : source === 'live' &&
-        (state === SCANNER_STATUS_STATES.ERROR ||
-          state === SCANNER_STATUS_STATES.BUSY ||
-          state === SCANNER_STATUS_STATES.UNAVAILABLE)
+    : source === 'live' && hasError
       ? 'error'
       : 'info';
   const identityKnown = !!scannerStatusSnapshot.profileId;
