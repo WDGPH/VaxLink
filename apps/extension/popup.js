@@ -400,14 +400,22 @@ function handleRuntimeMessage(request) {
       scannerCaptureError = true;
       renderScannerStatusUi();
     } else {
-      const status = request.response?.response?.status;
+      const { status, vaccine } = request.response?.response || {};
+      const extensionNotice =
+        globalThis.VaxLinkScanData.expiryExtensionNotice(vaccine);
       if (status === 'missing_lot' || status === 'parse_error')
         showBarcodeHelp(status);
-      if (status === 'expired')
-        writeOutput(
-          'This vaccine is expired. Use an in-date vaccine.',
-          'error'
-        );
+      else if (status === 'expired') {
+        const expirySource =
+          globalThis.VaxLinkExpiryDate.getExpiryStatus(vaccine?.barcode_expiry)
+            .flag === 'expired'
+            ? 'barcode'
+            : 'recorded';
+        const message = extensionNotice
+          ? `The ${expirySource} expiry date has passed. VaxLink stopped chart entry. ${extensionNotice}`
+          : 'This vaccine is expired. Use an in-date vaccine.';
+        writeOutput(escapeHtml(message), 'error');
+      } else if (extensionNotice) writeOutput(escapeHtml(extensionNotice));
     }
   }
   return false;

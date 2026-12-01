@@ -239,7 +239,7 @@ function setupMessageListener() {
         !isScannerDeliveryContextCurrent(request.contextToken)
       )
         return false;
-      const { status, lot, expiry, recordId } = request.feedback || {};
+      const { status, lot, expiry, recordId, vaccine } = request.feedback || {};
       if (
         ['catalogue_miss', 'product_review'].includes(status) &&
         typeof recordId === 'string'
@@ -265,8 +265,10 @@ function setupMessageListener() {
       }
       if (status === 'expired')
         blockIneligibleChartUse({
+          ...globalThis.VaxLinkScanData.scannerLookupSnapshot(vaccine),
           lot,
           expiry,
+          barcode_expiry: vaccine?.barcode_expiry,
           expiry_flag: 'expired',
           _scannerResultSound: request.scannerResultSound === true
         });

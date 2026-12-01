@@ -33,9 +33,10 @@ export function bindTrayTransfer(button, source, destination) {
   });
 }
 
-async function confirmExpiredTrayAdd(message) {
+async function confirmExpiredTrayAdd(message, title = 'Add expired lot?') {
   const dialog = document.getElementById('expiredTrayDialog');
   if (dialog.open) return false;
+  document.getElementById('expiredTrayTitle').textContent = title;
   document.getElementById('expiredTrayMessage').textContent = message;
   return (await readDialogChoice(dialog)) === 'add';
 }
@@ -156,13 +157,23 @@ export function bindTrayEntry(
       chartDose: true
     });
     const expired = globalThis.VaxLinkExpiryDate.isExpiredVaccine(record);
-    if (
-      expired &&
-      !(await confirmExpiredTrayAdd(
-        `Lot ${record.lot} has expired. You can save it for reference. VaxLink will block chart entry.`
-      ))
-    )
-      return;
+    if (expired) {
+      const notice = globalThis.VaxLinkScanData.expiryExtensionNotice(record);
+      const expirySource =
+        getExpiryStatus(record.barcode_expiry).flag === 'expired'
+          ? 'barcode'
+          : 'recorded';
+      const expiryMessage = notice
+        ? `The ${expirySource} expiry date has passed. ${notice}`
+        : `Lot ${record.lot} has expired.`;
+      if (
+        !(await confirmExpiredTrayAdd(
+          `${expiryMessage} You can save it for reference. VaxLink will block chart entry.`,
+          notice ? 'Add lot for reference?' : undefined
+        ))
+      )
+        return;
+    }
     await multipleInjectManager.add(record, {
       confirmExpired: expired,
       startedAt

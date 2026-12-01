@@ -75,6 +75,7 @@ async function saveScannerScanForReview(
       ...scan,
       ...buildLockedScanQueueContext(lockSession),
       pending_workflow: workflow,
+      ...(saved.rejection.vaccine && { vaccine: saved.rejection.vaccine }),
       reviewState: saved.rejection.status
     });
     if (lockSession) recordWorkerActivity('locked_capture', { result: 'held' });

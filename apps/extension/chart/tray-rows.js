@@ -67,8 +67,7 @@ function renderHudQueueList(rows, visible) {
         .then((result) => {
           if (result.status === 'grid_added') {
             record('grid_added');
-            if (!result.expiryNoticeShown)
-              showVaxlinkToast({ _gridAdded: true });
+            if (!result.scanNoticeShown) showVaxlinkToast({ _gridAdded: true });
           } else if (isAutofillPending(result)) {
             record('pending');
           } else if (isAutofillSuccess(result)) {

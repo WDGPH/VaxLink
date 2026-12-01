@@ -291,6 +291,17 @@ function resolveNvcProductAndLot(lot, gtin, indexes, omitCorrection = {}) {
     const { concept } = matchedLot;
     result.lot_number = extractLotNumber(concept);
     result.lot_expiry = extractLotExpiry(concept);
+    const original = concept.property?.find(
+      ({ code }) => code === 'originalExpiryDate'
+    )?.valueDateTime;
+    if (original && original !== result.lot_expiry) {
+      result.nvc_original_expiry = original;
+      // A revised date alone does not establish that an extension was approved.
+      const approval = concept.property.find(
+        ({ code }) => code === 'shelfLifeExtensionApprovalDate'
+      )?.valueDateTime;
+      if (approval) result.nvc_extension_approved = approval;
+    }
     if (info.nvc_product_status !== 'resolved') {
       const names = getLotTradenameReferences(concept).map(
         ({ display, raw }) => display || raw

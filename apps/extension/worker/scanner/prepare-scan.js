@@ -115,6 +115,8 @@ async function prepareScannerQueueRecord(scan, mode, options) {
 
   parsed.barcode_expiry = parsed.expiry || '';
   if (!parsed.lot && parsed.gtin) parsed.barcode_lot_missing = true;
+  const barcodeExpired =
+    immunization && VaxLinkExpiryDate.isExpiredVaccine(parsed);
   if (
     options.lookupSnapshot?.nvc_product_status ||
     (options.lookupSnapshot && !productOnly)
@@ -122,18 +124,17 @@ async function prepareScannerQueueRecord(scan, mode, options) {
     Object.assign(parsed, options.lookupSnapshot);
   } else if (!parsed.lot && !productOnly) {
     recordLookup(null, status === 'parse_error' ? 'not_attempted' : 'no_lot');
-  } else if (
-    immunization &&
-    globalThis.VaxLinkExpiryDate.isExpiredVaccine(parsed)
-  ) {
-    recordLookup(null, 'skipped_expired');
   } else {
     let vaccineInfo;
     try {
       vaccineInfo = await lookupVaccineInfo(parsed.lot, {
         gtin: parsed.gtin,
-        waitForDownload: immunization && options.reviewOnly !== true
+        // An expired barcode only needs catalogue information for feedback.
+        waitForDownload:
+          immunization && options.reviewOnly !== true && !barcodeExpired
       });
+    } catch (error) {
+      if (!barcodeExpired) throw error;
     } finally {
       recordLookup(vaccineInfo);
     }
@@ -146,13 +147,22 @@ async function prepareScannerQueueRecord(scan, mode, options) {
     options.fromReview ? { scanned_at: scan.capturedAt || '' } : options.context
   );
   const expiry = globalThis.VaxLinkExpiryDate.expiredVaccineDate(draft);
+  const { expiryExtensionNotice, verifiedVaccineFields } =
+    globalThis.VaxLinkScanData;
   if (expiry) draft.expiry_flag = 'expired';
   return {
     record: draft,
     ...(status && { rejection: { status } }),
     ...(immunization &&
       expiry && {
-        rejection: { status: 'expired', lot: draft.lot, expiry }
+        rejection: {
+          status: 'expired',
+          lot: draft.lot,
+          expiry,
+          ...(expiryExtensionNotice(draft) && {
+            vaccine: verifiedVaccineFields(draft)
+          })
+        }
       })
   };
 }

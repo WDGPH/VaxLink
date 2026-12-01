@@ -5,7 +5,7 @@ import {
 } from './browser.js';
 import { escapeHtml } from '../popup-ui.js';
 import { downloadScanCsv } from '../popup-inventory.js';
-import { parseGS1Barcode } from '../popup-parser.js';
+import { getExpiryStatus, parseGS1Barcode } from '../popup-parser.js';
 
 const heldScans = new Map();
 const selectedHeldScans = new Set();
@@ -53,6 +53,11 @@ async function renderHeldScannerScans() {
               timeStyle: 'medium'
             })}`
           : 'Time unknown';
+      const { productUseIssue, expiryExtensionNotice } =
+        globalThis.VaxLinkScanData;
+      const vaccine = scan.vaccine && { ...scan.vaccine, lot: parsed?.lot };
+      const issue = productUseIssue(vaccine);
+      const extensionNotice = expiryExtensionNotice(vaccine);
       const reason =
         {
           unknown_agent: 'Agent unknown',
@@ -61,20 +66,23 @@ async function renderHeldScannerScans() {
           inactive_chart: 'Chart unavailable',
           lock_unavailable: 'Lock check unavailable',
           lock_unknown: 'Lock state unknown',
-          expired: 'Expired vaccine',
+          expired: extensionNotice
+            ? getExpiryStatus(parsed?.expiry).flag === 'expired'
+              ? 'Barcode expiry date has passed'
+              : 'Recorded expiry date has passed'
+            : 'Expired vaccine',
           missing_lot: 'No lot number',
           parse_error: 'Unrecognized barcode',
           check_chart: 'Delivery unconfirmed',
           checking_chart: 'Awaiting verification'
         }[scan.reviewState] ||
         (scan.lock_session_id ? 'Captured while locked' : '');
-      const issue =
-        scan.vaccine &&
-        globalThis.VaxLinkScanData.productUseIssue({
-          ...scan.vaccine,
-          lot: parsed?.lot
-        });
       label.append(title, [time, issue || reason].filter(Boolean).join(' · '));
+      if (extensionNotice) {
+        const notice = document.createElement('div');
+        notice.textContent = extensionNotice;
+        label.append(notice);
+      }
 
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';

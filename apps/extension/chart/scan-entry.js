@@ -142,7 +142,6 @@ async function handleHandsFreeScan(
       duplicate_ignored: true
     };
   }
-  const diagnostics = globalThis.VaxLinkBarcodeDebug;
   const usage = { workflow, source, startedAt: now };
   let parsed;
   try {
@@ -185,51 +184,46 @@ async function handleHandsFreeScan(
   parsed.scanned_at = parsed.scanned_at || scanCapturedAt;
   parsed.barcode_expiry = parsed.expiry || '';
   parsed._scannerResultSound = scannerResultSound;
-  const { applyScannerLookup, productUseIssue, scannerLookupSnapshot } =
+  const { applyScannerLookup, productUseIssue, verifiedVaccineFields } =
     globalThis.VaxLinkScanData;
 
   try {
-    if (!globalThis.VaxLinkExpiryDate.isExpiredVaccine(parsed)) {
-      const lookup = await lookupVaccineInfoByLot(
-        parsed.lot,
-        parsed.gtin,
-        true
-      );
-      applyScannerLookup(parsed, lookup);
-      if (!parsed.expiry && parsed.nvc_lot_expiry) {
-        parsed.expiry =
-          toIsoDate(parsed.nvc_lot_expiry) || parsed.nvc_lot_expiry;
-        parsed.expiry_source = 'nvc';
-      }
-      if (
-        (parsed.lookup_error || productUseIssue(parsed)) &&
-        !scannerResultSound &&
-        !VaxLinkExpiryDate.isExpiredVaccine(parsed)
-      )
-        playAudioCue('error');
-      recordChartLookup(activity, parsed, lookup, {
-        ...usage,
-        vaccineLabel: parsed.tradename || parsed.generic_name || '',
-        manufacturer: parsed.manufacturer || '',
-        expiryFlag: VaxLinkExpiryDate.getVaccineExpiryStatus(parsed).flag
-      });
-    } else if (chartActivity?.isCurrent(activity))
-      chartActivity.record(
-        activity,
-        'nvc_lookup',
-        diagnostics.lookup(parsed, null, 'skipped_expired')
-      );
+    // An expired barcode already blocks autofill, so use the cache for feedback.
+    const lookup = await lookupVaccineInfoByLot(
+      parsed.lot,
+      parsed.gtin,
+      !VaxLinkExpiryDate.isExpiredVaccine(parsed)
+    );
+    applyScannerLookup(parsed, lookup);
+    if (!parsed.expiry && parsed.nvc_lot_expiry) {
+      parsed.expiry = toIsoDate(parsed.nvc_lot_expiry) || parsed.nvc_lot_expiry;
+      parsed.expiry_source = 'nvc';
+    }
+    if (
+      (parsed.lookup_error || productUseIssue(parsed)) &&
+      !scannerResultSound &&
+      !VaxLinkExpiryDate.isExpiredVaccine(parsed)
+    )
+      playAudioCue('error');
+    recordChartLookup(activity, parsed, lookup, {
+      ...usage,
+      vaccineLabel: parsed.tradename || parsed.generic_name || '',
+      manufacturer: parsed.manufacturer || '',
+      expiryFlag: VaxLinkExpiryDate.getVaccineExpiryStatus(parsed).flag
+    });
   } catch (error) {
     recordChartLookup(activity, parsed, null, usage);
     console.warn('Hands-free lookup error:', error);
   }
 
+  const expired = VaxLinkExpiryDate.isExpiredVaccine(parsed);
   const catalogueMiss =
+    !expired &&
     (globalThis.VaxLinkNvcLotReport?.isCatalogueMiss?.(parsed) ??
-    parsed.lookup_error_category === 'not_found')
+      parsed.lookup_error_category === 'not_found')
       ? { missingCatalogueVersion: parsed.nvc_catalogue_version ?? null }
       : {};
-  const vaccine = scannerLookupSnapshot(parsed);
+  const vaccine = verifiedVaccineFields(parsed);
 
   // The saved scan still belongs to its original Single form while lookup runs.
   if (
@@ -247,7 +241,6 @@ async function handleHandsFreeScan(
     };
   }
 
-  const expired = globalThis.VaxLinkExpiryDate.isExpiredVaccine(parsed);
   const finalExpiryFlag = expired
     ? 'expired'
     : VaxLinkExpiryDate.getExpiryStatus(parsed.expiry || parsed.nvc_lot_expiry)

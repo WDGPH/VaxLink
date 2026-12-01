@@ -12,9 +12,11 @@ With **Zebra DS8178 live feedback**, VaxLink checks the barcode and available ca
 | -------------------- | --------------------------------------------------------------------------------------------------- |
 | One short high beep  | VaxLink identified the product, read a lot number and found no expiry issue in the available dates. |
 | Two short low beeps  | The scan needs attention. Check the message in VaxLink for the reason.                              |
-| Three long low beeps | The barcode or catalogue shows the vaccine has expired.                                             |
+| Three long low beeps | A barcode or catalogue expiry date has passed. Check the scan message.                              |
 
 The recognized sound can still require a funding choice. Review the product, lot and expiry and follow the workflow to save your work. With the normal decode beep off, you need a working VaxLink connection to hear a result. Scanner programming, connection and error sounds still operate.
+
+If the National Vaccine Catalogue lists a later expiry for the scanned lot, VaxLink shows the original and current dates until the new expiry has passed. The notice says when the catalogue records an approved extension. If the barcode still carries an expired date, VaxLink blocks chart entry. Check the lot and expiry against your clinic’s instructions.
 
 The barcode’s product identifier (GTIN) can identify the vaccine even when the National Vaccine Catalogue lacks the scanned batch. In that case, compare the package with the identified presentation and check the exact lot under the correct Agent and funding category in Panorama. Use **Draft catalogue report** to report the missing batch. If the package and lot point to different vaccines, or several presentations remain possible, check the package and enter the verified vaccine manually.
 

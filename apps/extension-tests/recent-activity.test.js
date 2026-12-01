@@ -1425,7 +1425,7 @@ test('an expired scan on the Multiple grid is traced before chart entry', async 
   );
   assert.equal(
     rows.find(({ event }) => event === 'nvc_lookup').result,
-    'skipped_expired'
+    'not_found'
   );
   const stop = rows.find(({ event }) => event === 'stop');
   assert.equal(stop.reason, 'expired');

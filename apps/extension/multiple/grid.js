@@ -227,7 +227,7 @@ function assignTrayVaccineToGrid(data) {
     return null;
   assignment.agent = panoramaAgentIdentity(agentText);
   assignment.date = dateText;
-  assignment.expiryNoticeShown = showGridExpiryNotice(data, Number(index) + 1);
+  assignment.scanNotice = showGridScanNotice(data, Number(index) + 1);
   if (wasBlank) {
     const controls = readGridRemovalControls(row, index);
     if (sameGridRemovalControls(controls, before))
@@ -254,6 +254,7 @@ async function readGridAssignmentRoute() {
 function rememberGridAssignment(assignment, dose, record, source) {
   const { owner } = dose;
   const trace = chartActivity?.begin('multiple', 'grid');
+  const expiryNoticeShown = assignment.scanNotice === 'expiring';
   const log = (result, step = 0, expiryNoticeShown = false) =>
     chartActivity?.record(trace, 'grid_handoff', {
       ...(globalThis.VaxLinkRecentActivity?.validScanKey?.(record.id) && {
@@ -271,11 +272,11 @@ function rememberGridAssignment(assignment, dose, record, source) {
     log(
       !assignment.date ? 'date_missing' : 'detail_disabled',
       0,
-      assignment.expiryNoticeShown
+      expiryNoticeShown
     );
     return false;
   }
-  log('assigned', 0, assignment.expiryNoticeShown);
+  log('assigned', 0, expiryNoticeShown);
   const route = owner.scannerRoute
     ? Promise.resolve({
         epoch: owner.scannerRoute.epoch,

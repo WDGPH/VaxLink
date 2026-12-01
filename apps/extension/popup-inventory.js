@@ -418,11 +418,20 @@ function buildQueueItemMarkup(row, index, options) {
   const { flag } = getExpiryStatus(expiry);
   const expired = flag === 'expired' || row.expiry_flag === 'expired';
   const tone = expired ? 'expired' : flag;
+  const extensionNotice = globalThis.VaxLinkScanData.expiryExtensionNotice(row);
   let expiryText = expired ? 'Expired · Date unknown' : 'Expiry unknown';
-  if (date) {
+  if (expired && extensionNotice && flag !== 'expired') {
+    expiryText = 'Chart entry blocked';
+  } else if (date) {
     const day = String(date.getDate()).padStart(2, '0');
     const month = String(date.getMonth() + 1).padStart(2, '0');
-    expiryText = `${expired ? 'Expired' : 'Expires'} ${date.getFullYear()}-${month}-${day}`;
+    let label = expired ? 'Expired' : 'Expires';
+    if (flag === 'expired' && extensionNotice)
+      label =
+        expiry === row.barcode_expiry
+          ? 'Past barcode expiry'
+          : 'Past recorded expiry';
+    expiryText = `${label} ${date.getFullYear()}-${month}-${day}`;
   }
   const description = escapeHtml(
     [row.manufacturer, formatInventoryTimestamp(row.scanned_at)]
@@ -474,7 +483,7 @@ function buildQueueItemMarkup(row, index, options) {
       }
       <div class="inventory-item-details" title="${description}">
         <div class="inventory-item-title">${title}</div>
-        <div class="inventory-item-meta">Lot ${lot} · <span class="inventory-item-expiry"${tone === 'expiring_soon' ? ' title="Expiring soon"' : ''}>${escapeHtml(expiryText)}</span></div>
+        <div class="inventory-item-meta">Lot ${lot}${expired && extensionNotice ? '<br>' : ' · '}<span class="inventory-item-expiry"${tone === 'expiring_soon' ? ' title="Expiring soon"' : ''}>${escapeHtml(expiryText)}</span></div>
       </div>
       <input class="inventory-quantity" type="text" inputmode="numeric" value="${quantity}" placeholder="${pinned ? '∞' : '—'}" data-set-doses-id="${id}" data-dose-fields="${escapeHtml(getTrayDoseFields(row))}" aria-label="Remaining doses for ${title}, lot ${lot}" title="Press Enter to save or Escape to cancel">
       <div class="inventory-item-actions">
@@ -484,6 +493,7 @@ function buildQueueItemMarkup(row, index, options) {
       </div>
       ${row.reference_only ? '<div class="inventory-lot-report">Reference only</div>' : ''}
       ${held ? `<div class="inventory-lot-report">${row.dose_reservations.some((dose) => dose.review) ? 'Check original chart' : 'Reserved on chart'}</div>` : ''}
+      ${extensionNotice ? `<div class="inventory-lot-report">${escapeHtml(extensionNotice)}</div>` : ''}
       ${lookupMessage ? `<div class="inventory-lot-report"><span>${escapeHtml(lookupMessage)}</span>${reportUrl ? `<a href="${escapeHtml(reportUrl)}">Draft catalogue report</a>` : ''}${catalogueMiss && id ? `<button type="button" data-dismiss-catalogue-id="${id}" aria-label="Dismiss catalogue notice for lot ${lot}">Dismiss</button>` : ''}</div>` : ''}
       ${agentReportUrl ? `<div class="inventory-lot-report"><span>Agent mapping needs review. Verify the Agent in Panorama.</span><a href="${escapeHtml(agentReportUrl)}">Draft email to VaxLink support</a></div>` : ''}
     </div>

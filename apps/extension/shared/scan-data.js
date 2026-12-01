@@ -43,6 +43,7 @@
     ...identityFields,
     'nvc_candidate_codes'
   ];
+  const extensionDates = ['nvc_original_expiry', 'nvc_extension_approved'];
   const lookupTextFields = [
     ...productFields,
     'name',
@@ -77,7 +78,44 @@
         )
       ].sort();
     }
+    if (
+      fields.nvc_product_status === 'resolved' &&
+      fields.nvc_lot_status === 'matched'
+    ) {
+      for (const field of extensionDates) {
+        if (
+          typeof data[field] === 'string' &&
+          root.VaxLinkExpiryDate.parseDateToLocal(data[field])
+        )
+          fields[field] = data[field];
+      }
+    }
     return fields;
+  }
+
+  function expiryExtensionNotice(data, today = new Date()) {
+    if (
+      !data?.nvc_original_expiry ||
+      !data.lot ||
+      data.nvc_lot_status !== 'matched' ||
+      data.nvc_product_status !== 'resolved'
+    )
+      return '';
+    const { parseDateToLocal, daysUntil } = root.VaxLinkExpiryDate;
+    const approved = parseDateToLocal(data.nvc_extension_approved);
+    const original = parseDateToLocal(data.nvc_original_expiry);
+    const current = parseDateToLocal(data.nvc_lot_expiry);
+    if (
+      !original ||
+      !current ||
+      daysUntil(current, today) < 0 ||
+      current <= original
+    )
+      return '';
+    const dates = new Intl.DateTimeFormat('en-CA', { dateStyle: 'long' });
+    if (approved && daysUntil(approved, today) <= 0)
+      return `The National Vaccine Catalogue lists an approved expiry extension for lot ${data.lot} from ${dates.format(original)} to ${dates.format(current)}.`;
+    return `The National Vaccine Catalogue lists ${dates.format(current)} as the current expiry for lot ${data.lot}. The original expiry was ${dates.format(original)}.`;
   }
 
   function validIdentifier(value) {
@@ -130,6 +168,7 @@
 
   function applyScannerLookup(parsed, result) {
     if (!result) return;
+    for (const field of extensionDates) delete parsed[field];
     if (hasResolutionEvidence(result)) {
       for (const field of resolutionKeys) delete parsed[field];
     }
@@ -229,6 +268,7 @@
 
   root.VaxLinkScanData = Object.freeze({
     applyScannerLookup,
+    expiryExtensionNotice,
     productUseIssue,
     scannerLookupSnapshot,
     verifiedVaccineFields,
