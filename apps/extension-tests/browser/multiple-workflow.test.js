@@ -176,13 +176,21 @@ async function checkReplayViewer(context, debug, observationCount) {
     .waitFor({ state: 'visible' });
 }
 
-for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
+for (const scenario of [
+  'ordered',
+  'reordered',
+  'reordered with an initially blank Lot',
+  'leave chart during Delete'
+]) {
   const leaveChart = scenario === 'leave chart during Delete';
-  const reordered = scenario === 'reordered';
+  const blankLot = scenario === 'reordered with an initially blank Lot';
+  const reordered = scenario === 'reordered' || blankLot;
   test(
     leaveChart
       ? 'returning to the chart does not resume a Delete after leaving it'
-      : `keep a grid scan, clear the wrong Lot, delete it and fill the following dose (${scenario})`,
+      : blankLot
+        ? 'a blank Training Lot field reports an unlisted scanned Lot and offers Delete'
+        : `keep a grid scan, clear the wrong Lot, delete it and fill the following dose (${scenario})`,
     { timeout: 90_000 },
     async (t) => {
       const { context, worker, page } = await openExtensionProfile(t);
@@ -217,7 +225,7 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
               rejected ? 'Enter Details' : action,
               date,
               reordered,
-              rejected ? lot : undefined
+              { rejectedLot: rejected ? lot : undefined, blankLot }
             )
           });
         }
@@ -425,12 +433,9 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
           )
         );
       }
-      await until(
-        'wrong Lot cleared',
-        async () => (await selectedLot()) === ''
-      );
+      await until('blank Lot', async () => (await selectedLot()) === '');
       assert.equal(await lotLabel(), '');
-      const cleanup = await until('recorded Lot cleanup', async () => {
+      const getCleanup = async () => {
         const choices = (await events()).filter(
           (row) =>
             row.event === 'detail_action' &&
@@ -444,20 +449,26 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
                 row.input.stage === 'detail' &&
                 row.reason === 'incoming_default_lot'))
         );
-        return choices.some(({ outcome }) => outcome === 'verified') && choices;
-      });
-      assert.deepEqual(
-        cleanup.map(({ outcome }) => outcome),
-        [undefined, 'submitted', 'verified']
-      );
+        return choices;
+      };
+      if (!blankLot) {
+        const cleanup = await until('recorded Lot cleanup', async () => {
+          const choices = await getCleanup();
+          return (
+            choices.some(({ outcome }) => outcome === 'verified') && choices
+          );
+        });
+        assert.deepEqual(
+          cleanup.map(({ outcome }) => outcome),
+          [undefined, 'submitted', 'verified']
+        );
+      }
       if (reordered) {
-        await until(
-          'Training lot notice after the wrong default was cleared',
-          () =>
-            findChartNode(
-              session,
-              (node) => node.nodeValue === 'Lot not found in Panorama training'
-            )
+        await until('Training Lot notice', () =>
+          findChartNode(
+            session,
+            (node) => node.nodeValue === 'Lot not found in Panorama training'
+          )
         );
         assert.ok(
           await findChartNode(
@@ -473,9 +484,47 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
           ),
           undefined
         );
+        if (blankLot) {
+          assert.equal(await lotSelect.locator('option').count(), 2);
+          assert.equal(
+            await lotSelect.locator('option').last().textContent(),
+            lotText('OTHER')
+          );
+          assert.ok(
+            await findChartNode(
+              session,
+              (node) =>
+                node.nodeValue === 'The training lot list may be incomplete.'
+            )
+          );
+          assert.equal(
+            await findChartNode(
+              session,
+              (node) =>
+                node.nodeValue ===
+                'VaxLink cleared the Lot. Check Vaccine Details.'
+            ),
+            undefined
+          );
+          assert.deepEqual(await getCleanup(), []);
+        }
       }
       const outgoingLot = await lotSelect.elementHandle();
       await clickNotice(page, session, 'data-delete-detail');
+      if (blankLot) {
+        const noticeAction = await until(
+          'Training notice Delete result',
+          async () =>
+            (await events()).find(
+              ({ event, action, result, step }) =>
+                event === 'detail_notice_action' &&
+                action === 'delete' &&
+                result !== 'selected' &&
+                step === 2
+            )
+        );
+        assert.equal(noticeAction.result, 'submitted');
+      }
       await page.waitForFunction(() => !!window.installDetailLot);
       const installDetailLot = async () => {
         await page.evaluate(() => window.installDetailLot());

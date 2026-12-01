@@ -55,7 +55,12 @@ function gridForm() {
     ${button('_btnNextPage', 'Enter Details')}</section>`;
 }
 
-export function detailForm(action, date, reordered, rejectedLot) {
+export function detailForm(
+  action,
+  date,
+  reordered,
+  { rejectedLot, blankLot } = {}
+) {
   const row = ['Enter Details', 'Next', 'Delete'].indexOf(action);
   const gridRow = reordered ? [1, 0, 2][row] : row;
   const offered = row === 1 ? 'OTHER' : lots[gridRow];
@@ -64,7 +69,8 @@ export function detailForm(action, date, reordered, rejectedLot) {
       ? [`${offered}0`, 'OTHER-1', 'OTHER-2', 'N-OTHER-3', offered, 'OTHER-4']
       : [offered];
   const rejected = rejectedLot !== undefined;
-  const selectedLot = rejectedLot ?? (row === 1 ? lotText(offered) : '');
+  const selectedLot =
+    rejectedLot ?? (row === 1 && !blankLot ? lotText(offered) : '');
   return `<section id="${section}"><div id="${maintainDetails}">
     <span id="pageCounterSpan" class="immsCounter">${row ? 2 : 1} of ${row === 2 ? 2 : 3} Immunizations</span>
     ${menu(detailAgent, [agents[gridRow]], agents[gridRow])}
