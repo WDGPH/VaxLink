@@ -6,13 +6,17 @@ Use the clinic’s designated browser and profile. Open VaxLink and choose the w
 
 With **Zebra DS8178 live feedback**, VaxLink checks the barcode and available catalogue, then asks the scanner to sound the result.
 
-| Sound                | Meaning                                                                              |
-| -------------------- | ------------------------------------------------------------------------------------ |
-| One short high beep  | The barcode and lot match a vaccine in the catalogue, with no detected expiry issue. |
-| Two short low beeps  | The scan needs attention. Check the message in VaxLink for the reason.               |
-| Three long low beeps | The barcode or catalogue shows the vaccine has expired.                              |
+| Sound                | Meaning                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| One short high beep  | VaxLink identified the product, read a lot number and found no expiry issue in the available dates. |
+| Two short low beeps  | The scan needs attention. Check the message in VaxLink for the reason.                              |
+| Three long low beeps | The barcode or catalogue shows the vaccine has expired.                                             |
 
 The recognized sound can still require a funding choice. Review the product, lot and expiry and follow the workflow to save your work. With the normal decode beep off, you need a working VaxLink connection to hear a result. Scanner programming, connection and error sounds still operate.
+
+The barcode’s product identifier (GTIN) can identify the vaccine even when the National Vaccine Catalogue lacks the scanned batch. In that case, compare the package with the identified presentation and check the exact lot under the correct Agent and funding category in Panorama. Use **Draft catalogue report** to report the missing batch. If the package and lot point to different vaccines, or several presentations remain possible, check the package and enter the verified vaccine manually.
+
+If the catalogue is unavailable, the original barcode stays with the saved scan. Use **Recheck** under **Settings → National Vaccine Catalogue**, then scan the package again or paste the original barcode into the tray. Check the tray and held scans first so you can account for both captures. If the expiry is unknown, verify it on the package.
 
 If a scan is silent, check the tray and held scans before repeating it. If sounds stop, reconnect the scanner and test the sounds in Scanner setup.
 
@@ -120,8 +124,7 @@ as you found it until you download the file. It includes the saved tray at
 download, recent removals, HUD counts and which grid row you chose to keep.
 It also records what changed the tray and which kinds of notification appeared together or replaced each other.
 For scanner problems, check the barcode result and any catalogue lookup in the same
-operation. The download can include a vaccine barcode, GTIN, lot, barcode expiry
-and catalogue version. An unreadable scan can show where parsing failed and how
+operation. The lookup can show which product the GTIN identified, whether the batch matched and which catalogue version supplied the evidence. The download can include a vaccine barcode, GTIN, lot and barcode expiry. An unreadable scan can show where parsing failed and how
 much text the scanner sent.
 Share it only through your clinic’s approved support process. Local Activity
 shows usage counts and remains available after Debug is cleared.

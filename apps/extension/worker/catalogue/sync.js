@@ -74,6 +74,15 @@ function nvcFailure(category) {
   };
 }
 
+function unavailableNvcLookup(category) {
+  return {
+    ...nvcFailure(category),
+    nvc_product_status: 'unavailable',
+    nvc_lot_status: 'unavailable',
+    nvc_lot_matched: false
+  };
+}
+
 async function lookupVaccineInfo(lot, options = {}) {
   await loadNVCBundle();
   if (!hasUsableNVCCatalogue() && options.waitForDownload !== false) {
@@ -90,7 +99,7 @@ async function lookupVaccineInfo(lot, options = {}) {
     }
   }
   if (!hasUsableNVCCatalogue()) {
-    return nvcFailure(
+    return unavailableNvcLookup(
       nvcRefreshPromise
         ? 'initializing'
         : nvcCacheInvalid || nvcHealth.lastError === 'invalid'
@@ -98,21 +107,21 @@ async function lookupVaccineInfo(lot, options = {}) {
           : 'unavailable'
     );
   }
-  const info = lookupVaccineLot(lot, options);
+  const info = resolveNvcProductAndLot(lot, options.gtin, nvcIndexes);
   const catalogueVersion = nvcIndexes.catalogueInfo?.releaseVersion ?? null;
-  if (!info) return { ...nvcFailure('not_found'), catalogueVersion };
-  if (info.error) return { ...info, catalogueVersion };
+  const errorCategory =
+    info.nvc_product_status !== 'unidentified'
+      ? null
+      : info.nvc_lot_status === 'missing'
+        ? 'not_found'
+        : info.nvc_lot_status === 'matched'
+          ? 'incomplete'
+          : null;
   return {
     ...info,
-    ...(hasNVCVaccineIdentity(info) ? {} : nvcFailure('incomplete')),
+    ...(errorCategory ? nvcFailure(errorCategory) : {}),
     catalogueVersion
   };
-}
-
-function hasNVCVaccineIdentity(info) {
-  return [info?.tradename, info?.generic_name, info?.din].some(
-    (value) => typeof value === 'string' && value.trim()
-  );
 }
 
 function prepareNVCCatalogue(data) {
@@ -120,14 +129,21 @@ function prepareNVCCatalogue(data) {
   const indexes = buildNVCIndexes(data);
   if (
     !Object.keys(indexes.lotByCode).length ||
-    !Object.keys(indexes.tradenameByCode).length
+    !Object.keys(indexes.productsByCode).length
   ) {
     throw new Error('NVC catalogue has no usable lots or vaccine names');
   }
-  const canEnrichLot = Object.values(indexes.lotByCode).some((concept) =>
-    hasNVCVaccineIdentity(
-      lookupVaccineLot(extractLotNumber(concept) || concept.code, { indexes })
-    )
+  const canEnrichLot = Object.entries(indexes.lotsByNumber).some(
+    ([lot, records]) =>
+      records.some((concept) => {
+        const evidence = readLotEvidence(concept, lot, indexes);
+        return (
+          !evidence.contradictory &&
+          evidence.candidates.some(
+            ({ info }) => info.tradename || info.generic_name
+          )
+        );
+      })
   );
   if (!canEnrichLot)
     throw new Error('NVC catalogue has no usable vaccine links');
@@ -414,7 +430,7 @@ function handleCatalogueMessage(request, sender, sendResponse) {
       gtin: request.gtin,
       waitForDownload: request.waitForDownload !== false
     })
-      .catch(() => nvcFailure('unavailable'))
+      .catch(() => unavailableNvcLookup('unavailable'))
       .then(sendResponse);
 
     return true;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  addTestGtin,
   createBackgroundHarness,
   makeTestNvcBundle
 } from './helpers/clinic-sim.js';
@@ -194,6 +195,54 @@ test('a held contradiction survives re-use even when the raw lot resolves by its
   }
 });
 
+test('using a pre-resolution tray row checks its GTIN and refuses a contradictory batch before reserving it', async () => {
+  const bundle = makeTestNvcBundle('LEGACYLOT');
+  const products = bundle.entry[0].resource.compose.include[0].concept;
+  const gtin = '00012345600012';
+  const other = { code: 'trade-2', display: 'Other vaccine' };
+  products.push(other);
+  addTestGtin(bundle, other, gtin, '00000002');
+  const legacy = {
+    id: 'sample-legacy',
+    lot: 'LEGACYLOT',
+    gtin,
+    tradename: 'Test vaccine',
+    nvc_lot_matched: true,
+    raw_barcode: '01' + gtin + '10LEGACYLOT',
+    barcode_expiry: '12/31/2099',
+    scanned_at: '2026-04-01T15:01:02Z',
+    nvc_lot_expiry: '2098-01-01',
+    dose_tracking: 'single_use',
+    remaining_doses: 1
+  };
+  const h = createBackgroundHarness(
+    bundle,
+    options({ storage: { [immunizationTray]: [legacy] } })
+  );
+  const result = await h.sendMessage(
+    {
+      action: 'mutateQueue',
+      storageKey: immunizationTray,
+      operation: 'reserve_dose',
+      payload: { id: legacy.id, token: crypto.randomUUID() }
+    },
+    chart
+  );
+  assert.equal(result.success, false);
+  const [saved] = h.storageData.get(immunizationTray);
+  assert.equal(saved.nvc_lot_status, 'conflict');
+  assert.equal(saved.nvc_lot_matched, false);
+  assert.ok(!saved.nvc_lot_expiry && !saved.dose_reservations);
+  for (const field of [
+    'id',
+    'scanned_at',
+    'raw_barcode',
+    'barcode_expiry',
+    'remaining_doses'
+  ])
+    assert.equal(saved[field], legacy[field]);
+});
+
 test('verified product-only tray doses keep their presentation when reused from Recent', async () => {
   const sessionStorage = new Map();
   const stored = {
@@ -304,6 +353,38 @@ test('a grid receives only the new saved row when automatic grid entry is enable
     assert.equal(writes.length, Number(enabled));
     if (enabled) assert.equal(writes[0].message.recordId, rows[1].id);
   }
+});
+
+test('a conflicting grid scan shows chart feedback and stays in the tray without filling a row', async () => {
+  const bundle = makeTestNvcBundle('CONFLICT');
+  const other = { code: 'trade-2', display: 'Other vaccine' };
+  bundle.entry[0].resource.compose.include[0].concept.push(other);
+  addTestGtin(bundle, other, '00012345600012', '00000002');
+  const h = harness(
+    {
+      tabResponse: {
+        supported: true,
+        ready: true,
+        contextToken: 'grid-document',
+        formContext: { kind: 'multiple_grid', ready: true }
+      }
+    },
+    bundle
+  );
+  const result = await capture(h, '010001234560001210CONFLICT');
+  assert.equal(result.routed, false);
+  const [saved] = h.storageData.get(immunizationTray);
+  assert.equal(saved.nvc_lot_status, 'conflict');
+  const messages = h.tabMessages.map(({ message }) => message);
+  assert.ok(
+    messages.some(
+      ({ feedback }) =>
+        feedback?.status === 'product_review' && feedback.recordId === saved.id
+    )
+  );
+  assert.ok(
+    !messages.some(({ action }) => action === 'vaxlinkGridScanCaptured')
+  );
 });
 
 test('grid fills follow scan receipt order when the first chart probe is delayed', async () => {

@@ -98,7 +98,18 @@ function catalogue() {
   const [names, batches] = bundle.entry.map((entry) => entry.resource);
   const sample = batches.concept[0];
   names.compose.include[0].concept = [...agents, agents[0]].map(
-    (display, i) => ({ display, code: 'vaccine-' + i })
+    (display, i) => ({
+      display,
+      code: 'vaccine-' + i,
+      extension: [
+        {
+          url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-generic-concept',
+          valueCodeableConcept: {
+            coding: [{ code: 'sample-generic-' + i, display }]
+          }
+        }
+      ]
+    })
   );
   batches.concept = [...lots, 'SIMDUP'].map((code, i) => ({
     ...sample,

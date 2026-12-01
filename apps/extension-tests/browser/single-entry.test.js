@@ -5,7 +5,7 @@ import {
   simulateUnlockedWorkstation,
   until
 } from './extension.js';
-import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
+import { addTestGtin, makeTestNvcBundle } from '../helpers/clinic-sim.js';
 import { lotField } from './multiple-chart.js';
 
 const url =
@@ -102,10 +102,28 @@ function chartPage({
     <script>(${operateChart})(${JSON.stringify(wrongLotWidget)})</script>`;
 }
 
-async function prepareScanner(worker, lot) {
+const fictionalPackage = '00012345600012';
+
+async function prepareScanner(worker, lot, withGtin = false) {
   const bundle = makeTestNvcBundle(lot);
-  bundle.entry[0].resource.compose.include[0].concept[0].display =
-    'Fictional measles mumps rubella vaccine';
+  const product = bundle.entry[0].resource.compose.include[0].concept[0];
+  product.display = 'Fictional measles mumps rubella vaccine';
+  if (withGtin) {
+    product.extension = [
+      {
+        url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-generic-concept',
+        valueCodeableConcept: {
+          coding: [
+            {
+              code: '871831003',
+              display: '[MMR] Measles, mumps and rubella vaccine'
+            }
+          ]
+        }
+      }
+    ];
+    addTestGtin(bundle, product, fictionalPackage, '00000001');
+  }
   await simulateUnlockedWorkstation(worker);
   await worker.evaluate(async (bundle) => {
     await chrome.storage.local.set({
@@ -118,15 +136,18 @@ async function prepareScanner(worker, lot) {
   }, bundle);
 }
 
-function scan(worker, lot) {
-  return worker.evaluate(async (lot) => {
-    let route;
-    const result = await routePhysicalScannerCapture(
-      { rawText: '10' + lot, source: 'web-serial' },
-      (observed) => (route = observed)
-    );
-    return { result, route };
-  }, lot);
+function scan(worker, lot, gtin = '') {
+  return worker.evaluate(
+    async (rawText) => {
+      let route;
+      const result = await routePhysicalScannerCapture(
+        { rawText, source: 'web-serial' },
+        (observed) => (route = observed)
+      );
+      return { result, route };
+    },
+    (gtin && '01' + gtin) + '10' + lot
+  );
 }
 
 function waitForRecentChartLot(worker, lot) {
@@ -143,17 +164,17 @@ function waitForRecentChartLot(worker, lot) {
 }
 
 test(
-  'a Single scan selects the mapped Agent, waits for the new Lot control and verifies the deferred fields',
+  'a GTIN with an unlisted lot selects the mapped Agent, waits for the available Panorama Lot and verifies the deferred fields',
   { timeout: 25_000 },
   async (t) => {
     const { context, worker, page } = await openExtensionProfile(t);
     await page.route(url, (route) =>
       route.fulfill({ contentType: 'text/html', body: chartPage() })
     );
-    await prepareScanner(worker, lot);
+    await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', true);
     await page.goto(url);
     await page.bringToFront();
-    const { result, route } = await scan(worker, lot);
+    const { result, route } = await scan(worker, lot, fictionalPackage);
     assert.equal(route.form, 'provider_single');
     assert.equal(result.routed, true, JSON.stringify(result));
     assert.equal(result.response.pending, true);
@@ -180,6 +201,10 @@ test(
     );
     assert.match(await page.getByLabel('Time').inputValue(), /^\d{2}:\d{2}$/);
     await waitForRecentChartLot(worker, lot);
+    const [recent] = await worker.evaluate(() => getRecentChartLots());
+    assert.equal(recent.nvc_product_source, 'gtin');
+    assert.equal(recent.nvc_lot_status, 'missing');
+    assert.ok(!recent.nvc_lot_matched && !recent.nvc_lot_expiry);
     assert.deepEqual(await held(), []);
 
     await page.reload();
@@ -347,10 +372,10 @@ test(
         body: chartPage({ nonProvider: true, missingLot: true })
       })
     );
-    await prepareScanner(worker, scannedLot);
+    await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', true);
     await page.goto(url);
     await page.bringToFront();
-    const { result, route } = await scan(worker, scannedLot);
+    const { result, route } = await scan(worker, scannedLot, fictionalPackage);
     assert.equal(route.form, 'non_provider_single');
     assert.equal(result.response.pending, true);
     await page.waitForFunction(() => !!window.refreshLot);

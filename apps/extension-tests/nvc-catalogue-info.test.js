@@ -157,25 +157,26 @@ test('lookups follow accepted updates and failed refreshes keep accepted metadat
   );
 });
 
-test('lot-agent mappings enrich lookups from CodeSystem and both ValueSet forms', async () => {
+test('exact lot-agent mappings support legacy DIN associations without merging fields', async () => {
   const text = (code, valueString) => ({ code, valueString });
   const mapping = (code, property) => ({ code, property });
-  const bundle = makeTestNvcBundle('first-code');
-  const [first] = bundle.entry[1].resource.concept;
-  first.property[0].valueString = 'LOT-ONE';
-  bundle.entry[1].resource.concept.push(
-    mapping('second-code', [text('lotNumber', 'LOT-TWO')])
-  );
-  const composed = mapping('LOTONE', [
-    { code: 'Generic name', valueCodeableConcept: { text: 'Generic name' } },
-    text('DIN', '10000002'),
-    text('route', 'first route')
-  ]);
-  const expanded = mapping('LOT-ONE', [
-    text('route', 'second route'),
-    { code: 'dose quantity', valueDecimal: 0.5 },
-    text('dose UOM', 'mL')
-  ]);
+  const bundle = makeTestNvcBundle();
+  const names = bundle.entry[0].resource.compose.include[0].concept;
+  names.push({
+    code: '6951000087100',
+    display: 'RECOMBIVAX HB',
+    property: [text('DIN', '02243676')]
+  });
+  const lots = bundle.entry[1].resource.concept;
+  for (const lot of ['A123', 'LOT-ONE', 'LOT-TWO', 'LOT-THREE', 'CONFLICT']) {
+    lots.push(mapping(lot + '-code', [text('lotNumber', lot)]));
+  }
+  lots[1].extension = [
+    {
+      url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept',
+      valueCodeableConcept: { coding: [{ code: '6951000087100' }] }
+    }
+  ];
   bundle.entry.push(
     {
       resource: {
@@ -183,16 +184,15 @@ test('lot-agent mappings enrich lookups from CodeSystem and both ValueSet forms'
         name: 'LotAgentMapping',
         concept: [
           mapping('mapping-one', [
-            { code: 'Source Lot', valueCode: 'lot one' },
-            { code: 'manufacturer', valueCoding: { display: 'Maker' } },
-            text('Drug Identification Number', '10000001')
+            text('Source Lot', 'LOT-ONE'),
+            text('DIN', '02243676')
           ]),
-          mapping('first-code', [text('manufacturer', 'Other maker')]),
-          {
-            code: 'second-code',
-            display: 'Default name',
-            property: [text('target tradename', 'Mapped name')]
-          }
+          mapping('A-123', [text('DIN', '02561476'), text('strength', '5')]),
+          mapping('A123-code', [
+            text('generic name', 'Hepatitis B pediatric'),
+            text('strength', '5')
+          ]),
+          mapping('CONFLICT', [text('DIN', '02243676')])
         ]
       }
     },
@@ -200,25 +200,37 @@ test('lot-agent mappings enrich lookups from CodeSystem and both ValueSet forms'
       resource: {
         resourceType: 'ValueSet',
         url: 'https://example.test/LotAgentMapping',
-        compose: { include: [{ concept: [composed] }] },
-        expansion: { contains: [expanded] }
+        compose: {
+          include: [
+            {
+              concept: [
+                mapping('LOT-TWO', [text('DIN', '02243676')]),
+                mapping('CONFLICT', [text('DIN', '02561476')])
+              ]
+            }
+          ]
+        },
+        expansion: {
+          contains: [mapping('LOT-THREE-code', [text('DIN', '02243676')])]
+        }
       }
     }
   );
-
-  const bg = createBackgroundHarness(bundle);
-  const lookup = (lot) => bg.sendMessage({ action: 'lookupVaccineInfo', lot });
-  const result = await lookup('LOT-ONE');
-  for (const [field, value] of Object.entries({
-    tradename: 'Test vaccine',
-    generic_name: 'Generic name',
-    manufacturer: 'Maker',
-    din: '10000001',
-    route: 'second route',
-    dose_value: '0.5',
-    dose_unit: 'mL'
-  })) {
-    assert.equal(result[field], value, field);
+  const worker = createBackgroundHarness(bundle);
+  const lookup = (lot) =>
+    worker.sendMessage({ action: 'lookupVaccineInfo', lot });
+  for (const lot of ['LOT-ONE', 'LOT-TWO', 'LOT-THREE']) {
+    const info = await lookup(lot);
+    assert.equal(info.nvc_concept_code, '6951000087100', lot);
+    assert.equal(info.din, '02243676');
+    assert.equal(info.nvc_lot_status, 'matched');
   }
-  assert.equal((await lookup('LOT-TWO')).tradename, 'Mapped name');
+  const adult = await lookup('A123');
+  assert.equal(adult.nvc_concept_code, '6951000087100');
+  assert.equal(adult.din, null);
+  assert.equal(adult.generic_name, null);
+  assert.equal(adult.strength, null);
+  const conflict = await lookup('CONFLICT');
+  assert.equal(conflict.nvc_lot_status, 'conflict');
+  assert.equal(conflict.lot_expiry, undefined);
 });
