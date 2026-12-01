@@ -62,13 +62,21 @@ function buildProductIndexes(bundle, tradenames, lots) {
     for (const concept of resource.concept || []) {
       const code = exactNvcGtin(concept.code);
       const properties = concept.property || [];
-      const brand = properties.find(
-        ({ code }) => code === 'brand'
-      )?.valueString;
+      const sourceText = (name) =>
+        properties.find(({ code }) => code === name)?.valueString ?? null;
+      const brand = sourceText('brand');
+      const description = sourceText('shortDescriptionEnglish');
+      const packageLevel = sourceText('packageLevel');
       for (const property of properties) {
         if (property.code !== 'drugIdentificationNumber') continue;
         const din = exactNvcDin(property.valueCoding?.code);
-        if (din) addNvcIndexValue(gtinsByCode, code, { din, brand });
+        if (din)
+          addNvcIndexValue(gtinsByCode, code, {
+            din,
+            brand,
+            description,
+            packageLevel
+          });
       }
     }
   }
