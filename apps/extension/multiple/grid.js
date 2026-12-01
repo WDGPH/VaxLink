@@ -96,6 +96,9 @@ function fillPanoramaMultipleGridAgent(rowIndex, data) {
   const agentField = getPanoramaMultipleGridAgentField(rowIndex);
   const agentFocusField = getPanoramaMultipleGridAgentFocusField(rowIndex);
   if (!agentField || !canFillPanoramaControl(agentField)) return false;
+  const agent = getAuthoritativePanoramaAgent(data);
+  if (agent !== undefined)
+    return !!agent && fillExactPanoramaAgentSelect(agentField, agent);
   const candidates = getPanoramaAgentCandidates(data);
   for (const candidate of candidates) {
     if (!candidate) continue;
@@ -134,6 +137,8 @@ function fillPanoramaMultipleGridDate1(rowIndex, data) {
 
 function fillPanoramaMultipleGridRow(rowIndex, data) {
   if (!data || globalThis.VaxLinkExpiryDate.blocksChartUse(data)) return false;
+  const agent = getAuthoritativePanoramaAgent(data);
+  if (agent === null) return false;
   const rowState = getPanoramaMultipleGridRowState(rowIndex);
   if (!rowState.agentText || !panoramaDateTimeHasValue(rowState.dateText))
     markPanoramaAutofillStarted(data);
@@ -148,10 +153,12 @@ function fillPanoramaMultipleGridRow(rowIndex, data) {
   const candidates = getPanoramaAgentCandidates(data);
   const agentMatches =
     !!current.agentText &&
-    (!candidates.length ||
-      candidates.some((candidate) =>
-        isAgentTextAccepted(candidate, current.agentText)
-      ));
+    (agent
+      ? panoramaSelectHasAgentCode(current.agentField, agent)
+      : !candidates.length ||
+        candidates.some((candidate) =>
+          isAgentTextAccepted(candidate, current.agentText)
+        ));
   // Panorama can populate the grid date while handling the Agent change.
   const dateChanged =
     agentMatches &&
@@ -207,9 +214,15 @@ function assignTrayVaccineToGrid(data) {
   owner.gridAssignment = assignment;
   fillPanoramaMultipleGridRow(index, data);
   if (!isPanoramaAutofillCurrent(data)) return null;
-  const { agentText, dateText } = getPanoramaMultipleGridRowState(index);
+  const { agentField, agentText, dateText } =
+    getPanoramaMultipleGridRowState(index);
+  const agent = getAuthoritativePanoramaAgent(data);
   if (
-    !candidates.some((candidate) => isAgentTextAccepted(candidate, agentText))
+    agent
+      ? !panoramaSelectHasAgentCode(agentField, agent)
+      : !candidates.some((candidate) =>
+          isAgentTextAccepted(candidate, agentText)
+        )
   )
     return null;
   assignment.agent = panoramaAgentIdentity(agentText);

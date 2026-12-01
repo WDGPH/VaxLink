@@ -210,6 +210,42 @@ function fillSelectField(field, value, canWrite = () => true) {
       );
     });
   }
+  return writePanoramaSelectOption(field, matched, canWrite);
+}
+
+function panoramaSelectHasAgentCode(field, agent) {
+  if (field?.tagName !== 'SELECT' || !field.value) return false;
+  const option = field.options?.[field.selectedIndex];
+  return (
+    !!option &&
+    option.value === field.value &&
+    !option.disabled &&
+    matchesPanoramaAgentCode(agent, option.text)
+  );
+}
+
+function fillExactPanoramaAgentSelect(field, agent) {
+  if (field.tagName !== 'SELECT') return false;
+  const matchingOptions = () =>
+    Array.from(field.options || []).filter(
+      (option) =>
+        option.value &&
+        !option.disabled &&
+        matchesPanoramaAgentCode(agent, option.text)
+    );
+  const [matched, duplicate] = matchingOptions();
+  if (!matched || duplicate) return false;
+  if (field.value === matched.value)
+    return panoramaSelectHasAgentCode(field, agent);
+  return (
+    writePanoramaSelectOption(field, matched, () => {
+      const options = matchingOptions();
+      return options.length === 1 && options[0] === matched;
+    }) && panoramaSelectHasAgentCode(field, agent)
+  );
+}
+
+function writePanoramaSelectOption(field, matched, canWrite) {
   if (!matched || matched.disabled || !canWrite()) return false;
 
   assertPanoramaAutofillWrite();
