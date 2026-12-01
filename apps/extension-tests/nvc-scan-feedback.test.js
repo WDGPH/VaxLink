@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { buildLegacyQueueRecord } from '../extension/queue-record.js';
+import { parseInputData } from '../extension/popup-parser.js';
 import {
   addTestGtin,
   createBackgroundHarness,
@@ -288,6 +289,36 @@ test('support drafts distinguish a recognized package from a compatible catalogu
     assert.equal(report.showCatalogueMiss(held), false);
     assert.equal(report.makeDraft(held, { panorama: true }), '');
   }
+});
+
+test('Agent support drafts use barcode evidence only from barcode input', () => {
+  const { context } = createContentHarness();
+  const { makeAgentMappingDraft } = context.VaxLinkNvcLotReport;
+  const row = {
+    lot: 'KNOWNLOT',
+    tradename: 'Training vaccine',
+    nvc_product_status: 'resolved',
+    nvc_product_source: 'lot',
+    nvc_lot_status: 'matched',
+    nvc_concept_code: '123456789'
+  };
+  const manual = parseInputData(
+    'name=Private010001234560001210PATIENT001\nlot=KNOWNLOT'
+  );
+  const manualBody = new URL(
+    makeAgentMappingDraft(row, manual)
+  ).searchParams.get('body');
+  assert.match(manualBody, /Catalogue lot: KNOWNLOT/);
+  assert.doesNotMatch(manualBody, /Private|PATIENT001|GTIN on barcode/);
+  const barcode = parseInputData('010001234560001210UNLISTED');
+  const scannedBody = new URL(
+    makeAgentMappingDraft(
+      { ...row, lot: 'UNLISTED', nvc_lot_status: 'missing' },
+      barcode
+    )
+  ).searchParams.get('body');
+  assert.match(scannedBody, /Scanned lot: UNLISTED/);
+  assert.match(scannedBody, /GTIN on barcode: 00012345600012/);
 });
 
 test('chart fill retains barcode fields on lookup failure and normalizes a catalogue fallback', async () => {

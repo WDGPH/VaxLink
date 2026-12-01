@@ -78,7 +78,7 @@
       : '';
   }
 
-  function makeAgentMappingDraft(data, rawBarcode) {
+  function makeAgentMappingDraft(data, input) {
     if (
       !identifiedProduct(data) ||
       globalThis.VaxLinkExpiryDate.blocksChartUse(data) ||
@@ -88,13 +88,7 @@
 
     const { tradename, generic_name, din, nvc_concept_code, nvc_generic_code } =
       data;
-    let barcode;
-    try {
-      if (rawBarcode)
-        barcode = globalThis.VaxLinkGS1Parser.parseGS1Barcode(rawBarcode);
-    } catch {
-      // A manually entered lot can identify a catalogue product without a barcode.
-    }
+    const barcode = input?.barcode_input ? input : undefined;
     const scannedLot = barcode?.lot;
     const matched = data.nvc_lot_status === 'matched';
     const lot = scannedLot || (matched ? data.lot : '');

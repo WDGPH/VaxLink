@@ -140,7 +140,7 @@ async function renderHeldScannerScans() {
       if (scan.reviewState === 'unknown_agent') {
         const draft = globalThis.VaxLinkNvcLotReport.makeAgentMappingDraft(
           { ...scan.vaccine, lot: parsed?.lot, barcode_expiry: parsed?.expiry },
-          scan.rawText
+          parsed && { ...parsed, barcode_input: true }
         );
         if (draft) {
           const notice = document.createElement('div');

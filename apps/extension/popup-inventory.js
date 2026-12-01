@@ -3,7 +3,11 @@ import './shared/tray-doses.js';
 import './panorama-agent-rules.js';
 import './shared/panorama-agent-mapping.js';
 import { buildLegacyQueueRecord } from './queue-record.js';
-import { getExpiryStatus, parseDateToLocal } from './popup-parser.js';
+import {
+  getExpiryStatus,
+  parseDateToLocal,
+  parseInputData
+} from './popup-parser.js';
 import { escapeHtml } from './popup-ui.js';
 import {
   downloadTextFile,
@@ -392,6 +396,14 @@ export function buildQueueRecord(data, rawBarcode, { chartDose = false } = {}) {
   );
 }
 
+function readSavedInput(raw) {
+  try {
+    if (raw) return parseInputData(raw);
+  } catch {
+    // The saved row may predate the current parser.
+  }
+}
+
 function buildQueueItemMarkup(row, index, options) {
   const title = escapeHtml(
     row.tradename ||
@@ -427,7 +439,8 @@ function buildQueueItemMarkup(row, index, options) {
   const catalogueMiss = showCatalogueMiss(row);
   const reportUrl = makeDraft(row);
   const agentReportUrl =
-    options.showUseAction && makeAgentMappingDraft(row, row.raw_barcode);
+    options.showUseAction &&
+    makeAgentMappingDraft(row, readSavedInput(row.raw_barcode));
   const issue = globalThis.VaxLinkScanData.productUseIssue(row);
   const lookupMessage = [
     issue || (row.lookup_error_category !== 'not_found' && row.lookup_error),
