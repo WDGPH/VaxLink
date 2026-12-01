@@ -38,11 +38,34 @@
     'nvc_generic_code',
     'nvc_gtin_din'
   ];
+  const resolutionKeys = [
+    ...Object.keys(statusValues),
+    ...identityFields,
+    'nvc_candidate_codes'
+  ];
+  const lookupTextFields = [
+    ...productFields,
+    'name',
+    'drug_code',
+    'nvc_catalogue_version',
+    'nvc_lot_expiry',
+    'lookup_error',
+    'lookup_error_category'
+  ];
+
+  function hasResolutionEvidence(data) {
+    return !!data && resolutionKeys.some((field) => Object.hasOwn(data, field));
+  }
 
   function resolutionFields(data) {
     const fields = {};
     for (const [field, values] of Object.entries(statusValues)) {
       if (values.includes(data?.[field])) fields[field] = data[field];
+    }
+    // Keep an explicit block when an imported record has incomplete fields.
+    if (hasResolutionEvidence(data)) {
+      fields.nvc_product_status ??= 'unidentified';
+      fields.nvc_lot_status ??= 'unavailable';
     }
     for (const field of identityFields) {
       if (validIdentifier(data?.[field])) fields[field] = data[field];
@@ -77,30 +100,49 @@
       !String(data.lot || '').trim()
     )
       return 'This barcode has no lot number. Scan the 2D barcode with the lot number before entering it.';
+    if (hasResolutionEvidence(data) && !hasUsableProductIdentity(data))
+      return 'The saved vaccine details are incomplete. Verify the vaccine and lot before entering it.';
     return '';
+  }
+
+  function hasUsableProductIdentity(data) {
+    if (
+      data.nvc_product_status !== 'resolved' ||
+      !statusValues.nvc_product_source.includes(data.nvc_product_source) ||
+      !['matched', 'missing'].includes(data.nvc_lot_status) ||
+      ![data.tradename, data.generic_name].some(
+        (value) => typeof value === 'string' && value.trim()
+      )
+    )
+      return false;
+    // Equivalent catalogue concepts can share one clinical identity without
+    // claiming that the barcode identified a particular tradename concept.
+    return (
+      validIdentifier(data.nvc_concept_code) ||
+      (validIdentifier(data.nvc_generic_code) &&
+        Array.isArray(data.nvc_candidate_codes) &&
+        new Set(data.nvc_candidate_codes.slice(0, 32).filter(validIdentifier))
+          .size > 1)
+    );
   }
 
   function applyScannerLookup(parsed, result) {
     if (!result) return;
-    if (result.nvc_product_status) {
-      for (const field of [
-        ...Object.keys(statusValues),
-        ...identityFields,
-        'nvc_candidate_codes'
-      ])
-        delete parsed[field];
+    if (hasResolutionEvidence(result)) {
+      for (const field of resolutionKeys) delete parsed[field];
     }
-    Object.assign(parsed, resolutionFields(result));
+    const evidence = resolutionFields(result);
+    Object.assign(parsed, evidence);
     parsed.nvc_catalogue_version =
       result.nvc_catalogue_version ?? result.catalogueVersion;
     parsed.nvc_lot_expiry =
-      !result.nvc_lot_status || result.nvc_lot_status === 'matched'
+      !evidence.nvc_lot_status || evidence.nvc_lot_status === 'matched'
         ? result.lot_expiry
         : '';
     parsed.lookup_error = result.error || '';
     parsed.lookup_error_category = result.errorCategory || '';
-    parsed.nvc_lot_matched = result.nvc_lot_status
-      ? result.nvc_lot_status === 'matched'
+    parsed.nvc_lot_matched = evidence.nvc_lot_status
+      ? evidence.nvc_lot_status === 'matched'
       : !result.error;
     if (result.error && !result.nvc_product_status) return;
     for (const field of productFields) parsed[field] = result[field] || '';
@@ -118,7 +160,11 @@
     const result = resolutionFields(data);
     for (const field of fields) {
       const value = data?.[field];
-      if (typeof value === 'string' && value.trim() && value.length <= 240)
+      if (
+        typeof value === 'string' &&
+        (field === 'barcode_expiry' || value.trim()) &&
+        value.length <= 240
+      )
         result[field] = value.trim();
     }
     if (result.nvc_lot_status) {
@@ -130,36 +176,24 @@
   }
 
   function scannerLookupSnapshot(data) {
-    return safeVaccineFields(data, [
-      ...productFields,
-      'name',
-      'drug_code',
-      'nvc_catalogue_version',
-      'nvc_lot_expiry',
-      'lookup_error',
-      'lookup_error_category'
-    ]);
+    return safeVaccineFields(data, lookupTextFields);
   }
 
   function verifiedVaccineFields(data) {
-    return {
-      ...scannerLookupSnapshot(data),
-      ...safeVaccineFields(data, [
-        'lot',
-        'gtin',
-        'scanned_at',
-        'inventory_expiry',
-        'expiry',
-        'expiry_source'
-      ]),
-      ...(typeof data?.barcode_expiry === 'string' &&
-        data.barcode_expiry.length <= 240 && {
-          barcode_expiry: data.barcode_expiry
-        })
-    };
+    return safeVaccineFields(data, [
+      ...lookupTextFields,
+      'lot',
+      'gtin',
+      'scanned_at',
+      'barcode_expiry',
+      'inventory_expiry',
+      'expiry',
+      'expiry_source'
+    ]);
   }
 
   function queueRecordVaccineFields(data, fallbackName) {
+    const evidence = resolutionFields(data);
     return {
       name:
         data.name || data.generic_name || data.tradename || fallbackName || '',
@@ -181,10 +215,10 @@
       lookup_error: data.lookup_error || '',
       lookup_error_category: data.lookup_error_category || '',
       nvc_catalogue_version: data.nvc_catalogue_version || '',
-      nvc_lot_matched: data.nvc_lot_status
-        ? data.nvc_lot_status === 'matched'
+      nvc_lot_matched: evidence.nvc_lot_status
+        ? evidence.nvc_lot_status === 'matched'
         : data.nvc_lot_matched === true,
-      ...resolutionFields(data)
+      ...evidence
     };
   }
 
