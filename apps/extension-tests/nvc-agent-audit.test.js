@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { auditBundle, formatReport } from '../../scripts/nvc-agent-audit.js';
-import { publishCoverage } from '../../scripts/publish-nvc-agent-audit.js';
+import {
+  prepareReleaseComparison,
+  publishCoverage
+} from '../../scripts/publish-nvc-agent-audit.js';
 import { makeTestNvcBundle } from './helpers/clinic-sim.js';
 
 const extensionUrl = 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/';
@@ -37,6 +40,19 @@ function fixture(display = 'Fixture vaccine') {
   });
   return bundle;
 }
+
+test('publisher establishes a baseline from an old checkpoint and preserves the previous release on reruns', () => {
+  const bundle = fixture();
+  const first = prepareReleaseComparison(bundle, { releaseVersion: '1.139' });
+  assert.match(first.summary, /1\.140 is the baseline/);
+  assert.equal(prepareReleaseComparison(bundle, first).summary, first.summary);
+  bundle.entry[1].resource.version = '1.142';
+  lots(bundle).push({ ...lots(bundle)[0], code: 'added-lot' });
+  const next = prepareReleaseComparison(bundle, first);
+  assert.equal(next.previousRelease.releaseVersion, '1.140');
+  assert.match(next.summary, /1 added/);
+  assert.equal(prepareReleaseComparison(bundle, next).summary, next.summary);
+});
 
 test('audit distinguishes informational gaps and counts distinct indexed lots', () => {
   const bundle = fixture();

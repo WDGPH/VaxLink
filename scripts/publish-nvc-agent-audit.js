@@ -7,12 +7,17 @@ import {
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  auditFile,
+  auditBundle,
   catalogueLine,
   findingLine,
   formatReport,
   sha256
 } from './nvc-agent-audit.js';
+import {
+  compareNvcReleases,
+  formatNvcReleaseChanges,
+  snapshotNvcRelease
+} from './nvc-release-changes.js';
 
 const ref = 'alpha';
 const marker = '<!-- vaxlink:nvc-agent-coverage:v1:alpha -->';
@@ -99,6 +104,21 @@ export async function publishCoverage(report, api, checkpoint) {
   return `Created #${created.number}`;
 }
 
+export function prepareReleaseComparison(bundle, checkpoint) {
+  const releaseSnapshot = snapshotNvcRelease(bundle);
+  const previousRelease =
+    checkpoint?.releaseSnapshot?.releaseVersion ===
+    releaseSnapshot.releaseVersion
+      ? checkpoint.previousRelease
+      : checkpoint?.releaseSnapshot;
+  const summary = previousRelease
+    ? formatNvcReleaseChanges(
+        compareNvcReleases(previousRelease, releaseSnapshot)
+      )
+    : `## NVC release changes\n\nNVC ${releaseSnapshot.releaseVersion} is the baseline. Counts will be available after the next distinct release is observed.\n`;
+  return { releaseSnapshot, previousRelease, summary };
+}
+
 async function publishFile(file, previous, next) {
   const {
     GITHUB_REPOSITORY,
@@ -115,10 +135,25 @@ async function publishFile(file, previous, next) {
       'Publishing requires the VaxLink workflow credentials and checked-out commit'
     );
   }
-  const report = auditFile(file, undefined, ref, VAXLINK_AUDIT_COMMIT);
-  const formatted = formatReport(report);
-  console.log(formatted);
-  if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, formatted);
+  const bundle = JSON.parse(readFileSync(file, 'utf8'));
+  const checkpoint = existsSync(previous)
+    ? JSON.parse(readFileSync(previous, 'utf8'))
+    : undefined;
+  const { releaseSnapshot, previousRelease, summary } =
+    prepareReleaseComparison(bundle, checkpoint);
+  // Publish the observed structural changes even if the Agent audit can no longer read the bundle.
+  function writeSummary(markdown) {
+    console.log(markdown);
+    if (GITHUB_STEP_SUMMARY)
+      appendFileSync(GITHUB_STEP_SUMMARY, markdown + '\n');
+  }
+  writeSummary(summary);
+  const report = auditBundle(bundle, {
+    ref,
+    commit: VAXLINK_AUDIT_COMMIT,
+    date: new Date().toISOString().slice(0, 10)
+  });
+  writeSummary(formatReport(report));
   const api = async (path, method = 'GET', body) => {
     const response = await fetch(
       `https://api.github.com/repos/${GITHUB_REPOSITORY}${path}`,
@@ -140,11 +175,11 @@ async function publishFile(file, previous, next) {
       );
     return response.json();
   };
-  const checkpoint = existsSync(previous)
-    ? JSON.parse(readFileSync(previous, 'utf8'))
-    : undefined;
   console.log(await publishCoverage(report, api, checkpoint));
-  writeFileSync(next, JSON.stringify(report.catalogue));
+  writeFileSync(
+    next,
+    JSON.stringify({ ...report.catalogue, releaseSnapshot, previousRelease })
+  );
 }
 
 if (

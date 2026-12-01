@@ -156,6 +156,14 @@ closure to a maintainer. Runs serialize through publication, check the current
 trusted checkpoint and the issue record. Run summaries show the catalogue and
 commit evaluated.
 
+The run summary also compares the current bundle with the previous distinct
+release the workflow observed. It counts added, removed and revised lot records
+by NVC lot concept code. It lists changes to the current expiry (`expiryDate`)
+and shows changes to the resources, fields and types present in the bundle.
+The initial run with lot data establishes a baseline. The checkpoint retains
+two releases so rerunning the same version keeps its comparison visible. If a
+release is missed, the summary names the two versions it actually compared.
+
 Scheduled runs start when the workflow reaches the default branch (`main`).
 Manual dispatch also depends on registration there. Both evaluate the current
 `alpha` branch.

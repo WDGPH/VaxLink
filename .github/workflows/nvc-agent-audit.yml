@@ -12,7 +12,9 @@ on:
       - 'apps/extension/shared/scan-data.js'
       - 'apps/extension/worker/catalogue/**'
       - 'apps/extension-tests/nvc-agent-audit.test.js'
+      - 'apps/extension-tests/nvc-release-changes.test.js'
       - 'scripts/*nvc-agent-audit.js'
+      - 'scripts/nvc-release-changes.js'
       - 'scripts/fetch-nvc.sh'
       - '.github/workflows/nvc-agent-audit.yml'
   pull_request:
@@ -35,7 +37,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - run: node --test apps/extension-tests/nvc-agent-audit.test.js
+      - run: node --test apps/extension-tests/nvc-agent-audit.test.js apps/extension-tests/nvc-release-changes.test.js
 
   publish:
     if: >-
@@ -90,7 +92,7 @@ jobs:
       - name: Download official NVC bundle
         run: ./scripts/fetch-nvc.sh "$RUNNER_TEMP/nvc.json"
 
-      - name: Audit and publish changed findings
+      - name: Summarize NVC release changes and audit Agent coverage
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
