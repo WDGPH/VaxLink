@@ -41,6 +41,7 @@
       ],
       "js": [
         "build-info.js",
+        "shared/storage-ready.js",
         "panorama-agent-rules.js",
         "shared/gs1-parser.js",
         "shared/expiry-date.js",

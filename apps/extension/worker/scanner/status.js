@@ -19,7 +19,6 @@ async function getScannerBootstrapState() {
   const status = stored[SCANNER_STATUS_SNAPSHOT_KEY]
     ? normalizeScannerStatusSnapshot(stored[SCANNER_STATUS_SNAPSHOT_KEY])
     : buildDefaultScannerStatus({ enabled, profileId, portInfo });
-  scannerDaemonStatusCache = status;
   return { enabled, profileId, portInfo, status };
 }
 

@@ -199,7 +199,13 @@
         .then(() => exporting);
     }
 
-    return { open, append, recordWorker, manage };
+    return {
+      open,
+      append,
+      recordWorker,
+      manage,
+      clear: () => afterTrayCapture(() => session.remove(sessionKey))
+    };
   }
 
   function createChartRecorder() {
@@ -269,6 +275,7 @@
 
     return {
       flush,
+      restart: () => reset(),
       isRecording() {
         return !!recording;
       },

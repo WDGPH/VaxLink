@@ -309,8 +309,12 @@ async function playScannerFeedback(data, testing) {
   if (testing) reply(data.requestId, result);
 }
 
-async function disconnectScanner({ requestId, forget, portInfo }) {
+async function disconnectScanner({ requestId, forget, forgetAll, portInfo }) {
   desiredConnected = false;
+  if (forgetAll) {
+    desiredProfileId = '';
+    preferredPortInfo = null;
+  }
   stopping = true;
   recoverAttemptCount = 0;
   clearReconnectTimer();
@@ -319,6 +323,12 @@ async function disconnectScanner({ requestId, forget, portInfo }) {
   try {
     await openingPromise;
     await closeActiveConnection();
+    if (forgetAll) {
+      const error = await forgetAllPortPermissions();
+      updateStatus(createScannerStatusSnapshot());
+      reply(requestId, { status: currentStatus, ...(error && { error }) });
+      return;
+    }
     let permissionRemoved = false;
     if (forget) {
       permissionRemoved = await forgetPortPermission(portInfo);
@@ -341,13 +351,28 @@ async function disconnectScanner({ requestId, forget, portInfo }) {
     reply(requestId, { status: currentStatus, permissionRemoved });
   } catch {
     updateStatus({
+      ...(forgetAll && createScannerStatusSnapshot()),
       state: SCANNER_STATUS_STATES.UNAVAILABLE,
       lastError: 'Could not confirm that the scanner stopped.'
     });
-    reply(requestId, { error: currentStatus.lastError });
+    reply(requestId, {
+      ...(forgetAll && { status: currentStatus }),
+      error: currentStatus.lastError
+    });
   } finally {
     stopping = false;
   }
+}
+
+async function forgetAllPortPermissions() {
+  try {
+    const ports = await getGrantedSerialScannerPorts();
+    await Promise.allSettled(ports.map(async (port) => port.forget()));
+    if (!(await getGrantedSerialScannerPorts()).length) return '';
+  } catch {
+    // The browser did not confirm that the granted ports were removed.
+  }
+  return 'Could not remove all scanner permissions. Check Chrome’s Serial ports settings.';
 }
 
 async function forgetPortPermission(info) {

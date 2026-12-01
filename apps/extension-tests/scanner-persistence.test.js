@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createBackgroundHarness,
-  makeTestNvcBundle
+  makeTestNvcBundle,
+  popupSender
 } from './helpers/clinic-sim.js';
 
 const pending = 'vaxlink_pending_scan_inbox_v1';
@@ -40,6 +41,120 @@ test('concurrent pending writes are serialized, including delayed saves', async 
     Array.from(harness.storageData.get(pending), (row) => row.rawText),
     ['first', 'second']
   );
+});
+
+test('reset clears an in-flight physical scan and keeps the next scan', async () => {
+  let releaseFirstSave;
+  let startFirstSave;
+  const firstSave = new Promise((resolve) => (startFirstSave = resolve));
+  let resetStarted = false;
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    idleState: 'locked',
+    tabs: [
+      {
+        id: 1,
+        windowId: 1,
+        active: false,
+        url: 'https://panorama.prod.ehealthontario.ca/phsdsm/ImmsWeb/pages/recordImms/recordImms.xhtml'
+      }
+    ],
+    tabResponse: { supported: true, contextToken: 'new-chart' },
+    delayStorageSet(values, resume) {
+      if (!(pending in values) || releaseFirstSave) return false;
+      releaseFirstSave = resume;
+      startFirstSave();
+      return true;
+    },
+    onDeleteDatabase() {
+      resetStarted = true;
+    }
+  });
+  const first = captured(harness, 'before reset');
+  await firstSave;
+  const reset = harness.sendMessage(
+    { action: 'clearLocalActivity', confirmed: true },
+    popupSender
+  );
+  const receivedAt = '2026-07-28T12:05:00.000Z';
+  const second = harness.captureScannerScan({
+    ...scan('during reset'),
+    capturedAt: receivedAt
+  });
+  harness.setIdleState('active');
+  harness.activateTab(1);
+  await Promise.resolve();
+  assert.equal(resetStarted, false);
+  releaseFirstSave();
+
+  assert.equal((await first).success, true);
+  assert.equal((await reset).success, true);
+  assert.equal((await second).success, true);
+  assert.deepEqual(
+    harness.tabMessages.filter(({ message }) =>
+      ['vaxlinkScanCaptured', 'vaxlinkGridScanCaptured'].includes(
+        message.action
+      )
+    ),
+    []
+  );
+  assert.deepEqual(
+    Array.from(harness.storageData.get(pending), (row) => [
+      row.rawText,
+      row.capturedAt,
+      row.reviewState,
+      row.intendedTabId
+    ]),
+    [['during reset', receivedAt, 'inactive_chart', undefined]]
+  );
+  assert.equal((await captured(harness, 'after reset')).success, true);
+  assert.ok(
+    harness.tabMessages.some(
+      ({ message }) => message.action === 'vaxlinkScanCaptured'
+    )
+  );
+});
+
+test('reset forgets scanner grants and clears any setup test owner', async () => {
+  const keys = [
+    'vaxlink_serial_scanner_profile_v1',
+    'vaxlink_serial_scanner_port_info_v1',
+    'vaxlink_scanner_daemon_enabled_v1',
+    'vaxlink_scanner_status_snapshot_v1'
+  ];
+  const owner = 'vaxlink_scanner_test_owner_v1';
+  const sessionStorage = new Map([[owner, 4]]);
+  const requests = [];
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    sessionStorage,
+    storage: {
+      [keys[0]]: 'zebra-ds8178-ssi-live',
+      [keys[1]]: { usbVendorId: 0x05e0 },
+      [keys[2]]: true,
+      [keys[3]]: { state: 'connected', captureCount: 7 }
+    },
+    runtimeSendMessage(message, callback) {
+      requests.push(message.action);
+      queueMicrotask(() => callback({ success: true }));
+    }
+  });
+  const reset = await harness.sendMessage(
+    { action: 'clearLocalActivity', confirmed: true },
+    popupSender
+  );
+  assert.equal(reset.success, true);
+  assert.ok(requests.includes('scannerDaemon.forgetAll'));
+  assert.ok(keys.every((key) => !harness.storageData.has(key)));
+  assert.equal(sessionStorage.has(owner), false);
+
+  await harness.sendMessage(
+    { action: 'scannerDaemon.endTest' },
+    {
+      id: 'vaxlink-test',
+      url: 'chrome-extension://vaxlink-test/scanner-pairing.html',
+      tab: { id: 4 }
+    }
+  );
+  assert.ok(!requests.includes('scannerDaemon.connectGranted'));
 });
 
 test('pending capacity and failed writes preserve existing records', async () => {

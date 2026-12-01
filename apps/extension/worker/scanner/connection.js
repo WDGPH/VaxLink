@@ -43,12 +43,38 @@ async function stopConfiguredScanner(
   portInfo
 ) {
   const reply = await sendScannerDaemonMessage({ action, portInfo });
-  if (!reply?.success) {
+  if (reply?.success !== true) {
     throw new Error(
       reply?.error || 'Could not confirm that the scanner stopped.'
     );
   }
   return reply;
+}
+
+function forgetSavedScanners() {
+  return queueScannerControl(async () => {
+    // Prevent a failed disconnect from restarting capture on the next launch.
+    await setStorage({ [SCANNER_DAEMON_ENABLED_KEY]: false });
+    try {
+      await stopConfiguredScanner(SCANNER_DAEMON_ACTIONS.FORGET_ALL);
+      await chrome.offscreen.closeDocument();
+    } finally {
+      // A setup page that closes after reset must not restart a saved reader.
+      await chrome.storage.session.remove(SCANNER_TEST_OWNER_KEY);
+      await scannerStatusWriteQueue.catch(() => undefined);
+      await chrome.storage.local.remove([
+        SCANNER_DAEMON_ENABLED_KEY,
+        SCANNER_PROFILE_STORAGE_KEY,
+        SCANNER_PORT_INFO_STORAGE_KEY,
+        SCANNER_STATUS_SNAPSHOT_KEY
+      ]);
+      scannerDaemonStatusCache = createScannerStatusSnapshot();
+      const { status } = await readScannerStatus().catch(() => ({
+        status: scannerDaemonStatusCache
+      }));
+      await broadcastScannerStatus(status);
+    }
+  });
 }
 
 function isScannerSetupPage(sender) {

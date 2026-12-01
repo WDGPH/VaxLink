@@ -8,6 +8,7 @@ const SCANNER_CAPTURE_ERROR_KEY = 'vaxlink_scanner_capture_error_v1';
 const BADGE_COLOR = '#0891b2';
 
 let queueBadgeCount = 0;
+let queueBadgeRead = 0;
 let scannerCaptureWarning = false;
 let captureWarningGeneration = 0;
 let captureWarningWrites = Promise.resolve();
@@ -93,23 +94,31 @@ function acknowledgeCaptureWarning() {
 }
 
 function initQueueBadge() {
+  const read = ++queueBadgeRead;
+  const upgrade = storageUpgrade;
   const generation = captureWarningGeneration;
-  chrome.storage.local.get(
-    [MULTIPLE_INJECT_QUEUE_KEY, SCANNER_CAPTURE_ERROR_KEY],
-    (stored) => {
-      if (
-        generation === captureWarningGeneration &&
-        stored?.[SCANNER_CAPTURE_ERROR_KEY] === true
-      )
-        scannerCaptureWarning = true;
-      updateQueueBadge(stored && stored[MULTIPLE_INJECT_QUEUE_KEY]);
-    }
-  );
+  void getStorage([MULTIPLE_INJECT_QUEUE_KEY, SCANNER_CAPTURE_ERROR_KEY])
+    .then((stored) => {
+      if (upgrade !== storageUpgrade) return;
+      if (generation === captureWarningGeneration)
+        scannerCaptureWarning = stored?.[SCANNER_CAPTURE_ERROR_KEY] === true;
+      if (read === queueBadgeRead)
+        updateQueueBadge(stored?.[MULTIPLE_INJECT_QUEUE_KEY]);
+      else renderQueueBadge();
+    })
+    .catch((error) =>
+      console.warn('Could not initialize the tray badge:', error)
+    );
+}
+
+function watchQueueBadge() {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (MULTIPLE_INJECT_QUEUE_KEY in changes) {
+      queueBadgeRead++;
       const rows = changes[MULTIPLE_INJECT_QUEUE_KEY].newValue;
       updateQueueBadge(rows);
+      if (rows === undefined) return;
       void recordWorkerActivity(
         'tray_storage',
         globalThis.VaxLinkRecentActivity.trayBalance(

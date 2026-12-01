@@ -2,7 +2,8 @@ import {
   writeOutput,
   getLocalStorage,
   setLocalStorage,
-  sendRuntimeMessage
+  sendRuntimeMessage,
+  readDialogChoice
 } from './popup/browser.js';
 import {
   bindHeldScannerActions,
@@ -16,7 +17,6 @@ import {
 import { setupRecentActivityControls } from './popup/debug.js';
 import {
   loadAnalyticsSummary,
-  renderAnalyticsSummary,
   exportAnalyticsJson,
   logAnalyticsEvent
 } from './popup/activity.js';
@@ -66,7 +66,6 @@ let analyticsToggleBtn;
 let analyticsPanel;
 let mainWorkflowPanel;
 let exportAllAnalyticsBtn;
-let resetAnalyticsBtn;
 let scannerSetupPrompt;
 let scannerConnectionNote;
 let continueWithoutScanner = false;
@@ -82,11 +81,14 @@ let scannerStatusRequest = 0;
 let scannerCaptureError = false;
 const HELD_SCANS_KEY = 'vaxlink_pending_scan_inbox_v1';
 
-const { WORKFLOW_MODE_KEY, LEGACY_POPUP_MODE_KEY, normalizeWorkflowMode } =
-  globalThis.VaxLinkWorkflow;
+const { WORKFLOW_MODE_KEY, normalizeWorkflowMode } = globalThis.VaxLinkWorkflow;
 const SETTINGS_PANEL_OPEN_KEY = 'vaxlink_settings_panel_open_v1';
 
 document.addEventListener('DOMContentLoaded', async () => {
+  // The retired 1.x inventory pages used Web Storage, which only a page
+  // can clear. Their preview and last tab have no use in this release.
+  globalThis.localStorage?.removeItem('vaxlink_session_batch_preview_v1');
+  globalThis.localStorage?.removeItem('vaxlink_inventory_active_tab_v1');
   const version = document.getElementById('extensionVersion');
   const manifest = chrome.runtime.getManifest();
   if (version)
@@ -121,7 +123,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   analyticsPanel = document.getElementById('analyticsPanel');
   mainWorkflowPanel = document.getElementById('mainWorkflowPanel');
   exportAllAnalyticsBtn = document.getElementById('exportAllAnalyticsBtn');
-  resetAnalyticsBtn = document.getElementById('resetAnalyticsBtn');
   scannerSetupPrompt = document.getElementById('scannerSetupPrompt');
   scannerConnectionNote = document.getElementById('scannerConnectionNote');
   multipleQueueCount = document.getElementById('multipleQueueCount');
@@ -270,7 +271,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  bindTrayEntry(multipleInjectManager, inventoryManager, () => activeMode);
+  const finishTrayEntries = bindTrayEntry(
+    multipleInjectManager,
+    inventoryManager,
+    () => activeMode
+  );
 
   if (refreshNvcBtn) {
     refreshNvcBtn.addEventListener('click', () => {
@@ -295,21 +300,44 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  if (resetAnalyticsBtn) {
-    resetAnalyticsBtn.addEventListener('click', async () => {
-      try {
-        const result = await sendRuntimeMessage({
-          action: 'resetAnalyticsStore'
-        });
-        if (!result?.success)
-          throw new Error(result?.error || 'Could not reset analytics');
-        renderAnalyticsSummary(result.summary);
-        writeOutput('Activity reset.', 'info');
-      } catch (error) {
-        writeOutput(error.message || 'Could not reset analytics', 'error');
-      }
-    });
-  }
+  const clearActivity = document.getElementById('clearActivityBtn');
+  clearActivity?.addEventListener('click', async () => {
+    const status = document.getElementById('clearActivityStatus');
+    status.textContent = '';
+    if (
+      (await readDialogChoice(
+        document.getElementById('clearActivityDialog')
+      )) !== 'clear'
+    )
+      return;
+    clearActivity.disabled = true;
+    status.textContent = 'Clearing activity…';
+    try {
+      await finishTrayEntries();
+      const result = await sendRuntimeMessage({
+        action: 'clearLocalActivity',
+        confirmed: true
+      });
+      if (!result?.success)
+        throw new Error(
+          result?.error || 'Could not clear all activity. Try again.'
+        );
+      document.getElementById('inventoryBarcodeInput').value = '';
+      document.getElementById('queueBarcodeInput').value = '';
+      document.getElementById('queueSaveNoticeText').textContent = '';
+      document.getElementById('queueSaveNotice').hidden = true;
+      document.getElementById('output').replaceChildren();
+      document.getElementById('output').style.display = 'none';
+      await Promise.all([loadAnalyticsSummary(), loadScannerStatus()]);
+      status.textContent = 'Local activity cleared.';
+    } catch (error) {
+      status.textContent =
+        error.message || 'Could not clear all activity. Try again.';
+    } finally {
+      clearActivity.disabled = false;
+      clearActivity.focus();
+    }
+  });
 
   if (exportCsvBtn) {
     exportCsvBtn.addEventListener('click', () => {
@@ -500,10 +528,7 @@ function applyPopupPanel(panel) {
 }
 
 async function loadWorkflowMode() {
-  const stored = await getLocalStorage([
-    WORKFLOW_MODE_KEY,
-    LEGACY_POPUP_MODE_KEY
-  ]).catch(() => null);
+  const stored = await getLocalStorage([WORKFLOW_MODE_KEY]).catch(() => null);
   if (!workflowChosen) applyWorkflowMode(normalizeWorkflowMode(stored));
 }
 

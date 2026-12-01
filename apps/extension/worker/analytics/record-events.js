@@ -316,7 +316,11 @@ function makeAnalyticsEvent(eventType, payload = {}) {
 
 function accessAnalyticsStore(mutator) {
   return analyticsStore.run(async () => {
-    const existing = await analyticsStore.load();
+    const saved = await analyticsStore.load();
+    // A 2.0 candidate may have added to the 1.x totals in this same store.
+    // The daily counts do not identify which version recorded each event.
+    const existing =
+      saved && !Object.hasOwn(saved, 'recentEvents') ? saved : undefined;
     const normalized = normalizeAnalyticsStore(existing);
     const store = mutator?.(normalized) ?? normalized;
     // First use needs a lasting identity even when Activity opens before a scan.

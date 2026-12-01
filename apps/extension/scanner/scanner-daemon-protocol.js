@@ -20,6 +20,7 @@
     SELECT: 'scannerDaemon.select',
     DISCONNECT: 'scannerDaemon.disconnect',
     FORGET: 'scannerDaemon.forget',
+    FORGET_ALL: 'scannerDaemon.forgetAll',
     START_TEST: 'scannerDaemon.startTest',
     END_TEST: 'scannerDaemon.endTest',
     ENABLE_AUTOSTART: 'scannerDaemon.enableAutostart',

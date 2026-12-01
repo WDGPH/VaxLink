@@ -24,7 +24,6 @@ const recordChartEvent = globalThis.VaxLinkActivityEvents.createRecorder(
 
 const {
   WORKFLOW_MODE_KEY,
-  LEGACY_POPUP_MODE_KEY,
   SINGLE_SCAN_AUTOFILL_KEY,
   GRID_SCAN_AUTOFILL_KEY,
   GRID_DETAIL_AUTOFILL_KEY,

@@ -320,7 +320,8 @@
         transform: none;
       }
 
-      #refreshNvcBtn {
+      #refreshNvcBtn,
+      #clearActivityBtn {
         width: auto;
         padding: 7px 10px;
         background: #fff;
@@ -883,11 +884,6 @@
       .activity-table tbody tr:not(.activity-group):hover {
         background: #f1f8fa;
       }
-      .activity-actions {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 6px;
-      }
 
       #analyticsPanel button,
       #exportRecentActivityBtn,
@@ -1096,11 +1092,13 @@
       .tray-dialog p {
         font-size: 12px;
       }
-      #heldScannerDialog button[value='cancel'] {
+      #heldScannerDialog button[value='cancel'],
+      #clearActivityDialog button[value='cancel'] {
         background: transparent;
         color: var(--subtle);
       }
-      #heldScannerDialog button[value='clear'] {
+      #heldScannerDialog button[value='clear'],
+      #confirmClearActivityBtn {
         background: #a52b27;
       }
     </style>
@@ -1343,6 +1341,24 @@
                 hidden
               ></div>
             </section>
+            <section class="settings-card" aria-labelledby="localDataTitle">
+              <div class="settings-overview">
+                <h3 id="localDataTitle">Local data</h3>
+                <div class="settings-controls">
+                  <button id="clearActivityBtn" type="button">
+                    Clear all data
+                  </button>
+                </div>
+              </div>
+              <p class="settings-hint">
+                Clear saved activity and forget this profile’s barcode scanners.
+              </p>
+              <p
+                id="clearActivityStatus"
+                class="settings-hint"
+                role="status"
+              ></p>
+            </section>
           </div>
           <div id="analyticsPanel" class="analytics" hidden>
             <div id="analyticsSummary" class="analytics-summary">
@@ -1355,13 +1371,6 @@
                 aria-label="Export activity"
               >
                 Export
-              </button>
-              <button
-                id="resetAnalyticsBtn"
-                type="button"
-                aria-label="Reset activity"
-              >
-                Reset
               </button>
             </div>
           </div>
@@ -1584,6 +1593,28 @@
       </div>
     </div>
     <script type="module" src="popup.js"></script>
+    <dialog
+      id="clearActivityDialog"
+      class="tray-dialog"
+      aria-labelledby="clearActivityTitle"
+      aria-describedby="clearActivityMessage"
+    >
+      <form method="dialog">
+        <h2 id="clearActivityTitle">Clear data and forget scanners?</h2>
+        <p id="clearActivityMessage">
+          This permanently clears both trays, scans to review, recent scans and
+          lots, analytics, and troubleshooting details. VaxLink will forget
+          saved scanners. Connect them now to remove their browser permissions.
+          Your preferences and vaccine catalogue are kept.
+        </p>
+        <div class="queue-entry-actions">
+          <button value="cancel" autofocus>Cancel</button>
+          <button id="confirmClearActivityBtn" value="clear">
+            Clear all data
+          </button>
+        </div>
+      </form>
+    </dialog>
     <dialog
       id="heldScannerDialog"
       class="tray-dialog"

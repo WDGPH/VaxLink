@@ -24,15 +24,27 @@ function lookupVaccineInfoByLot(lot, gtin, waitForDownload) {
 }
 
 function getLocalStorage(keys) {
-  return new Promise((resolve, reject) => {
-    chrome.storage.local.get(keys, (result) => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-        return;
-      }
-      resolve(result);
-    });
-  });
+  return globalThis.withVaxLinkStorage(
+    () =>
+      new Promise((resolve, reject) => {
+        chrome.storage.local.get(keys, (result) => {
+          if (chrome.runtime.lastError) {
+            reject(new Error(chrome.runtime.lastError.message));
+            return;
+          }
+          resolve(result);
+        });
+      })
+  );
+}
+
+function readChartStorage(keys, callback) {
+  const opened = globalThis.withVaxLinkStorage(() =>
+    chrome.storage.local.get(keys, callback)
+  );
+  opened?.catch((error) =>
+    console.warn('Could not open VaxLink storage:', error)
+  );
 }
 
 function recordChartBarcode(trace, result, raw, usage, parsed, error) {
@@ -350,7 +362,6 @@ function initHandsFreeScanner() {
 
   const keys = [
     WORKFLOW_MODE_KEY,
-    LEGACY_POPUP_MODE_KEY,
     ...AUTOFILL_STORAGE_KEYS,
     AUDIO_FEEDBACK_KEY
   ];
@@ -361,13 +372,33 @@ function initHandsFreeScanner() {
     audioFeedbackEnabled = normalizeAudioFeedbackSetting(stored);
   }
 
-  chrome.storage.local.get(keys, (stored) => {
+  readChartStorage(keys, (stored) => {
     applySettings(stored);
     panoramaSettingsInitialized = true;
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
+    const activity = changes.vaxlink_analytics_v1;
+    if (
+      activity?.oldValue?.deviceId &&
+      activity.newValue?.deviceId !== activity.oldValue.deviceId
+    ) {
+      // A full reset starts a new Activity identity. Discard the previous
+      // chart work and barcode even when this tab stays open across the reset.
+      endMultipleSession('context_changed');
+      cancelPanoramaAutofill();
+      panoramaAutofillOwner = null;
+      lastHandledScanValue = '';
+      lastHandledScanOwner = null;
+      lockedScanChart = null;
+      clearChartCatalogueNotice();
+      clearPreviousDetailLotNotice();
+      toastWarningSlot?.replaceChildren();
+      toastRoutineSlot?.replaceChildren();
+      toastResumeInterruptedSlot?.replaceChildren();
+      chartActivity?.restart();
+    }
     const changedKeys = keys.filter((key) => key in changes);
     if (!changedKeys.length) return;
     const next = { ...autofillSettings };

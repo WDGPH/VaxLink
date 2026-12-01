@@ -67,7 +67,6 @@ async function getDebugSettingsAtExport() {
     globalThis.VaxLinkWorkflow;
   const stored = await getStorage([
     WORKFLOW_MODE_KEY,
-    LEGACY_POPUP_MODE_KEY,
     ...AUTOFILL_STORAGE_KEYS
   ]);
   return {

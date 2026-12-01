@@ -30,6 +30,18 @@ function handleCarrySupportMessage(request, sender, sendResponse) {
 }
 
 function handleBackgroundMessage(request, sender, sendResponse) {
+  if (
+    request?.action === 'waitForVaxLinkStorage' &&
+    sender.id === chrome.runtime.id
+  ) {
+    return sendAsyncReply(
+      sendResponse,
+      Promise.all([storageUpgrade, upgradeScannerGrantCleanup]).then(() => ({
+        success: true
+      })),
+      'Could not open VaxLink storage'
+    );
+  }
   const earlyResponse =
     handleRecentActivityMessage(request, sender, sendResponse) ??
     handleCarrySupportMessage(request, sender, sendResponse) ??
@@ -61,6 +73,7 @@ function handleBackgroundMessage(request, sender, sendResponse) {
 // A handler returns undefined for other actions and a boolean for the
 // Chrome message channel. False also covers a synchronous rejection.
 const backgroundMessageHandlers = [
+  handleClearActivityMessage,
   handleScannerStatusMessage,
   handleWorkstationHealthMessage,
   handleScannerHostMessage,

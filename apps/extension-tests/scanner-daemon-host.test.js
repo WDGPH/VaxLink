@@ -212,6 +212,22 @@ test('offscreen daemon starts its worker, forwards connect, and echoes routed sc
     )
   );
 
+  const forgetAll = {
+    target: 'scannerDaemon',
+    action: 'scannerDaemon.forgetAll'
+  };
+  assert.equal((await send(forgetAll, {})).success, false);
+  const forgetting = send(forgetAll, sender);
+  const forget = liveWorker.messages.at(-1);
+  assert.equal(forget.type, 'disconnect');
+  assert.equal(forget.forgetAll, true);
+  liveWorker.emit('message', {
+    type: 'reply',
+    requestId: forget.requestId,
+    status: { state: 'never_configured' }
+  });
+  assert.equal((await forgetting).status.state, 'never_configured');
+
   await new Promise((resolve) => queueMicrotask(resolve));
   delete globalThis.Worker;
   delete globalThis.chrome;

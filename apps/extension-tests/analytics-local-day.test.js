@@ -13,7 +13,8 @@ import '../extension/shared/vaccine-label.js';
 
 import {
   createBackgroundHarness,
-  makeTestNvcBundle
+  makeTestNvcBundle,
+  popupSender
 } from './helpers/clinic-sim.js';
 
 const ANALYTICS_KEY = 'vaxlink_analytics_v1';
@@ -133,17 +134,25 @@ test('an Activity reset and export wait for an earlier delayed count', async () 
   });
   const oldDeviceId = await counting.promise;
   const beforeReset = harness.sendMessage({ action: 'getAnalyticsExport' });
-  const reset = harness.sendMessage({ action: 'resetAnalyticsStore' });
-  const afterReset = harness.sendMessage({ action: 'getAnalyticsExport' });
+  const reset = harness.sendMessage(
+    { action: 'clearLocalActivity', confirmed: true },
+    popupSender
+  );
   resumeCount();
 
   assert.equal((await count).success, true);
   const before = (await beforeReset).data;
   assert.equal(before.deviceId, oldDeviceId);
   assert.equal(before.rollup.exports.inventoryRows, 2);
-  const resetSummary = (await reset).summary;
+  assert.equal((await reset).success, true);
+  const { summary: resetSummary } = await harness.sendMessage({
+    action: 'getAnalyticsSummary'
+  });
+  assert.notEqual(resetSummary.deviceId, oldDeviceId);
   assert.equal(resetSummary.lastExportAt, null);
-  const after = (await afterReset).data;
+  const { data: after } = await harness.sendMessage({
+    action: 'getAnalyticsExport'
+  });
   assert.equal(after.deviceId, resetSummary.deviceId);
   assert.equal(after.daysTracked, 0);
   assert.equal(after.rollup.exports.inventoryCount, 0);

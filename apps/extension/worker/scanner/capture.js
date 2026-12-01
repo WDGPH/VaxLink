@@ -1,6 +1,29 @@
 let scannerWorkflowReceipts = Promise.resolve();
 let longRangeScanWrites = Promise.resolve();
 let liveScannerFeedbackWrites = Promise.resolve();
+const scannerCaptureOperations = new Set();
+let scannerActivityReset;
+
+function withScannerActivityPaused(clear) {
+  // Finish scans already received; later ones wait and keep their receipt order.
+  const reset = Promise.allSettled([
+    scannerActivityReset,
+    ...scannerCaptureOperations
+  ])
+    .then(clear)
+    .finally(() => {
+      if (scannerActivityReset === reset) scannerActivityReset = undefined;
+    });
+  scannerActivityReset = reset;
+  return reset;
+}
+
+async function clearScannerActivity() {
+  await invalidateScannerChartRoute({ freshEpoch: true });
+  await clearScannerLockActivity();
+  await acknowledgeCaptureWarning();
+  await forgetSavedScanners();
+}
 
 function getScannerWorkflowCommand(rawText) {
   const text = String(rawText || '')
@@ -38,13 +61,15 @@ function showScannerWorkflowCommand(destination, snapshot, mode) {
 
 function readScannerWorkflowAtCapture() {
   return inScannerWorkflowOrder(() =>
-    getStorage([WORKFLOW_MODE_KEY, LEGACY_POPUP_MODE_KEY]).then(
-      normalizeWorkflowMode
-    )
+    getStorage([WORKFLOW_MODE_KEY]).then(normalizeWorkflowMode)
   );
 }
 
-async function routePhysicalScannerCapture(rawScan, observeRouting) {
+async function routePhysicalScannerCapture(
+  rawScan,
+  observeRouting,
+  afterReset
+) {
   const scan = {
     ...normalizeScanEvent(rawScan),
     captureId: newWorkerId()
@@ -52,18 +77,36 @@ async function routePhysicalScannerCapture(rawScan, observeRouting) {
   const command = getScannerWorkflowCommand(scan.rawText);
   if (command !== undefined) {
     if (command) {
-      const snapshot = observeScannerChartRoute();
-      const destination = getFocusedScannerTab();
+      const snapshot = afterReset ? null : observeScannerChartRoute();
+      const destination = afterReset ? null : getFocusedScannerTab();
       await inScannerWorkflowOrder(() =>
         setStorage({ [WORKFLOW_MODE_KEY]: command })
       );
+      if (afterReset) await afterReset;
       void logAnalyticsEvent('workflow_mode_set', {
         workflow: command,
         source: 'scanner_command'
       }).catch(() => {});
-      showScannerWorkflowCommand(destination, snapshot, command);
+      if (destination)
+        showScannerWorkflowCommand(destination, snapshot, command);
     }
     return { commandHandled: true, workflow: command || undefined };
+  }
+
+  if (afterReset) {
+    const [, workflow] = await Promise.all([
+      afterReset,
+      readScannerWorkflowAtCapture()
+    ]);
+    if (workflow === 'inventory')
+      return saveScannerScanForReview(scan, workflow, null, true);
+    // A chart may have changed while the reset waited for earlier writes.
+    const pendingCount = await enqueuePendingScan({
+      ...scan,
+      pending_workflow: workflow,
+      reviewState: 'inactive_chart'
+    });
+    return { routed: false, queued: true, workflow, pendingCount };
   }
 
   if (scan.device?.profileId !== LONG_RANGE_PROFILE_ID)
@@ -155,13 +198,17 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
       });
       return false;
     }
-    sendLiveScannerFeedback(request.scan, request.feedbackToken);
+    const afterReset = scannerActivityReset?.catch(() => {});
+    if (!afterReset)
+      sendLiveScannerFeedback(request.scan, request.feedbackToken);
     const started = performance.now();
-    const traceTicket = recentActivity.open().catch(() => null);
+    const openTrace = () => recentActivity.open().catch(() => null);
+    const traceTicket = afterReset ? afterReset.then(openTrace) : openTrace();
     let routing;
-    routePhysicalScannerCapture(
+    const settled = routePhysicalScannerCapture(
       request.scan || null,
-      (observed) => (routing = observed)
+      (observed) => (routing = observed),
+      afterReset
     )
       .then((result) => {
         sendResponse({ success: true, ...result });
@@ -172,7 +219,7 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
           return;
         const ms = Math.round(performance.now() - started);
         // Capture acknowledgement depends on the saved scan, not Debug.
-        void traceTicket
+        return traceTicket
           .then((ticket) => {
             if (!ticket?.token) return;
             const status = result.response?.status;
@@ -221,12 +268,16 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
           .catch(() => {});
       })
       .catch((error) => {
-        void recordCaptureWarning().catch(() => undefined);
+        const warning = recordCaptureWarning().catch(() => undefined);
         sendResponse({
           success: false,
           error: error?.message || 'Scan routing failed'
         });
+        return warning;
       });
+    scannerCaptureOperations.add(settled);
+    const finished = () => scannerCaptureOperations.delete(settled);
+    void settled.then(finished, finished);
     return true;
   }
 }

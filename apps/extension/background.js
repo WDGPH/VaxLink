@@ -18,6 +18,7 @@ importScripts(
 );
 
 importScripts(
+  'worker/storage-upgrade.js',
   'worker/browser.js',
   'worker/event-store.js',
   'worker/catalogue/validate.js',
@@ -49,6 +50,7 @@ importScripts(
   'worker/toolbar.js',
   'worker/workstation-health.js',
   'worker/debug.js',
+  'worker/clear-activity.js',
   'worker/messages.js'
 );
 
@@ -56,17 +58,27 @@ function startForBrowserEvent(trigger) {
   ensureActionIcon();
   initializeNVCSync();
   synchronizeScannerLockState();
-  void maybeStartScannerDaemon(trigger).catch((error) => {
-    const event = trigger === 'install' ? 'install' : 'browser start';
-    console.warn('Scanner daemon startup failed on ' + event + ':', error);
-  });
+  void Promise.resolve(upgradeScannerGrantCleanup)
+    .then(() => maybeStartScannerDaemon(trigger))
+    .catch((error) => {
+      const event = trigger === 'install' ? 'install' : 'browser start';
+      console.warn('Scanner daemon startup failed on ' + event + ':', error);
+    });
 }
 
 // Register listeners synchronously so a cold worker can receive its first event.
-chrome.runtime.onInstalled.addListener(() => {
-  startForBrowserEvent('install');
+chrome.runtime.onInstalled.addListener((details) => {
+  prepareStorageForExtensionUpdate(details);
+  if (storageUpgrade) initQueueBadge();
+  void Promise.resolve(storageUpgrade).then(
+    () => startForBrowserEvent('install'),
+    (error) => console.warn('Could not clear VaxLink 1.x data:', error)
+  );
 });
-chrome.runtime.onStartup.addListener(() => startForBrowserEvent('startup'));
+chrome.runtime.onStartup.addListener(() => {
+  clearLegacyScannerGrants();
+  startForBrowserEvent('startup');
+});
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm && alarm.name === AUTO_SYNC_ALARM_NAME) {
     maybeAutoRefreshNVCBundle('alarm');
@@ -77,5 +89,5 @@ registerScannerTestCleanup();
 initializeScannerLockMonitoring();
 
 ensureActionIcon();
-void loadNVCBundle();
+watchQueueBadge();
 initQueueBadge();

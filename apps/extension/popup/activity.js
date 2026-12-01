@@ -143,7 +143,6 @@ async function exportAnalyticsJson() {
 
 export {
   loadAnalyticsSummary,
-  renderAnalyticsSummary,
   exportAnalyticsJson,
   recordPopupEvent,
   logAnalyticsEvent

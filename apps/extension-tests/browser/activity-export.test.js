@@ -56,8 +56,7 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
               vaccines: { 'HISTORICAL-LOT': 2 },
               funding: { prompts: 2, choices: 1 }
             }
-          },
-          recentEvents: [{ note: 'OLD-EVENT' }]
+          }
         }
       });
       return dates;
@@ -175,10 +174,7 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
   assert.equal(all.rollup.expiry.expiringSoon, 5);
   assert.equal(all.rollup.expiry.noticesShown, 1);
   assert.equal(all.days[yesterday].expiry.noticesShown, undefined);
-  assert.doesNotMatch(
-    JSON.stringify(all),
-    /UNLISTEDLOT|00123456789012|OLD-EVENT/
-  );
+  assert.doesNotMatch(JSON.stringify(all), /UNLISTEDLOT|00123456789012/);
   await metric('Inventory exports 1 1');
   await metric('Expiry notices shown 1 1');
   const types = await page.waitForFunction(() => {
@@ -194,4 +190,85 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
     'application/json;charset=utf-8'
   ]);
   assert.equal(await page.evaluate(() => !!window.popupWroteAnalytics), false);
+});
+
+test('Settings clears retained activity only after confirmation', async (t) => {
+  const { worker, page } = await openExtensionProfile(t);
+  await worker.evaluate(async () => {
+    await chrome.storage.local.set({
+      [MULTIPLE_INJECT_QUEUE_KEY]: [{ id: 'dose', lot: 'SAMPLE' }],
+      [INVENTORY_BATCH_KEY]: [{ id: 'inventory', lot: 'SAMPLE' }],
+      [PENDING_SCAN_INBOX_KEY]: [{ captureId: 'held', rawText: 'SAMPLE' }],
+      [SKIPPED_DOSE_HISTORY_KEY]: [{ id: 'skipped', lot: 'SAMPLE' }],
+      [SCANNER_PROFILE_STORAGE_KEY]: 'sample-profile',
+      [SCANNER_PORT_INFO_STORAGE_KEY]: {
+        usbVendorId: 1504,
+        usbProductId: 4608
+      },
+      [WORKFLOW_MODE_KEY]: 'inventory',
+      [VaxLinkRecentActivity.preferenceKey]: true
+    });
+    await chrome.storage.session.set({
+      [RECENT_CHART_LOTS_KEY]: [{ id: 'recent', lot: 'SAMPLE' }]
+    });
+    await recentActivity.recordWorker({
+      event: 'tray_storage',
+      operation: 1,
+      mode: 'multiple',
+      stage: 'none',
+      ms: 0,
+      rows: 1,
+      reservations: 0,
+      review: 0
+    });
+  });
+  await page.goto(new URL('popup.html', worker.url()).href);
+  await page.locator('#settingsToggleBtn').click();
+  const clear = page.locator('#clearActivityBtn');
+  const dialog = page.locator('#clearActivityDialog');
+  await clear.click();
+  assert.equal(
+    await dialog
+      .getByRole('button', { name: 'Cancel' })
+      .evaluate((el) => el === document.activeElement),
+    true
+  );
+  await page.keyboard.press('Escape');
+  assert.equal(
+    await worker.evaluate(async () => (await getHeldScannerScans()).length),
+    1
+  );
+  await clear.click();
+  await page.locator('#confirmClearActivityBtn').click();
+  await page.getByText('Local activity cleared.', { exact: true }).waitFor();
+  const result = await worker.evaluate(async () => {
+    const local = await chrome.storage.local.get(null);
+    const session = await chrome.storage.session.get(null);
+    return {
+      retained: [
+        MULTIPLE_INJECT_QUEUE_KEY,
+        INVENTORY_BATCH_KEY,
+        PENDING_SCAN_INBOX_KEY,
+        SKIPPED_DOSE_HISTORY_KEY
+      ].filter((key) => key in local),
+      recent: RECENT_CHART_LOTS_KEY in session,
+      debug: VaxLinkRecentActivity.sessionKey in session,
+      enabled: local[VaxLinkRecentActivity.preferenceKey],
+      configured:
+        !!local[SCANNER_PROFILE_STORAGE_KEY] ||
+        !!local[SCANNER_PORT_INFO_STORAGE_KEY] ||
+        local[SCANNER_DAEMON_ENABLED_KEY] === true,
+      mode: local[WORKFLOW_MODE_KEY],
+      days: local[ANALYTICS_STORAGE_KEY].days
+    };
+  });
+  assert.deepEqual(result, {
+    retained: [],
+    recent: false,
+    debug: false,
+    enabled: true,
+    configured: false,
+    mode: 'inventory',
+    days: {}
+  });
 });

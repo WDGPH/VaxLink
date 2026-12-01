@@ -377,7 +377,7 @@ function initHud() {
   window.addEventListener('focus', updateHudState);
   watchForLockedScanResume();
   // Restore saved position and hidden state
-  chrome.storage.local.get([HUD_POSITION_KEY, HUD_HIDDEN_KEY], (stored) => {
+  readChartStorage([HUD_POSITION_KEY, HUD_HIDDEN_KEY], (stored) => {
     if (stored && stored[HUD_POSITION_KEY]) {
       applyHudPosition(stored[HUD_POSITION_KEY]);
     }
@@ -404,8 +404,7 @@ function initHud() {
       SINGLE_SCAN_AUTOFILL_KEY in changes ||
       GRID_SCAN_AUTOFILL_KEY in changes ||
       GRID_DETAIL_AUTOFILL_KEY in changes ||
-      WORKFLOW_MODE_KEY in changes ||
-      LEGACY_POPUP_MODE_KEY in changes
+      WORKFLOW_MODE_KEY in changes
     ) {
       updateHudState(changes[MULTIPLE_INJECT_QUEUE_KEY]?.newValue);
     }
@@ -478,7 +477,7 @@ function updateHudState(savedRows) {
   const read = ++hudTrayRead;
   if (Array.isArray(savedRows)) render(savedRows);
   else
-    chrome.storage.local.get([MULTIPLE_INJECT_QUEUE_KEY], (stored) => {
+    readChartStorage([MULTIPLE_INJECT_QUEUE_KEY], (stored) => {
       if (read !== hudTrayRead) return;
       const rows = stored?.[MULTIPLE_INJECT_QUEUE_KEY];
       render(Array.isArray(rows) ? rows : []);

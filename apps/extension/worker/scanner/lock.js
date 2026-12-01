@@ -88,6 +88,27 @@ function saveScannerResumeWitness(witness, blurredAt) {
   return scannerResumeWitness;
 }
 
+async function clearScannerLockActivity() {
+  // Invalidate offers started before the reset and wait for earlier writes.
+  scannerForegroundChanges++;
+  const witness = readScannerResumeWitness().then(async () => {
+    await chrome.storage.session.remove(SCANNER_RESUME_WITNESS_KEY);
+    return null;
+  });
+  scannerResumeWitness = witness.catch(() => null);
+  await Promise.all([
+    witness,
+    withScannerLockSession(() =>
+      chrome.storage.local.remove([
+        SCANNER_LOCK_STATE_KEY,
+        SCANNER_LOCK_SESSION_KEY
+      ])
+    )
+  ]);
+  interruptedScannerLockId = undefined;
+  lockedResumeActivity = undefined;
+}
+
 async function ensureLockedScannerSession(existing, observation) {
   if (isLockedScannerSession(existing)) return existing;
   const {

@@ -17,6 +17,7 @@ import {
   isWebSerialSupported,
   requestSerialScannerPort
 } from './scanner/serial-provider.js';
+import { getLocalStorage } from './popup/browser.js';
 
 const chooseButton = document.getElementById('chooseScannerBtn');
 const testButton = document.getElementById('testScannerBtn');
@@ -92,18 +93,20 @@ if (!isWebSerialSupported()) {
   showStatus('Web Serial is not available in this browser.', true);
 } else {
   profileSelect.disabled = true;
-  chrome.storage.local.get(SCANNER_PROFILE_STORAGE_KEY, (stored) => {
-    const savedProfileId = stored?.[SCANNER_PROFILE_STORAGE_KEY];
-    testButton.hidden = !savedProfileId;
-    if (
-      savedProfileId === LIVE_SSI_PROFILE_ID ||
-      savedProfileId === LONG_RANGE_PROFILE_ID
-    ) {
-      profileSelect.value = savedProfileId;
-      showProfileInstructions();
-    }
-    chooseButton.disabled = profileSelect.disabled = false;
-  });
+  void getLocalStorage(SCANNER_PROFILE_STORAGE_KEY)
+    .then((stored) => {
+      const savedProfileId = stored?.[SCANNER_PROFILE_STORAGE_KEY];
+      testButton.hidden = !savedProfileId;
+      if (
+        savedProfileId === LIVE_SSI_PROFILE_ID ||
+        savedProfileId === LONG_RANGE_PROFILE_ID
+      ) {
+        profileSelect.value = savedProfileId;
+        showProfileInstructions();
+      }
+      chooseButton.disabled = profileSelect.disabled = false;
+    })
+    .catch(({ message }) => showStatus(message, true));
 }
 
 testButton.addEventListener('click', async () => {

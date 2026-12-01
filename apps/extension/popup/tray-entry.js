@@ -46,8 +46,10 @@ export function bindTrayEntry(
   currentMode
 ) {
   let queueSaveNoticeVersion = 0;
+  const pendingSaves = new Set();
   bindEntry('Queue', 'addQueueBtn', 'Multiple Immunizations', saveMultipleScan);
   bindEntry('Inventory', 'addBatchBtn', 'Inventory', saveInventoryBatch);
+  return () => Promise.allSettled([...pendingSaves]);
 
   function showQueueSaveFailure(message) {
     queueSaveNoticeVersion += 1;
@@ -76,7 +78,13 @@ export function bindTrayEntry(
         ).focus();
     }
 
-    async function submit() {
+    function submit() {
+      const work = saveDraft();
+      pendingSaves.add(work);
+      return work.finally(() => pendingSaves.delete(work));
+    }
+
+    async function saveDraft() {
       if (saving) return;
       const mode = currentMode();
       const draft = input.value;
