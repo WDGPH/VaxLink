@@ -11,11 +11,23 @@ function validateBundleShape(data) {
     value && typeof value === 'object' && !Array.isArray(value);
   const validObjectArray = (value) =>
     value === undefined || (Array.isArray(value) && value.every(isObject));
-  const validCoding = (value) =>
-    value === undefined || (isObject(value) && validObjectArray(value.coding));
+  const optionalText = (value) =>
+    value === undefined || typeof value === 'string';
+  const validCoding = (coding) =>
+    isObject(coding) &&
+    optionalText(coding.code) &&
+    optionalText(coding.display);
+  const validCodeableConcept = (value) =>
+    value === undefined ||
+    (isObject(value) &&
+      optionalText(value.text) &&
+      (value.coding === undefined ||
+        (Array.isArray(value.coding) && value.coding.every(validCoding))));
   const validConceptField = (item) =>
-    validCoding(item.valueCodeableConcept) &&
-    (item.valueCoding === undefined || isObject(item.valueCoding));
+    validCodeableConcept(item.valueCodeableConcept) &&
+    (item.valueCoding === undefined || validCoding(item.valueCoding)) &&
+    optionalText(item.valueString) &&
+    optionalText(item.valueDateTime);
   if (
     !data.entry.every(
       (entry) =>
@@ -33,10 +45,19 @@ function validateBundleShape(data) {
         (concept) =>
           isObject(concept) &&
           typeof concept.code === 'string' &&
+          optionalText(concept.display) &&
           validObjectArray(concept.extension) &&
           validObjectArray(concept.property) &&
           validObjectArray(concept.designation) &&
-          (concept.extension || []).every(validConceptField) &&
+          (concept.designation || []).every(({ value }) =>
+            optionalText(value)
+          ) &&
+          (concept.extension || []).every(
+            (extension) =>
+              (extension.url === undefined ||
+                typeof extension.url === 'string') &&
+              validConceptField(extension)
+          ) &&
           (concept.property || []).every(validConceptField)
       ));
   const usedResources = resources.filter(
@@ -60,6 +81,30 @@ function validateBundleShape(data) {
     )
   )
     return false;
+  const gtinResources = resources.filter(
+    (resource) =>
+      resource.resourceType === 'CodeSystem' && resource.id === 'nvc-gtin'
+  );
+  if (
+    !gtinResources.every(
+      ({ concept }) =>
+        (concept === undefined || Array.isArray(concept)) &&
+        validConcepts(concept) &&
+        (concept || []).every(
+          (record) =>
+            exactNvcGtin(record.code) &&
+            (record.property || []).every(
+              (property) =>
+                (property.code !== 'drugIdentificationNumber' ||
+                  exactNvcDin(property.valueCoding?.code)) &&
+                (property.code !== 'brand' ||
+                  typeof property.valueString === 'string')
+            )
+        )
+    )
+  ) {
+    return false;
+  }
   return (
     resources.some(
       (resource) =>

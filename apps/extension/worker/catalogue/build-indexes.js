@@ -66,6 +66,7 @@ function buildNVCIndexes(bundle) {
       resource.id === 'nvc-vaccine-lot-id'
   )?.resource;
   return {
+    ...buildProductIndexes(bundle, tradenames, lots),
     catalogueInfo: {
       lotCount: Object.keys(lotByCode).length,
       releaseVersion:

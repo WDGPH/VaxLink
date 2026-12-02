@@ -19,6 +19,7 @@ importScripts(
   'worker/browser.js',
   'worker/catalogue/validate.js',
   'worker/catalogue/vaccine-fields.js',
+  'worker/catalogue/product-indexes.js',
   'worker/catalogue/build-indexes.js',
   'worker/catalogue/lookup.js',
   'worker/catalogue/sync.js',
