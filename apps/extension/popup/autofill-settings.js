@@ -1,8 +1,13 @@
 import '../shared/workflow.js';
-import { getLocalStorage, setLocalStorage, writeOutput } from './browser.js';
+import {
+  getLocalStorage,
+  readDialogChoice,
+  sendRuntimeMessage,
+  setLocalStorage,
+  writeOutput
+} from './browser.js';
 
 const {
-  AUTO_RESOLVE_FUNDING_KEY,
   AUTOFILL_PREFERENCES,
   AUTOFILL_STORAGE_KEYS,
   HUD_POSITION_KEY,
@@ -62,4 +67,33 @@ function bindAutofillSettings() {
   }
 }
 
-export { bindAutofillSettings, loadAutofillSettings, AUTO_RESOLVE_FUNDING_KEY };
+function bindResetSettings(finishTrayEntries, refresh) {
+  const reset = document.getElementById('clearActivityBtn');
+  reset?.addEventListener('click', async () => {
+    const status = document.getElementById('clearActivityStatus');
+    const dialog = document.getElementById('clearActivityDialog');
+    if ((await readDialogChoice(dialog)) !== 'clear') return;
+    reset.disabled = true;
+    status.textContent = 'Resetting…';
+    try {
+      await finishTrayEntries();
+      const result = await sendRuntimeMessage({
+        action: 'clearLocalActivity',
+        confirmed: true
+      });
+      if (!result?.success) throw new Error(result?.error);
+      await refresh();
+      status.textContent = result.warning
+        ? `Data and settings reset. ${result.warning}`
+        : 'Data and settings reset.';
+    } catch (error) {
+      status.textContent =
+        error.message || 'Reset could not finish. Try again.';
+    } finally {
+      reset.disabled = false;
+      reset.focus();
+    }
+  });
+}
+
+export { bindAutofillSettings, loadAutofillSettings, bindResetSettings };

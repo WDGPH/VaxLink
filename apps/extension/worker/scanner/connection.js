@@ -57,23 +57,30 @@ function forgetSavedScanners() {
     // A status callback from the retired host must not restore its snapshot.
     scannerStatusUpdatesPaused = true;
     try {
-      await stopConfiguredScanner(SCANNER_DAEMON_ACTIONS.FORGET_ALL);
-      await chrome.offscreen.closeDocument();
+      const reply = await stopConfiguredScanner(
+        SCANNER_DAEMON_ACTIONS.FORGET_ALL
+      );
+      return reply.permissionWarning;
     } finally {
-      // A setup page that closes after reset must not restart a saved reader.
-      await chrome.storage.session.remove(SCANNER_TEST_OWNER_KEY);
-      await scannerStatusWriteQueue.catch(() => undefined);
-      await chrome.storage.local.remove([
-        SCANNER_DAEMON_ENABLED_KEY,
-        SCANNER_PROFILE_STORAGE_KEY,
-        SCANNER_PORT_INFO_STORAGE_KEY,
-        SCANNER_STATUS_SNAPSHOT_KEY
-      ]);
-      scannerDaemonStatusCache = createScannerStatusSnapshot();
-      const { status } = await readScannerStatus().catch(() => ({
-        status: scannerDaemonStatusCache
-      }));
-      await broadcastScannerStatus(status, true);
+      try {
+        if (await hasScannerDaemonDocument())
+          await chrome.offscreen.closeDocument();
+      } finally {
+        // A setup page that closes after reset must not restart a saved reader.
+        await chrome.storage.session.remove(SCANNER_TEST_OWNER_KEY);
+        await scannerStatusWriteQueue.catch(() => undefined);
+        await chrome.storage.local.remove([
+          SCANNER_DAEMON_ENABLED_KEY,
+          SCANNER_PROFILE_STORAGE_KEY,
+          SCANNER_PORT_INFO_STORAGE_KEY,
+          SCANNER_STATUS_SNAPSHOT_KEY
+        ]);
+        scannerDaemonStatusCache = createScannerStatusSnapshot();
+        const { status } = await readScannerStatus().catch(() => ({
+          status: scannerDaemonStatusCache
+        }));
+        await broadcastScannerStatus(status, true);
+      }
     }
   }).finally(() => {
     scannerForgetRequest = undefined;

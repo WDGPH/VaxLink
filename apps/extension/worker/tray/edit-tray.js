@@ -103,6 +103,7 @@ function mutateQueue(
       );
 
     let record = null;
+    let addedScans;
     if (operation === 'add') {
       // Another popup may have cleared the trays while this entry was looking
       // up its first barcode or waiting for staff to confirm an expired lot.
@@ -132,6 +133,7 @@ function mutateQueue(
             })
           : payload.records;
       rows = [...rows, ...records];
+      if (popup) addedScans = records;
     } else if (operation === 'clear') {
       rows = [];
     } else if (operation === 'remove') {
@@ -224,6 +226,7 @@ function mutateQueue(
       throw new Error('Invalid queue operation');
     }
     await setStorage({ [storageKey]: rows });
+    if (addedScans) await rememberTrayScans(addedScans).catch(() => undefined);
     const source = popup ? 'popup' : 'hud';
     if (operation === 'clear' && originalCount)
       recordTrayMutation(storageKey, 'clear', source, 'cleared');

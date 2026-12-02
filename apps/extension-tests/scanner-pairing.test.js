@@ -13,6 +13,7 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
       'testScannerBtn',
       'closePairingBtn',
       'pairingStatus',
+      'dismissPairingNoticeBtn',
       'setupHint',
       'scannerProfile',
       'profileControls',
@@ -21,13 +22,17 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
       'liveSetup',
       'longRangeSetup',
       'testFeedbackPanel',
-      'feedbackStatus'
+      'feedbackStatus',
+      'dismissFeedbackNoticeBtn'
     ].map((id) => [
       id,
       {
         dataset: {},
         addEventListener(type, listener) {
           this[type] = listener;
+        },
+        focus() {
+          this.focused = true;
         }
       }
     ])
@@ -128,6 +133,10 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
     assert.equal(nodes.chooseScannerBtn.disabled, false);
     assert.equal(nodes.pairingStatus.dataset.error, 'false');
     assert.match(nodes.pairingStatus.textContent, /No scanner selected/);
+    assert.equal(nodes.dismissPairingNoticeBtn.hidden, false);
+    nodes.dismissPairingNoticeBtn.click();
+    assert.equal(nodes.pairingStatus.hidden, true);
+    assert.equal(nodes.chooseScannerBtn.focused, true);
     assert.deepEqual(chooserOptions[0], {});
 
     portError = undefined;

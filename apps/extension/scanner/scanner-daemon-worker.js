@@ -330,9 +330,12 @@ async function disconnectScanner({ requestId, forget, forgetAll, portInfo }) {
     await openingPromise;
     await closeActiveConnection();
     if (forgetAll) {
-      const error = await forgetAllPortPermissions();
+      const permissionWarning = await forgetAllPortPermissions();
       updateStatus(createScannerStatusSnapshot());
-      reply(requestId, { status: currentStatus, ...(error && { error }) });
+      reply(requestId, {
+        status: currentStatus,
+        ...(permissionWarning && { permissionWarning })
+      });
       return;
     }
     let permissionRemoved = false;

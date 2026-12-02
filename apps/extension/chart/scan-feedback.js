@@ -7,7 +7,9 @@ function showVaxlinkToast(data) {
     toastCarrySlot.innerHTML = `<div class="vl-toast info show" role="status" data-vl-notice="scan_order">
       <div class="vl-toast-title">Using scan order</div>
       <div class="vl-toast-detail">These doses have the same Agent and date.</div>
+      ${toastCloseButton}
     </div>`;
+    bindToastClose(toastCarrySlot);
     return;
   }
 
@@ -22,6 +24,11 @@ function showVaxlinkToast(data) {
 function showRoutineToast(html, durationMs = routineNoticeMs) {
   clearTimeout(toastDismissTimer);
   toastRoutineSlot.innerHTML = html;
+  bindToastClose(toastRoutineSlot, () => {
+    clearTimeout(toastDismissTimer);
+    toastDismissTimer = null;
+    dismissToast(toastRoutineSlot);
+  });
   // A null duration keeps the notice until the workflow resolves it.
   toastDismissTimer =
     durationMs === null
@@ -38,6 +45,7 @@ function showScanStatusToast(data) {
     showRoutineToast(
       `<div class="vl-toast info show" role="status" data-vl-fill-progress data-vl-notice="fill_progress">
         <div class="vl-toast-title">${message}</div>
+        ${toastCloseButton}
       </div>`,
       null
     );
@@ -53,6 +61,7 @@ function showScanStatusToast(data) {
       `<div class="vl-toast info show" data-vl-notice="barcode_feedback">
         <div class="vl-toast-title">${title}</div>
         <div class="vl-toast-detail">Scan the 2D code on the vaccine label with the lot number.</div>
+        ${toastCloseButton}
       </div>`
     );
     return true;
@@ -64,6 +73,7 @@ function showScanStatusToast(data) {
         <div class="vl-toast-title">Added to the grid</div>
         ${expiryExtensionMarkup(globalThis.VaxLinkScanData.expiryExtensionNotice(data))}
         <div class="vl-toast-detail">Select Enter Details to continue.</div>
+        ${toastCloseButton}
       </div>`
     );
     return true;
@@ -81,6 +91,7 @@ function showScanStatusToast(data) {
       `<div class="vl-toast info show" data-vl-notice="mode_changed">
       <div class="vl-toast-title">Mode: ${modeLabels[data._commandMode] || data._commandMode}</div>
       <div class="vl-toast-detail">${sourceDetail}</div>
+        ${toastCloseButton}
     </div>`
     );
     return true;
@@ -139,6 +150,7 @@ function showScanReceiptToast(data) {
       <div class="vl-toast-title">Duplicate scan ignored</div>
       <div class="vl-toast-detail">${escapeToastHtml(label)} is already in the tray</div>
       ${detail ? `<div class="vl-toast-detail">${escapeToastHtml(detail)}</div>` : ''}
+      ${toastCloseButton}
     </div>`
     );
     return;
@@ -176,12 +188,13 @@ function showScanReceiptToast(data) {
     ${expiryExtensionMarkup(extension)}
     ${queuedNote}
     ${data.lookup_error && data.lookup_error_category !== 'not_found' ? `<div class="vl-toast-detail">${escapeToastHtml(data.lookup_error)}. Vaccine details are incomplete; verify the chart.</div>` : ''}
-    ${isExpired ? '<button class="vl-toast-dismiss" type="button">Dismiss</button>' : ''}
+    ${toastCloseButton}
   </div>`;
 
   if (isExpired) {
     // Keep the warning visible while routine feedback continues.
     toastWarningSlot.innerHTML = toastHtml;
+    bindToastClose(toastWarningSlot);
   } else {
     showRoutineToast(toastHtml);
   }
@@ -189,14 +202,7 @@ function showScanReceiptToast(data) {
     logAnalyticsEvent('expiry_notice_shown', {
       workflow: data._vaxlinkQueueContext?.workflow || activeWorkflowMode
     });
-  if (isExpired) {
-    if (!data._scannerResultSound) playAudioCue('expiry_warning');
-    const dismissBtn = toastWarningSlot.querySelector('.vl-toast-dismiss');
-    if (dismissBtn)
-      dismissBtn.addEventListener('click', () =>
-        dismissToast(toastWarningSlot)
-      );
-  }
+  if (isExpired && !data._scannerResultSound) playAudioCue('expiry_warning');
 }
 
 function showGridScanNotice(data, rowNumber) {
@@ -224,6 +230,7 @@ function showGridScanNotice(data, rowNumber) {
     <div class="vl-toast-title">${title}</div>
     <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
     ${expiryExtensionMarkup(extension)}
+    ${toastCloseButton}
   </div>`);
   logAnalyticsEvent('expiry_notice_shown', { workflow: 'multiple' });
   return 'expiring';
@@ -240,18 +247,23 @@ function showEntryWarningToast(data) {
   const render = ({ clearLot, retryLot, deleteDetail } = {}) => {
     slot.innerHTML = `<div class="vl-toast ${data._carrySupport ? 'info' : 'expired'} persistent show" role="alert" data-vl-notice="${data._detailLotProblem ? 'detail_lot' : data._carrySupport ? 'carry_warning' : 'entry_warning'}"${data._detailLotProblem ? ' data-vl-lot-miss' : ''}>
       <div class="vl-toast-detail">${escapeToastHtml(data._entryWarning)}</div>
-      ${clearLot ? `<button class="vl-toast-dismiss" type="button" data-clear-carry-lot>${retryLot ? 'Clear Lot and retry' : 'Clear Lot'}</button>` : ''}
-      ${deleteDetail ? detailDeleteButton : ''}
-      ${data._carrySupport ? '<button class="vl-toast-dismiss" type="button" data-carry-support>Report an autofill issue</button>' : ''}
-      ${data._detailLotProblem ? '' : '<button class="vl-toast-dismiss" type="button" data-dismiss-warning>Dismiss</button>'}
+      ${
+        clearLot || deleteDetail || data._carrySupport
+          ? `<div class="vl-toast-actions">
+        ${clearLot ? `<button class="vl-toast-action" type="button" data-clear-carry-lot>${retryLot ? 'Clear Lot and retry' : 'Clear Lot'}</button>` : ''}
+        ${deleteDetail ? detailDeleteButton : ''}
+        ${data._carrySupport ? '<button class="vl-toast-action" type="button" data-carry-support>Report an autofill issue</button>' : ''}
+      </div>`
+          : ''
+      }
+      ${toastCloseButton}
     </div>`;
     attachDetailDelete(slot, deleteDetail);
-    slot
-      .querySelector('[data-dismiss-warning]')
-      ?.addEventListener('click', () => {
-        if (data._carrySupport) clearCarryProblem();
-        else dismissToast(slot);
-      });
+    bindToastClose(slot, () => {
+      if (data._detailLotProblem) clearPreviousDetailLotNotice();
+      else if (data._carrySupport) clearCarryProblem();
+      else dismissToast(slot);
+    });
     slot
       .querySelector('[data-clear-carry-lot]')
       ?.addEventListener('click', async (event) => {
@@ -341,6 +353,7 @@ function showAutofillReviewToast(data, row) {
         ${panoramaMiss && data._lotCleanup === 'cleared' ? '<div class="vl-toast-detail">VaxLink cleared the Lot. Check Vaccine Details.</div>' : lotReviewMarkup}
         ${catalogueStatus ? `<div class="vl-toast-detail">${escapeToastHtml(catalogueStatus)}</div>` : ''}
         ${deleteDetail ? detailDeleteButton : ''}${reportMarkup}
+        ${toastCloseButton}
       </div>`;
   if (multipleDetailMiss) {
     const target = row
@@ -350,6 +363,7 @@ function showAutofillReviewToast(data, row) {
       ({ deleteDetail }) => {
         toastCarrySlot.innerHTML = markup(deleteDetail);
         attachDetailDelete(toastCarrySlot, deleteDetail);
+        bindToastClose(toastCarrySlot, clearPreviousDetailLotNotice);
       },
       { ...target, deleteDetail: createDetailLotDelete(target) }
     );
@@ -389,9 +403,8 @@ function showFundingChoiceToast(data) {
         <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
         ${!owner.gridDetail ? expiryExtensionMarkup(globalThis.VaxLinkScanData.expiryExtensionNotice(data)) : ''}
         ${getLotReviewMarkup(data)}
-        <div class="vl-toast-actions">${buttons}
-          <button class="vl-toast-action secondary" type="button" data-vl-funded-choice-dismiss>Not now</button>
-        </div>
+        <div class="vl-toast-actions">${buttons}</div>
+        ${toastCloseButton}
       </div>`;
   recordChartEvent('funding_prompt', { reason }, { workflow }, owner.activity);
   let answered = false;
@@ -440,13 +453,12 @@ function showFundingChoiceToast(data) {
         }
       });
     });
-  toastFundingSlot
-    .querySelector('[data-vl-funded-choice-dismiss]')
-    ?.addEventListener('click', () => {
-      answered = true;
-      dismissToast(toastFundingSlot);
-      if (isPanoramaAutofillCurrent(data)) cancelPanoramaAutofill();
-    });
+  bindToastClose(toastFundingSlot, () => {
+    if (answered) return;
+    answered = true;
+    dismissToast(toastFundingSlot);
+    if (isPanoramaAutofillCurrent(data)) cancelPanoramaAutofill();
+  });
 }
 
 function getLotReportMarkup(

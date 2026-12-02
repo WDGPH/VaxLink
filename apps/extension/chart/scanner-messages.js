@@ -233,6 +233,10 @@ function setupMessageListener() {
         showVaxlinkToast({ _commandMode: request.mode });
       return false;
     }
+    if (request.action === 'scannerCaptureWarningChanged') {
+      if (isScannerWorkerSender(sender)) void refreshScannerCaptureWarning();
+      return false;
+    }
     if (request.action === 'showScannerBarcodeFeedback') {
       if (
         !isScannerWorkerSender(sender) ||

@@ -44,7 +44,7 @@ async function dismissHeldCatalogueNotice(id) {
     const rows = await getHeldScannerScans();
     const matches = rows.filter((scan) => scan?.captureId === id);
     if (matches.length > 1)
-      throw new Error('The scan changed. Check scans to review and try again.');
+      throw new Error('The scan changed. Check Recent Scans and try again.');
     const [row] = matches;
     if (
       !row ||
@@ -99,7 +99,7 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
     ) ||
     (operation === 'move' && !['inventory', 'multiple'].includes(destination))
   )
-    throw new Error('Choose the scans to review again.');
+    throw new Error('Select the pending scans again.');
 
   const stored = operation === 'clear' ? [] : await getHeldScannerScans();
   const prepared = await Promise.all(

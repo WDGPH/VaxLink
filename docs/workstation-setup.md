@@ -9,7 +9,7 @@ historical analytics, troubleshooting data, preferences and saved barcode scanne
 Export any reports you need before updating. Keep the scanners connected so the
 browser can revoke their serial permissions. If a scanner was unplugged, check
 the browser’s **Serial ports** permissions or ask your administrator about managed grants.
-After the upgrade, use **Settings → Scanner → Setup** to pair a scanner again and
+After the upgrade, use **Settings → Workstation → Scanner → Set up** to pair a scanner again and
 check your autofill choices before scanning. Existing Panorama records and downloaded reports stay at their destinations.
 
 ## Workstation details
@@ -27,7 +27,7 @@ check your autofill choices before scanning. Existing Panorama records and downl
 
 1. Install the clinic channel in the designated profile. Keep training and development installations identifiable. Ordinary browser sync can install VaxLink on another computer. Tray items, held scans and pairing choices stay local to the installation.
 2. Choose a scanner setup below. Use USB serial capture and disable keyboard output. Scan a training barcode into a focused blank text editor. Characters appearing there indicate keyboard output is still enabled.
-3. Open **VaxLink → Settings → Scanner → Setup**. Choose the setup, then select **Connect scanner** and choose the device. Wait for Settings to show **Connected**. Then scan into Inventory and confirm that the sample reaches this station’s tray.
+3. Open **VaxLink → Settings → Workstation → Scanner → Set up**. Choose the setup, then select **Connect scanner** and choose the device. Wait for Settings to show **Connected**. Then scan into Inventory and confirm that the sample reaches this station’s tray.
 4. Close the popup and run the lock procedure below on an awake workstation. Record the results against the actual model, cradle, browser and profile. Test sleep and wake separately.
 5. If the clinic copies browser profiles, test a copied profile on its destination workstation, including the contents present immediately after the copy. If it uses remote desktops, verify where the USB device is attached, where the browser runs and where the scan is saved. Record each combination separately.
 
@@ -43,10 +43,10 @@ Existing USB CDC scanners keep their saved setup. Use the Zebra options only wit
 
 ### Program the Zebra DS8178
 
-1. Finish uploading any stored scans. Then choose **Disconnect** in **VaxLink → Settings → Scanner** before changing the scanner’s settings. Keep the scanner near its powered, paired cradle.
-2. In **VaxLink → Settings → Scanner → Setup**, choose the Zebra setup you want. Open **Program your Zebra DS8178** and print the single-scan sheet at 100% scale.
+1. Finish uploading any stored scans. Then choose **Disconnect** in **VaxLink → Settings → Workstation → Scanner** before changing the scanner’s settings. Keep the scanner near its powered, paired cradle.
+2. Under **VaxLink → Settings → Workstation → Scanner**, choose **Set up** or **Change scanner**. Select the Zebra setup you want. Open **Program your Zebra DS8178** and print the single-scan sheet at 100% scale.
 3. Scan **Live feedback** on page 1, **Long range** on page 2, or **Standard USB CDC** on page 3. Each barcode clears custom defaults and settings, then applies the chosen setup. Wait for the USB port to return. The browser may ask you to choose the scanner again.
-4. Return to setup and choose **Connect scanner**. For live feedback, reopen setup and choose **Test saved scanner**. Listen for each of the three sounds. For long range, choose the workflow before docking the scanner to upload, then review the tray and any held scans. Finish any scanner test before uploading stored scans.
+4. Return to setup and choose **Connect scanner**. For live feedback, choose **Disconnect**, then **Change scanner → Test saved scanner**. Listen for each of the three sounds, finish the test and choose **Reconnect**. For long range, choose the workflow before docking the scanner to upload, then check the tray and any pending scans in **Recent Scans**. Finish any scanner test before uploading stored scans.
 
 The combined barcodes have passed software decoding checks. Use them on a training workstation and complete the [scanner acceptance checks](scanner-acceptance.md#check-the-zebra-ds8178-setups) on the intended scanner and cradle before clinical use. [Zebra DS8178 Product Reference Guide](https://www.zebra.com/content/dam/support-dam/en/documentation/unrestricted/guide/product/ds8178-prg-en.pdf)
 

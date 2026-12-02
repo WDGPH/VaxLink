@@ -42,7 +42,8 @@ function clearLegacyScannerGrants(firstAttempt = false) {
           return;
         }
       }
-      await forgetSavedScanners();
+      const warning = await forgetSavedScanners();
+      if (warning) throw new Error(warning);
       await chrome.storage.local.remove(LEGACY_SCANNER_GRANTS_PENDING_KEY);
     })
     .catch((error) =>

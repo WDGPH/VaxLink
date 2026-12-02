@@ -77,6 +77,8 @@ async function appendQueueRecordNow(storageKey, record, options = {}) {
   if (laterIndex < 0) rows.push(record);
   else rows.splice(laterIndex, 0, record);
   await setStorage({ [storageKey]: rows });
+  if (options.rememberScan)
+    await rememberTrayScans([record]).catch(() => undefined);
   return {
     ...record,
     queueSizeAfter: rows.length

@@ -48,7 +48,7 @@ export function bindTrayEntry(
 ) {
   let queueSaveNoticeVersion = 0;
   const pendingSaves = new Set();
-  bindEntry('Queue', 'addQueueBtn', 'Multiple Immunizations', saveMultipleScan);
+  bindEntry('Queue', 'addQueueBtn', 'Immunization', saveMultipleScan);
   bindEntry('Inventory', 'addBatchBtn', 'Inventory', saveInventoryBatch);
   return () => Promise.allSettled([...pendingSaves]);
 
@@ -70,7 +70,6 @@ export function bindTrayEntry(
 
     function setOpen(open) {
       panel.hidden = !open;
-      toggle.textContent = open ? 'Close barcode entry' : 'Add to tray';
       toggle.setAttribute('aria-expanded', String(open));
       if (open) input.focus();
       else
@@ -201,7 +200,7 @@ export function bindTrayEntry(
       pendingDraft: '',
       message: expired
         ? `Saved for reference only: ${escapeHtml(label)}`
-        : `✓ Added to Multiple Immunizations tray: ${escapeHtml(label)}`,
+        : `✓ Added to Immunization tray: ${escapeHtml(label)}`,
       type: expired ? 'warning' : 'success'
     };
   }

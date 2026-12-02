@@ -69,6 +69,7 @@
     'catalogue_miss',
     'locked_resume_offer',
     'locked_resume_interrupted',
+    'capture_unconfirmed',
     'grid_added',
     'mode_changed',
     'autofill_review',

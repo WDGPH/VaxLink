@@ -81,6 +81,7 @@ async function grid(scenario) {
     id: 'recordImmsForm:immsDetailsRecordConsent',
     isConnected: true
   };
+  const enterDetails = { id: 'form:_btnNextPage' };
   const form = {
     isConnected: true,
     querySelector: (selector) =>
@@ -89,21 +90,30 @@ async function grid(scenario) {
         ? consentArea
         : null,
     contains: (node) =>
-      rows.includes(node) || rows.some((row) => row.contains(node))
+      node === enterDetails ||
+      rows.includes(node) ||
+      rows.some((row) => row.contains(node))
   };
   const keep = new Map();
+  const closeButton = {};
   const notice = {
     innerHTML: '',
     get firstElementChild() {
       return this.innerHTML;
     },
-    querySelector: (selector) => ({
-      addEventListener(type, callback) {
-        assert.equal(type, 'click');
-        const index = selector.match(/data-keep-repeated-grid="(\d+)"/)?.[1];
-        if (index !== undefined) keep.set(Number(index), callback);
-      }
-    }),
+    querySelector(selector) {
+      if (selector === '[data-vl-toast-close]')
+        return this.innerHTML.includes('data-vl-toast-close')
+          ? closeButton
+          : null;
+      return {
+        addEventListener(type, callback) {
+          assert.equal(type, 'click');
+          const index = selector.match(/data-keep-repeated-grid="(\d+)"/)?.[1];
+          if (index !== undefined) keep.set(Number(index), callback);
+        }
+      };
+    },
     replaceChildren() {
       this.innerHTML = '';
     }
@@ -134,7 +144,10 @@ async function grid(scenario) {
             if (skipped.firstElementChild === this) skipped.replaceChildren();
           },
           querySelector(selector) {
-            if (selector === 'button' && this.innerHTML.includes('>Undo<'))
+            if (
+              selector === '[data-vl-undo-removal]' &&
+              this.innerHTML.includes('>Undo<')
+            )
               return {
                 addEventListener: (_type, callback) => {
                   this.undo = callback;
@@ -252,6 +265,8 @@ async function grid(scenario) {
   }
   const click = (event, index = 0) => keep.get(index)(event);
   return {
+    context,
+    enterDetails,
     worker,
     requests,
     warnings,
@@ -262,11 +277,36 @@ async function grid(scenario) {
     keep,
     refresh: () => vm.runInContext('updateRepeatedGridNotice()', context),
     click,
+    close: () => closeButton.onclick({ isTrusted: true }),
     settle,
     notice,
     skipped
   };
 }
+
+test('closing the repeated Agent notice leaves Enter Details confirmation in force', async () => {
+  const { context, enterDetails, close, notice, refresh, rows, requests } =
+    await grid('Date1 fallback');
+  close();
+  refresh();
+  assert.equal(notice.innerHTML, '');
+  let blocked = false;
+  context.window.confirm = (message) => {
+    assert.match(message, /Continue with repeated agents/);
+    return false;
+  };
+  context.handleMultipleFormClick({
+    isTrusted: true,
+    target: { closest: () => enterDetails },
+    preventDefault: () => (blocked = true),
+    stopImmediatePropagation() {}
+  });
+  assert.equal(blocked, true);
+  assert.deepEqual(requests, ['reserve_dose', 'reserve_dose', 'reserve_dose']);
+  rows[1].extra.value = '2026/11/25';
+  refresh();
+  assert.match(notice.innerHTML, /Repeated Agent/);
+});
 
 test('the repeated Agent action keeps the selected row and archives the other exact scan', async () => {
   for (const scenario of ['native clear', 'Date1 fallback', 'same lot']) {

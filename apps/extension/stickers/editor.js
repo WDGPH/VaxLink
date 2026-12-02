@@ -8,6 +8,27 @@ let sheet,
   selected,
   preflight;
 
+function bindNotice(statusId, buttonId, focusId) {
+  const status = el(statusId);
+  const close = el(buttonId);
+  const show = (message, dismissible = Boolean(message)) => {
+    status.textContent = message;
+    close.hidden = !dismissible;
+  };
+  close.addEventListener('click', () => {
+    show('');
+    el(focusId).focus();
+  });
+  return show;
+}
+
+const showSearchNotice = bindNotice(
+  'matches',
+  'dismissSearchNoticeBtn',
+  'query'
+);
+const showSaveNotice = bindNotice('saveNotice', 'dismissSaveNoticeBtn', 'save');
+
 function packageLabel(choice) {
   return [
     choice.gtin,
@@ -122,6 +143,7 @@ function checkPayload(data) {
 }
 
 function refresh() {
+  showSaveNotice('');
   sheet = null;
   el('preview').replaceChildren();
   el('sheets').replaceChildren();
@@ -198,7 +220,7 @@ function setSelection(row) {
 
 function clearSearch() {
   searchVersion++;
-  el('matches').textContent = '';
+  showSearchNotice('');
   el('results').replaceChildren();
 }
 
@@ -209,10 +231,10 @@ el('search').addEventListener('submit', async (event) => {
   const version = searchVersion,
     query = el('query').value.trim();
   if (!query) {
-    el('matches').textContent = 'Enter a search term.';
+    showSearchNotice('Enter a search term.');
     return;
   }
-  el('matches').textContent = 'Searching…';
+  showSearchNotice('Searching…', false);
   try {
     const result = await chrome.runtime.sendMessage({
       action: 'findStickerProducts',
@@ -221,9 +243,16 @@ el('search').addEventListener('submit', async (event) => {
     });
     if (version !== searchVersion) return;
     if (!result?.rows) throw Error(result?.error || 'NVC lookup unavailable.');
-    el('matches').textContent = !result.total
-      ? 'No matches. You can enter the package details below.'
-      : 'Select a match (' + result.rows.length + ' of ' + result.total + ').';
+    showSearchNotice(
+      !result.total
+        ? 'No matches. You can enter the package details below.'
+        : 'Select a match (' +
+            result.rows.length +
+            ' of ' +
+            result.total +
+            ').',
+      !result.total
+    );
     for (const row of result.rows) {
       const item = document.createElement('li');
       const button = document.createElement('button');
@@ -246,7 +275,7 @@ el('search').addEventListener('submit', async (event) => {
       el('results').append(item);
     }
   } catch (error) {
-    if (version === searchVersion) el('matches').textContent = error.message;
+    if (version === searchVersion) showSearchNotice(error.message);
   }
 });
 
@@ -307,6 +336,7 @@ el('print').onclick = async () => {
 el('save').onclick = async () => {
   const current = sheet;
   if (!current) return;
+  showSaveNotice('');
   try {
     const pdf = await stickerPdf(current.canvas, current.layout, current.pages);
     if (sheet !== current) return;
@@ -316,8 +346,9 @@ el('save').onclick = async () => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   } catch {
-    el('message').textContent =
-      'PDF could not be saved. Try again or choose Print stickers.';
+    showSaveNotice(
+      'PDF could not be saved. Try again or choose Print stickers.'
+    );
   }
 };
 refresh();

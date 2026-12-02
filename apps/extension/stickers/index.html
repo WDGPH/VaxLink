@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Barcode stickers · VaxLink</title>
     <link rel="stylesheet" href="stickers.css" />
+    <link rel="stylesheet" href="../shared/notice.css" />
     <script src="../shared/gs1-parser.js"></script>
     <script src="../shared/expiry-date.js"></script>
     <script type="module" src="editor.js"></script>
@@ -38,7 +39,18 @@
                 placeholder="Product name, DIN, GTIN or lot"
               /><button>Search</button>
             </div>
-            <p id="matches" role="status"></p>
+            <div class="dismissible-notice">
+              <p id="matches" role="status"></p>
+              <button
+                id="dismissSearchNoticeBtn"
+                class="notice-close"
+                type="button"
+                aria-label="Dismiss search notice"
+                hidden
+              >
+                &times;
+              </button>
+            </div>
             <ul id="results"></ul>
           </form>
           <p id="selection" class="hint"></p>
@@ -115,6 +127,18 @@
           <div class="actions">
             <button id="print" disabled>Print stickers</button
             ><button id="save" disabled>Save as PDF</button>
+          </div>
+          <div class="dismissible-notice">
+            <p id="saveNotice" class="hint" role="status"></p>
+            <button
+              id="dismissSaveNoticeBtn"
+              class="notice-close"
+              type="button"
+              aria-label="Dismiss PDF notice"
+              hidden
+            >
+              &times;
+            </button>
           </div>
         </section>
       </div>

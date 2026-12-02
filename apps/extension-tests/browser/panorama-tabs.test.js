@@ -7,6 +7,24 @@ const firstChartUrl = origin + '/ImmsWeb/pages/recordImms/first';
 const secondChartUrl = origin + '/phsdsm/ImmsWeb/pages/recordImms/second';
 const unrelatedUrl = origin + '/ImmsWeb/pages/unrelated';
 
+async function chartNotice(debuggerSession, match) {
+  const { root } = await debuggerSession.send('DOM.getDocument', {
+    depth: -1,
+    pierce: true
+  });
+  function find(node) {
+    if (node.attributes?.includes(match)) return node;
+    for (const child of [
+      ...(node.children || []),
+      ...(node.shadowRoots || [])
+    ]) {
+      const warning = find(child);
+      if (warning) return warning;
+    }
+  }
+  return find(root);
+}
+
 test('a second Panorama tab warns in the popup and on the chart until it leaves', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);
   await context.route(origin + '/**', (route) =>
@@ -17,23 +35,8 @@ test('a second Panorama tab warns in the popup and on the chart until it leaves'
   );
   await page.goto(firstChartUrl);
   const debuggerSession = await context.newCDPSession(page);
-  async function chartWarning() {
-    const { root } = await debuggerSession.send('DOM.getDocument', {
-      depth: -1,
-      pierce: true
-    });
-    function find(node) {
-      if (node.attributes?.includes('data-panorama-tab-warning')) return node;
-      for (const child of [
-        ...(node.children || []),
-        ...(node.shadowRoots || [])
-      ]) {
-        const warning = find(child);
-        if (warning) return warning;
-      }
-    }
-    return find(root);
-  }
+  const chartWarning = () =>
+    chartNotice(debuggerSession, 'data-panorama-tab-warning');
   const popup = await context.newPage();
   await popup.goto(new URL('popup.html', worker.url()).href);
   const banner = popup.locator('#panoramaTabWarning');
@@ -63,10 +66,29 @@ test('a second Panorama tab warns in the popup and on the chart until it leaves'
   const { object } = await debuggerSession.send('DOM.resolveNode', {
     nodeId: warning.nodeId
   });
-  await debuggerSession.send('Runtime.callFunctionOn', {
+  const { result } = await debuggerSession.send('Runtime.callFunctionOn', {
     objectId: object.objectId,
-    functionDeclaration: `function () { this.querySelector('button').click(); }`
+    returnByValue: true,
+    functionDeclaration: `function () {
+      const button = this.querySelector('button');
+      const notice = this.getBoundingClientRect();
+      const close = button.getBoundingClientRect();
+      return {
+        label: button.getAttribute('aria-label'),
+        text: button.textContent,
+        top: close.top - notice.top,
+        right: notice.right - close.right,
+        x: close.left + close.width / 2,
+        y: close.top + close.height / 2
+      };
+    }`
   });
+  const { label, text, top, right, x, y } = result.value;
+  assert.equal(label, 'Dismiss notification');
+  assert.equal(text, '×');
+  assert.ok(top >= 0 && top <= 8);
+  assert.ok(right >= 0 && right <= 8);
+  await page.mouse.click(x, y);
   assert.equal(await chartWarning(), undefined);
   assert.equal(await banner.isVisible(), true);
   // A different page in the same supported scope keeps the warning active.
@@ -101,4 +123,63 @@ test('a second Panorama tab warns in the popup and on the chart until it leaves'
     'warning cleared from the chart',
     async () => !(await chartWarning())
   );
+});
+
+test('an unconfirmed scan appears on the next active Panorama chart and closes without removing the scan', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await context.route(origin + '/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<main>Sample page</main>'
+    })
+  );
+  await page.goto(unrelatedUrl);
+  const debuggerSession = await context.newCDPSession(page);
+  const chartWarning = () =>
+    chartNotice(debuggerSession, 'capture_unconfirmed');
+  await worker.evaluate(async () => {
+    await chrome.storage.local.set({
+      [PENDING_SCAN_INBOX_KEY]: [
+        {
+          captureId: 'pending-example',
+          rawText: '10DEMO',
+          reviewState: 'check_chart'
+        }
+      ]
+    });
+    await recordCaptureWarning();
+  });
+  assert.equal(await chartWarning(), undefined);
+  await page.goto(new URL('popup.html', worker.url()).href);
+  await page.locator('#recentScansSummary').waitFor();
+  assert.equal(await page.getByText('Scan unconfirmed').count(), 0);
+  assert.equal(
+    await worker.evaluate(() => chrome.action.getBadgeText({})),
+    '!'
+  );
+
+  await page.goto(firstChartUrl);
+  await page.bringToFront();
+  const warning = await until('unconfirmed scan notice', chartWarning);
+  const { object } = await debuggerSession.send('DOM.resolveNode', {
+    nodeId: warning.nodeId
+  });
+  const { result } = await debuggerSession.send('Runtime.callFunctionOn', {
+    objectId: object.objectId,
+    returnByValue: true,
+    functionDeclaration: `function () {
+      const button = this.querySelector('button');
+      const close = button.getBoundingClientRect();
+      const notice = this.getBoundingClientRect();
+      return { text: this.innerText, top: close.top - notice.top, right: notice.right - close.right, x: close.left + close.width / 2, y: close.top + close.height / 2 };
+    }`
+  });
+  assert.match(result.value.text, /Scan unconfirmed.*Recent Scans/s);
+  assert.ok(result.value.top >= 0 && result.value.top <= 8);
+  assert.ok(result.value.right >= 0 && result.value.right <= 8);
+  await page.mouse.click(result.value.x, result.value.y);
+  await until('warning acknowledged', async () => !(await chartWarning()));
+  assert.equal(await worker.evaluate(() => chrome.action.getBadgeText({})), '');
+  const held = await worker.evaluate(() => getHeldScannerScans());
+  assert.equal(held[0]?.captureId, 'pending-example');
 });

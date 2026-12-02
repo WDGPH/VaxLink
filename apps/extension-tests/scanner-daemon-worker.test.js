@@ -249,9 +249,10 @@ test('scanner reads and disconnects even when optional control signals fail', as
   });
   await new Promise(setImmediate);
   assert.match(
-    workerMessages.at(-1).error,
+    workerMessages.at(-1).permissionWarning,
     /Could not remove all scanner permissions/
   );
+  assert.equal(workerMessages.at(-1).error, undefined);
   assert.equal(workerMessages.at(-1).status.state, 'never_configured');
 
   delete globalThis.self;

@@ -9,7 +9,8 @@ test('a detail Lot notice follows equivalent controls on the same detail', async
     'changed lot',
     'changed agent',
     'changed during route check',
-    'takeover'
+    'takeover',
+    'close'
   ]) {
     const { context } = createContentHarness();
     const form = { isConnected: true };
@@ -21,12 +22,14 @@ test('a detail Lot notice follows equivalent controls on the same detail', async
     let refresh;
     let listener;
     let noticeButton;
+    let closeButton;
     const slot = {
       get innerHTML() {
         return this.html;
       },
       set innerHTML(html) {
         this.html = html;
+        closeButton = html.includes('data-vl-toast-close') ? {} : null;
         noticeButton = {
           addEventListener(_event, callback) {
             listener = callback;
@@ -34,6 +37,7 @@ test('a detail Lot notice follows equivalent controls on the same detail', async
         };
       },
       querySelector(selector) {
+        if (selector === '[data-vl-toast-close]') return closeButton;
         if (
           selector === '[data-delete-detail]' &&
           this.html?.includes('data-delete-detail')
@@ -96,7 +100,16 @@ test('a detail Lot notice follows equivalent controls on the same detail', async
     const oldListener = listener;
     assert.match(slot.innerHTML, /vl-toast info persistent show/);
     assert.match(slot.innerHTML, /data-delete-detail>Delete</);
-    assert.doesNotMatch(slot.innerHTML, /Dismiss|choose Delete in Panorama/);
+    assert.match(slot.innerHTML, /aria-label="Dismiss notification">×</);
+    assert.doesNotMatch(slot.innerHTML, />Dismiss<|choose Delete in Panorama/);
+    if (change === 'close') {
+      closeButton.onclick();
+      assert.equal(slot.innerHTML, '');
+      assert.equal(refresh, null);
+      await oldListener({ currentTarget: original, isTrusted: true });
+      assert.deepEqual(clicks, []);
+      continue;
+    }
     if (change === 'changed during route check') {
       const checking = Promise.withResolvers();
       const route = Promise.withResolvers();
@@ -162,7 +175,88 @@ test('dismissing a notice cannot clear a newer notice in the same slot', () => {
     finishDismissal = callback;
   };
   context.dismissToast({ querySelector: () => toast });
+  assert.equal(original.inert, true);
   toast = replacement;
   finishDismissal();
   assert.equal(toast, replacement);
+});
+
+test('the catalogue close waits for a saved dismissal and can be retried', async () => {
+  const { context } = createContentHarness();
+  const button = { setAttribute() {} };
+  const slot = {
+    innerHTML: '',
+    querySelector: () => button,
+    replaceChildren() {
+      this.innerHTML = '';
+    }
+  };
+  Object.assign(context, {
+    slot,
+    ensureToastHost() {},
+    escapeToastHtml: (text) => text,
+    getPanoramaAgentCandidates: () => []
+  });
+  vm.runInContext('toastCatalogueSlot = slot;', context);
+  let acknowledgement = Promise.withResolvers();
+  context.chrome.runtime.sendMessage = (request) => {
+    assert.equal(request.action, 'dismissHeldCatalogueNotice');
+    assert.equal(request.id, 'held');
+    return acknowledgement.promise;
+  };
+  context.showChartCatalogueNotice(
+    { lot: 'TESTLOT', lookup_error_category: 'not_found' },
+    'held',
+    { held: true }
+  );
+  const first = button.onclick({ currentTarget: button });
+  assert.equal(button.disabled, true);
+  assert.match(slot.innerHTML, /data-vl-toast-close/);
+  acknowledgement.resolve({ success: false });
+  await first;
+  assert.equal(button.disabled, false);
+  assert.equal(button.title, 'Retry dismissal');
+  assert.match(slot.innerHTML, /data-vl-toast-close/);
+
+  acknowledgement = Promise.withResolvers();
+  const retry = button.onclick({ currentTarget: button });
+  acknowledgement.resolve({ success: true });
+  await retry;
+  assert.equal(slot.innerHTML, '');
+});
+
+test('Inventory mode stays dismissed on the same chart until the chart or mode changes', () => {
+  const { context } = createContentHarness();
+  const close = {};
+  const slot = {
+    innerHTML: '',
+    querySelector: () => close,
+    replaceChildren() {
+      this.innerHTML = '';
+    }
+  };
+  context.document.body = {};
+  Object.assign(context, { slot, ensureToastHost() {} });
+  const setMode = (mode) =>
+    vm.runInContext(`activeWorkflowMode = '${mode}';`, context);
+  vm.runInContext('toastInventorySlot = slot;', context);
+  setMode('inventory');
+  context.updateInventoryModeNotice();
+  assert.match(slot.innerHTML, /Inventory mode/);
+  close.onclick();
+  context.updateInventoryModeNotice();
+  assert.equal(slot.innerHTML, '');
+  context.location.hash = '#topPageAnchor';
+  context.updateInventoryModeNotice();
+  assert.equal(slot.innerHTML, '');
+
+  context.location.search = '?chart=sample';
+  context.updateInventoryModeNotice();
+  assert.match(slot.innerHTML, /Inventory mode/);
+  close.onclick();
+  setMode('immunization');
+  context.updateInventoryModeNotice();
+  setMode('inventory');
+  context.updateInventoryModeNotice();
+  assert.match(slot.innerHTML, /Inventory mode/);
 });

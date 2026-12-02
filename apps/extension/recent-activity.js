@@ -202,7 +202,11 @@
       append,
       recordWorker,
       manage,
-      clear: () => afterTrayCapture(remove)
+      clear: () =>
+        afterTrayCapture(async () => {
+          await remove();
+          await chrome.storage.local.remove(preferenceKey);
+        })
     };
   }
 

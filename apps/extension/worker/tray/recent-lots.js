@@ -4,18 +4,13 @@ async function getRecentChartLots() {
   const { [RECENT_CHART_LOTS_KEY]: rows } = await chrome.storage.session.get(
     RECENT_CHART_LOTS_KEY
   );
-  return Array.isArray(rows) ? rows : [];
+  return Array.isArray(rows)
+    ? rows.filter((row) => row && typeof row.id === 'string')
+    : [];
 }
 
-function recentLotExpiry(vaccine) {
-  const date = [
-    vaccine.inventory_expiry,
-    vaccine.barcode_expiry,
-    vaccine.nvc_lot_expiry,
-    vaccine.expiry
-  ]
-    .map(globalThis.VaxLinkExpiryDate.parseDateToLocal)
-    .find(Boolean);
+function recentLotDate(value) {
+  const date = globalThis.VaxLinkExpiryDate.parseDateToLocal(value);
   if (!date) return '';
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
@@ -30,13 +25,29 @@ function recentLotKey(vaccine) {
     vaccine.tradename ||
     vaccine.generic_name ||
     vaccine.name;
-  return JSON.stringify(
-    [product, vaccine.lot, recentLotExpiry(vaccine)].map((value) =>
-      String(value || '')
-        .trim()
-        .toUpperCase()
-    )
+  const identity = [product, vaccine.lot].map((value) =>
+    String(value || '')
+      .trim()
+      .toUpperCase()
   );
+
+  const { getVaccineExpiryStatus } = globalThis.VaxLinkExpiryDate;
+  const barcode = recentLotDate(vaccine.barcode_expiry);
+  const inventory = recentLotDate(vaccine.inventory_expiry);
+  const catalogue = recentLotDate(vaccine.nvc_lot_expiry);
+  // Keep printed and independently recorded evidence if a catalogue date
+  // currently controls chart eligibility but is later revised.
+  const recorded = getVaccineExpiryStatus({
+    expiry: vaccine.expiry,
+    inventory_expiry:
+      inventory === catalogue || inventory === barcode ? '' : inventory
+  });
+  return JSON.stringify([
+    ...identity,
+    recentLotDate(getVaccineExpiryStatus(vaccine).date),
+    barcode,
+    recentLotDate(recorded.date)
+  ]);
 }
 
 async function rememberVerifiedChartLot(data) {
@@ -46,24 +57,75 @@ async function rememberVerifiedChartLot(data) {
     globalThis.VaxLinkScanData.productUseIssue(data)
   )
     return;
+  await rememberRecentLots([data], true);
+}
+
+async function rememberTrayScans(records) {
+  const { blocksChartUse } = globalThis.VaxLinkExpiryDate;
+  const { productUseIssue } = globalThis.VaxLinkScanData;
+  const scans = records.filter((record) => {
+    if (blocksChartUse(record) || productUseIssue(record)) return false;
+    try {
+      const { lot } = globalThis.VaxLinkGS1Parser.parseGS1Barcode(
+        record.raw_barcode
+      );
+      return !!lot && lot === record.lot;
+    } catch (_) {
+      return false;
+    }
+  });
+  if (!scans.length) return;
+  await rememberRecentLots(scans);
+}
+
+// All callers hold the tray writer so a clear and a history write have one
+// order. Store reusable vaccine evidence without any raw scan or dose state.
+async function rememberRecentLots(records, chartVerified = false) {
+  let rows;
+  for (const data of records) {
+    const vaccine = recentLotVaccine(data);
+    if (!vaccine) continue;
+    rows ??= await getRecentChartLots();
+    const key = recentLotKey(vaccine);
+    const existing = rows.find((row) => recentLotKey(row) === key);
+    // Entries from before tray history were written only by verified fills.
+    const wasVerified = !!existing && existing.chartVerified !== false;
+    const keepVerified = wasVerified && !chartVerified;
+    const evidence = keepVerified
+      ? recentLotVaccine(existing) || vaccine
+      : vaccine;
+    const sourceRecordId = keepVerified ? existing.sourceRecordId : data.id;
+    rows = [
+      {
+        ...evidence,
+        id: existing?.id || crypto.randomUUID(),
+        ...(typeof sourceRecordId === 'string' && { sourceRecordId }),
+        chartVerified: chartVerified || wasVerified
+      },
+      ...rows.filter((row) => recentLotKey(row) !== key)
+    ].slice(0, 20);
+  }
+  if (rows) await chrome.storage.session.set({ [RECENT_CHART_LOTS_KEY]: rows });
+}
+
+function recentLotVaccine(data) {
   const vaccine = globalThis.VaxLinkScanData.verifiedVaccineFields(data);
   if (
     !vaccine.lot ||
     !globalThis.vaxlinkVaccineLabel({ ...vaccine, drug_code: data.drug_code })
   )
-    return;
+    return null;
 
-  const expiry = recentLotExpiry(vaccine);
+  const expiry = [
+    vaccine.inventory_expiry,
+    vaccine.barcode_expiry,
+    vaccine.expiry
+  ]
+    .map(recentLotDate)
+    .find(Boolean);
   if (expiry) vaccine.inventory_expiry = expiry;
-  const key = recentLotKey(vaccine);
-  const rows = await getRecentChartLots();
-  const existing = rows.find((row) => recentLotKey(row) === key);
-  await chrome.storage.session.set({
-    [RECENT_CHART_LOTS_KEY]: [
-      { ...vaccine, id: existing?.id || crypto.randomUUID() },
-      ...rows.filter((row) => row !== existing)
-    ].slice(0, 20)
-  });
+  if (data.expiry_flag === 'expired') vaccine.expiry_flag = 'expired';
+  return vaccine;
 }
 
 async function addRecentLotToTray(storageKey, rows, payload) {
@@ -76,21 +138,61 @@ async function addRecentLotToTray(storageKey, rows, payload) {
   const vaccine = (await getRecentChartLots()).find(
     (row) => row.id === payload.id
   );
-  if (!vaccine) throw new Error('This lot is no longer in Recent chart lots.');
+  if (!vaccine) throw new Error('This lot is no longer in Recent Scans.');
 
   const toImmunization = storageKey === MULTIPLE_INJECT_QUEUE_KEY;
-  const expired = globalThis.VaxLinkExpiryDate.isExpiredVaccine(vaccine);
+  const expired = globalThis.VaxLinkExpiryDate.blocksChartUse(vaccine);
   if (toImmunization && expired && payload.confirmExpired !== true)
     throw new Error('Confirm before adding an expired lot for reference.');
-  if (rows.some((row) => row && recentLotKey(row) === recentLotKey(vaccine)))
+  if (toImmunization) {
+    const issue = globalThis.VaxLinkScanData.productUseIssue(vaccine);
+    if (issue) throw new Error(issue);
+    if (!String(vaccine.lot || '').trim())
+      throw new Error('A scan needs a lot number to add to Immunization.');
+  }
+  const key = recentLotKey(vaccine);
+  const stored = await getStorage([
+    SKIPPED_DOSE_HISTORY_KEY,
+    MULTIPLE_INJECT_QUEUE_KEY
+  ]);
+  const archive = stored[SKIPPED_DOSE_HISTORY_KEY];
+  if (
+    vaccine.sourceRecordId &&
+    Array.isArray(archive) &&
+    archive.some((row) => row?.id === vaccine.sourceRecordId)
+  )
+    throw new Error(
+      'This scan was removed from the tray. Add the removed scan from Recent Scans.'
+    );
+  if (rows.some((row) => row && recentLotKey(row) === key))
     return { rows, alreadyInTray: true };
+  const chartTray = stored[MULTIPLE_INJECT_QUEUE_KEY];
+  if (
+    !toImmunization &&
+    Array.isArray(chartTray) &&
+    chartTray.some(
+      (row) =>
+        row &&
+        doseReservations(row).length &&
+        (vaccine.sourceRecordId
+          ? row.id === vaccine.sourceRecordId
+          : recentLotKey(row) === key)
+    )
+  )
+    throw new Error('Check the original chart before adding this lot again.');
 
-  const record = buildQueueRecordFromParsed(vaccine, '', {
-    dose_tracking: toImmunization ? 'single_use' : 'manual',
-    ...(vaccine.expiry && { expiry: vaccine.expiry }),
-    ...(toImmunization &&
-      expired && { reference_only: true, expiry_flag: 'expired' })
-  });
+  const record = buildQueueRecordFromParsed(
+    { ...vaccine, barcode_expiry: vaccine.barcode_expiry ?? '' },
+    '',
+    {
+      dose_tracking: toImmunization ? 'single_use' : 'manual',
+      ...(vaccine.expiry && { expiry: vaccine.expiry }),
+      ...(expired && { expiry_flag: 'expired' }),
+      ...((vaccine.reference_only === true || (toImmunization && expired)) && {
+        reference_only: true
+      })
+    }
+  );
   const updated = [...rows, record];
   await setStorage({ [storageKey]: updated });
   return { rows: updated, record };

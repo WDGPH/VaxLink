@@ -18,7 +18,12 @@ async function changeSkippedDose(
       })
     });
   if (
-    storageKey !== MULTIPLE_INJECT_QUEUE_KEY ||
+    (storageKey !== MULTIPLE_INJECT_QUEUE_KEY &&
+      !(
+        source === 'popup' &&
+        !removing &&
+        storageKey === INVENTORY_BATCH_KEY
+      )) ||
     typeof payload.id !== 'string' ||
     !payload.id.trim() ||
     Object.keys(payload).length !== (removing ? 3 : 1) ||
@@ -33,8 +38,16 @@ async function changeSkippedDose(
     throw new Error('Choose a scan from the Immunization tray.');
 
   let stored;
+  const otherTray =
+    storageKey === INVENTORY_BATCH_KEY
+      ? MULTIPLE_INJECT_QUEUE_KEY
+      : INVENTORY_BATCH_KEY;
   try {
-    stored = await getStorage([storageKey, SKIPPED_DOSE_HISTORY_KEY]);
+    stored = await getStorage([
+      storageKey,
+      otherTray,
+      SKIPPED_DOSE_HISTORY_KEY
+    ]);
   } catch (error) {
     report('error');
     throw error;
@@ -81,7 +94,11 @@ async function changeSkippedDose(
     nextRows = rows.filter((row) => row !== current);
     nextHistory = [record, ...history].slice(0, 20);
   } else {
-    if (matches.length || saved.length !== 1) {
+    if (
+      matches.length ||
+      saved.length !== 1 ||
+      (Array.isArray(stored[otherTray]) && stored[otherTray].some(matchId))
+    ) {
       report('unavailable');
       throw new Error('This scan is no longer available to restore.');
     }

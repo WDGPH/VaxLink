@@ -143,6 +143,10 @@ async function routeScannerScan(scan, feedbackToken) {
     });
   } catch (error) {
     response = { success: false, error: error.message || 'Scan route failed.' };
+    if (connection === desiredConnection)
+      void sendRuntimeMessage({ action: 'recordScannerCaptureWarning' }).catch(
+        () => {}
+      );
   }
   if (connection === desiredConnection) broadcastScanEcho(scan, response);
 }

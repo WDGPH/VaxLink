@@ -5,7 +5,7 @@ import {
   classifyScannerConnectionFailure
 } from '../extension/scanner/scanner-daemon-shared.js';
 
-test('scanner errors stay visible and command acknowledgements cannot claim live connection', async (t) => {
+test('scanner settings show only relevant controls and rely on live status after commands', async () => {
   const profileId = 'zebra-ds8178-usb-cdc';
   const port = { getInfo: () => ({ usbVendorId: 1504, usbProductId: 1 }) };
   const nodes = Object.fromEntries(
@@ -13,7 +13,6 @@ test('scanner errors stay visible and command acknowledgements cannot claim live
       'requestPortBtn',
       'connectGrantedBtn',
       'disconnectBtn',
-      'forgetScannerBtn',
       'connectionStatus',
       'scannerActionNotice'
     ].map((id) => [
@@ -22,11 +21,6 @@ test('scanner errors stay visible and command acknowledgements cannot claim live
         value: profileId,
         hidden: false,
         listeners: {},
-        classList: {
-          contains() {
-            return false;
-          }
-        },
         addEventListener(type, listener) {
           this.listeners[type] = listener;
         }
@@ -37,7 +31,7 @@ test('scanner errors stay visible and command acknowledgements cannot claim live
     globalThis,
     'navigator'
   );
-  let listener, releaseCommand, commandStarted;
+  let listener, pendingCommand;
   const pairingRequests = [];
   let holdNextStatus = false;
   let releaseStatus;
@@ -88,126 +82,137 @@ test('scanner errors stay visible and command acknowledgements cannot claim live
             releaseStatus = () => done(response);
           } else done(response);
         } else {
-          releaseCommand = done;
-          commandStarted();
+          pendingCommand = { message, reply: done };
         }
       }
     }
   };
-  const live = async (state, portInfo, lastError = '') => {
-    reader = {
-      source: 'live',
-      status: {
-        state,
-        profileId,
-        portInfo,
-        lastError
-      }
-    };
+  const report = async (state, fields = {}, source = 'live') => {
+    reader = { source, status: { state, profileId, ...fields } };
     listener({ action: 'scannerDaemon.statusChanged', status: reader.status });
     await Promise.resolve();
   };
+  const controls = () =>
+    [
+      !nodes.requestPortBtn.hidden && nodes.requestPortBtn.textContent,
+      !nodes.connectGrantedBtn.hidden && 'Reconnect',
+      !nodes.disconnectBtn.hidden && 'Disconnect'
+    ].filter(Boolean);
   try {
     const { initializeScannerSettings } =
       await import('../extension/scanner-settings.js?status-regression');
     initializeScannerSettings();
     await Promise.resolve();
-    assert.match(
-      nodes.connectionStatus.textContent,
-      /^Connection unknown · Last known capture/
-    );
-    assert.equal(nodes.connectGrantedBtn.hidden, false);
-    await live('error', null, 'Cable unavailable');
-    assert.match(nodes.connectionStatus.textContent, /Cable unavailable/);
-    nodes.requestPortBtn.listeners.click();
+    assert.equal(nodes.connectionStatus.textContent, 'Connection unknown');
+    assert.match(nodes.connectionStatus.title, /Last scan received/);
+    assert.deepEqual(controls(), ['Change scanner', 'Reconnect']);
+    for (const [state, fields, label, actions] of [
+      ['never_configured', { profileId: '' }, 'Not set up', ['Set up']],
+      ['disabled', {}, 'Disconnected', ['Change scanner', 'Reconnect']],
+      ['permission_lost', {}, 'Scanner access lost. Set up again.', ['Set up']],
+      [
+        'error',
+        { selectionRequired: true },
+        'Select a scanner in Setup.',
+        ['Set up']
+      ],
+      ['connected', { testing: true }, 'Scanner test in progress.', []],
+      ['starting', {}, 'Connecting…', ['Disconnect']],
+      ['recovering', {}, 'Reconnecting…', ['Disconnect']],
+      ['stopping', {}, 'Disconnecting…', []],
+      [
+        'waiting_for_device',
+        {},
+        'Scanner not detected. Check the cradle or power.',
+        ['Change scanner', 'Reconnect']
+      ]
+    ]) {
+      await report(state, fields);
+      assert.equal(nodes.connectionStatus.textContent, label, state);
+      assert.deepEqual(controls(), actions, state);
+    }
+    await report('error', { lastError: 'Cable unavailable' });
+    assert.equal(nodes.connectionStatus.textContent, 'Cable unavailable');
+    await nodes.requestPortBtn.listeners.click();
     assert.deepEqual(pairingRequests, [{ action: 'scannerPairing.open' }]);
-    assert.match(nodes.connectionStatus.textContent, /Cable unavailable/);
+    assert.equal(nodes.connectionStatus.textContent, 'Cable unavailable');
     const openFailure = classifyScannerConnectionFailure(
       new SerialPortOpenError(
         new DOMException('Failed to open serial port.', 'NetworkError')
       )
     );
-    await live(openFailure.state, null, openFailure.message);
-    assert.match(
+    await report(openFailure.state, { lastError: openFailure.message });
+    assert.equal(
       nodes.connectionStatus.textContent,
-      /if another browser window or app/i
+      'Could not connect. Check the cradle or other apps using the scanner.'
     );
     assert.equal(nodes.connectionStatus.className, 'status error');
-    assert.equal(nodes.connectGrantedBtn.hidden, false);
-    await live('waiting_for_device');
-    const started = new Promise((resolve) => {
-      commandStarted = resolve;
-    });
+    assert.deepEqual(controls(), ['Change scanner', 'Reconnect']);
+    await report('disabled');
     const reconnect = nodes.connectGrantedBtn.listeners.click();
-    await started;
+    assert.deepEqual(pendingCommand.message, {
+      action: 'scannerDaemon.connectGranted',
+      enableAutostart: true
+    });
     assert.equal(nodes.connectionStatus.textContent, 'Connecting…');
-    releaseCommand({
+    assert.deepEqual(controls(), []);
+    pendingCommand.reply({
       success: true,
       status: { state: 'connected', profileId }
     });
     await reconnect;
-    await new Promise(setImmediate);
-    assert.equal(nodes.connectionStatus.className, 'status info');
     assert.equal(nodes.connectionStatus.textContent, 'Disconnected');
-    await live('connected');
+    await report('connected');
     assert.equal(nodes.connectionStatus.className, 'status success');
     assert.equal(nodes.connectionStatus.textContent, 'Connected');
+    assert.deepEqual(controls(), ['Disconnect']);
     for (const [info, label] of [
       [null, ''],
       [{ usbVendorId: 0x05e0 }, 'Zebra'],
-      [{ usbVendorId: 0x05e0, usbProductId: 0x0001 }, 'Zebra [USB 05E0:0001]'],
-      [{ usbVendorId: 0x12ab, usbProductId: 0x00bc }, '[USB 12AB:00BC]'],
+      [{ usbVendorId: 0x05e0, usbProductId: 0x0001 }, 'Zebra\nUSB 05E0:0001'],
+      [{ usbVendorId: 0x12ab, usbProductId: 0x00bc }, 'USB 12AB:00BC'],
       [{ usbVendorId: 0x10000, usbProductId: -1 }, '']
     ]) {
-      await live('connected', info);
-      assert.equal(
-        nodes.connectionStatus.textContent,
-        label ? `Connected · ${label}` : 'Connected'
-      );
+      await report('connected', { portInfo: info });
+      assert.equal(nodes.connectionStatus.textContent, 'Connected');
+      assert.equal(nodes.connectionStatus.title, label);
     }
 
     holdNextStatus = true;
-    await live('waiting_for_device');
-    await live('connected', { usbVendorId: 0x05e0, usbProductId: 1 });
+    await report('waiting_for_device');
+    await report('connected');
     releaseStatus();
     await Promise.resolve();
+    assert.equal(nodes.connectionStatus.textContent, 'Connected');
+
+    const disconnect = nodes.disconnectBtn.listeners.click();
+    assert.deepEqual(pendingCommand.message, {
+      action: 'scannerDaemon.disconnect'
+    });
+    assert.deepEqual(controls(), []);
+    const stopError = 'Could not confirm that the scanner stopped.';
+    reader = {
+      source: 'live',
+      status: { state: 'unavailable', lastError: stopError }
+    };
+    pendingCommand.reply({ success: false, error: stopError });
+    await disconnect;
+    assert.equal(nodes.connectionStatus.textContent, stopError);
+    assert.equal(nodes.scannerActionNotice.hidden, true);
+    assert.deepEqual(controls(), ['Disconnect']);
+
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {}
+    });
+    const unsupported =
+      await import('../extension/scanner-settings.js?unsupported');
+    unsupported.initializeScannerSettings();
     assert.equal(
       nodes.connectionStatus.textContent,
-      'Connected · Zebra [USB 05E0:0001]'
+      'This browser does not support scanner access.'
     );
-
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    const forget = nodes.forgetScannerBtn.listeners.click();
-    reader = { status: { state: 'never_configured' }, source: 'live' };
-    releaseCommand({ success: true, permissionRemoved: true });
-    await forget;
-    assert.equal(nodes.scannerActionNotice.hidden, false);
-    assert.equal(
-      nodes.scannerActionNotice.textContent,
-      'Scanner forgotten. Browser permission removed.'
-    );
-    t.mock.timers.tick(8000);
-    assert.equal(nodes.scannerActionNotice.hidden, true);
-
-    const permissionRemains = nodes.forgetScannerBtn.listeners.click();
-    releaseCommand({ success: true, permissionRemoved: false });
-    await permissionRemains;
-    t.mock.timers.tick(8000);
-    assert.equal(nodes.scannerActionNotice.hidden, false);
-    assert.match(
-      nodes.scannerActionNotice.textContent,
-      /browser’s site settings/
-    );
-
-    const failed = nodes.forgetScannerBtn.listeners.click();
-    releaseCommand({ success: false, error: 'Could not clear scanner' });
-    await failed;
-    t.mock.timers.tick(8000);
-    assert.equal(nodes.scannerActionNotice.hidden, false);
-    assert.equal(
-      nodes.scannerActionNotice.textContent,
-      'Could not clear scanner'
-    );
+    assert.deepEqual(controls(), []);
   } finally {
     delete globalThis.document;
     delete globalThis.chrome;

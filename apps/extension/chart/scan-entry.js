@@ -422,6 +422,17 @@ function initHandsFreeScanner() {
   document.addEventListener('click', handleMultipleFormClick, true);
   window.navigation?.addEventListener('navigate', observeGridDetailAnchor);
   window.navigation?.addEventListener('navigate', clearChartCatalogueNotice);
+  let noticePath = location.pathname;
+  window.navigation?.addEventListener('currententrychange', () => {
+    if (hudInitialized) updateInventoryModeNotice();
+    if (location.pathname === noticePath) return;
+    noticePath = location.pathname;
+    // The pathname changed in this document. Only remove the old feedback.
+    clearTimeout(toastDismissTimer);
+    toastDismissTimer = null;
+    toastWarningSlot?.replaceChildren();
+    toastRoutineSlot?.replaceChildren();
+  });
   for (const type of ['pagehide', 'popstate', 'hashchange']) {
     window.addEventListener(type, (event) => {
       clearChartCatalogueNotice();

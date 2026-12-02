@@ -1,15 +1,14 @@
 const ACTION_ICON_SIZES = [16, 32, 48, 128];
 const ACTION_ICON_PATH = 'assets/vaxlink-icon.svg';
+const SCANNER_CAPTURE_ERROR_KEY = 'vaxlink_scanner_capture_error_v1';
 
 let iconInitPromise = null;
-
-const SCANNER_CAPTURE_ERROR_KEY = 'vaxlink_scanner_capture_error_v1';
 
 const BADGE_COLOR = '#0891b2';
 
 let queueBadgeCount = 0;
 let queueBadgeRead = 0;
-let scannerCaptureWarning = false;
+let scannerCaptureWarning = null;
 let captureWarningGeneration = 0;
 let captureWarningWrites = Promise.resolve();
 
@@ -70,23 +69,57 @@ function updateQueueBadge(rows) {
 }
 
 function recordCaptureWarning() {
+  const warningId = newWorkerId();
   captureWarningGeneration++;
-  scannerCaptureWarning = true;
+  scannerCaptureWarning = warningId;
   renderQueueBadge();
+  // The same storage failure that lost the scan could prevent saving the notice.
+  void getFocusedScannerTab()
+    .then((tab) => {
+      if (!tab) return;
+      chrome.tabs.sendMessage(
+        tab.id,
+        { action: 'scannerCaptureWarningChanged' },
+        { frameId: 0 },
+        () => {
+          void chrome.runtime.lastError;
+        }
+      );
+    })
+    .catch(() => {});
   captureWarningWrites = captureWarningWrites
     .catch(() => undefined)
-    .then(() => setStorage({ [SCANNER_CAPTURE_ERROR_KEY]: true }));
+    .then(() => setStorage({ [SCANNER_CAPTURE_ERROR_KEY]: warningId }));
   return captureWarningWrites;
 }
 
-function acknowledgeCaptureWarning() {
-  const generation = ++captureWarningGeneration;
+function captureWarningId(value) {
+  if (value === true) return 'legacy';
+  return typeof value === 'string' && value.length <= 64 && value
+    ? value
+    : null;
+}
+
+async function readCaptureWarning() {
+  if (captureWarningGeneration || scannerCaptureWarning)
+    return scannerCaptureWarning;
+  const stored = await getStorage([SCANNER_CAPTURE_ERROR_KEY]);
+  return captureWarningGeneration
+    ? scannerCaptureWarning
+    : captureWarningId(stored[SCANNER_CAPTURE_ERROR_KEY]);
+}
+
+function acknowledgeCaptureWarning(expectedId) {
+  const generation = captureWarningGeneration;
   const result = captureWarningWrites
     .catch(() => undefined)
     .then(async () => {
+      if (expectedId && expectedId !== (await readCaptureWarning())) return;
+      if (generation !== captureWarningGeneration) return;
       await setStorage({ [SCANNER_CAPTURE_ERROR_KEY]: false });
       if (generation !== captureWarningGeneration) return;
-      scannerCaptureWarning = false;
+      captureWarningGeneration++;
+      scannerCaptureWarning = null;
       renderQueueBadge();
     });
   captureWarningWrites = result;
@@ -101,7 +134,9 @@ function initQueueBadge() {
     .then((stored) => {
       if (upgrade !== storageUpgrade) return;
       if (generation === captureWarningGeneration)
-        scannerCaptureWarning = stored?.[SCANNER_CAPTURE_ERROR_KEY] === true;
+        scannerCaptureWarning = captureWarningId(
+          stored?.[SCANNER_CAPTURE_ERROR_KEY]
+        );
       if (read === queueBadgeRead)
         updateQueueBadge(stored?.[MULTIPLE_INJECT_QUEUE_KEY]);
       else renderQueueBadge();
@@ -130,16 +165,44 @@ function watchQueueBadge() {
 }
 
 function handleToolbarMessage(request, sender, sendResponse) {
-  if (request.action === 'acknowledgeScannerCaptureError') {
-    if (!isPopupMessageSender(sender)) {
+  if (request.action === 'recordScannerCaptureWarning') {
+    if (
+      sender.id !== chrome.runtime.id ||
+      sender.url !== chrome.runtime.getURL(SCANNER_DAEMON_OFFSCREEN_PATH) ||
+      Object.keys(request).length !== 1
+    ) {
       sendResponse({ success: false });
       return false;
     }
-    acknowledgeCaptureWarning()
-      .then(() =>
-        sendResponse({ success: true, captureError: scannerCaptureWarning })
-      )
-      .catch(() => sendResponse({ success: false }));
-    return true;
+    return sendAsyncReply(
+      sendResponse,
+      recordCaptureWarning().then(() => ({ success: true }))
+    );
+  }
+  const acknowledge = request.action === 'acknowledgeScannerCaptureError';
+  if (acknowledge || request.action === 'getScannerCaptureWarning') {
+    if (
+      !isChartMessageSender(sender) ||
+      (acknowledge
+        ? !captureWarningId(request.warningId) ||
+          typeof request.warningId !== 'string' ||
+          Object.keys(request).length !== 2
+        : Object.keys(request).length !== 1)
+    ) {
+      sendResponse({ success: false });
+      return false;
+    }
+    return sendAsyncReply(
+      sendResponse,
+      (async () => {
+        if (acknowledge) {
+          const tab = await getFocusedScannerTab();
+          if (tab?.id !== sender.tab.id) return { success: false };
+          await acknowledgeCaptureWarning(request.warningId);
+        }
+        const warningId = await readCaptureWarning();
+        return { success: true, warningId, captureError: !!warningId };
+      })()
+    );
   }
 }

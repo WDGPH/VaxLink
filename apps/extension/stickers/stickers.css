@@ -98,6 +98,7 @@ button:disabled {
   border-bottom: 1px solid #d4dce6;
 }
 #matches:empty,
+#saveNotice:empty,
 #results:empty {
   display: none;
 }

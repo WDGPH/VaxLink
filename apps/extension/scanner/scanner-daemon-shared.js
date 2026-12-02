@@ -271,8 +271,7 @@ export function buildScannerStatusDescriptor(status) {
         'Scanner not detected. Reconnect the cradle or power it on.';
       descriptor.tone = 'warning';
       descriptor.showReconnect = true;
-      descriptor.bannerText =
-        'Scanner is offline. New scans will not be captured until it reconnects.';
+      descriptor.bannerText = 'Scanner offline. Reconnect to scan.';
       break;
     case SCANNER_STATUS_STATES.PERMISSION_LOST:
       descriptor.label = 'Needs Setup';
@@ -303,7 +302,7 @@ export function buildScannerStatusDescriptor(status) {
       descriptor.detail = 'Scanner is disconnected for this session.';
       descriptor.tone = 'info';
       descriptor.showReconnect = true;
-      descriptor.bannerText = 'Scanner capture is paused for this session.';
+      descriptor.bannerText = 'Scanner paused for this session.';
       break;
     case SCANNER_STATUS_STATES.ERROR:
       descriptor.label = 'Disconnected';

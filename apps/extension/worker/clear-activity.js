@@ -1,4 +1,12 @@
 function clearLocalActivity() {
+  const {
+    AUTOFILL_STORAGE_KEYS,
+    WORKFLOW_MODE_KEY,
+    HUD_POSITION_KEY,
+    HUD_HIDDEN_KEY,
+    AUDIO_FEEDBACK_KEY,
+    SETTINGS_PANEL_OPEN_KEY
+  } = globalThis.VaxLinkWorkflow;
   return withScannerActivityPaused(async () => {
     // A held scan can move into a tray. Hold both writers in the same order
     // as that move so it cannot restore a row after the reset.
@@ -20,6 +28,12 @@ function clearLocalActivity() {
           INVENTORY_BATCH_KEY,
           PENDING_SCAN_INBOX_KEY,
           SKIPPED_DOSE_HISTORY_KEY,
+          WORKFLOW_MODE_KEY,
+          HUD_POSITION_KEY,
+          HUD_HIDDEN_KEY,
+          AUDIO_FEEDBACK_KEY,
+          SETTINGS_PANEL_OPEN_KEY,
+          ...AUTOFILL_STORAGE_KEYS,
           // Older inventory installs also kept these records outside IndexedDB.
           'inventory_txn_ledger_v1',
           'inventory_cold_chain_incidents_v1',
@@ -38,10 +52,8 @@ function clearLocalActivity() {
     await resetAnalyticsStore();
     if (scanner.status === 'rejected') throw scanner.reason;
     if (debug.status === 'rejected')
-      throw new Error(
-        'Some activity could not be cleared. Try Clear all data again.'
-      );
-    return { success: true };
+      throw new Error('Troubleshooting data could not be reset. Try again.');
+    return { success: true, ...(scanner.value && { warning: scanner.value }) };
   });
 }
 
@@ -58,6 +70,6 @@ function handleClearActivityMessage(request, sender, sendResponse) {
   return sendAsyncReply(
     sendResponse,
     clearLocalActivity(),
-    'Could not clear all activity. Try again.'
+    'Reset could not finish. Try again.'
   );
 }

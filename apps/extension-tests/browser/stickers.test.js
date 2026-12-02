@@ -43,6 +43,13 @@ test('Inventory saves a product-only sticker and opens the editor for matching p
   await link.click();
   const editor = await opened;
   const ui = (id) => editor.locator('#' + id);
+  await ui('query').press('Enter');
+  const closeSearchNotice = editor.getByRole('button', {
+    name: 'Dismiss search notice'
+  });
+  await closeSearchNotice.press('Enter');
+  assert.equal(await ui('matches').textContent(), '');
+  assert.equal(await editor.evaluate(() => document.activeElement.id), 'query');
   await ui('query').fill('a21-test');
   await ui('query').press('Enter');
   await ui('results').getByRole('button').click();
@@ -78,8 +85,7 @@ test('Inventory saves a product-only sticker and opens the editor for matching p
     new RegExp(gtin)
   );
 
-  if (!(await page.locator('#inventoryEntryToggleBtn').isVisible()))
-    await menu.click();
+  await page.locator('#inventoryTrayMenu summary').click();
   await page.locator('#inventoryEntryToggleBtn').click();
   await page.locator('#inventoryBarcodeInput').fill('01' + gtin);
   await page.locator('#addBatchBtn').click();
@@ -102,7 +108,7 @@ test('Inventory saves a product-only sticker and opens the editor for matching p
   );
   if (await bypass.isVisible()) await bypass.click();
   await page.getByText('Test vaccine', { exact: true }).waitFor();
-  await menu.click();
+  await page.locator('#inventoryTrayMenu summary').click();
   await page.locator('#inventoryEntryToggleBtn').click();
   await page
     .locator('#inventoryBarcodeInput')

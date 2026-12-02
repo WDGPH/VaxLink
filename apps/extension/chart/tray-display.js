@@ -392,6 +392,10 @@ function initHud() {
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
+    const showDefaultHud =
+      HUD_HIDDEN_KEY in changes &&
+      changes[HUD_HIDDEN_KEY].newValue === undefined;
+    if (showDefaultHud) hudUserHidden = false;
     if (HUD_POSITION_KEY in changes) {
       const position = changes[HUD_POSITION_KEY].newValue;
       if (position) {
@@ -413,6 +417,7 @@ function initHud() {
       if (scannerLockedForResume && resumeRunning) cancelPanoramaAutofill();
     }
     if (
+      showDefaultHud ||
       MULTIPLE_INJECT_QUEUE_KEY in changes ||
       SCANNER_LOCK_SESSION_KEY in changes ||
       SINGLE_SCAN_AUTOFILL_KEY in changes ||

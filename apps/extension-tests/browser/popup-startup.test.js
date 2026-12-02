@@ -42,6 +42,74 @@ test(
   }
 );
 
+test('the workstation popup keeps navigation visible while populated trays scroll', async (t) => {
+  const { worker, page } = await openExtensionProfile(t);
+  await worker.evaluate(() => {
+    const rows = (prefix) =>
+      Array.from({ length: 12 }, (_, index) => ({
+        id: `${prefix}-${index}`,
+        lot: `SAMPLE-${index}`,
+        tradename: `Sample vaccine product ${index}`,
+        barcode_expiry: '2030-01-01'
+      }));
+    return chrome.storage.local.set({
+      [MULTIPLE_INJECT_QUEUE_KEY]: rows('immunization'),
+      [INVENTORY_BATCH_KEY]: rows('inventory')
+    });
+  });
+  const ui = (id) => page.locator('#' + id);
+  const pageSize = () =>
+    page.evaluate(() => [
+      document.documentElement.scrollWidth,
+      document.documentElement.scrollHeight
+    ]);
+  await page.setViewportSize({ width: 440, height: 460 });
+  await page.goto(new URL('popup.html', worker.url()).href);
+  await ui('continueWithoutScannerBtn').click();
+  for (const [mode, list] of [
+    ['immunizationModeBtn', 'multipleQueueList'],
+    ['inventoryModeBtn', 'inventoryList']
+  ]) {
+    await ui(mode).click();
+    const last = ui(list).locator('[data-remove-id]').nth(11);
+    await last.focus();
+    assert.ok(
+      await last.evaluate((button) => {
+        const tray = button.closest('.inventory-list');
+        const bottom = button.getBoundingClientRect().bottom;
+        return (
+          tray.scrollTop > 0 &&
+          button === document.activeElement &&
+          bottom <= tray.getBoundingClientRect().bottom &&
+          bottom <= innerHeight
+        );
+      }),
+      list + ' should keep the last focused row in view'
+    );
+    for (const id of ['workflowHeader', mode, 'recentScansSummary']) {
+      assert.ok(
+        await ui(id).evaluate((element) => {
+          const { top, bottom } = element.getBoundingClientRect();
+          return top >= 0 && bottom <= innerHeight && bottom > top;
+        }),
+        id + ' should stay in view'
+      );
+    }
+    assert.deepEqual(await pageSize(), [440, 460]);
+  }
+  for (const [toggle, ready] of [
+    ['settingsToggleBtn', 'clearActivityBtn'],
+    ['analyticsToggleBtn', 'activityOverview']
+  ]) {
+    await ui(toggle).click();
+    await ui(ready).waitFor();
+    assert.deepEqual(await pageSize(), [440, 460]);
+    await ui('closePanelBtn').click();
+  }
+  await page.setViewportSize({ width: 320, height: 400 });
+  assert.equal((await pageSize())[0], 320);
+});
+
 test('scanner setup, Local Activity and Debug work in the same popup', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);
   await worker.evaluate(async () => {
@@ -126,6 +194,11 @@ test('scanner setup, Local Activity and Debug work in the same popup', async (t)
         count
       ]);
     }
+    assert.equal(await summary.locator('th[scope="row"]').count(), 18);
+    assert.equal(await summary.locator('details').count(), 0);
+    assert.ok(
+      await summary.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)
+    );
     assert.doesNotMatch(
       await summary.textContent(),
       /SAMPLE-DEVICE-ID|Sample workstation/
@@ -134,11 +207,8 @@ test('scanner setup, Local Activity and Debug work in the same popup', async (t)
   }
   await ui('settingsToggleBtn').click();
   await ui('recentActivityToggle').waitFor();
+  await ui('troubleshootingActions').waitFor();
   assert.equal(await ui('recentActivityToggle').isChecked(), true);
-  await page.waitForFunction(
-    () =>
-      document.getElementById('recentActivityStatus').textContent === '0 events'
-  );
   assert.ok(await ui('exportRecentActivityBtn').isEnabled());
   assert.ok(await ui('emailRecentActivityBtn').isEnabled());
   await worker.evaluate(() =>
@@ -150,10 +220,6 @@ test('scanner setup, Local Activity and Debug work in the same popup', async (t)
       stage: 'none',
       decision: 'accepted'
     })
-  );
-  await page.waitForFunction(
-    () =>
-      document.getElementById('recentActivityStatus').textContent === '1 event'
   );
   const downloaded = page.waitForEvent('download');
   await ui('emailRecentActivityBtn').click();
@@ -171,6 +237,7 @@ test('scanner setup, Local Activity and Debug work in the same popup', async (t)
   assert.doesNotMatch(draft.searchParams.get('body'), /"operation"|"rows"/);
   assert.equal(await ui('openSupportEmailLink').isVisible(), true);
   await ui('recentActivityToggle').uncheck();
+  await ui('troubleshootingActions').waitFor({ state: 'hidden' });
   await page.waitForFunction(
     async () =>
       (await chrome.storage.local.get('vaxlink_recent_activity_enabled'))
@@ -210,11 +277,8 @@ test('scanner setup, Local Activity and Debug work in the same popup', async (t)
     .getByText(/offline/i)
     .waitFor();
   assert.equal(await ui('scannerSetupPrompt').isVisible(), false);
-  // Opening Settings asks for scanner status again, so verify the failed capture first.
-  assert.equal(
-    await ui('scannerCaptureWarning').evaluate((el) => el.hidden),
-    false
-  );
+  assert.equal(await ui('scannerCaptureWarning').count(), 0);
+  assert.equal(await page.getByText('Scan unconfirmed').count(), 0);
   assert.equal(context.pages().length, 1);
   assert.deepEqual(
     await page.evaluate(() =>

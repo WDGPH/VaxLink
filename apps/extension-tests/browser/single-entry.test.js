@@ -166,6 +166,54 @@ function waitForRecentChartLot(worker, lot) {
   );
 }
 
+test('expired feedback stays on the chart after blur and clears on a changed chart path', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: chartPage() })
+  );
+  await prepareScanner(worker, lot);
+  await page.goto(url);
+  await page.bringToFront();
+  const debuggerSession = await context.newCDPSession(page);
+  async function hasExpiryWarning() {
+    const { root } = await debuggerSession.send('DOM.getDocument', {
+      depth: -1,
+      pierce: true
+    });
+    const containsExpiry = (node) =>
+      node.attributes?.includes('expired') ||
+      [...(node.children || []), ...(node.shadowRoots || [])].some(
+        containsExpiry
+      );
+    return containsExpiry(root);
+  }
+  const { response } = await worker.evaluate(
+    (lot) =>
+      routePhysicalScannerCapture({
+        rawText: '1701010110' + lot,
+        source: 'web-serial'
+      }),
+    lot
+  );
+  assert.equal(response.status, 'expired');
+  await until('expiry warning on the original chart', hasExpiryWarning);
+
+  await page.evaluate(() => window.dispatchEvent(new FocusEvent('blur')));
+  assert.equal(await hasExpiryWarning(), true);
+  await page.evaluate(() => history.pushState({}, '', '#same-chart'));
+  assert.equal(await hasExpiryWarning(), true);
+
+  await page.evaluate(() => {
+    const form = document.querySelector('form');
+    form.replaceWith(form.cloneNode(true));
+    history.pushState({}, '', 'different-chart');
+  });
+  await until(
+    'expiry warning cleared from the new chart',
+    async () => !(await hasExpiryWarning())
+  );
+});
+
 test(
   'a GTIN with an unlisted lot selects the mapped Agent, waits for the available Panorama Lot and verifies the deferred fields',
   { timeout: 25_000 },
@@ -228,8 +276,7 @@ test(
     const popup = await context.newPage();
     popup.setDefaultTimeout(5000);
     await popup.goto(new URL('popup.html', worker.url()).href);
-    await popup.locator('#continueWithoutScannerBtn').click();
-    await popup.locator('#heldScannerScanCount').click();
+    await popup.locator('#recentScansSummary').click();
     const review = popup.locator('#heldScannerScans');
     const report = review.getByRole('link', { name: 'Draft catalogue report' });
     const draft = new URL(await report.getAttribute('href'));
@@ -239,6 +286,11 @@ test(
       .click();
     await report.waitFor({ state: 'detached' });
     assert.equal((await held()).length, 1);
+    const continueWithoutScanner = popup.getByRole('button', {
+      name: 'Continue without scanner'
+    });
+    if (await continueWithoutScanner.isVisible())
+      await continueWithoutScanner.click();
     const trayReport = popup
       .locator('#multipleModeSection')
       .getByRole('link', { name: 'Draft catalogue report' });
@@ -269,9 +321,9 @@ test('a held Agent gap offers a support draft before chart ownership and after r
   await page.close();
 
   const popup = await context.newPage();
+  popup.setDefaultTimeout(6000);
   await popup.goto(new URL('popup.html', worker.url()).href);
-  await popup.locator('#continueWithoutScannerBtn').click();
-  await popup.locator('#heldScannerScanCount').click();
+  await popup.locator('#recentScansSummary').click();
   const linkName = 'Draft email to VaxLink support';
   const heldLink = popup.locator('#heldScannerScans').getByRole('link', {
     name: linkName
@@ -285,16 +337,23 @@ test('a held Agent gap offers a support draft before chart ownership and after r
     /Catalogue lot:|https?:\/\//
   );
   await popup
-    .getByRole('checkbox', { name: /^Select Staff-selected Agent/ })
-    .check();
-  await popup.getByRole('button', { name: 'Move to tray' }).click();
-  await popup
-    .getByRole('dialog')
+    .locator('#heldScannerScans')
     .getByRole('button', {
-      name: 'Immunization',
+      name: /^Add Staff-selected Agent.*to tray$/
+    })
+    .click();
+  await popup
+    .getByRole('dialog', { name: 'Add 1 scan to Immunization?' })
+    .getByRole('button', {
+      name: 'Add to tray',
       exact: true
     })
     .click();
+  const continueWithoutScanner = popup.getByRole('button', {
+    name: 'Continue without scanner'
+  });
+  if (await continueWithoutScanner.isVisible())
+    await continueWithoutScanner.click();
   const trayLink = popup.locator('#multipleModeSection').getByRole('link', {
     name: linkName
   });

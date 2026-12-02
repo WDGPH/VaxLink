@@ -14,6 +14,25 @@ const scan = (rawText) => ({
 });
 const captured = (harness, rawText) =>
   harness.captureScannerScan(scan(rawText));
+const warningKey = 'vaxlink_scanner_capture_error_v1';
+const warningChart = {
+  id: 18,
+  active: true,
+  url: 'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/test'
+};
+const warningSender = {
+  id: 'vaxlink-test',
+  frameId: 0,
+  url: warningChart.url,
+  tab: warningChart
+};
+const getWarning = (worker) =>
+  worker.sendMessage({ action: 'getScannerCaptureWarning' }, warningSender);
+const dismissWarning = (worker, warningId, sender = warningSender) =>
+  worker.sendMessage(
+    { action: 'acknowledgeScannerCaptureError', warningId },
+    sender
+  );
 
 test('concurrent pending writes are serialized, including delayed saves', async () => {
   let release;
@@ -276,6 +295,7 @@ test('warning badge survives queue updates and failed acknowledgement', async ()
   let failAck = true;
   const harness = createBackgroundHarness(makeTestNvcBundle(), {
     idleState: 'locked',
+    tabs: [warningChart],
     storage: { vaxlink_workflow_mode_v1: 'single' },
     failStorageSet: (values) =>
       values.vaxlink_scanner_capture_error_v1 === false && failAck
@@ -289,30 +309,12 @@ test('warning badge survives queue updates and failed acknowledgement', async ()
     id: 'queue-1'
   });
   assert.equal(harness.getBadgeText(), '!');
-  const sender = {
-    id: 'vaxlink-test',
-    url: 'chrome-extension://vaxlink-test/popup.html'
-  };
-  assert.equal(
-    (
-      await harness.sendMessage(
-        { action: 'acknowledgeScannerCaptureError' },
-        sender
-      )
-    ).success,
-    false
-  );
+  const { warningId } = await getWarning(harness);
+  assert.ok(warningId);
+  assert.equal((await dismissWarning(harness, warningId)).success, false);
   assert.equal(harness.getBadgeText(), '!');
   failAck = false;
-  assert.equal(
-    (
-      await harness.sendMessage(
-        { action: 'acknowledgeScannerCaptureError' },
-        sender
-      )
-    ).success,
-    true
-  );
+  assert.equal((await dismissWarning(harness, warningId)).success, true);
   assert.equal(harness.getBadgeText(), '1');
 });
 
@@ -324,6 +326,7 @@ test('a new capture failure during acknowledgement keeps the warning', async () 
   });
   const harness = createBackgroundHarness(makeTestNvcBundle(), {
     idleState: 'locked',
+    tabs: [warningChart],
     storage: { vaxlink_workflow_mode_v1: 'single' },
     delayStorageSet(values, resume) {
       if (values.vaxlink_scanner_capture_error_v1 !== false || release)
@@ -334,24 +337,64 @@ test('a new capture failure during acknowledgement keeps the warning', async () 
     }
   });
   await captured(harness, 'x'.repeat(1024 * 1024));
-  const sender = {
-    id: 'vaxlink-test',
-    url: 'chrome-extension://vaxlink-test/popup.html'
-  };
-  const ack = harness.sendMessage(
-    { action: 'acknowledgeScannerCaptureError' },
-    sender
-  );
+  const { warningId } = await getWarning(harness);
+  const ack = dismissWarning(harness, warningId);
   await waiting;
   await captured(harness, 'x'.repeat(1024 * 1024));
   release();
   const result = await ack;
   assert.equal(result.captureError, true);
+  assert.notEqual(result.warningId, warningId);
   assert.equal(harness.getBadgeText(), '!');
   const status = await harness.sendMessage({
     action: 'scannerDaemon.getStatus'
   });
   assert.equal(status.captureError, true);
+});
+
+test('only the active chart can acknowledge a warning, and an old close cannot dismiss a newer warning', async () => {
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    tabs: [warningChart],
+    storage: { [warningKey]: true }
+  });
+  const { warningId } = await getWarning(harness);
+  assert.equal(warningId, 'legacy');
+  assert.equal(
+    (await dismissWarning(harness, warningId, popupSender)).success,
+    false
+  );
+  assert.equal(
+    (
+      await dismissWarning(harness, warningId, {
+        ...warningSender,
+        tab: { ...warningChart, id: 19 }
+      })
+    ).success,
+    false
+  );
+  assert.equal(
+    await harness.context
+      .recordCaptureWarning()
+      .then(() => harness.getBadgeText()),
+    '!'
+  );
+  const current = await getWarning(harness);
+  assert.notEqual(current.warningId, warningId);
+  assert.equal(
+    (await dismissWarning(harness, warningId)).warningId,
+    current.warningId
+  );
+  assert.equal(harness.getBadgeText(), '!');
+
+  const restarted = createBackgroundHarness(makeTestNvcBundle(), {
+    tabs: [warningChart],
+    storage: { [warningKey]: harness.storageData.get(warningKey) }
+  });
+  assert.equal((await getWarning(restarted)).warningId, current.warningId);
+  assert.equal(
+    (await dismissWarning(restarted, current.warningId)).warningId,
+    null
+  );
 });
 
 test('unreadable and lotless captures never enter the Immunization tray', async () => {

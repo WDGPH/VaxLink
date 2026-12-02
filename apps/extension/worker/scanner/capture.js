@@ -25,7 +25,7 @@ async function clearScannerActivity() {
   await invalidateScannerChartRoute({ freshEpoch: true });
   await clearScannerLockActivity();
   await acknowledgeCaptureWarning();
-  await forgetSavedScanners();
+  return forgetSavedScanners();
 }
 
 function getScannerWorkflowCommand(rawText) {

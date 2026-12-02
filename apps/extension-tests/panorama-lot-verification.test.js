@@ -1153,12 +1153,14 @@ test('manual repeated Agents warn and guard both native Enter Details buttons', 
   const { context, documentListeners } = fixture();
   const form = context.getPanoramaAutofillForm();
   let dismiss;
+  const closeButton = {};
   const warning = {
     innerHTML: '',
     get firstElementChild() {
       return this.innerHTML || null;
     },
     querySelector(selector) {
+      if (selector === '[data-vl-toast-close]') return closeButton;
       assert.equal(selector, '[data-dismiss-repeated-grid]');
       return {
         addEventListener(type, callback) {

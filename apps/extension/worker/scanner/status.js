@@ -116,12 +116,8 @@ async function readScannerStatus() {
       .at(-1) || '';
   let source = 'cached';
   let captureSource = 'cached';
-  const captureError =
-    scannerCaptureWarning ||
-    (await getStorage([SCANNER_CAPTURE_ERROR_KEY]))[
-      SCANNER_CAPTURE_ERROR_KEY
-    ] === true;
-  if (await hasScannerDaemonDocument()) {
+  const captureError = !!(await readCaptureWarning());
+  if (!scannerStatusUpdatesPaused && (await hasScannerDaemonDocument())) {
     const reply = await new Promise((resolve) => {
       const timer = setTimeout(() => resolve(null), 1000);
       sendRuntimeMessage({

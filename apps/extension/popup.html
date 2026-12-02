@@ -30,21 +30,28 @@
         margin: 0;
         padding: 0;
         width: 440px;
+        max-width: 100%;
         min-height: 100%;
         color: var(--ink);
         font-family: 'Segoe UI', Arial, sans-serif;
         background: var(--panel);
       }
 
+      html {
+        scroll-padding-top: 78px;
+      }
+
       .panel {
         background: var(--panel);
-        overflow: hidden;
         min-height: 100vh;
         display: flex;
         flex-direction: column;
       }
 
       .brand {
+        position: sticky;
+        z-index: 2;
+        top: 0;
         padding: 14px 14px 10px;
         background: var(--panel);
       }
@@ -90,6 +97,7 @@
         margin-top: 2px;
         font-size: 11px;
         color: var(--subtle);
+        overflow-wrap: anywhere;
       }
 
       .header-icon-btn {
@@ -245,7 +253,9 @@
       .scanner-setup-prompt {
         flex: 1;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
+        align-content: center;
         justify-content: center;
         gap: 8px;
         padding: 48px 16px;
@@ -267,18 +277,20 @@
         border-radius: 8px;
       }
 
+      #openScannerSettingsBtn {
+        background: var(--tray-accent);
+        border-color: var(--tray-accent);
+        color: #fff;
+      }
+
       #continueWithoutScannerBtn {
-        width: 24px;
-        height: 24px;
-        padding: 0;
-        border: 0;
+        border-color: transparent;
         color: var(--subtle);
-        font-size: 18px;
-        font-weight: 400;
       }
 
       .scanner-setup-required .scanner-input,
-      .scanner-setup-required .mode-panel {
+      .scanner-setup-required .mode-panel,
+      .scanner-setup-required #recentScans:has(#heldScannerScans[hidden]) {
         display: none !important;
       }
 
@@ -321,6 +333,7 @@
       }
 
       #refreshNvcBtn,
+      #resetHudPositionBtn,
       #clearActivityBtn {
         width: auto;
         padding: 7px 10px;
@@ -391,13 +404,11 @@
         margin-top: 4px;
       }
 
-      .inventory-summary {
-        color: var(--subtle);
-        font-size: 12px;
-      }
-
       .inventory-list {
         --tray-columns: 16px 22px minmax(0, 1fr) 44px 88px;
+        max-height: clamp(216px, calc(100vh - 294px), 306px);
+        overflow-y: auto;
+        padding-inline: 2px;
       }
 
       .inventory-list-heading,
@@ -446,19 +457,14 @@
       }
 
       .inventory-item-title {
-        font-size: 13px;
-        font-weight: 700;
+        font-size: 12px;
+        font-weight: 500;
       }
 
       .inventory-item-meta {
         margin-top: 2px;
         font-size: 11px;
         color: var(--subtle);
-      }
-
-      .inventory-item-expiry {
-        overflow-wrap: normal;
-        white-space: nowrap;
       }
 
       .expired .inventory-item-expiry {
@@ -564,6 +570,23 @@
         opacity: 1;
       }
 
+      .held-actions[hidden] {
+        display: none;
+      }
+      .tray-expiry-details {
+        grid-column: 3 / -1;
+        color: var(--tray-accent);
+        font-size: 12px;
+      }
+      .tray-expiry-details > summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .tray-expiry-details > div {
+        padding-top: 4px;
+        color: var(--subtle);
+      }
+
       .inventory-lot-report {
         grid-column: 3 / -1;
         display: flex;
@@ -600,8 +623,9 @@
 
       .queue-heading {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
+        gap: 4px 8px;
         margin-bottom: 8px;
       }
 
@@ -620,16 +644,22 @@
         font-variant-numeric: tabular-nums;
       }
 
-      .sticker-link {
+      .tray-tools {
+        display: flex;
+        align-items: center;
+        gap: 8px;
         margin-left: auto;
+      }
+
+      .tray-tools .tray-menu {
+        margin-left: 0;
+      }
+
+      .sticker-link {
         padding: 6px 0;
         color: var(--tray-accent);
         font-size: 12px;
         font-weight: 600;
-      }
-
-      .sticker-link + .tray-menu {
-        margin-left: 0;
       }
 
       .tray-menu {
@@ -711,6 +741,7 @@
 
       .queue-entry-actions {
         display: flex;
+        flex-wrap: wrap;
         justify-content: flex-end;
         gap: 8px;
         margin-top: 8px;
@@ -736,68 +767,56 @@
         display: none !important;
       }
 
-      .settings-panel {
-        display: grid;
-        gap: 9px;
+      .settings-section + .settings-section {
+        border-top: 1px solid var(--line);
       }
-
-      .settings-card {
-        padding: 10px 11px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: var(--panel);
+      .settings-section > summary {
+        padding: 8px 2px;
       }
-
-      .settings-card h3 {
+      .settings-section h3 {
         margin: 0;
-        color: var(--ink);
-        font-size: 13px;
+        font-size: 14px;
         line-height: 18px;
       }
-
+      .settings-row {
+        padding: 6px 0;
+      }
+      .settings-row h3 {
+        color: var(--tray-accent);
+        font-size: 12px;
+      }
       .settings-overview {
         display: flex;
-        align-items: flex-start;
         justify-content: space-between;
-        gap: 12px;
+        align-items: center;
+        gap: 8px;
       }
-
-      .settings-summary {
-        min-width: 0;
-        overflow-wrap: anywhere;
-      }
-
-      .settings-summary > p,
-      .settings-summary > [role='status'] {
-        margin: 4px 0 0;
-        color: var(--subtle);
-        font-size: 11px;
-        line-height: 16px;
-      }
-
       .settings-controls {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
       }
-
+      .settings-controls[hidden] {
+        display: none;
+      }
       .settings-controls button {
         width: auto;
-        padding: 7px 10px;
-        border-radius: 8px;
+        padding: 6px 9px;
+        border-radius: 6px;
         font-size: 12px;
       }
-
-      #scannerSettingsSection .settings-overview,
-      #nvcSettingsSection .settings-overview {
-        align-items: center;
+      .settings-row .settings-check {
+        margin: 0;
       }
-
-      #recentActivitySettings .settings-overview {
-        flex-wrap: wrap;
-        gap: 8px;
+      #troubleshootingActions {
+        margin-top: 6px;
       }
-
+      .settings-reset {
+        padding-block: 9px;
+      }
+      #autofillSettingsSection[open] {
+        padding-bottom: 6px;
+      }
       #connectionStatus,
       #scannerActionNotice {
         margin: 6px 0 0;
@@ -811,20 +830,12 @@
         color: #b42318;
       }
 
-      #scannerCaptureWarning {
-        margin-top: 8px;
-      }
-
-      #recentActivityStatus:empty + span,
-      #recentActivityNotice:empty {
-        display: none;
-      }
-
       #workflowHeader[hidden],
       #panelHeader[hidden] {
         display: none;
       }
       #panelHeader .title {
+        margin-right: auto;
         font-size: 20px;
       }
       #closePanelBtn {
@@ -846,26 +857,23 @@
       #connectionStatus.warning {
         color: #9a3412;
       }
-      #requestPortBtn {
+      #requestPortBtn,
+      #connectGrantedBtn {
         background: var(--tray-accent);
         color: #fff;
       }
 
-      #connectGrantedBtn {
-        background: #e7f3f4;
+      #connectGrantedBtn:not([hidden]) + #requestPortBtn {
+        background: #fff;
         border: 1px solid #bddadd;
         color: #14505f;
       }
-      #disconnectBtn,
-      #forgetScannerBtn {
+      #disconnectBtn {
         background: transparent;
         border: 1px solid #f4cda5;
         color: #9a3412;
       }
 
-      .analytics-summary {
-        margin-bottom: 10px;
-      }
       .activity-table {
         width: 100%;
         border-collapse: collapse;
@@ -874,7 +882,8 @@
       }
       .activity-table th,
       .activity-table td {
-        padding: 2px 6px;
+        padding: 1px 6px;
+        line-height: 16px;
         text-align: right;
       }
 
@@ -896,7 +905,7 @@
         color: var(--subtle);
       }
       .activity-table .activity-group th {
-        padding: 6px 0 2px;
+        padding: 3px 0 1px;
         color: var(--tray-accent);
         font-size: 12px;
         font-weight: 700;
@@ -905,10 +914,9 @@
         background: #f1f8fa;
       }
 
-      #analyticsPanel button,
+      #exportAllAnalyticsBtn,
       #exportRecentActivityBtn,
-      #emailRecentActivityBtn,
-      .settings-card .actions button {
+      #emailRecentActivityBtn {
         width: auto;
         padding: 7px 10px;
         border: 1px solid var(--line);
@@ -916,11 +924,6 @@
         background: #fff;
         color: var(--ink);
         font-size: 11px;
-      }
-
-      .settings-card .actions {
-        display: flex;
-        flex-wrap: wrap;
       }
 
       .settings-check {
@@ -948,6 +951,7 @@
       }
       .held-actions {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 4px;
@@ -997,52 +1001,53 @@
       #heldScannerScanList input[type='checkbox'] {
         flex: 0 0 14px;
       }
-      #heldScannerScanList strong {
+      #heldScannerScanList .held-scan-name {
         display: block;
+        color: var(--ink);
       }
       #heldScannerScanList .tray-menu {
         margin-left: 0;
       }
 
-      .settings-hint {
-        margin: 6px 0 0;
-        font-size: 11px;
-        line-height: 1.45;
-        color: #5f7283;
-      }
-
-      #analyticsPanel .activity-actions button {
-        width: 100%;
-        padding: 8px 6px;
-        line-height: 1.35;
+      @media (max-height: 480px) {
+        .activity-table :is(th, td) {
+          padding-block: 0;
+        }
+        .activity-table .activity-group th {
+          padding-block: 1px 0;
+        }
       }
       .tray-history {
         margin-top: 12px;
         font-size: 12px;
         color: var(--subtle);
       }
-      .tray-history > summary {
+      :is(.tray-history, .settings-section) > summary {
         display: flex;
         align-items: center;
         gap: 10px;
-        padding: 7px 4px;
         list-style: none;
         cursor: pointer;
+      }
+
+      .tray-history > summary {
+        padding: 7px 4px;
         color: var(--ink);
         font-size: 14px;
         font-weight: 700;
       }
 
-      .tray-history > summary::before {
+      :is(.tray-history, .settings-section) > summary::before {
         content: '';
         width: 7px;
         height: 7px;
+        flex: 0 0 7px;
         border: solid currentColor;
         border-width: 0 1.5px 1.5px 0;
         transform: rotate(-45deg);
       }
 
-      .tray-history[open] > summary::before {
+      :is(.tray-history, .settings-section)[open] > summary::before {
         transform: rotate(45deg);
       }
       .tray-history ul {
@@ -1050,12 +1055,68 @@
         margin: 0;
         padding: 0;
       }
+
+      #mainWorkflowPanel:has(> #recentScans[open]) .inventory-list {
+        /* At short sizes the page can scroll as one surface. */
+        max-height: none;
+        overflow: visible;
+      }
+
+      @media (min-width: 360px) and (min-height: 340px) {
+        .panel:has(#mainWorkflowPanel:not([hidden]) > #recentScans[open]):not(
+            :has(.mode-panel:not([hidden]) .queue-entry:not([hidden]))
+          ) {
+          height: 100vh;
+
+          & > .content,
+          & #mainWorkflowPanel,
+          & :is(.mode-panel, .inventory),
+          & #recentScans[open] {
+            min-height: 0;
+          }
+
+          & .mode-panel {
+            /* Share the space below the workflow tabs when both lists are long. */
+            flex: 0 1 auto;
+            max-height: calc(50% - 28px);
+          }
+
+          & .inventory {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+          }
+
+          & #recentScans[open] {
+            flex: 1;
+            container-type: size;
+          }
+
+          & #recentScans[open] > summary {
+            line-height: 19px;
+          }
+
+          & #recentScanLists {
+            max-height: calc(100cqh - 33px);
+            padding: 2px;
+          }
+
+          & :is(.inventory-list, #recentScanLists) {
+            overflow-y: auto;
+            overscroll-behavior-y: contain;
+          }
+        }
+      }
+
+      #heldScannerScans:not([hidden]) ~ #recentScansEmpty {
+        display: none;
+      }
       .tray-history li {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 7px 0 7px 24px;
+        padding: 3px 0;
         border-top: 1px solid var(--tray-line);
       }
       .tray-history li > div {
@@ -1064,12 +1125,55 @@
         overflow-wrap: anywhere;
       }
 
-      .tray-history strong {
+      #recentChartLots {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 12px;
+        line-height: 1.25;
         color: var(--ink);
-        font-size: 13px;
+      }
+      #recentChartLots th,
+      #recentChartLots td {
+        text-align: left;
+        vertical-align: middle;
+        padding: 2px 6px 2px 0;
+        overflow-wrap: anywhere;
+      }
+      #recentChartLots th {
+        color: var(--subtle);
+        background: var(--panel);
+        font-size: 11px;
+        font-weight: 600;
+      }
+      #recentChartLots thead {
+        position: sticky;
+        top: 0;
+      }
+      #recentChartLots th:nth-child(2) {
+        width: 22%;
+      }
+      #recentChartLots th:nth-child(3) {
+        width: 29%;
+      }
+      #recentChartLots th:last-child {
+        width: 40px;
+      }
+      #recentChartLots td {
+        border-top: 1px solid var(--tray-line);
+      }
+      #recentChartLots td:last-child {
+        padding: 0;
+        text-align: right;
+      }
+      #recentChartLots .expiry-warning {
+        display: block;
+        font-size: 11px;
+        color: #953c19;
       }
 
-      .tray-history li > button {
+      .tray-history li > button,
+      #recentChartLots button {
         width: auto;
         padding: 4px 7px;
         border-radius: 5px;
@@ -1078,7 +1182,8 @@
         white-space: nowrap;
       }
 
-      .tray-history li > button:hover {
+      .tray-history li > button:hover,
+      #recentChartLots button:hover {
         background: #edf7f6;
       }
 
@@ -1089,7 +1194,6 @@
         color: var(--subtle);
       }
 
-      #recentActivityStatus:empty + span,
       #recentActivityNotice:empty {
         display: none;
       }
@@ -1121,7 +1225,23 @@
       #confirmClearActivityBtn {
         background: #a52b27;
       }
+
+      @media (max-width: 350px) {
+        .inventory-list {
+          --tray-columns: 16px 22px minmax(0, 1fr) 44px;
+        }
+
+        .inventory-item-actions {
+          grid-column: 3 / -1;
+        }
+
+        .settings-overview {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+      }
     </style>
+    <link rel="stylesheet" href="shared/notice.css" />
   </head>
   <body>
     <div class="shell">
@@ -1181,6 +1301,14 @@
           <div class="brand-row">
             <h2 id="panelTitle" class="title">Settings</h2>
             <button
+              id="exportAllAnalyticsBtn"
+              type="button"
+              aria-label="Download activity JSON"
+              hidden
+            >
+              Download JSON
+            </button>
+            <button
               id="closePanelBtn"
               type="button"
               aria-label="Close Settings"
@@ -1191,72 +1319,139 @@
           </div>
         </div>
         <div class="content">
-          <div id="queueSaveNotice" class="output error" role="status" hidden>
-            <span id="queueSaveNoticeText"></span>
-            <button id="dismissQueueSaveNotice" type="button">Dismiss</button>
-          </div>
           <div id="settingsPanel" class="settings-panel" hidden>
-            <section
-              id="scannerSettingsSection"
-              class="settings-card"
-              aria-labelledby="scannerSettingsTitle"
+            <details
+              open
+              name="settings-options"
+              id="workstationSettings"
+              class="settings-section"
+              aria-labelledby="workstationTitle"
             >
-              <div class="settings-overview">
-                <h3 id="scannerSettingsTitle" tabindex="-1">Scanner</h3>
-                <div class="settings-controls">
+              <summary><h3 id="workstationTitle">Workstation</h3></summary>
+              <section
+                id="scannerSettingsSection"
+                class="settings-row"
+                aria-labelledby="scannerSettingsTitle"
+              >
+                <div class="settings-overview">
+                  <div>
+                    <h3 id="scannerSettingsTitle" tabindex="-1">Scanner</h3>
+                    <p
+                      id="connectionStatus"
+                      data-popup-notice="condition"
+                      role="status"
+                    >
+                      Checking scanner…
+                    </p>
+                  </div>
+                  <div class="settings-controls">
+                    <button id="connectGrantedBtn" type="button" hidden>
+                      Reconnect
+                    </button>
+                    <button id="requestPortBtn" type="button" hidden>
+                      Set up
+                    </button>
+                    <button id="disconnectBtn" type="button" hidden disabled>
+                      Disconnect
+                    </button>
+                  </div>
+                </div>
+                <p
+                  id="scannerActionNotice"
+                  data-popup-notice="event"
+                  role="status"
+                  hidden
+                ></p>
+              </section>
+              <section
+                id="nvcSettingsSection"
+                class="settings-row"
+                aria-labelledby="nvcSettingsTitle"
+              >
+                <div class="settings-overview">
+                  <div>
+                    <h3 id="nvcSettingsTitle">National Vaccine Catalogue</h3>
+                    <p
+                      id="nvcCatalogueDetails"
+                      class="settings-hint"
+                      hidden
+                    ></p>
+                  </div>
+                  <div class="settings-controls">
+                    <button id="refreshNvcBtn" type="button">Recheck</button>
+                  </div>
+                </div>
+                <div
+                  id="nvcStatus"
+                  class="settings-hint"
+                  data-popup-notice="condition"
+                  role="status"
+                  aria-label="NVC catalogue status"
+                  hidden
+                ></div>
+              </section>
+              <div id="recentActivitySettings" class="settings-row" hidden>
+                <label class="settings-check" for="recentActivityToggle">
+                  <input id="recentActivityToggle" type="checkbox" disabled />
+                  Record troubleshooting details
+                </label>
+                <div
+                  id="troubleshootingActions"
+                  class="settings-controls"
+                  hidden
+                >
                   <button
-                    id="requestPortBtn"
+                    id="exportRecentActivityBtn"
                     type="button"
-                    aria-label="Setup scanner"
-                  >
-                    Setup
-                  </button>
-                  <button id="connectGrantedBtn" type="button" hidden>
-                    Reconnect
-                  </button>
-                  <button id="disconnectBtn" type="button" hidden disabled>
-                    Disconnect
-                  </button>
-                  <button
-                    id="forgetScannerBtn"
-                    type="button"
-                    aria-label="Forget scanner"
-                    hidden
+                    aria-label="Download troubleshooting details"
                     disabled
                   >
-                    Forget
+                    Download details
+                  </button>
+                  <button id="emailRecentActivityBtn" type="button" disabled>
+                    Draft support email
                   </button>
                 </div>
+                <p
+                  id="recentActivityNotice"
+                  data-popup-notice="event"
+                  class="settings-hint"
+                  role="status"
+                ></p>
+                <a id="openSupportEmailLink" class="settings-hint" hidden
+                  >Open email again</a
+                >
               </div>
-              <p id="connectionStatus" role="status">
-                Checking scanner connection…
-              </p>
-              <p id="longRangeReceiptNote" class="settings-hint" hidden>
-                Long-range scans show when VaxLink received them.
-              </p>
-              <div id="scannerCaptureWarning" class="settings-card" hidden>
-                <p class="settings-hint" role="status">
-                  VaxLink couldn’t confirm a scan. Check the chart and Scans to
-                  review before scanning again.
-                </p>
-                <div class="actions">
-                  <button
-                    id="acknowledgeScannerErrorBtn"
-                    type="button"
-                    aria-label="Acknowledge scanner warning"
-                  >
-                    Acknowledge
+              <div class="settings-row settings-reset">
+                <div class="settings-controls">
+                  <button id="resetHudPositionBtn" type="button">
+                    Reset HUD position
+                  </button>
+                  <button id="clearActivityBtn" type="button">
+                    Reset all data and settings
                   </button>
                 </div>
+                <p
+                  id="resetHudPositionStatus"
+                  data-popup-notice="event"
+                  class="settings-hint"
+                  role="status"
+                ></p>
+                <p
+                  id="clearActivityStatus"
+                  data-popup-notice="event"
+                  class="settings-hint"
+                  role="status"
+                ></p>
               </div>
-              <p id="scannerActionNotice" role="status" hidden></p>
-            </section>
-            <section
+            </details>
+            <details
+              name="settings-options"
               id="autofillSettingsSection"
-              class="settings-card"
+              class="settings-section"
               aria-labelledby="autofillSettingsTitle"
             >
-              <h3 id="autofillSettingsTitle">Autofill</h3>
+              <summary><h3 id="autofillSettingsTitle">Autofill</h3></summary>
               <label class="settings-check" for="singleScanAutofillToggle">
                 <input id="singleScanAutofillToggle" type="checkbox" />
                 Fill an open single form from a scan
@@ -1291,123 +1486,23 @@
                 <input id="consentAutofillToggle" type="checkbox" />
                 <span>Set Consent for Service to "Consent obtained"</span>
               </label>
-            </section>
-            <section
-              id="recentActivitySettings"
-              class="settings-card"
-              aria-labelledby="recentActivitySettingsTitle"
-              hidden
-            >
-              <div class="settings-overview">
-                <div class="settings-summary">
-                  <h3 id="recentActivitySettingsTitle" tabindex="-1">
-                    Troubleshooting
-                  </h3>
-                  <label class="settings-check" for="recentActivityToggle">
-                    <input
-                      id="recentActivityToggle"
-                      type="checkbox"
-                      aria-describedby="recentActivityHint"
-                      disabled
-                    />
-                    <span>Record troubleshooting details</span>
-                  </label>
-                </div>
-                <div class="settings-controls">
-                  <button
-                    id="exportRecentActivityBtn"
-                    type="button"
-                    aria-label="Download troubleshooting details"
-                    disabled
-                  >
-                    Download details
-                  </button>
-                  <button id="emailRecentActivityBtn" type="button" disabled>
-                    Draft support email
-                  </button>
-                </div>
-              </div>
-              <p id="recentActivityHint" class="settings-hint">
-                <span id="recentActivityStatus" role="status"></span
-                ><span aria-hidden="true"> · </span>Clears when turned off or
-                browser restarted.
-              </p>
-              <p
-                id="recentActivityNotice"
-                class="settings-hint"
-                role="status"
-              ></p>
-              <a id="openSupportEmailLink" class="settings-hint" hidden>
-                Open email again
-              </a>
-            </section>
-            <section
-              id="nvcSettingsSection"
-              class="settings-card"
-              aria-labelledby="nvcSettingsTitle"
-            >
-              <div class="settings-overview">
-                <h3 id="nvcSettingsTitle">National Vaccine Catalogue</h3>
-                <div class="settings-controls">
-                  <button id="refreshNvcBtn" type="button">Recheck</button>
-                </div>
-              </div>
-              <p id="nvcCatalogueDetails" class="settings-hint" hidden></p>
-              <div
-                id="nvcStatus"
-                class="settings-hint"
-                role="status"
-                aria-label="NVC catalogue status"
-                hidden
-              ></div>
-            </section>
-            <section class="settings-card" aria-labelledby="hudPositionTitle">
-              <div class="settings-overview">
-                <h3 id="hudPositionTitle">Chart display</h3>
-                <div class="settings-controls">
-                  <button id="resetHudPositionBtn" type="button">
-                    Reset HUD position
-                  </button>
-                </div>
-              </div>
-              <p
-                id="resetHudPositionStatus"
-                class="settings-hint"
-                role="status"
-              ></p>
-            </section>
-            <section class="settings-card" aria-labelledby="localDataTitle">
-              <div class="settings-overview">
-                <h3 id="localDataTitle">Local data</h3>
-                <div class="settings-controls">
-                  <button id="clearActivityBtn" type="button">
-                    Clear all data
-                  </button>
-                </div>
-              </div>
-              <p class="settings-hint">
-                Clear saved activity and forget this profile’s barcode scanners.
-              </p>
-              <p
-                id="clearActivityStatus"
-                class="settings-hint"
-                role="status"
-              ></p>
-            </section>
+            </details>
           </div>
           <div id="analyticsPanel" class="analytics" hidden>
-            <div id="analyticsSummary" class="analytics-summary">
-              Loading activity...
-            </div>
-            <div class="activity-actions">
-              <button
-                id="exportAllAnalyticsBtn"
-                type="button"
-                aria-label="Export activity"
-              >
-                Export
-              </button>
-            </div>
+            <p
+              id="activitySummaryStatus"
+              data-popup-notice="condition"
+              class="settings-hint"
+              role="status"
+              hidden
+            ></p>
+            <div id="analyticsSummary">Loading activity...</div>
+            <p
+              id="activityExportStatus"
+              data-popup-notice="event"
+              role="status"
+              class="settings-hint"
+            ></p>
           </div>
           <div id="mainWorkflowPanel">
             <div
@@ -1441,89 +1536,70 @@
               hidden
             >
               <button id="openScannerSettingsBtn" type="button">
-                Setup Scanner
+                Set up scanner
               </button>
-              <button
-                id="continueWithoutScannerBtn"
-                type="button"
-                aria-label="Continue without scanner"
-                title="Continue without scanner"
-              >
-                &times;
+              <button id="continueWithoutScannerBtn" type="button">
+                Continue without scanner
               </button>
             </section>
-            <p id="scannerConnectionNote" role="status" hidden></p>
+            <p
+              id="scannerConnectionNote"
+              data-popup-notice="condition"
+              role="status"
+              hidden
+            ></p>
             <p
               id="panoramaTabWarning"
+              data-popup-notice="condition"
               class="output warning"
               role="status"
               hidden
             ></p>
-            <details id="heldScannerScans" class="tray-history" hidden>
-              <summary id="heldScannerScanCount">Scans to review</summary>
-              <p class="held-instruction">
-                These scans need attention. If a scan may have filled a chart,
-                check that chart before using it again.
-              </p>
-              <div class="held-actions">
-                <label
-                  ><input id="selectHeldScans" type="checkbox" /> Select
-                  all</label
-                >
-                <button id="moveHeldScansBtn" type="button" disabled>
-                  Move to tray
-                </button>
-                <button id="exportHeldScansBtn" type="button" disabled>
-                  Export CSV
-                </button>
-                <button id="clearHeldScansBtn" type="button">Clear all</button>
-              </div>
-              <p id="heldScannerNotice" role="status"></p>
-              <ul id="heldScannerScanList"></ul>
-            </details>
             <div id="multipleModeSection" class="mode-panel">
               <div class="inventory">
                 <div class="queue-heading">
-                  <h3 class="result-heading">Immunization Tray</h3>
+                  <h3 id="multipleQueueSummary" class="result-heading">
+                    Empty tray
+                  </h3>
                   <span
                     id="multipleQueueCount"
                     class="queue-count"
+                    hidden
                     aria-label="Saved vaccines"
                     >0</span
                   >
-                  <details id="immunizationTrayMenu" class="tray-menu">
-                    <summary
-                      aria-label="Immunization Tray actions"
-                      title="Immunization Tray actions"
-                    >
-                      ⋯
-                    </summary>
-                    <div class="tray-menu-options">
-                      <button
-                        id="queueEntryToggleBtn"
-                        type="button"
-                        aria-expanded="false"
-                        aria-controls="queueEntryPanel"
-                        disabled
+                  <div class="tray-tools">
+                    <details id="immunizationTrayMenu" class="tray-menu">
+                      <summary
+                        aria-label="Immunization Tray actions"
+                        title="Immunization Tray actions"
                       >
-                        Add to tray
-                      </button>
-                      <button id="moveToInventoryBtn" type="button" disabled>
-                        Move selected to Inventory
-                      </button>
-                      <button
-                        id="clearMultipleBtn"
-                        type="button"
-                        aria-label="Clear Immunization Tray"
-                        disabled
-                      >
-                        Clear tray
-                      </button>
-                    </div>
-                  </details>
-                </div>
-                <div id="multipleQueueSummary" class="inventory-summary">
-                  Scan a vaccine barcode or choose Add to tray.
+                        ⋯
+                      </summary>
+                      <div class="tray-menu-options">
+                        <button
+                          id="queueEntryToggleBtn"
+                          type="button"
+                          aria-expanded="false"
+                          aria-controls="queueEntryPanel"
+                          disabled
+                        >
+                          Add barcode
+                        </button>
+                        <button id="moveToInventoryBtn" type="button" disabled>
+                          Move selected to Inventory
+                        </button>
+                        <button
+                          id="clearMultipleBtn"
+                          type="button"
+                          aria-label="Clear Immunization Tray"
+                          disabled
+                        >
+                          Clear tray
+                        </button>
+                      </div>
+                    </details>
+                  </div>
                 </div>
                 <div id="queueEntryPanel" class="queue-entry" hidden>
                   <label for="queueBarcodeInput">Barcode</label>
@@ -1547,65 +1623,68 @@
                 </div>
                 <div id="multipleQueueList" class="inventory-list"></div>
               </div>
-              <details class="tray-history">
-                <summary>Recent Scans</summary>
-                <ul id="immunizationRecentChartLots"></ul>
-              </details>
             </div>
 
             <div id="inventoryModeSection" class="mode-panel" hidden>
               <div class="inventory">
                 <div class="queue-heading">
-                  <h3 class="result-heading">Inventory Tray</h3>
+                  <h3 id="inventorySummary" class="result-heading">
+                    Empty tray
+                  </h3>
                   <span
                     id="inventoryQueueCount"
                     class="queue-count"
+                    hidden
                     aria-label="Saved inventory scans"
                     >0</span
                   >
-                  <a
-                    class="sticker-link"
-                    href="stickers/index.html"
-                    target="_blank"
-                    rel="noopener"
-                    >Create barcode stickers</a
-                  >
-                  <details id="inventoryTrayMenu" class="tray-menu">
-                    <summary
-                      aria-label="Inventory Tray actions"
-                      title="Inventory Tray actions"
+                  <div class="tray-tools">
+                    <a
+                      class="sticker-link"
+                      href="stickers/index.html"
+                      target="_blank"
+                      rel="noopener"
+                      aria-label="Create barcode stickers"
+                      >Barcode stickers</a
                     >
-                      ⋯
-                    </summary>
-                    <div class="tray-menu-options">
-                      <button
-                        id="inventoryEntryToggleBtn"
-                        type="button"
-                        aria-expanded="false"
-                        aria-controls="inventoryEntryPanel"
-                        disabled
+                    <details id="inventoryTrayMenu" class="tray-menu">
+                      <summary
+                        aria-label="Inventory Tray actions"
+                        title="Inventory Tray actions"
                       >
-                        Add to tray
-                      </button>
-                      <button id="moveToImmunizationBtn" type="button" disabled>
-                        Move selected to Immunization
-                      </button>
-                      <button id="exportCsvBtn" type="button" disabled>
-                        Export CSV
-                      </button>
-                      <button
-                        id="clearInventoryBtn"
-                        type="button"
-                        aria-label="Clear Inventory Tray"
-                        disabled
-                      >
-                        Clear tray
-                      </button>
-                    </div>
-                  </details>
-                </div>
-                <div id="inventorySummary" class="inventory-summary">
-                  Scan a vaccine barcode or choose Add to tray.
+                        ⋯
+                      </summary>
+                      <div class="tray-menu-options">
+                        <button
+                          id="inventoryEntryToggleBtn"
+                          type="button"
+                          aria-expanded="false"
+                          aria-controls="inventoryEntryPanel"
+                          disabled
+                        >
+                          Add barcode
+                        </button>
+                        <button
+                          id="moveToImmunizationBtn"
+                          type="button"
+                          disabled
+                        >
+                          Move selected to Immunization
+                        </button>
+                        <button id="exportCsvBtn" type="button" disabled>
+                          Export CSV
+                        </button>
+                        <button
+                          id="clearInventoryBtn"
+                          type="button"
+                          aria-label="Clear Inventory Tray"
+                          disabled
+                        >
+                          Clear tray
+                        </button>
+                      </div>
+                    </details>
+                  </div>
                 </div>
                 <div id="inventoryEntryPanel" class="queue-entry" hidden>
                   <label for="inventoryBarcodeInput">Barcode</label>
@@ -1629,14 +1708,76 @@
                 </div>
                 <div id="inventoryList" class="inventory-list"></div>
               </div>
-              <details class="tray-history">
-                <summary>Recent Scans</summary>
-                <ul id="inventoryRecentChartLots"></ul>
-              </details>
             </div>
+            <details id="recentScans" class="tray-history">
+              <summary id="recentScansSummary">
+                Recent Scans<span id="recentScanAttention"></span>
+              </summary>
+              <div id="recentScanLists">
+                <div id="heldScannerScans" hidden>
+                  <div class="held-actions" id="pendingBulkActions">
+                    <label
+                      ><input id="selectHeldScans" type="checkbox" /> Select
+                      pending</label
+                    >
+                    <button id="moveHeldScansBtn" type="button" disabled>
+                      Add to tray
+                    </button>
+                    <button id="exportHeldScansBtn" type="button" disabled>
+                      Export CSV
+                    </button>
+                    <button id="clearHeldScansBtn" type="button">
+                      Clear pending
+                    </button>
+                  </div>
+                  <p
+                    id="heldScannerNotice"
+                    data-popup-notice="event"
+                    role="status"
+                  ></p>
+                  <ul id="heldScannerScanList"></ul>
+                </div>
+                <table id="recentChartLots" aria-label="Recent scans">
+                  <thead>
+                    <tr>
+                      <th scope="col">Vaccine</th>
+                      <th scope="col">Lot</th>
+                      <th scope="col">Expiry</th>
+                      <th scope="col" aria-label="Action"></th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+                <p id="recentScansEmpty" class="settings-hint" hidden>
+                  No recent scans.
+                </p>
+                <span id="recentScanDestination" hidden>Immunization tray</span>
+              </div>
+            </details>
           </div>
-
-          <div id="output" class="output" style="display: none"></div>
+          <div
+            id="queueSaveNotice"
+            class="output error dismissible-notice"
+            role="status"
+            hidden
+          >
+            <span id="queueSaveNoticeText"></span>
+            <button
+              id="dismissQueueSaveNotice"
+              class="notice-close"
+              type="button"
+              aria-label="Dismiss save notice"
+            >
+              &times;
+            </button>
+          </div>
+          <div
+            id="output"
+            data-popup-notice="event"
+            role="status"
+            class="output"
+            style="display: none"
+          ></div>
         </div>
       </div>
     </div>
@@ -1648,19 +1789,24 @@
       aria-labelledby="clearActivityTitle"
       aria-describedby="clearActivityMessage"
     >
-      <form method="dialog">
-        <h2 id="clearActivityTitle">Clear data and forget scanners?</h2>
+      <form method="dialog" class="dismissible-notice">
+        <button
+          class="notice-close"
+          value="cancel"
+          aria-label="Cancel"
+          autofocus
+        >
+          &times;
+        </button>
+        <h2 id="clearActivityTitle">Reset all data and settings?</h2>
         <p id="clearActivityMessage">
-          This permanently clears both trays, scans to review, recent scans and
-          lots, analytics, and troubleshooting details. VaxLink will forget
-          saved scanners. Connect them now to remove their browser permissions.
-          Your preferences and vaccine catalogue are kept.
+          Clears both trays, Recent Scans and activity. Restores default
+          settings, including turning all autofill options on. The vaccine
+          catalogue is kept. Saved scanners are forgotten. Connect them first to
+          remove their Chrome permissions.
         </p>
         <div class="queue-entry-actions">
-          <button value="cancel" autofocus>Cancel</button>
-          <button id="confirmClearActivityBtn" value="clear">
-            Clear all data
-          </button>
+          <button id="confirmClearActivityBtn" value="clear">Reset</button>
         </div>
       </form>
     </dialog>
@@ -1670,13 +1816,19 @@
       aria-labelledby="heldScannerDialogTitle"
       aria-describedby="heldScannerDialogMessage"
     >
-      <form method="dialog">
+      <form method="dialog" class="dismissible-notice">
+        <button
+          class="notice-close"
+          value="cancel"
+          aria-label="Cancel"
+          autofocus
+        >
+          &times;
+        </button>
         <h2 id="heldScannerDialogTitle"></h2>
         <p id="heldScannerDialogMessage"></p>
         <div class="queue-entry-actions">
-          <button value="cancel" autofocus>Cancel</button>
-          <button value="inventory">Inventory</button>
-          <button value="multiple">Immunization</button>
+          <button value="add">Add to tray</button>
           <button value="clear">Clear all</button>
         </div>
       </form>
@@ -1687,12 +1839,19 @@
       aria-labelledby="recentChartLotTitle"
       aria-describedby="recentChartLotMessage"
     >
-      <form method="dialog">
-        <h2 id="recentChartLotTitle">Add recent lot?</h2>
+      <form method="dialog" class="dismissible-notice">
+        <button
+          class="notice-close"
+          value="cancel"
+          aria-label="Cancel"
+          autofocus
+        >
+          &times;
+        </button>
+        <h2 id="recentChartLotTitle"></h2>
         <p id="recentChartLotMessage"></p>
         <div class="queue-entry-actions">
-          <button value="cancel" autofocus>Cancel</button>
-          <button value="add">Add to tray</button>
+          <button value="add">Add</button>
         </div>
       </form>
     </dialog>
@@ -1702,11 +1861,18 @@
       aria-labelledby="expiredTrayTitle"
       aria-describedby="expiredTrayMessage"
     >
-      <form method="dialog">
+      <form method="dialog" class="dismissible-notice">
+        <button
+          class="notice-close"
+          value="cancel"
+          aria-label="Cancel"
+          autofocus
+        >
+          &times;
+        </button>
         <h2 id="expiredTrayTitle">Add expired lot?</h2>
         <p id="expiredTrayMessage"></p>
         <div class="queue-entry-actions">
-          <button value="cancel" autofocus>Cancel</button>
           <button value="add">Add for reference</button>
         </div>
       </form>

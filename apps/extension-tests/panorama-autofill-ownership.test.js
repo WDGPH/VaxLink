@@ -993,6 +993,33 @@ test('a delayed funding choice rechecks the scanner route and the same form befo
   }
 });
 
+test('closing the funding notice cancels the fill without choosing funding', () => {
+  const f = fixture();
+  const button = {};
+  const slot = {
+    innerHTML: '',
+    querySelector(selector) {
+      return selector === '[data-vl-toast-close]' &&
+        this.innerHTML.includes('data-vl-toast-close')
+        ? button
+        : null;
+    },
+    querySelectorAll: () => []
+  };
+  Object.assign(f.context, {
+    testSlot: slot,
+    ensureToastHost() {},
+    escapeToastHtml: (text) => text,
+    autoFillPanorama: () => assert.fail('Funding was chosen')
+  });
+  vm.runInContext('toastFundingSlot = testSlot;', f.context);
+  const data = f.beginPanoramaAutofill({ lot: 'LOT1' });
+  f.showVaxlinkToast({ ...data, _fundingChoiceRequired: 'manual' });
+  button.onclick();
+  assert.equal(data._vaxlinkOwner.cancelled, true);
+  assert.equal(slot.innerHTML, '');
+});
+
 test('automatic comparison waits for the Agent refresh before offering both funding choices', () => {
   const f = fixture();
   const select = {

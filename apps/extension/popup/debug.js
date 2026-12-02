@@ -4,7 +4,7 @@ function setupRecentActivityControls(carrySupportPage) {
   const section = document.getElementById('recentActivitySettings');
   if (!section) return;
   const toggle = document.getElementById('recentActivityToggle');
-  const status = document.getElementById('recentActivityStatus');
+  const actions = document.getElementById('troubleshootingActions');
   const notice = document.getElementById('recentActivityNotice');
   const exportButton = document.getElementById('exportRecentActivityBtn');
   const emailButton = document.getElementById('emailRecentActivityBtn');
@@ -34,9 +34,8 @@ function setupRecentActivityControls(carrySupportPage) {
     exportButton.disabled = busy || !snapshot?.enabled;
     emailButton.disabled = exportButton.disabled;
     const retained = snapshot?.retained ?? 0;
-    status.textContent = snapshot
-      ? `${retained.toLocaleString()} ${retained === 1 ? 'event' : 'events'}`
-      : '';
+    actions.hidden = !carrySupportPage && !snapshot?.enabled;
+    if (!snapshot?.enabled) emailLink.hidden = true;
     const overwritten = snapshot?.overwritten ?? 0;
     notice.textContent =
       message ||
@@ -122,8 +121,8 @@ function setupRecentActivityControls(carrySupportPage) {
   );
   chrome.storage.onChanged.addListener((changes, area) => {
     if (
-      area === 'session' &&
-      changes.vaxlink_recent_activity_v1 &&
+      ((area === 'session' && changes.vaxlink_recent_activity_v1) ||
+        (area === 'local' && changes.vaxlink_recent_activity_enabled)) &&
       !document.getElementById('settingsPanel')?.hidden
     )
       void request();

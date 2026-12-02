@@ -104,6 +104,7 @@
         outline-offset: 3px;
       }
     </style>
+    <link rel="stylesheet" href="shared/notice.css" />
   </head>
   <body>
     <main>
@@ -170,7 +171,18 @@
       <p id="setupHint" hidden>
         Closing setup restores the previous capture setting.
       </p>
-      <p id="pairingStatus" role="status" hidden></p>
+      <div class="dismissible-notice">
+        <p id="pairingStatus" role="status" hidden></p>
+        <button
+          id="dismissPairingNoticeBtn"
+          class="notice-close"
+          type="button"
+          aria-label="Dismiss scanner setup notice"
+          hidden
+        >
+          &times;
+        </button>
+      </div>
       <section id="testFeedbackPanel" aria-label="Test feedback sounds" hidden>
         <p>
           Listen for one short high beep, two short low beeps, and three long
@@ -183,7 +195,18 @@
           </button>
           <button type="button" data-feedback="expired">Expired</button>
         </div>
-        <p id="feedbackStatus" role="status" hidden></p>
+        <div class="dismissible-notice">
+          <p id="feedbackStatus" role="status" hidden></p>
+          <button
+            id="dismissFeedbackNoticeBtn"
+            class="notice-close"
+            type="button"
+            aria-label="Dismiss sound test notice"
+            hidden
+          >
+            &times;
+          </button>
+        </div>
       </section>
       <div class="actions">
         <button id="chooseScannerBtn" type="button" disabled>

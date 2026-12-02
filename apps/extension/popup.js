@@ -1,9 +1,9 @@
+import { bindPopupNotices, clearPopupReceipt } from './popup/notices.js';
 import {
   writeOutput,
   getLocalStorage,
   setLocalStorage,
-  sendRuntimeMessage,
-  readDialogChoice
+  sendRuntimeMessage
 } from './popup/browser.js';
 import {
   bindHeldScannerActions,
@@ -23,7 +23,7 @@ import {
 import {
   loadAutofillSettings,
   bindAutofillSettings,
-  AUTO_RESOLVE_FUNDING_KEY
+  bindResetSettings
 } from './popup/autofill-settings.js';
 import { showBarcodeHelp } from './popup/scan-data.js';
 import { bindTrayTransfer, bindTrayEntry } from './popup/tray-entry.js';
@@ -67,7 +67,6 @@ let settingsPanel;
 let analyticsToggleBtn;
 let analyticsPanel;
 let mainWorkflowPanel;
-let exportAllAnalyticsBtn;
 let scannerSetupPrompt;
 let scannerConnectionNote;
 let continueWithoutScanner = false;
@@ -80,17 +79,21 @@ let workflowChosen = false;
 let panelChosen = false;
 let scannerStatusSnapshot = normalizeScannerStatusSnapshot(null);
 let scannerStatusRequest = 0;
-let scannerCaptureError = false;
 const HELD_SCANS_KEY = 'vaxlink_pending_scan_inbox_v1';
 
-const { WORKFLOW_MODE_KEY, normalizeWorkflowMode } = globalThis.VaxLinkWorkflow;
-const SETTINGS_PANEL_OPEN_KEY = 'vaxlink_settings_panel_open_v1';
+const {
+  AUTOFILL_STORAGE_KEYS,
+  SETTINGS_PANEL_OPEN_KEY,
+  WORKFLOW_MODE_KEY,
+  normalizeWorkflowMode
+} = globalThis.VaxLinkWorkflow;
 
 document.addEventListener('DOMContentLoaded', async () => {
   // The retired 1.x inventory pages used Web Storage, which only a page
   // can clear. Their preview and last tab have no use in this release.
   globalThis.localStorage?.removeItem('vaxlink_session_batch_preview_v1');
   globalThis.localStorage?.removeItem('vaxlink_inventory_active_tab_v1');
+  bindPopupNotices();
   const version = document.getElementById('extensionVersion');
   const manifest = chrome.runtime.getManifest();
   if (version)
@@ -99,11 +102,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (carrySupportPage) {
     settingsPanel = document.getElementById('settingsPanel');
     mainWorkflowPanel = document.getElementById('mainWorkflowPanel');
-    for (const section of settingsPanel.children)
-      section.hidden = section.id !== 'recentActivitySettings';
+    const troubleshooting = document.getElementById('recentActivitySettings');
+    settingsPanel.replaceChildren(troubleshooting);
     refreshRecentActivity = setupRecentActivityControls(carrySupportPage);
     applyPopupPanel('settings');
-    document.getElementById('recentActivitySettingsTitle')?.focus();
+    document.getElementById('closePanelBtn')?.focus();
     document
       .getElementById('closePanelBtn')
       .addEventListener('click', () => globalThis.close());
@@ -128,7 +131,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   analyticsToggleBtn = document.getElementById('analyticsToggleBtn');
   analyticsPanel = document.getElementById('analyticsPanel');
   mainWorkflowPanel = document.getElementById('mainWorkflowPanel');
-  exportAllAnalyticsBtn = document.getElementById('exportAllAnalyticsBtn');
   scannerSetupPrompt = document.getElementById('scannerSetupPrompt');
   scannerConnectionNote = document.getElementById('scannerConnectionNote');
   multipleQueueCount = document.getElementById('multipleQueueCount');
@@ -198,6 +200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     ?.addEventListener('click', () => {
       const section = document.getElementById('scannerSettingsSection');
       void setPopupPanel('settings');
+      document.getElementById('workstationSettings').open = true;
       document.getElementById('scannerSettingsTitle')?.focus();
       section?.scrollIntoView({ block: 'nearest' });
     });
@@ -206,13 +209,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     ?.addEventListener('click', () => {
       continueWithoutScanner = true;
       renderScannerStatusUi();
-      const target =
-        activeMode === 'immunization'
-          ? document.getElementById('queueEntryToggleBtn')
-          : document.getElementById('inventoryEntryToggleBtn');
-      target?.focus();
+      document
+        .querySelector(
+          activeMode === 'immunization'
+            ? '#immunizationTrayMenu summary'
+            : '#inventoryTrayMenu summary'
+        )
+        ?.focus();
     });
 
+  chrome.storage.onChanged.addListener(handlePopupStorageChanged);
   const preferencesReady = Promise.all([
     loadWorkflowMode(),
     loadSettingsPanelState()
@@ -226,7 +232,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadScannerStatus();
   logAnalyticsEvent('popup_open', { workflow: activeMode, source: 'popup' });
   chrome.runtime.onMessage.addListener(handleRuntimeMessage);
-  chrome.storage.onChanged.addListener(handlePopupStorageChanged);
 
   for (const id of ['immunizationTrayMenu', 'inventoryTrayMenu']) {
     const menu = document.getElementById(id);
@@ -248,35 +253,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   bindAutofillSettings();
-  document
-    .getElementById('acknowledgeScannerErrorBtn')
-    ?.addEventListener('click', () => {
-      chrome.runtime.sendMessage(
-        { action: 'acknowledgeScannerCaptureError' },
-        (response) => {
-          if (chrome.runtime.lastError || !response?.success) return;
-          scannerCaptureError = response.captureError === true;
-          renderScannerStatusUi();
-        }
-      );
-    });
-  if (clearMultipleBtn) {
-    clearMultipleBtn.addEventListener('click', async () => {
-      try {
-        await multipleInjectManager.clear();
-      } catch (error) {
-        writeOutput(escapeHtml(error.message), 'error');
-        return;
-      }
-      logAnalyticsEvent('queue_cleared', {
-        workflow: 'multiple',
-        queue: 'multiple',
-        source: 'popup_button'
-      });
-      writeOutput('Multiple Immunizations tray cleared.', 'info');
-    });
-  }
-
   const finishTrayEntries = bindTrayEntry(
     multipleInjectManager,
     inventoryManager,
@@ -300,50 +276,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  if (exportAllAnalyticsBtn) {
-    exportAllAnalyticsBtn.addEventListener('click', async () => {
-      await exportAnalyticsJson();
-    });
-  }
+  document
+    .getElementById('exportAllAnalyticsBtn')
+    ?.addEventListener('click', exportAnalyticsJson);
 
-  const clearActivity = document.getElementById('clearActivityBtn');
-  clearActivity?.addEventListener('click', async () => {
-    const status = document.getElementById('clearActivityStatus');
-    status.textContent = '';
-    if (
-      (await readDialogChoice(
-        document.getElementById('clearActivityDialog')
-      )) !== 'clear'
-    )
-      return;
-    clearActivity.disabled = true;
-    status.textContent = 'Clearing activity…';
-    try {
-      await finishTrayEntries();
-      const result = await sendRuntimeMessage({
-        action: 'clearLocalActivity',
-        confirmed: true
-      });
-      if (!result?.success)
-        throw new Error(
-          result?.error || 'Could not clear all activity. Try again.'
-        );
-      document.getElementById('inventoryBarcodeInput').value = '';
-      document.getElementById('queueBarcodeInput').value = '';
-      document.getElementById('queueSaveNoticeText').textContent = '';
-      document.getElementById('queueSaveNotice').hidden = true;
-      document.getElementById('output').replaceChildren();
-      document.getElementById('output').style.display = 'none';
-      await Promise.all([loadAnalyticsSummary(), loadScannerStatus()]);
-      status.textContent = 'Local activity cleared.';
-    } catch (error) {
-      status.textContent =
-        error.message || 'Could not clear all activity. Try again.';
-    } finally {
-      clearActivity.disabled = false;
-      clearActivity.focus();
-    }
-  });
+  bindResetSettings(finishTrayEntries, refreshPopupAfterReset);
 
   if (exportCsvBtn) {
     exportCsvBtn.addEventListener('click', () => {
@@ -365,15 +302,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  if (clearInventoryBtn) {
-    clearInventoryBtn.addEventListener('click', async () => {
-      await inventoryManager.clear();
-      logAnalyticsEvent('queue_cleared', {
-        workflow: 'inventory',
-        queue: 'inventory',
-        source: 'popup_button'
-      });
-      writeOutput('Inventory tray cleared.', 'info');
+  for (const [button, manager, workflow, label] of [
+    [clearMultipleBtn, multipleInjectManager, 'multiple', 'Immunization'],
+    [clearInventoryBtn, inventoryManager, 'inventory', 'Inventory']
+  ]) {
+    button?.addEventListener('click', async () => {
+      try {
+        await manager.clear();
+        logAnalyticsEvent('queue_cleared', {
+          workflow,
+          queue: workflow,
+          source: 'popup_button'
+        });
+        writeOutput(`${label} tray cleared.`, 'info');
+      } catch (error) {
+        writeOutput(escapeHtml(error.message), 'error');
+      }
     });
   }
 
@@ -384,9 +328,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
   loadNVCStatus();
-  bindHeldScannerActions();
+  bindHeldScannerActions(() => activeMode);
   void renderHeldScannerScans();
-  void loadRecentChartLots();
+  void loadRecentChartLots(() => activeMode);
 });
 
 function handleRuntimeMessage(request) {
@@ -395,28 +339,26 @@ function handleRuntimeMessage(request) {
     applyScannerStatus(request.status);
     return false;
   }
-  if (request?.action === 'scannerDaemon.scanEcho') {
-    if (request.response?.success === false) {
-      scannerCaptureError = true;
-      renderScannerStatusUi();
-    } else {
-      const { status, vaccine } = request.response?.response || {};
-      const extensionNotice =
-        globalThis.VaxLinkScanData.expiryExtensionNotice(vaccine);
-      if (status === 'missing_lot' || status === 'parse_error')
-        showBarcodeHelp(status);
-      else if (status === 'expired') {
-        const expirySource =
-          globalThis.VaxLinkExpiryDate.getExpiryStatus(vaccine?.barcode_expiry)
-            .flag === 'expired'
-            ? 'barcode'
-            : 'recorded';
-        const message = extensionNotice
-          ? `The ${expirySource} expiry date has passed. VaxLink stopped chart entry. ${extensionNotice}`
-          : 'This vaccine is expired. Use an in-date vaccine.';
-        writeOutput(escapeHtml(message), 'error');
-      } else if (extensionNotice) writeOutput(escapeHtml(extensionNotice));
-    }
+  if (
+    request?.action === 'scannerDaemon.scanEcho' &&
+    request.response?.success !== false
+  ) {
+    const { status, vaccine } = request.response?.response || {};
+    const extensionNotice =
+      globalThis.VaxLinkScanData.expiryExtensionNotice(vaccine);
+    if (status === 'missing_lot' || status === 'parse_error')
+      showBarcodeHelp(status);
+    else if (status === 'expired') {
+      const expirySource =
+        globalThis.VaxLinkExpiryDate.getExpiryStatus(vaccine?.barcode_expiry)
+          .flag === 'expired'
+          ? 'barcode'
+          : 'recorded';
+      const message = extensionNotice
+        ? `The ${expirySource} expiry date has passed. VaxLink stopped chart entry. ${extensionNotice}`
+        : 'This vaccine is expired. Use an in-date vaccine.';
+      writeOutput(escapeHtml(message), 'error');
+    } else if (extensionNotice) writeOutput(escapeHtml(extensionNotice));
   }
   return false;
 }
@@ -426,23 +368,58 @@ function handlePopupStorageChanged(changes, area) {
     (area === 'session' && RECENT_CHART_LOTS_KEY in changes) ||
     (area === 'local' && SKIPPED_DOSE_HISTORY_KEY in changes)
   )
-    void loadRecentChartLots();
-  if (area === 'local' && AUTO_RESOLVE_FUNDING_KEY in changes)
+    void loadRecentChartLots(() => activeMode);
+  if (area !== 'local') return;
+  if (AUTOFILL_STORAGE_KEYS.some((key) => key in changes))
     void loadAutofillSettings();
-  if (area === 'local' && HELD_SCANS_KEY in changes)
-    void renderHeldScannerScans();
+  if (WORKFLOW_MODE_KEY in changes) {
+    workflowChosen = true;
+    applyWorkflowMode(
+      normalizeWorkflowMode({
+        [WORKFLOW_MODE_KEY]: changes[WORKFLOW_MODE_KEY].newValue
+      })
+    );
+  }
+  if (
+    SETTINGS_PANEL_OPEN_KEY in changes &&
+    changes[SETTINGS_PANEL_OPEN_KEY].newValue === undefined
+  )
+    panelChosen = true;
+  if (HELD_SCANS_KEY in changes) void renderHeldScannerScans();
+  const activity = changes.vaxlink_analytics_v1;
+  const resetAt = activity?.newValue?.resetAt;
+  if (resetAt && resetAt !== activity.oldValue?.resetAt)
+    void refreshPopupAfterReset();
+}
+
+async function refreshPopupAfterReset() {
+  continueWithoutScanner = false;
+  document.getElementById('inventoryBarcodeInput').value = '';
+  document.getElementById('queueBarcodeInput').value = '';
+  document.getElementById('queueSaveNoticeText').textContent = '';
+  document.getElementById('queueSaveNotice').hidden = true;
+  document.getElementById('output').replaceChildren();
+  document.getElementById('output').style.display = 'none';
+  await Promise.all([
+    loadAutofillSettings(),
+    loadAnalyticsSummary(),
+    loadScannerStatus(),
+    refreshRecentActivity?.()
+  ]);
 }
 
 function renderInventoryCount(count) {
-  if (inventoryQueueCount) inventoryQueueCount.textContent = String(count);
+  if (inventoryQueueCount) {
+    inventoryQueueCount.textContent = String(count);
+    inventoryQueueCount.hidden = !count;
+  }
 }
 
 function renderMultipleModeCount(count) {
-  const normalized = Math.max(0, Number.parseInt(count, 10) || 0);
-  if (multipleQueueCount) multipleQueueCount.textContent = String(normalized);
-  if (immunizationModeBtn)
-    immunizationModeBtn.textContent =
-      normalized > 0 ? `Immunization (${normalized})` : 'Immunization';
+  if (multipleQueueCount) {
+    multipleQueueCount.textContent = String(count);
+    multipleQueueCount.hidden = !count;
+  }
 }
 
 async function loadScannerStatus() {
@@ -453,7 +430,6 @@ async function loadScannerStatus() {
     });
     if (request !== scannerStatusRequest) return;
     if (response && response.success && response.status) {
-      scannerCaptureError = response.captureError === true;
       applyScannerStatus(response.status);
       return;
     }
@@ -470,8 +446,6 @@ function applyScannerStatus(status) {
 
 function renderScannerStatusUi() {
   const descriptor = buildScannerStatusDescriptor(scannerStatusSnapshot);
-  const captureWarning = document.getElementById('scannerCaptureWarning');
-  if (captureWarning) captureWarning.hidden = !scannerCaptureError;
   const needsSetup = ['never_configured', 'permission_lost'].includes(
     scannerStatusSnapshot.state
   );
@@ -496,6 +470,7 @@ async function loadSettingsPanelState() {
 
 async function setPopupPanel(panel) {
   panelChosen = true;
+  clearPopupReceipt();
   applyPopupPanel(panel);
   if (panel !== 'workflow') document.getElementById('closePanelBtn')?.focus();
   try {
@@ -534,6 +509,8 @@ function applyPopupPanel(panel) {
       String(panel === 'settings')
     );
   }
+  const download = document.getElementById('exportAllAnalyticsBtn');
+  if (download) download.hidden = panel !== 'analytics';
   if (analyticsPanel) analyticsPanel.hidden = panel !== 'analytics';
   analyticsToggleBtn?.setAttribute(
     'aria-expanded',
@@ -549,6 +526,7 @@ async function loadWorkflowMode() {
 async function setActiveMode(mode) {
   workflowChosen = true;
   const previousMode = activeMode;
+  if (previousMode !== mode) clearPopupReceipt();
   applyWorkflowMode(mode);
   try {
     await setLocalStorage({ [WORKFLOW_MODE_KEY]: mode });
@@ -565,6 +543,10 @@ async function setActiveMode(mode) {
 
 function applyWorkflowMode(mode) {
   activeMode = mode;
+  const destination = document.getElementById('recentScanDestination');
+  if (destination)
+    destination.textContent =
+      activeMode === 'inventory' ? 'Inventory tray' : 'Immunization tray';
   toggleModeButton(immunizationModeBtn, activeMode === 'immunization');
   toggleModeButton(inventoryModeBtn, activeMode === 'inventory');
   if (multipleModeSection)

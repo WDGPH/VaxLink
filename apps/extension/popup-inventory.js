@@ -137,9 +137,11 @@ export class ScanQueueManager {
   async reorder(id, targetId, after) {
     await this.mutateRows('reorder', { id, targetId, after });
     // Restore the keyboard handle if the list was replaced by the save.
-    [...(this.listEl?.querySelectorAll('[data-reorder-id]') || [])]
-      .find((handle) => handle.dataset.reorderId === id)
-      ?.focus({ preventScroll: true });
+    const handle = [
+      ...(this.listEl?.querySelectorAll('[data-reorder-id]') || [])
+    ].find((handle) => handle.dataset.reorderId === id);
+    handle?.focus({ preventScroll: true });
+    handle?.scrollIntoView({ block: 'nearest' });
   }
 
   async add(record, { confirmExpired, startedAt } = {}) {
@@ -208,15 +210,13 @@ export class ScanQueueManager {
       }
     }
     if (!this.rows.length) {
-      this.summaryEl.hidden = false;
-      this.summaryEl.textContent =
-        'Scan a vaccine barcode or choose Add to tray.';
+      this.summaryEl.textContent = 'Empty tray';
       this.listEl.innerHTML = '';
       this.updateControls();
       return;
     }
 
-    this.summaryEl.hidden = true;
+    this.summaryEl.textContent = 'Tray';
 
     const headings = `<div class="inventory-list-heading" aria-hidden="true"><span>Vaccine</span><span>Qty</span></div>`;
     this.listEl.innerHTML =
@@ -251,6 +251,14 @@ export class ScanQueueManager {
           button.disabled = false;
           this.onNotice(error.message);
         }
+      });
+    }
+
+    for (const close of this.listEl.querySelectorAll('[data-close-expiry]')) {
+      close.addEventListener('click', () => {
+        const details = close.closest('details');
+        details.open = false;
+        details.querySelector('summary').focus();
       });
     }
 
@@ -492,9 +500,9 @@ function buildQueueItemMarkup(row, index, options) {
         ${held ? '' : `<button class="tray-tool tray-remove" type="button" data-remove-id="${id}" aria-label="Remove ${title}, lot ${lot}" title="Remove">×</button>`}
       </div>
       ${row.reference_only ? '<div class="inventory-lot-report">Reference only</div>' : ''}
-      ${held ? `<div class="inventory-lot-report">${row.dose_reservations.some((dose) => dose.review) ? 'Check original chart' : 'Reserved on chart'}</div>` : ''}
-      ${extensionNotice ? `<div class="inventory-lot-report">${escapeHtml(extensionNotice)}</div>` : ''}
-      ${lookupMessage ? `<div class="inventory-lot-report"><span>${escapeHtml(lookupMessage)}</span>${reportUrl ? `<a href="${escapeHtml(reportUrl)}">Draft catalogue report</a>` : ''}${catalogueMiss && id ? `<button type="button" data-dismiss-catalogue-id="${id}" aria-label="Dismiss catalogue notice for lot ${lot}">Dismiss</button>` : ''}</div>` : ''}
+      ${held ? `<div class="inventory-lot-report">${row.dose_reservations.some((dose) => dose.review) ? 'Review in original chart' : 'Reserved on chart'}</div>` : ''}
+      ${extensionNotice ? `<details class="tray-expiry-details"><summary>Catalogue expiry extended</summary><div class="dismissible-notice">${escapeHtml(extensionNotice)}<button type="button" class="notice-close" data-close-expiry aria-label="Close expiry details for lot ${lot}">&times;</button></div></details>` : ''}
+      ${lookupMessage ? `<div class="inventory-lot-report${catalogueMiss && id ? ' dismissible-notice' : ''}"><span>${escapeHtml(lookupMessage)}</span>${reportUrl ? `<a href="${escapeHtml(reportUrl)}">Draft catalogue report</a>` : ''}${catalogueMiss && id ? `<button type="button" class="notice-close" data-dismiss-catalogue-id="${id}" aria-label="Dismiss catalogue notice for lot ${lot}">&times;</button>` : ''}</div>` : ''}
       ${agentReportUrl ? `<div class="inventory-lot-report"><span>Agent mapping needs review. Verify the Agent in Panorama.</span><a href="${escapeHtml(agentReportUrl)}">Draft email to VaxLink support</a></div>` : ''}
     </div>
   `;

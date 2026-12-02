@@ -23,23 +23,14 @@ function updatePanoramaTabNotice() {
   ensureToastHost();
   if (toastPanoramaTabSlot.firstElementChild) return;
 
-  const notice = document.createElement('div');
-  notice.className = 'vl-toast expiring persistent show';
-  notice.setAttribute('data-panorama-tab-warning', '');
-  notice.setAttribute('data-vl-notice', 'multiple_panorama_tabs');
-  const detail = document.createElement('div');
-  detail.setAttribute('role', 'status');
-  detail.textContent = MULTIPLE_PANORAMA_TABS_WARNING;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'vl-toast-dismiss';
-  button.textContent = 'Dismiss';
-  button.addEventListener('click', () => {
+  toastPanoramaTabSlot.innerHTML = `<div class="vl-toast expiring persistent show" data-panorama-tab-warning data-vl-notice="multiple_panorama_tabs">
+    <div role="status">${escapeToastHtml(MULTIPLE_PANORAMA_TABS_WARNING)}</div>
+    ${toastCloseButton}
+  </div>`;
+  bindToastClose(toastPanoramaTabSlot, () => {
     panoramaTabNoticeDismissed = true;
-    notice.remove();
+    toastPanoramaTabSlot.replaceChildren();
   });
-  notice.append(detail, button);
-  toastPanoramaTabSlot.appendChild(notice);
 }
 
 function monitorChartTabPresence() {

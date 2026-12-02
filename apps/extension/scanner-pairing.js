@@ -23,10 +23,14 @@ const chooseButton = document.getElementById('chooseScannerBtn');
 const testButton = document.getElementById('testScannerBtn');
 const closeButton = document.getElementById('closePairingBtn');
 const status = document.getElementById('pairingStatus');
+const dismissPairingNotice = document.getElementById('dismissPairingNoticeBtn');
 const profileSelect = document.getElementById('scannerProfile');
 const feedbackPanel = document.getElementById('testFeedbackPanel');
 const feedbackStatus = document.getElementById('feedbackStatus');
-const feedbackButtons = feedbackPanel.querySelectorAll('button');
+const dismissFeedbackNotice = document.getElementById(
+  'dismissFeedbackNoticeBtn'
+);
+const feedbackButtons = feedbackPanel.querySelectorAll('button[data-feedback]');
 let testing = false;
 let finishing = false;
 let watchingConnection = false;
@@ -35,6 +39,17 @@ let setupVersion = 0;
 let chooserOpen = false;
 
 profileSelect.addEventListener('change', showProfileInstructions);
+dismissPairingNotice.addEventListener('click', () => {
+  status.hidden = dismissPairingNotice.hidden = true;
+  (!chooseButton.hidden && !chooseButton.disabled
+    ? chooseButton
+    : closeButton
+  ).focus();
+});
+dismissFeedbackNotice.addEventListener('click', () => {
+  feedbackStatus.hidden = dismissFeedbackNotice.hidden = true;
+  feedbackButtons[0]?.focus();
+});
 
 function showProfileInstructions() {
   const live = profileSelect.value === LIVE_SSI_PROFILE_ID;
@@ -94,7 +109,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       document.getElementById('setupHint').hidden = true;
       enablePairingControls();
       showStatus(
-        'Scanner settings cleared. Choose Connect scanner to set up a scanner.'
+        'Scanner settings cleared. Choose Connect scanner to set up a scanner.',
+        false,
+        status,
+        true
       );
     } else if (testing && !finishing) void readTestStatus();
     else if (watchingConnection) void readPairingStatus();
@@ -103,7 +121,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 
 if (!isWebSerialSupported()) {
   chooseButton.disabled = true;
-  showStatus('Web Serial is not available in this browser.', true);
+  showStatus(
+    'Web Serial is not available in this browser.',
+    true,
+    status,
+    false
+  );
 } else {
   profileSelect.disabled = true;
   void getLocalStorage(SCANNER_PROFILE_STORAGE_KEY)
@@ -178,7 +201,10 @@ async function readTestStatus() {
     showStatus(
       snapshot.sampleReceived
         ? 'Sample scan received.'
-        : 'Scan a sample barcode. Test scans stay out of charts and trays. Finish the test before uploading stored scans.'
+        : 'Scan a sample barcode. Test scans stay out of charts and trays. Finish the test before uploading stored scans.',
+      false,
+      status,
+      Boolean(snapshot.sampleReceived)
     );
     feedbackPanel.hidden = snapshot.profileId !== LIVE_SSI_PROFILE_ID;
   } catch (error) {
@@ -198,7 +224,12 @@ for (const button of feedbackButtons) {
       await sendCommand(SCANNER_DAEMON_ACTIONS.TEST_FEEDBACK, {
         result: button.dataset.feedback
       });
-      showStatus('Scanner accepted the sound command.', false, feedbackStatus);
+      showStatus(
+        'Scanner accepted the sound command.',
+        false,
+        feedbackStatus,
+        true
+      );
     } catch (error) {
       showStatus(error.message, true, feedbackStatus);
     } finally {
@@ -278,7 +309,9 @@ chooseButton.addEventListener('click', async () => {
       error.name === 'NotFoundError'
         ? 'No scanner selected. Choose Connect scanner to try again.'
         : error.message || 'Scanner pairing failed.',
-      error.name !== 'NotFoundError'
+      error.name !== 'NotFoundError',
+      status,
+      true
     );
     enablePairingControls();
   }
@@ -342,8 +375,17 @@ function sendCommand(action, payload) {
   });
 }
 
-function showStatus(message, error = false, element = status) {
+function showStatus(
+  message,
+  error = false,
+  element = status,
+  dismissible = error
+) {
+  if (dismissible && element.hidden && element.textContent === message) return;
   element.textContent = message;
   element.dataset.error = String(error);
   element.hidden = false;
+  const dismissButton =
+    element === status ? dismissPairingNotice : dismissFeedbackNotice;
+  dismissButton.hidden = !dismissible;
 }

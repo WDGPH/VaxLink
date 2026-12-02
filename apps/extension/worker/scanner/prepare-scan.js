@@ -176,7 +176,8 @@ async function saveScannerScanToWorkflowQueue(scan, mode, options = {}) {
     ? prepared.record
     : await appendQueueRecord(storageKey, prepared.record, {
         preserveEveryScan: options.preserveEveryScan === true,
-        inReceiptOrder: options.reviewOnly === true
+        inReceiptOrder: options.reviewOnly === true,
+        rememberScan: !options.fromReview && !options.context?.lock_session_id
       });
   // Usage counts can finish independently of the scanner acknowledgement.
   const expiryFlag = record.expiry_flag;
