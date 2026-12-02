@@ -8,6 +8,73 @@ Channels: **Alpha** (`dev` branch, "VaxLink Alpha" Web Store listing) and **Prod
 
 ---
 
+## [2.0.0-rc6](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc5...v2.0.0-rc6) (2026-12-02)
+
+
+### Added
+
+* activate independent GTIN product identification ([a040330](https://github.com/WDGPH/VaxLink/commit/a040330f57b9d9b7861584e9e847b5d17587b497))
+* add fold-over syringe flags for Uline S-15183 sheets ([5beb17e](https://github.com/WDGPH/VaxLink/commit/5beb17eafe6fddcc5bd35be5ffbb3aab0a5a5e4a))
+* audit catalogue Agent coverage on alpha ([ad42e8a](https://github.com/WDGPH/VaxLink/commit/ad42e8a5970345caa19237ed1a9d3a4e65739274))
+* carry vaccine product and lot evidence through scan records ([b470263](https://github.com/WDGPH/VaxLink/commit/b4702634b8330bfb01104b0e36d2a95fba602067))
+* clear local activity and forget saved scanners for VaxLink 2.0 ([83e7f0a](https://github.com/WDGPH/VaxLink/commit/83e7f0af1f5cf9d6e6c2fd13161b22dfab517d42))
+* compare NVC Agent targets with an observed Panorama menu ([9f0fcf6](https://github.com/WDGPH/VaxLink/commit/9f0fcf6e0a86026e7d416ce0d7a9e6eaa4a84a58))
+* create barcode stickers from Settings ([8713921](https://github.com/WDGPH/VaxLink/commit/87139214cbe8a70cab9928d3d4f6c0daf1b31df4))
+* identify scanned vaccine packages independently of catalogue lots ([c8c67b2](https://github.com/WDGPH/VaxLink/commit/c8c67b219aa44dbebedd288b53dd6fc4ab3a0179))
+* preserve product and lot resolution through scan workflows ([904ffbe](https://github.com/WDGPH/VaxLink/commit/904ffbe4ceec018c7a2fc849872e4baadb62e108))
+* preserve vaccine catalogue candidates by GTIN, DIN and lot ([847eb2c](https://github.com/WDGPH/VaxLink/commit/847eb2c7664eff067b90dae3ee85f4720dbd8381))
+* record product and batch evidence in Debug ([33d3069](https://github.com/WDGPH/VaxLink/commit/33d306934c7af8ec24bf18240c740f9a4bc91d9b))
+* report lot and field changes between NVC releases ([b564c01](https://github.com/WDGPH/VaxLink/commit/b564c0122f3ffd0c223c22265dffaabab611269d))
+* report missing vaccine Agent mappings ([8fc10e3](https://github.com/WDGPH/VaxLink/commit/8fc10e3180c3695d71bdf6c3a834179c1a684811))
+* resolve NVC products and lots independently ([9288fe3](https://github.com/WDGPH/VaxLink/commit/9288fe3dbe33070b4b5c5f1a0fa547f353eb53b7))
+* resolve vaccine package and batch evidence independently ([26276c9](https://github.com/WDGPH/VaxLink/commit/26276c9f9fa4bbb5e13a9aeadcb979d458afb57b))
+* retain source package descriptions on catalogue GTINs ([83a9b31](https://github.com/WDGPH/VaxLink/commit/83a9b3128816301e68d4a5cc65c48bbaf5d28ed3))
+* show catalogue expiry extensions when scanning a lot ([ed82451](https://github.com/WDGPH/VaxLink/commit/ed82451bb344df836af811c19a6ae5cdd4ffb336))
+* show catalogue expiry extensions when scanning a lot ([aa8955a](https://github.com/WDGPH/VaxLink/commit/aa8955ad670e8c6c9aeefd9c58d15d611bda5287))
+* show the barcode sticker link beside the Inventory Tray heading ([b654949](https://github.com/WDGPH/VaxLink/commit/b6549493d3ebd5703819daf2943df63c779fc22f))
+* streamline nurse trays, settings and chart notifications ([3e2fc07](https://github.com/WDGPH/VaxLink/commit/3e2fc071e5408a8a530cd51e5d11198b98929e1a))
+* support Uline S-16991 sticker sheets ([9ff4f57](https://github.com/WDGPH/VaxLink/commit/9ff4f57fdef52e2d79d2b10f49a2a21b409cb4ef))
+* verify sticker packages and identify GTIN-only Inventory scans ([e5941de](https://github.com/WDGPH/VaxLink/commit/e5941de53666d82ef44006150fafcca4b8ee4e85))
+* warn when several Panorama charts are open ([a21336c](https://github.com/WDGPH/VaxLink/commit/a21336c0c6101b00aa0757a2b489f3e5b450f77f))
+
+
+### Fixed
+
+* count batch lookups only when the barcode has a lot ([7db1b17](https://github.com/WDGPH/VaxLink/commit/7db1b1789938b5c135fb997cafe2504e83ccda0f))
+* discard pending scanner pairing after workstation reset ([c9486cc](https://github.com/WDGPH/VaxLink/commit/c9486cc34f6c5224f7166e623a2e675b1ebeb8c8))
+* distinguish hepatitis vaccine presentations in Panorama ([9aa5b26](https://github.com/WDGPH/VaxLink/commit/9aa5b26c21282ef77e5d49d6b284da05b24fd13c))
+* distinguish identified products from catalogue lot matches ([f217172](https://github.com/WDGPH/VaxLink/commit/f217172471f16d102aa2023c334108709926f430))
+* explain missing Training lots on reordered immunizations ([d64e8d6](https://github.com/WDGPH/VaxLink/commit/d64e8d66db13bfccf1ea4c8ba0bbff1691526296))
+* explain when the scanner port cannot open ([de5de3b](https://github.com/WDGPH/VaxLink/commit/de5de3b8479acce63bc0dedefa32fda8321a3f13))
+* identify the catalogue version behind a saved expiry notice ([c2f7f5c](https://github.com/WDGPH/VaxLink/commit/c2f7f5c3b5b8beb2b03bb953472a030cd9126d8b))
+* keep resolver evidence scoped to exact catalogue records ([5e3247e](https://github.com/WDGPH/VaxLink/commit/5e3247e12f02653f716170806878731fb4152fbb))
+* keep the latest activity time when events arrive out of order ([7ab91a8](https://github.com/WDGPH/VaxLink/commit/7ab91a870d3030535cf44f9b713e34715fe36c22))
+* keep unresolved vaccine scans out of chart entry and recovery ([fad0ec9](https://github.com/WDGPH/VaxLink/commit/fad0ec97f7b6d454df6cfc29a4f50b3e5765d25e))
+* order workstation resets and restore the chart HUD position ([c399bb5](https://github.com/WDGPH/VaxLink/commit/c399bb559cdb535db5d3b05be72370161d333563))
+* preserve consistent resolution evidence during review ([ab9169c](https://github.com/WDGPH/VaxLink/commit/ab9169c6436eeb4b431b369441827c20f6e33725))
+* preserve expiry and recheck saved batches before reservation ([4fb643b](https://github.com/WDGPH/VaxLink/commit/4fb643be4e7a889a6be6a1d71cb7b3d7f0fc89ee))
+* prevent cleared manual entries from returning across popups ([00c8322](https://github.com/WDGPH/VaxLink/commit/00c83225ebefc1fa8337292db5236b0021db2bb3))
+* recheck saved batches and retain the clinical lot requirement ([6a9b047](https://github.com/WDGPH/VaxLink/commit/6a9b047f764c4357c957426fe644cc4be2500aea))
+* record chart lookup outcomes with shared activity evidence ([e3f5cc8](https://github.com/WDGPH/VaxLink/commit/e3f5cc8e5732ddc9137a1c335a6b8fa0c2d612ff))
+* reject incomplete new vaccine identities before chart use ([3dc7651](https://github.com/WDGPH/VaxLink/commit/3dc76515aacbb174da8cdebdf26aacd1d04db17d))
+* require formulation evidence for hepatitis agents ([d27b4ac](https://github.com/WDGPH/VaxLink/commit/d27b4ac53cd281d81031a6f2f9c5af0b70563402))
+* require unique panorama agent selection and readback ([30222a0](https://github.com/WDGPH/VaxLink/commit/30222a01810d0fef034e48ec98b050ebffc9ff8f))
+* retain missing barcode lots and chart review evidence ([943e29f](https://github.com/WDGPH/VaxLink/commit/943e29f595b7142af940578d5f08d0455b2290da))
+* retain unsafe resolution evidence during dose recovery ([0772705](https://github.com/WDGPH/VaxLink/commit/0772705b19a77690885dea50f1567c85d52d3b9a))
+* use the current NVC expiry for matched lots and stickers ([8756839](https://github.com/WDGPH/VaxLink/commit/8756839f4a62da13624dbef1b41de5065e9f31ab))
+* use verified scan provenance for Agent support drafts ([1dc5772](https://github.com/WDGPH/VaxLink/commit/1dc5772299b757508d97908a1e59d40fae694f47))
+* validate optional catalogue source fields ([4a2c1d7](https://github.com/WDGPH/VaxLink/commit/4a2c1d71744951242333dee4b65781d45dc25c6d))
+* validate resolution diagnostics and load tray guards consistently ([580eb1d](https://github.com/WDGPH/VaxLink/commit/580eb1d3f21cbf3762d288ec5adafa493f7ea62d))
+* verify the exact Panorama Agent before chart entry ([38c0117](https://github.com/WDGPH/VaxLink/commit/38c011759f36b9c370164fcbb992d3b369bc1055))
+
+
+### Changed
+
+* derive activity counts from shared workflow events ([edbb682](https://github.com/WDGPH/VaxLink/commit/edbb68263fc395d606d3a3cc0bb49cf011cbc1dd))
+* index NVC product and lot candidates ([df0af38](https://github.com/WDGPH/VaxLink/commit/df0af385bb0cfc70d1336be3c7b34cb5c34981e1))
+* remove superseded single-record catalogue lookup ([0951131](https://github.com/WDGPH/VaxLink/commit/0951131de1281ab89113ef684427f68592c4b5c5))
+* remove the superseded single-record catalogue lookup ([eeb12b6](https://github.com/WDGPH/VaxLink/commit/eeb12b625adbe500d429a1b555cec8a187449807))
+
 ## [2.0.0-rc5](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc4...v2.0.0-rc5) (2026-11-30)
 
 
