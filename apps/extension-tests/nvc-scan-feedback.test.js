@@ -3,6 +3,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { buildLegacyQueueRecord } from '../extension/queue-record.js';
 import {
+  addTestGtin,
   createBackgroundHarness,
   createContentHarness,
   deliverScannerScanToChart,
@@ -54,7 +55,22 @@ test('live SSI reports recognition, attention and expiry without a chart or a ca
   addLot('BADDATE', {
     property: [{ code: 'expiryDate', valueDateTime: '2099-02-30' }]
   });
+  const products = bundle.entry[0].resource.compose.include[0].concept;
+  // Synthetic package codes exercise both Beyfortus presentations independently.
+  // NVC 1.140 has the Canadian DINs and concepts, but no published GTINs for them.
+  for (const [code, din, gtin, presentation] of [
+    ['58301000087109', '02537206', '00012345600012', '50 mg/0.5 mL'],
+    ['58291000087105', '02537214', '00012345600029', '100 mg/1 mL']
+  ]) {
+    const product = { code, display: 'Beyfortus ' + presentation };
+    products.push(product);
+    addTestGtin(bundle, product, gtin, din);
+  }
   const cases = [
+    ['010001234560001210ABSENT50', 'works'],
+    ['010001234560002910ABSENT100', 'works'],
+    ['010001234560001210TESTLOT', 'attention'],
+    ['01000123456000291701010110ABSENT100', 'expired'],
     ['10TESTLOT', 'works'],
     ['10MISSING', 'attention'],
     ['10NOIDENTITY', 'attention'],

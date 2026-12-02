@@ -3,6 +3,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { LONG_RANGE_PROFILE_ID } from '../extension/scanner/scanner-daemon-shared.js';
 import {
+  addTestGtin,
   createBackgroundHarness,
   createContentHarness,
   deliverScannerScanToChart,
@@ -31,8 +32,11 @@ const row = (ms = 0) => ({
   decision: 'accepted'
 });
 
-function fixture({ catalogueVersion, ...options } = {}) {
-  const catalogue = makeTestNvcBundle();
+function fixture({
+  catalogueVersion,
+  catalogue = makeTestNvcBundle(),
+  ...options
+} = {}) {
   if (catalogueVersion) catalogue.entry[1].resource.version = catalogueVersion;
   const worker = createBackgroundHarness(catalogue, options);
   const manage = (action, payload = {}, sender = popup) =>
@@ -972,7 +976,14 @@ test('Debug storage can fail without delaying capture, and disabling preserves L
 });
 
 test('barcode problems and a funding prompt stay in Debug while Local Activity stays identifier-free', async () => {
-  const worker = fixture({ storage: { [preference]: false } });
+  const catalogue = makeTestNvcBundle();
+  addTestGtin(
+    catalogue,
+    catalogue.entry[0].resource.compose.include[0].concept[0],
+    '00123456789012',
+    '00000001'
+  );
+  const worker = fixture({ catalogue, storage: { [preference]: false } });
   const requests = [];
   const integration = createContentHarness({
     location: new URL(chartUrl),
@@ -1065,7 +1076,8 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
     ['barcode', 'nvc_lookup', 'detail_readback', 'funding_prompt', 'scan']
   );
   assert.equal(new Set(Array.from(funding, (row) => row.operation)).size, 1);
-  assert.equal(funding[1].result, 'not_found');
+  assert.equal(funding[1].result, 'product_only');
+  assert.equal(funding[1].nvc_lot_status, 'missing');
   assert.equal(funding[2].visible, 'missing');
   assert.deepEqual(structuredClone(funding[0].identifiers), {
     gtin: '00123456789012',

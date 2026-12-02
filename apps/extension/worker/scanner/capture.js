@@ -97,26 +97,20 @@ async function assessLiveScannerCapture(rawText) {
   try {
     if (parser.isRetailBarcode(rawText)) return 'attention';
     const parsed = parser.parseGS1Barcode(rawText);
-    const expiry = { barcode_expiry: parsed.expiry };
-    if (isExpiredVaccine(expiry)) return 'expired';
+    parsed.barcode_expiry = parsed.expiry || '';
+    if (isExpiredVaccine(parsed)) return 'expired';
     if (!String(parsed.lot || '').trim()) return 'attention';
 
     const info = await lookupVaccineInfo(parsed.lot, {
       gtin: parsed.gtin,
       waitForDownload: false
     });
-    expiry.nvc_lot_expiry =
-      !info?.nvc_lot_status || info.nvc_lot_status === 'matched'
-        ? info?.lot_expiry
-        : null;
-    if (isExpiredVaccine(expiry)) return 'expired';
-    if (expiry.nvc_lot_expiry && !parseDateToLocal(expiry.nvc_lot_expiry))
+    globalThis.VaxLinkScanData.applyScannerLookup(parsed, info);
+    if (isExpiredVaccine(parsed)) return 'expired';
+    if (parsed.nvc_lot_expiry && !parseDateToLocal(parsed.nvc_lot_expiry))
       return 'attention';
-    const issue = globalThis.VaxLinkScanData.productUseIssue({
-      ...info,
-      lot: parsed.lot
-    });
-    return !issue && !info?.error && hasNVCVaccineIdentity(info)
+    return parsed.nvc_product_status === 'resolved' &&
+      !globalThis.VaxLinkScanData.productUseIssue(parsed)
       ? 'works'
       : 'attention';
   } catch {

@@ -8,7 +8,9 @@ import {
   createContentHarness
 } from './helpers/clinic-sim.js';
 
-const catalogueFile = new URL('../extension/nvc_bundle.json', import.meta.url);
+const catalogueFile =
+  process.env.VAXLINK_TEST_NVC_BUNDLE ||
+  new URL('../extension/nvc_bundle.json', import.meta.url);
 
 function catalogueLots(bundle) {
   const lots = new Map();
@@ -35,12 +37,10 @@ function catalogueLots(bundle) {
         )
         .map((e) => e.valueCodeableConcept?.coding?.[0])
         .filter(Boolean);
-      // A later catalogue entry supersedes an earlier entry for the same Lot.
-      lots.set(lotNumber.toLowerCase(), {
-        lotNumber,
-        expiryIso,
-        tradenameRefs
-      });
+      const key = lotNumber.toLowerCase();
+      const records = lots.get(key) || [];
+      records.push({ lotNumber, expiryIso, tradenameRefs });
+      lots.set(key, records);
     }
   }
   return lots;
@@ -84,7 +84,8 @@ test(
     );
 
     const failures = [];
-    for (const { lotNumber, expiryIso, tradenameRefs } of lots.values()) {
+    for (const records of lots.values()) {
+      const [{ lotNumber, expiryIso, tradenameRefs }] = records;
       const barcode = {
         gtin: '09999000000077',
         expiryIso,
@@ -112,11 +113,41 @@ test(
           info && !info.error,
           info?.error || 'NVC lookup returned no response'
         );
+        if (records.length > 1) {
+          assert.ok(
+            new Set(
+              records.map((record) =>
+                JSON.stringify([record.expiryIso, record.tradenameRefs])
+              )
+            ).size > 1,
+            'Repeated lot rows must have distinct evidence'
+          );
+          assert.equal(info.nvc_lot_status, 'ambiguous');
+          assert.equal(info.lot_expiry, undefined);
+          continue;
+        }
+        assert.equal(info.nvc_lot_status, 'matched');
         assert.equal(info.lot_number.toLowerCase(), lotNumber.toLowerCase());
         if (expiryIso) assert.equal(info.lot_expiry, expiryIso);
+        if (info.nvc_product_status === 'ambiguous') {
+          const referenced = new Set(tradenameRefs.map(({ code }) => code));
+          assert.ok(
+            referenced.size > 1,
+            'The source must identify several possible presentations'
+          );
+          assert.ok(
+            info.nvc_candidate_codes.every((code) => referenced.has(code))
+          );
+          assert.ok(info.nvc_candidate_codes.length > 1);
+          continue;
+        }
+        assert.equal(info.nvc_product_status, 'resolved');
         assert.ok(info.tradename?.trim(), 'NVC lookup returned no tradename');
 
-        const agents = context.getMappedPanoramaAgents(info);
+        const agents = context.getMappedPanoramaAgents({
+          ...info,
+          lot: parsed.lot
+        });
         const label = tradenameRefs.map(({ display }) => display).join(' ');
         const family = coreFamilies.find(([product]) => product.test(label));
         if (family) {
@@ -128,7 +159,7 @@ test(
 
         const expected = adultRecombivaxLots.has(lotNumber)
           ? 'HB'
-          : hbFormulations[tradenameRefs[0]?.code];
+          : hbFormulations[info.nvc_concept_code];
         const standaloneHb =
           expected || /engerix|recombivax|heplisav/i.test(label);
         if (standaloneHb) {

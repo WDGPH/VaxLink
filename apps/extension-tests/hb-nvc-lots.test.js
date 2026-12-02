@@ -57,7 +57,7 @@ for (const [name, input, expectedName, expectedOverride, expectedAgent] of [
     'HB'
   ],
   ['lowercase Y016312', { lot: 'y016312' }, adult.display, 'lot', 'HB'],
-  ['punctuated Y020519', { lot: 'Y-020-519' }, adult.display, 'lot', 'HB'],
+  ['punctuated Y020519', { lot: 'Y-020-519' }, null],
   [
     'GTIN on a different lot with a similar number',
     { lot: 'Y020519A', gtin: '00067055046339' },
@@ -75,9 +75,7 @@ for (const [name, input, expectedName, expectedOverride, expectedAgent] of [
   [
     'a similar lot number and shortened GTIN',
     { lot: 'Y020519A', gtin: '0067055046339' },
-    pediatric.display,
-    undefined,
-    'HB-pediatric'
+    null
   ]
 ]) {
   test(`NVC lookup selects the right formulation for ${name}`, async () => {
@@ -88,8 +86,17 @@ for (const [name, input, expectedName, expectedOverride, expectedAgent] of [
     });
     assert.equal(info.tradename, expectedName);
     assert.equal(info.nvc_override, expectedOverride);
-    assert.deepEqual(Array.from(context.getMappedPanoramaAgents(info)), [
-      expectedAgent
-    ]);
+    assert.equal(
+      info.nvc_product_status,
+      expectedAgent ? 'resolved' : 'ambiguous'
+    );
+    if (expectedAgent) {
+      assert.deepEqual(
+        Array.from(
+          context.getMappedPanoramaAgents({ ...info, lot: input.lot })
+        ),
+        [expectedAgent]
+      );
+    }
   });
 }

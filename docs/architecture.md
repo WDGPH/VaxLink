@@ -347,6 +347,23 @@ before it replaces the working catalogue. Downloads use only the official HTTPS
 endpoint and reject redirects. SHA-256 identifies local content; it does not
 prove who published it.
 
+The worker indexes the optional GTIN CodeSystem by the exact 14-digit identifier.
+It joins each GTIN’s DIN to the associated tradename concepts and checks the scanned
+lot against the catalogue’s batch records. An older catalogue can still resolve
+a product through its lot. A compatible batch can narrow a shared DIN to one
+presentation. Only a compatible batch supplies a catalogue expiry. The barcode
+expiry stays on the scan and either date can block use.
+
+Saved scans carry separate `nvc_product_status` and `nvc_lot_status` fields,
+with the resolution source, catalogue version and applicable concept and DIN.
+A resolved product can enter the existing Panorama workflow with an unlisted
+batch. Panorama still has to offer the intended Agent and the scanned Lot under
+the selected funding category. Conflicting evidence, unresolved presentations
+and unresolved duplicate lots require review before chart use. Tray and recent
+lot records retain this evidence. Inventory CSV keeps its existing columns.
+Debug lookup events can include the source, product and lot outcomes and bounded
+candidate identifiers alongside the existing chart verification events.
+
 Without a usable catalogue, a lookup waits up to five seconds for the existing
 initialization attempt. Downloads stop after fifteen seconds. Lookup errors use
 `errorCategory`: `initializing`, `unavailable`, `invalid`, `not_found`, or `incomplete`. A matched

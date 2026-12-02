@@ -12,7 +12,11 @@ export const lotField =
 export const siteField =
   fields +
   'addimmsdetails_vaccDetailssection1createImms_siteSelOne:iTermSelectOneMenu';
-export const agents = ['Sample Alpha', 'Sample Bravo', 'Sample Charlie'];
+export const agents = [
+  '[MMR] Sample Alpha',
+  '[Var] Sample Bravo',
+  '[HPV-9] Sample Charlie'
+];
 export const lots = ['SIMAA', 'SIMBB', 'SIMCC'];
 
 export function lotText(lot) {
