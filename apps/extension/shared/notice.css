@@ -1,0 +1,36 @@
+.dismissible-notice:has(> .notice-close:not([hidden])) {
+  position: relative;
+  min-height: 30px;
+  padding-inline-end: 32px;
+}
+
+.dismissible-notice > .notice-close {
+  position: absolute;
+  inset: 2px 2px auto auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.dismissible-notice[hidden],
+.dismissible-notice > .notice-close[hidden] {
+  display: none;
+}
+
+.dismissible-notice > .notice-close:hover {
+  background: rgb(0 0 0 / 8%);
+}
+
+.dismissible-notice > .notice-close:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}

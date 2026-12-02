@@ -13,7 +13,8 @@ import '../extension/shared/vaccine-label.js';
 
 import {
   createBackgroundHarness,
-  makeTestNvcBundle
+  makeTestNvcBundle,
+  popupSender
 } from './helpers/clinic-sim.js';
 
 const ANALYTICS_KEY = 'vaxlink_analytics_v1';
@@ -56,6 +57,30 @@ test('a malformed ts falls back to today instead of throwing', async () => {
     true,
     'invalid ts must not crash the analytics writer'
   );
+  assert.ok(
+    Number.isFinite(
+      Date.parse(harness.storageData.get(ANALYTICS_KEY).lastEventAt)
+    )
+  );
+});
+
+test('a late observation counts on its own clinic day and preserves the latest activity time', async () => {
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    storage: { [ANALYTICS_KEY]: { lastEventAt: 'not-a-date' } }
+  });
+  const latest = '2026-06-12T04:00:01.000Z';
+  for (const ts of [latest, '2026-06-12T03:59:59.000Z']) {
+    const result = await harness.sendMessage({
+      action: 'logAnalyticsEvent',
+      eventType: 'scan_captured',
+      payload: { ts }
+    });
+    assert.equal(result.success, true);
+  }
+  const { data } = await harness.sendMessage({ action: 'getAnalyticsExport' });
+  assert.equal(data.days['2026-06-11'].workflows.single.liveScans, 1);
+  assert.equal(data.days['2026-06-12'].workflows.single.liveScans, 1);
+  assert.equal(data.lastEventAt, latest);
 });
 
 test('simultaneous first use and export share the saved Activity identity', async () => {
@@ -98,7 +123,10 @@ test('an Activity reset and export wait for an earlier delayed count', async () 
     delayStorageSet(values, resume) {
       if (!values[ANALYTICS_KEY] || resumeCount) return false;
       resumeCount = resume;
-      counting.resolve(values[ANALYTICS_KEY].deviceId);
+      counting.resolve({
+        deviceId: values[ANALYTICS_KEY].deviceId,
+        startedAt: Date.now() - 1
+      });
       return true;
     }
   });
@@ -107,19 +135,27 @@ test('an Activity reset and export wait for an earlier delayed count', async () 
     eventType: 'inventory_export',
     payload: { rows: 2 }
   });
-  const oldDeviceId = await counting.promise;
+  const { deviceId: oldDeviceId, startedAt } = await counting.promise;
   const beforeReset = harness.sendMessage({ action: 'getAnalyticsExport' });
-  const reset = harness.sendMessage({ action: 'resetAnalyticsStore' });
-  const afterReset = harness.sendMessage({ action: 'getAnalyticsExport' });
+  const reset = harness.sendMessage(
+    { action: 'clearLocalActivity', confirmed: true },
+    popupSender
+  );
   resumeCount();
 
   assert.equal((await count).success, true);
   const before = (await beforeReset).data;
   assert.equal(before.deviceId, oldDeviceId);
   assert.equal(before.rollup.exports.inventoryRows, 2);
-  const resetSummary = (await reset).summary;
+  assert.equal((await reset).success, true);
+  const { summary: resetSummary } = await harness.sendMessage({
+    action: 'getAnalyticsSummary'
+  });
+  assert.notEqual(resetSummary.deviceId, oldDeviceId);
   assert.equal(resetSummary.lastExportAt, null);
-  const after = (await afterReset).data;
+  const { data: after } = await harness.sendMessage({
+    action: 'getAnalyticsExport'
+  });
   assert.equal(after.deviceId, resetSummary.deviceId);
   assert.equal(after.daysTracked, 0);
   assert.equal(after.rollup.exports.inventoryCount, 0);
@@ -128,6 +164,23 @@ test('an Activity reset and export wait for an earlier delayed count', async () 
     harness.storageData.get(ANALYTICS_KEY).lastExportAt,
     after.exportedAt
   );
+
+  for (const payload of [
+    { startedAt },
+    { ts: new Date(startedAt).toISOString() },
+    {}
+  ]) {
+    await harness.sendMessage({
+      action: 'logAnalyticsEvent',
+      eventType: 'lookup_success',
+      payload
+    });
+  }
+  const { summary: fresh } = await harness.sendMessage({
+    action: 'getAnalyticsSummary'
+  });
+  assert.equal(fresh.rollup.lookup.success, 1);
+  assert.equal(Object.hasOwn(fresh, 'resetAt'), false);
 });
 
 test('Activity accepts older product names and skips barcode identifiers used as display names', () => {

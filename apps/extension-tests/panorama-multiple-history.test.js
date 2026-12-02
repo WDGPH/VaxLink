@@ -59,7 +59,7 @@ for (const [name, { beforeDetail, silentAnchor, backAfterAnchor = false }] of [
       navigationType = 'push',
       hashChange = true
     ) => {
-      for (const listener of navigationListeners)
+      for (const listener of navigationListeners.get('navigate'))
         listener({
           isTrusted: true,
           hashChange,
@@ -67,6 +67,9 @@ for (const [name, { beforeDetail, silentAnchor, backAfterAnchor = false }] of [
           destination: { sameDocument: true, url: destinationUrl }
         });
       context.location.href = destinationUrl;
+      for (const listener of navigationListeners.get('currententrychange') ??
+        [])
+        listener();
     };
     const anchorUrl = new URL('#topPageAnchor', url).href;
     const anchorEvents = () => {

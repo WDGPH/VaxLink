@@ -17,20 +17,39 @@ import {
   isWebSerialSupported,
   requestSerialScannerPort
 } from './scanner/serial-provider.js';
+import { getLocalStorage } from './popup/browser.js';
 
 const chooseButton = document.getElementById('chooseScannerBtn');
 const testButton = document.getElementById('testScannerBtn');
 const closeButton = document.getElementById('closePairingBtn');
 const status = document.getElementById('pairingStatus');
+const dismissPairingNotice = document.getElementById('dismissPairingNoticeBtn');
 const profileSelect = document.getElementById('scannerProfile');
 const feedbackPanel = document.getElementById('testFeedbackPanel');
 const feedbackStatus = document.getElementById('feedbackStatus');
-const feedbackButtons = feedbackPanel.querySelectorAll('button');
+const dismissFeedbackNotice = document.getElementById(
+  'dismissFeedbackNoticeBtn'
+);
+const feedbackButtons = feedbackPanel.querySelectorAll('button[data-feedback]');
 let testing = false;
 let finishing = false;
+let watchingConnection = false;
 let statusVersion = 0;
+let setupVersion = 0;
+let chooserOpen = false;
 
 profileSelect.addEventListener('change', showProfileInstructions);
+dismissPairingNotice.addEventListener('click', () => {
+  status.hidden = dismissPairingNotice.hidden = true;
+  (!chooseButton.hidden && !chooseButton.disabled
+    ? chooseButton
+    : closeButton
+  ).focus();
+});
+dismissFeedbackNotice.addEventListener('click', () => {
+  feedbackStatus.hidden = dismissFeedbackNotice.hidden = true;
+  feedbackButtons[0]?.focus();
+});
 
 function showProfileInstructions() {
   const live = profileSelect.value === LIVE_SSI_PROFILE_ID;
@@ -78,47 +97,74 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     reply({ pairing: true });
     return;
   }
-  if (
-    testing &&
-    !finishing &&
-    message?.action === SCANNER_DAEMON_ACTIONS.STATUS_CHANGED
-  ) {
-    void readTestStatus();
+  if (message?.action === SCANNER_DAEMON_ACTIONS.STATUS_CHANGED) {
+    if (message.configurationCleared && sender.id === chrome.runtime.id) {
+      setupVersion++;
+      statusVersion++;
+      testing = finishing = watchingConnection = false;
+      chooseButton.hidden = closeButton.disabled = false;
+      testButton.hidden = feedbackPanel.hidden = true;
+      closeButton.textContent = 'Close';
+      document.getElementById('profileControls').hidden = false;
+      document.getElementById('setupHint').hidden = true;
+      enablePairingControls();
+      showStatus(
+        'Scanner settings cleared. Choose Connect scanner to set up a scanner.',
+        false,
+        status,
+        true
+      );
+    } else if (testing && !finishing) void readTestStatus();
+    else if (watchingConnection) void readPairingStatus();
   }
 });
 
 if (!isWebSerialSupported()) {
   chooseButton.disabled = true;
-  showStatus('Web Serial is not available in this browser.', true);
+  showStatus(
+    'Web Serial is not available in this browser.',
+    true,
+    status,
+    false
+  );
 } else {
   profileSelect.disabled = true;
-  chrome.storage.local.get(SCANNER_PROFILE_STORAGE_KEY, (stored) => {
-    const savedProfileId = stored?.[SCANNER_PROFILE_STORAGE_KEY];
-    testButton.hidden = !savedProfileId;
-    if (
-      savedProfileId === LIVE_SSI_PROFILE_ID ||
-      savedProfileId === LONG_RANGE_PROFILE_ID
-    ) {
-      profileSelect.value = savedProfileId;
-      showProfileInstructions();
-    }
-    chooseButton.disabled = profileSelect.disabled = false;
-  });
+  void getLocalStorage(SCANNER_PROFILE_STORAGE_KEY)
+    .then((stored) => {
+      if (setupVersion) return;
+      const savedProfileId = stored?.[SCANNER_PROFILE_STORAGE_KEY];
+      testButton.hidden = !savedProfileId;
+      if (
+        savedProfileId === LIVE_SSI_PROFILE_ID ||
+        savedProfileId === LONG_RANGE_PROFILE_ID
+      ) {
+        profileSelect.value = savedProfileId;
+        showProfileInstructions();
+      }
+      chooseButton.disabled = profileSelect.disabled = false;
+    })
+    .catch(({ message }) => {
+      if (!setupVersion) showStatus(message, true);
+    });
 }
 
 testButton.addEventListener('click', async () => {
+  const version = setupVersion;
+  watchingConnection = false;
   chooseButton.disabled = testButton.disabled = closeButton.disabled = true;
   profileSelect.disabled = true;
   testing = true;
   try {
     showStatus('Starting scanner test…');
     await sendCommand(SCANNER_DAEMON_ACTIONS.START_TEST);
+    if (version !== setupVersion) return;
     chooseButton.hidden = testButton.hidden = true;
     document.getElementById('profileControls').hidden = true;
     document.getElementById('setupHint').hidden = false;
     closeButton.textContent = 'Finish test';
     await readTestStatus();
   } catch (error) {
+    if (version !== setupVersion) return;
     testing = false;
     chooseButton.disabled = testButton.disabled = false;
     profileSelect.disabled = false;
@@ -155,7 +201,10 @@ async function readTestStatus() {
     showStatus(
       snapshot.sampleReceived
         ? 'Sample scan received.'
-        : 'Scan a sample barcode. Test scans stay out of charts and trays. Finish the test before uploading stored scans.'
+        : 'Scan a sample barcode. Test scans stay out of charts and trays. Finish the test before uploading stored scans.',
+      false,
+      status,
+      Boolean(snapshot.sampleReceived)
     );
     feedbackPanel.hidden = snapshot.profileId !== LIVE_SSI_PROFILE_ID;
   } catch (error) {
@@ -175,7 +224,12 @@ for (const button of feedbackButtons) {
       await sendCommand(SCANNER_DAEMON_ACTIONS.TEST_FEEDBACK, {
         result: button.dataset.feedback
       });
-      showStatus('Scanner accepted the sound command.', false, feedbackStatus);
+      showStatus(
+        'Scanner accepted the sound command.',
+        false,
+        feedbackStatus,
+        true
+      );
     } catch (error) {
       showStatus(error.message, true, feedbackStatus);
     } finally {
@@ -185,6 +239,8 @@ for (const button of feedbackButtons) {
 }
 
 chooseButton.addEventListener('click', async () => {
+  const version = setupVersion;
+  watchingConnection = false;
   chooseButton.disabled = testButton.disabled = true;
   profileSelect.disabled = true;
   try {
@@ -194,7 +250,26 @@ chooseButton.addEventListener('click', async () => {
       : null;
     // The browser needs a click in this window. Opening it from Pair does not
     // transfer the toolbar popup's permission to show a device chooser.
-    const port = await requestSerialScannerPort(selectedProfile);
+    let port;
+    chooserOpen = true;
+    try {
+      port = await requestSerialScannerPort(selectedProfile);
+      if (version !== setupVersion) {
+        // A native chooser can grant access after the reset already forgot ports.
+        await port
+          .forget?.()
+          .catch(() =>
+            showStatus(
+              'Could not remove scanner access. Check Chrome?s Serial ports settings.',
+              true
+            )
+          );
+        return;
+      }
+    } finally {
+      chooserOpen = false;
+      if (version !== setupVersion) enablePairingControls();
+    }
     const info = normalizeScannerPortInfo(port.getInfo());
     const profile =
       selectedProfile ||
@@ -210,6 +285,7 @@ chooseButton.addEventListener('click', async () => {
       info,
       portMatchesProfile
     );
+    if (version !== setupVersion) return;
     if (!selection.port) {
       throw new Error(
         selection.reason === 'ambiguous'
@@ -222,20 +298,70 @@ chooseButton.addEventListener('click', async () => {
       profileId: profile.id,
       preferredPortInfo: info
     });
-    // The background reader now owns connection attempts. Its live status in
-    // Settings confirms connection; this acknowledgement only accepts the request.
-    window.close();
+    // The background reader owns connection attempts. Keep setup open until
+    // it confirms the connection, so staff can see what to do if open fails.
+    if (version !== setupVersion) return;
+    watchingConnection = true;
+    await readPairingStatus();
   } catch (error) {
+    if (version !== setupVersion) return;
     showStatus(
       error.name === 'NotFoundError'
         ? 'No scanner selected. Choose Connect scanner to try again.'
         : error.message || 'Scanner pairing failed.',
-      error.name !== 'NotFoundError'
+      error.name !== 'NotFoundError',
+      status,
+      true
     );
-    chooseButton.disabled = testButton.disabled = false;
-    profileSelect.disabled = false;
+    enablePairingControls();
   }
 });
+
+async function readPairingStatus() {
+  const version = ++statusVersion;
+  try {
+    const { source, status: snapshot } = await sendCommand(
+      SCANNER_DAEMON_ACTIONS.GET_STATUS
+    );
+    if (!watchingConnection || version !== statusVersion) return;
+    if (source !== 'live') {
+      showStatus(
+        'Scanner status unavailable. Check the connection in Settings.',
+        true
+      );
+      enablePairingControls();
+      return;
+    }
+    if (
+      snapshot.state === SCANNER_STATUS_STATES.CONNECTED &&
+      !snapshot.testing
+    ) {
+      watchingConnection = false;
+      window.close();
+    } else if (snapshot.lastError) {
+      showStatus(snapshot.lastError, true);
+      enablePairingControls();
+    } else if (
+      snapshot.state === SCANNER_STATUS_STATES.DISABLED ||
+      snapshot.state === SCANNER_STATUS_STATES.NEVER_CONFIGURED
+    ) {
+      showStatus(
+        'Scanner is disconnected. Choose Connect scanner to try again.'
+      );
+      enablePairingControls();
+    }
+  } catch (error) {
+    if (!watchingConnection || version !== statusVersion) return;
+    showStatus(error.message, true);
+    enablePairingControls();
+  }
+}
+
+function enablePairingControls() {
+  chooseButton.disabled = profileSelect.disabled =
+    chooserOpen || !isWebSerialSupported();
+  testButton.disabled = false;
+}
 
 function sendCommand(action, payload) {
   return new Promise((resolve, reject) => {
@@ -249,8 +375,17 @@ function sendCommand(action, payload) {
   });
 }
 
-function showStatus(message, error = false, element = status) {
+function showStatus(
+  message,
+  error = false,
+  element = status,
+  dismissible = error
+) {
+  if (dismissible && element.hidden && element.textContent === message) return;
   element.textContent = message;
   element.dataset.error = String(error);
   element.hidden = false;
+  const dismissButton =
+    element === status ? dismissPairingNotice : dismissFeedbackNotice;
+  dismissButton.hidden = !dismissible;
 }

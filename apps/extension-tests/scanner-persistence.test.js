@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createBackgroundHarness,
-  makeTestNvcBundle
+  makeTestNvcBundle,
+  popupSender
 } from './helpers/clinic-sim.js';
 
 const pending = 'vaxlink_pending_scan_inbox_v1';
@@ -13,6 +14,25 @@ const scan = (rawText) => ({
 });
 const captured = (harness, rawText) =>
   harness.captureScannerScan(scan(rawText));
+const warningKey = 'vaxlink_scanner_capture_error_v1';
+const warningChart = {
+  id: 18,
+  active: true,
+  url: 'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/test'
+};
+const warningSender = {
+  id: 'vaxlink-test',
+  frameId: 0,
+  url: warningChart.url,
+  tab: warningChart
+};
+const getWarning = (worker) =>
+  worker.sendMessage({ action: 'getScannerCaptureWarning' }, warningSender);
+const dismissWarning = (worker, warningId, sender = warningSender) =>
+  worker.sendMessage(
+    { action: 'acknowledgeScannerCaptureError', warningId },
+    sender
+  );
 
 test('concurrent pending writes are serialized, including delayed saves', async () => {
   let release;
@@ -40,6 +60,169 @@ test('concurrent pending writes are serialized, including delayed saves', async 
     Array.from(harness.storageData.get(pending), (row) => row.rawText),
     ['first', 'second']
   );
+});
+
+test('reset clears an in-flight physical scan and keeps the next scan', async () => {
+  let releaseFirstSave;
+  let startFirstSave;
+  const firstSave = new Promise((resolve) => (startFirstSave = resolve));
+  let resetStarted = false;
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    idleState: 'locked',
+    tabs: [
+      {
+        id: 1,
+        windowId: 1,
+        active: false,
+        url: 'https://panorama.prod.ehealthontario.ca/phsdsm/ImmsWeb/pages/recordImms/recordImms.xhtml'
+      }
+    ],
+    tabResponse: { supported: true, contextToken: 'new-chart' },
+    delayStorageSet(values, resume) {
+      if (!(pending in values) || releaseFirstSave) return false;
+      releaseFirstSave = resume;
+      startFirstSave();
+      return true;
+    },
+    onDeleteDatabase() {
+      resetStarted = true;
+    }
+  });
+  const first = captured(harness, 'before reset');
+  await firstSave;
+  const reset = harness.sendMessage(
+    { action: 'clearLocalActivity', confirmed: true },
+    popupSender
+  );
+  const receivedAt = '2026-07-28T12:05:00.000Z';
+  const second = harness.captureScannerScan({
+    ...scan('during reset'),
+    capturedAt: receivedAt
+  });
+  harness.setIdleState('active');
+  harness.activateTab(1);
+  await Promise.resolve();
+  assert.equal(resetStarted, false);
+  releaseFirstSave();
+
+  assert.equal((await first).success, true);
+  assert.equal((await reset).success, true);
+  assert.equal((await second).success, true);
+  assert.deepEqual(
+    harness.tabMessages.filter(({ message }) =>
+      ['vaxlinkScanCaptured', 'vaxlinkGridScanCaptured'].includes(
+        message.action
+      )
+    ),
+    []
+  );
+  assert.deepEqual(
+    Array.from(harness.storageData.get(pending), (row) => [
+      row.rawText,
+      row.capturedAt,
+      row.reviewState,
+      row.intendedTabId
+    ]),
+    [['during reset', receivedAt, 'inactive_chart', undefined]]
+  );
+  assert.equal((await captured(harness, 'after reset')).success, true);
+  assert.ok(
+    harness.tabMessages.some(
+      ({ message }) => message.action === 'vaxlinkScanCaptured'
+    )
+  );
+});
+
+test('reset forgets scanner grants and clears any setup test owner', async () => {
+  const keys = [
+    'vaxlink_serial_scanner_profile_v1',
+    'vaxlink_serial_scanner_port_info_v1',
+    'vaxlink_scanner_daemon_enabled_v1',
+    'vaxlink_scanner_status_snapshot_v1'
+  ];
+  const owner = 'vaxlink_scanner_test_owner_v1';
+  const sessionStorage = new Map([[owner, 4]]);
+  const requests = [];
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    sessionStorage,
+    storage: {
+      [keys[0]]: 'zebra-ds8178-ssi-live',
+      [keys[1]]: { usbVendorId: 0x05e0 },
+      [keys[2]]: true,
+      [keys[3]]: { state: 'connected', captureCount: 7 }
+    },
+    runtimeSendMessage(message, callback) {
+      requests.push(message.action);
+      queueMicrotask(() => callback({ success: true }));
+    }
+  });
+  const reset = await harness.sendMessage(
+    { action: 'clearLocalActivity', confirmed: true },
+    popupSender
+  );
+  assert.equal(reset.success, true);
+  assert.ok(requests.includes('scannerDaemon.forgetAll'));
+  assert.ok(keys.every((key) => !harness.storageData.has(key)));
+  assert.equal(sessionStorage.has(owner), false);
+
+  await harness.sendMessage(
+    { action: 'scannerDaemon.endTest' },
+    {
+      id: 'vaxlink-test',
+      url: 'chrome-extension://vaxlink-test/scanner-pairing.html',
+      tab: { id: 4 }
+    }
+  );
+  assert.ok(!requests.includes('scannerDaemon.connectGranted'));
+  await harness.sendMessage({
+    target: 'scannerDaemonBackground',
+    action: 'scannerDaemon.statusUpdate',
+    status: { state: 'connected', captureCount: 8 }
+  });
+  assert.ok(keys.every((key) => !harness.storageData.has(key)));
+  const { status } = await harness.sendMessage({
+    action: 'scannerDaemon.getStatus'
+  });
+  assert.equal(status.state, 'never_configured');
+  assert.equal(status.captureCount, 0);
+});
+
+test('pairing cannot configure a scanner while a full clear is forgetting ports', async () => {
+  const forgetting = Promise.withResolvers();
+  const forgotten = Promise.withResolvers();
+  let discardedStatus;
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    runtimeSendMessage(message, reply) {
+      if (message.action === 'scannerDaemon.forgetAll') {
+        forgetting.resolve();
+        void forgotten.promise.then(() => reply({ success: true }));
+      } else {
+        if (message.configurationCleared) discardedStatus = message;
+        reply({ success: true });
+      }
+    }
+  });
+  const reset = harness.sendMessage(
+    { action: 'clearLocalActivity', confirmed: true },
+    popupSender
+  );
+  await forgetting.promise;
+  const selected = await harness.sendMessage(
+    {
+      action: 'scannerDaemon.select',
+      profileId: 'zebra-ds8178-usb-cdc',
+      preferredPortInfo: { usbVendorId: 1504, usbProductId: 1 }
+    },
+    {
+      id: 'vaxlink-test',
+      url: 'chrome-extension://vaxlink-test/scanner-pairing.html'
+    }
+  );
+  assert.equal(selected.success, false);
+  assert.match(selected.error, /being cleared/);
+  forgotten.resolve();
+  assert.equal((await reset).success, true);
+  assert.equal(discardedStatus.status.state, 'never_configured');
 });
 
 test('pending capacity and failed writes preserve existing records', async () => {
@@ -112,6 +295,7 @@ test('warning badge survives queue updates and failed acknowledgement', async ()
   let failAck = true;
   const harness = createBackgroundHarness(makeTestNvcBundle(), {
     idleState: 'locked',
+    tabs: [warningChart],
     storage: { vaxlink_workflow_mode_v1: 'single' },
     failStorageSet: (values) =>
       values.vaxlink_scanner_capture_error_v1 === false && failAck
@@ -125,30 +309,12 @@ test('warning badge survives queue updates and failed acknowledgement', async ()
     id: 'queue-1'
   });
   assert.equal(harness.getBadgeText(), '!');
-  const sender = {
-    id: 'vaxlink-test',
-    url: 'chrome-extension://vaxlink-test/popup.html'
-  };
-  assert.equal(
-    (
-      await harness.sendMessage(
-        { action: 'acknowledgeScannerCaptureError' },
-        sender
-      )
-    ).success,
-    false
-  );
+  const { warningId } = await getWarning(harness);
+  assert.ok(warningId);
+  assert.equal((await dismissWarning(harness, warningId)).success, false);
   assert.equal(harness.getBadgeText(), '!');
   failAck = false;
-  assert.equal(
-    (
-      await harness.sendMessage(
-        { action: 'acknowledgeScannerCaptureError' },
-        sender
-      )
-    ).success,
-    true
-  );
+  assert.equal((await dismissWarning(harness, warningId)).success, true);
   assert.equal(harness.getBadgeText(), '1');
 });
 
@@ -160,6 +326,7 @@ test('a new capture failure during acknowledgement keeps the warning', async () 
   });
   const harness = createBackgroundHarness(makeTestNvcBundle(), {
     idleState: 'locked',
+    tabs: [warningChart],
     storage: { vaxlink_workflow_mode_v1: 'single' },
     delayStorageSet(values, resume) {
       if (values.vaxlink_scanner_capture_error_v1 !== false || release)
@@ -170,24 +337,64 @@ test('a new capture failure during acknowledgement keeps the warning', async () 
     }
   });
   await captured(harness, 'x'.repeat(1024 * 1024));
-  const sender = {
-    id: 'vaxlink-test',
-    url: 'chrome-extension://vaxlink-test/popup.html'
-  };
-  const ack = harness.sendMessage(
-    { action: 'acknowledgeScannerCaptureError' },
-    sender
-  );
+  const { warningId } = await getWarning(harness);
+  const ack = dismissWarning(harness, warningId);
   await waiting;
   await captured(harness, 'x'.repeat(1024 * 1024));
   release();
   const result = await ack;
   assert.equal(result.captureError, true);
+  assert.notEqual(result.warningId, warningId);
   assert.equal(harness.getBadgeText(), '!');
   const status = await harness.sendMessage({
     action: 'scannerDaemon.getStatus'
   });
   assert.equal(status.captureError, true);
+});
+
+test('only the active chart can acknowledge a warning, and an old close cannot dismiss a newer warning', async () => {
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    tabs: [warningChart],
+    storage: { [warningKey]: true }
+  });
+  const { warningId } = await getWarning(harness);
+  assert.equal(warningId, 'legacy');
+  assert.equal(
+    (await dismissWarning(harness, warningId, popupSender)).success,
+    false
+  );
+  assert.equal(
+    (
+      await dismissWarning(harness, warningId, {
+        ...warningSender,
+        tab: { ...warningChart, id: 19 }
+      })
+    ).success,
+    false
+  );
+  assert.equal(
+    await harness.context
+      .recordCaptureWarning()
+      .then(() => harness.getBadgeText()),
+    '!'
+  );
+  const current = await getWarning(harness);
+  assert.notEqual(current.warningId, warningId);
+  assert.equal(
+    (await dismissWarning(harness, warningId)).warningId,
+    current.warningId
+  );
+  assert.equal(harness.getBadgeText(), '!');
+
+  const restarted = createBackgroundHarness(makeTestNvcBundle(), {
+    tabs: [warningChart],
+    storage: { [warningKey]: harness.storageData.get(warningKey) }
+  });
+  assert.equal((await getWarning(restarted)).warningId, current.warningId);
+  assert.equal(
+    (await dismissWarning(restarted, current.warningId)).warningId,
+    null
+  );
 });
 
 test('unreadable and lotless captures never enter the Immunization tray', async () => {

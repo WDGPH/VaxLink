@@ -361,7 +361,10 @@ function blockIneligibleChartUse(data) {
     generic_name: data.generic_name,
     name: data.name,
     expiry,
+    barcode_expiry: data.barcode_expiry,
     expiry_flag: 'expired',
+    _expiryExtensionNotice:
+      globalThis.VaxLinkScanData.expiryExtensionNotice(data),
     _chartUseBlocked: true,
     _scannerResultSound: data._scannerResultSound,
     reference_only: data.reference_only === true

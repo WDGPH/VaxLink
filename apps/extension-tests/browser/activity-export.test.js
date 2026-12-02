@@ -4,7 +4,8 @@ import test from 'node:test';
 import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
 import {
   openExtensionProfile,
-  simulateUnlockedWorkstation
+  simulateUnlockedWorkstation,
+  until
 } from './extension.js';
 
 test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
@@ -56,8 +57,7 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
               vaccines: { 'HISTORICAL-LOT': 2 },
               funding: { prompts: 2, choices: 1 }
             }
-          },
-          recentEvents: [{ note: 'OLD-EVENT' }]
+          }
         }
       });
       return dates;
@@ -148,9 +148,18 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
     true
   );
   await ui('analyticsToggleBtn').click();
+  await metric('Funding prompts 0 2');
+  await page.evaluate(async () => {
+    const { loadAnalyticsSummary } = await import('/popup/activity.js');
+    await loadAnalyticsSummary();
+  });
+  await metric('Funding prompts 0 2');
   const all = JSON.parse(
     await download('exportAllAnalyticsBtn', /^vaxlink-activity-.*\.json$/)
   );
+  await ui('activityExportStatus')
+    .filter({ hasText: 'Activity download started.' })
+    .waitFor();
   assert.deepEqual(Object.keys(all.days), [yesterday, today, tomorrow]);
   assert.equal(all.deviceId, 'sample-device');
   assert.equal(all.deviceLabel, 'Sample workstation');
@@ -175,10 +184,7 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
   assert.equal(all.rollup.expiry.expiringSoon, 5);
   assert.equal(all.rollup.expiry.noticesShown, 1);
   assert.equal(all.days[yesterday].expiry.noticesShown, undefined);
-  assert.doesNotMatch(
-    JSON.stringify(all),
-    /UNLISTEDLOT|00123456789012|OLD-EVENT/
-  );
+  assert.doesNotMatch(JSON.stringify(all), /UNLISTEDLOT|00123456789012/);
   await metric('Inventory exports 1 1');
   await metric('Expiry notices shown 1 1');
   const types = await page.waitForFunction(() => {
@@ -194,4 +200,210 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
     'application/json;charset=utf-8'
   ]);
   assert.equal(await page.evaluate(() => !!window.popupWroteAnalytics), false);
+});
+
+test('Settings resets local activity, scanner setup and preferences only after confirmation', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await worker.evaluate(async (catalogue) => {
+    await chrome.storage.local.set({
+      [MULTIPLE_INJECT_QUEUE_KEY]: [{ id: 'dose', lot: 'SAMPLE' }],
+      [INVENTORY_BATCH_KEY]: [{ id: 'inventory', lot: 'SAMPLE' }],
+      [PENDING_SCAN_INBOX_KEY]: [{ captureId: 'held', rawText: 'SAMPLE' }],
+      [SKIPPED_DOSE_HISTORY_KEY]: [{ id: 'skipped', lot: 'SAMPLE' }],
+      [SCANNER_PROFILE_STORAGE_KEY]: 'sample-profile',
+      [SCANNER_PORT_INFO_STORAGE_KEY]: {
+        usbVendorId: 1504,
+        usbProductId: 4608
+      },
+      [WORKFLOW_MODE_KEY]: 'inventory',
+      [VaxLinkWorkflow.HUD_POSITION_KEY]: { left: 150, top: 250 },
+      [VaxLinkWorkflow.HUD_HIDDEN_KEY]: true,
+      [VaxLinkWorkflow.AUDIO_FEEDBACK_KEY]: false,
+      [GRID_SCAN_AUTOFILL_KEY]: false,
+      vaxlink_administered_datetime_autofill_v1: false,
+      [VaxLinkRecentActivity.preferenceKey]: true,
+      nvc_bundle_override: catalogue
+    });
+    await chrome.storage.session.set({
+      [RECENT_CHART_LOTS_KEY]: [{ id: 'recent', lot: 'SAMPLE' }]
+    });
+    await recentActivity.recordWorker({
+      event: 'tray_storage',
+      operation: 1,
+      mode: 'multiple',
+      stage: 'none',
+      ms: 0,
+      rows: 1,
+      reservations: 0,
+      review: 0
+    });
+  }, makeTestNvcBundle('RESET-FIXTURE'));
+  const chart = await context.newPage();
+  const chartUrl =
+    'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/reset-fixture';
+  await chart.route(chartUrl, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<main>Sample chart</main>'
+    })
+  );
+  await chart.goto(chartUrl);
+  const cdp = await context.newCDPSession(chart);
+  async function isHudMinimized() {
+    const { root } = await cdp.send('DOM.getDocument', {
+      depth: -1,
+      pierce: true
+    });
+    function find(node) {
+      if (
+        node.attributes?.some(
+          (attribute) =>
+            attribute.startsWith('vl-hud-mini ') || attribute === 'vl-hud-mini'
+        )
+      )
+        return node.attributes.includes('vl-hud-mini visible');
+      for (const child of [
+        ...(node.children || []),
+        ...(node.shadowRoots || [])
+      ]) {
+        const minimized = find(child);
+        if (minimized !== undefined) return minimized;
+      }
+    }
+    return find(root);
+  }
+  await until('minimized HUD in the open chart', isHudMinimized);
+
+  await page.goto(new URL('popup.html', worker.url()).href);
+  await page.locator('#settingsToggleBtn').click();
+  const otherPopup = await context.newPage();
+  await otherPopup.goto(new URL('popup.html', worker.url()).href);
+  await otherPopup.waitForFunction(
+    () =>
+      document
+        .getElementById('inventoryModeBtn')
+        ?.getAttribute('aria-selected') === 'true' &&
+      !document.getElementById('gridScanAutofillToggle').checked
+  );
+  const clear = page.getByRole('button', {
+    name: 'Reset all data and settings'
+  });
+  const dialog = page.getByRole('dialog', {
+    name: 'Reset all data and settings?'
+  });
+  await clear.click();
+  assert.equal(
+    await dialog
+      .getByRole('button', { name: 'Cancel' })
+      .evaluate((el) => el === document.activeElement),
+    true
+  );
+  await page.keyboard.press('Escape');
+  assert.equal(
+    await worker.evaluate(async () => (await getHeldScannerScans()).length),
+    1
+  );
+  assert.equal(await isHudMinimized(), true);
+  await clear.click();
+  await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
+  await page
+    .locator('#clearActivityStatus')
+    .filter({ hasText: 'Data and settings reset.' })
+    .waitFor();
+  await until(
+    'default HUD restored in the existing chart',
+    async () => (await isHudMinimized()) === false
+  );
+  assert.equal(
+    await page.locator('#immunizationModeBtn').getAttribute('aria-selected'),
+    'true'
+  );
+  await otherPopup.waitForFunction(
+    () =>
+      document
+        .getElementById('immunizationModeBtn')
+        ?.getAttribute('aria-selected') === 'true' &&
+      document.getElementById('gridScanAutofillToggle').checked
+  );
+  const result = await worker.evaluate(async () => {
+    const local = await chrome.storage.local.get(null);
+    const session = await chrome.storage.session.get(null);
+    return {
+      retained: [
+        MULTIPLE_INJECT_QUEUE_KEY,
+        INVENTORY_BATCH_KEY,
+        PENDING_SCAN_INBOX_KEY,
+        SKIPPED_DOSE_HISTORY_KEY
+      ].filter((key) => key in local),
+      recent: RECENT_CHART_LOTS_KEY in session,
+      debug: VaxLinkRecentActivity.sessionKey in session,
+      configured:
+        !!local[SCANNER_PROFILE_STORAGE_KEY] ||
+        !!local[SCANNER_PORT_INFO_STORAGE_KEY] ||
+        local[SCANNER_DAEMON_ENABLED_KEY] === true,
+      remainingPreferences: [
+        WORKFLOW_MODE_KEY,
+        VaxLinkWorkflow.HUD_POSITION_KEY,
+        VaxLinkWorkflow.HUD_HIDDEN_KEY,
+        VaxLinkWorkflow.AUDIO_FEEDBACK_KEY,
+        VaxLinkWorkflow.SETTINGS_PANEL_OPEN_KEY,
+        ...VaxLinkWorkflow.AUTOFILL_STORAGE_KEYS,
+        VaxLinkRecentActivity.preferenceKey
+      ].filter((key) => key in local),
+      catalogueVersion: local.nvc_bundle_override?.entry[1].resource.version,
+      days: local[ANALYTICS_STORAGE_KEY].days
+    };
+  });
+  assert.deepEqual(result, {
+    retained: [],
+    recent: false,
+    debug: false,
+    configured: false,
+    remainingPreferences: [],
+    catalogueVersion:
+      makeTestNvcBundle('RESET-FIXTURE').entry[1].resource.version,
+    days: {}
+  });
+  await page.locator('#autofillSettingsSection > summary').click();
+  assert.equal(await page.locator('#gridScanAutofillToggle').isChecked(), true);
+  assert.equal(
+    await page.locator('#adminDateAutofillToggle').isChecked(),
+    true
+  );
+});
+
+test('Settings resets the tray position independently of activity and preferences', async (t) => {
+  const { worker, page } = await openExtensionProfile(t);
+  await worker.evaluate(async () => {
+    await chrome.storage.local.set({
+      [VaxLinkWorkflow.HUD_POSITION_KEY]: { left: 1200, top: 900 },
+      vaxlink_hud_hidden_v1: true,
+      [GRID_SCAN_AUTOFILL_KEY]: false,
+      [INVENTORY_BATCH_KEY]: [{ id: 'inventory', lot: 'SAMPLE' }]
+    });
+  });
+  await page.goto(new URL('popup.html', worker.url()).href);
+  await page.locator('#settingsToggleBtn').click();
+  const reset = page.getByRole('button', { name: 'Reset HUD position' });
+  await reset.click();
+  await page
+    .locator('#resetHudPositionStatus')
+    .filter({ hasText: 'HUD position reset.' })
+    .waitFor();
+  assert.ok(await reset.isEnabled());
+  const retained = await worker.evaluate(async () => {
+    const local = await chrome.storage.local.get(null);
+    return {
+      savedPosition: VaxLinkWorkflow.HUD_POSITION_KEY in local,
+      hidden: local.vaxlink_hud_hidden_v1,
+      gridAutofill: local[GRID_SCAN_AUTOFILL_KEY],
+      inventoryLot: local[INVENTORY_BATCH_KEY][0].lot
+    };
+  });
+  assert.deepEqual(retained, {
+    savedPosition: false,
+    hidden: true,
+    gridAutofill: false,
+    inventoryLot: 'SAMPLE'
+  });
 });

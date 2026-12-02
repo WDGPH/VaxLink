@@ -47,14 +47,13 @@
   }
 
   function createRecorder(
+    store,
     getLocal,
     setLocal,
     getSettingsAtExport = async () => null,
     captureTrayForExport = async (enqueueExport) =>
       enqueueExport(async () => null)
   ) {
-    const session = chrome.storage.session;
-    let queue = Promise.resolve();
     let trayCapture = null;
     const empty = () => ({
       token: crypto.randomUUID(),
@@ -64,21 +63,12 @@
     });
     const enabled = async () =>
       debugEnabled((await getLocal([preferenceKey]))[preferenceKey]) === true;
-    const load = async () => (await session.get(sessionKey))[sessionKey];
-    const save = (state) => session.set({ [sessionKey]: state });
+    const { load, save, remove, run: serialize } = store;
     const summary = (isEnabled, state) => ({
       enabled: isEnabled,
       retained: state?.rows.length ?? 0,
       overwritten: state?.overwritten ?? 0
     });
-
-    // Sharing one writer with clear and disable prevents an in-flight append
-    // from restoring rows after either command completes.
-    function serialize(work) {
-      const result = queue.then(work);
-      queue = result.catch(() => {});
-      return result;
-    }
 
     function afterTrayCapture(work) {
       // Preserve request order across export, preference changes and chart
@@ -167,12 +157,11 @@
         const wasEnabled = await enabled();
         if (action === 'setRecentActivity' && nextEnabled !== wasEnabled) {
           if (nextEnabled) await save(empty());
-          else await session.remove(sessionKey);
+          else await remove();
           await setLocal({ [preferenceKey]: nextEnabled });
           return summary(nextEnabled);
         }
-        if (action === 'setRecentActivity' && !nextEnabled)
-          await session.remove(sessionKey);
+        if (action === 'setRecentActivity' && !nextEnabled) await remove();
         if (!wasEnabled) {
           return action === 'exportRecentActivity'
             ? { success: false }
@@ -208,7 +197,17 @@
         .then(() => exporting);
     }
 
-    return { open, append, recordWorker, manage };
+    return {
+      open,
+      append,
+      recordWorker,
+      manage,
+      clear: () =>
+        afterTrayCapture(async () => {
+          await remove();
+          await chrome.storage.local.remove(preferenceKey);
+        })
+    };
   }
 
   function createChartRecorder() {
@@ -278,6 +277,7 @@
 
     return {
       flush,
+      restart: () => reset(),
       isRecording() {
         return !!recording;
       },

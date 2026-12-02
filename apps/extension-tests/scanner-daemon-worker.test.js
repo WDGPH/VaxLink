@@ -116,6 +116,7 @@ test('scanner reads and disconnects even when optional control signals fail', as
     getInfo: () => ({ usbVendorId: 0x05e0, usbProductId: 0x1200 }),
     async forget() {
       forgetCount += 1;
+      ports = ports.filter((entry) => entry !== port);
     },
     open: async () => {
       readable = stream;
@@ -216,8 +217,118 @@ test('scanner reads and disconnects even when optional control signals fail', as
     assert.equal(workerMessages.at(-1).status.state, 'never_configured');
   }
 
+  ports = [port];
+  workerListeners.get('message')({
+    data: { type: 'connectGranted', profileId: 'zebra-ds8178-usb-cdc' }
+  });
+  await new Promise(setImmediate);
+  assert.equal(workerMessages.at(-1).status.state, 'connected');
+  const second = {
+    getInfo: port.getInfo,
+    async forget() {
+      assert.equal(port.readable, null);
+      ports = ports.filter((entry) => entry !== second);
+    }
+  };
+  ports.push(second);
+  workerListeners.get('message')({
+    data: { type: 'disconnect', forgetAll: true }
+  });
+  await new Promise(setImmediate);
+  assert.deepEqual(ports, []);
+  assert.equal(forgetCount, 2);
+  const reset = workerMessages.at(-1);
+  assert.equal(reset.error, undefined);
+  assert.equal(reset.status.state, 'never_configured');
+  assert.equal(reset.status.captureCount, 0);
+  assert.equal(reset.status.lastCaptureAt, '');
+
+  ports = [{ getInfo: port.getInfo, async forget() {} }];
+  workerListeners.get('message')({
+    data: { type: 'disconnect', forgetAll: true }
+  });
+  await new Promise(setImmediate);
+  assert.match(
+    workerMessages.at(-1).permissionWarning,
+    /Could not remove all scanner permissions/
+  );
+  assert.equal(workerMessages.at(-1).error, undefined);
+  assert.equal(workerMessages.at(-1).status.state, 'never_configured');
+
   delete globalThis.self;
   delete globalThis.navigator;
+});
+
+test('the worker keeps open failure guidance visible until a retry connects', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = () => new Promise(setImmediate);
+  const messages = [];
+  let onMessage;
+  let controller;
+  let openCount = 0;
+  let finishOpen;
+  const retryOpen = new Promise((resolve) => {
+    finishOpen = resolve;
+  });
+  const port = {
+    readable: null,
+    getInfo: () => ({ usbVendorId: 0x05e0, usbProductId: 0x1200 }),
+    async open() {
+      if (++openCount === 1) {
+        throw new DOMException('Failed to open serial port.', 'NetworkError');
+      }
+      await retryOpen;
+      this.readable = new ReadableStream({
+        start(streamController) {
+          controller = streamController;
+        }
+      });
+    },
+    async close() {
+      this.readable = null;
+    }
+  };
+  globalThis.self = {
+    postMessage: (message) => messages.push(message),
+    addEventListener: (_type, listener) => {
+      onMessage = listener;
+    }
+  };
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { serial: { getPorts: async () => [port] } }
+  });
+  t.after(() => {
+    delete globalThis.self;
+    delete globalThis.navigator;
+  });
+
+  await import('../extension/scanner/scanner-daemon-worker.js?open-failure');
+  const send = (data) => onMessage({ data });
+  send({ type: 'connectGranted', profileId: 'zebra-ds8178-usb-cdc' });
+  await settle();
+  const failure = messages.at(-1).status;
+  assert.equal(failure.state, 'open_failed');
+  assert.match(failure.lastError, /if another browser window or app/i);
+
+  t.mock.timers.tick(0);
+  await settle();
+  assert.equal(openCount, 2);
+  assert.deepEqual(messages.at(-1).status, failure);
+
+  finishOpen();
+  await settle();
+  assert.equal(messages.at(-1).status.state, 'connected');
+  assert.equal(messages.at(-1).status.lastError, '');
+
+  controller.error(
+    new DOMException('Serial device disconnected.', 'NetworkError')
+  );
+  await settle();
+  assert.equal(messages.at(-1).status.state, 'recovering');
+  send({ type: 'disconnect' });
+  await settle();
+  assert.equal(messages.at(-1).status.state, 'disabled');
 });
 
 for (const [label, ports] of [
@@ -324,12 +435,12 @@ test('Disconnect retries a failed close after a late open without reading any by
     data: { type: 'connectGranted', profileId: 'zebra-ds8178-usb-cdc' }
   });
   await opening;
-  const stop = (requestId) =>
+  const stop = (requestId, forgetAll = false) =>
     new Promise((resolve) => {
       receiveReply = resolve;
-      receive({ data: { type: 'disconnect', requestId } });
+      receive({ data: { type: 'disconnect', requestId, forgetAll } });
     });
-  const firstStop = stop(1);
+  const firstStop = stop(1, true);
   readable = {
     getReader() {
       assert.fail('cancelled connection must never open a reader');
@@ -337,7 +448,11 @@ test('Disconnect retries a failed close after a late open without reading any by
   };
   assert.ok(!workerMessages.some((message) => message.type === 'reply'));
   finishOpen();
-  assert.match((await firstStop).error, /confirm that the scanner stopped/);
+  const failed = await firstStop;
+  assert.match(failed.error, /confirm that the scanner stopped/);
+  assert.equal(failed.status.state, 'unavailable');
+  assert.equal(failed.status.profileId, '');
+  assert.equal(failed.status.portInfo, null);
   assert.equal(closeCount, 1);
   assert.equal((await stop(2)).status.state, 'disabled');
   assert.equal(closeCount, 2);

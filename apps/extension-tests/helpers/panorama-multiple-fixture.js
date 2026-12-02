@@ -40,13 +40,13 @@ export async function multipleChart({
   watchHistory = false,
   orderedScans = false
 } = {}) {
-  const navigationListeners = [];
+  const navigationListeners = new Map();
   const chart = fixture(
     watchHistory && {
       navigation: {
         addEventListener(type, listener) {
-          assert.equal(type, 'navigate');
-          navigationListeners.push(listener);
+          if (!navigationListeners.has(type)) navigationListeners.set(type, []);
+          navigationListeners.get(type).push(listener);
         }
       }
     }

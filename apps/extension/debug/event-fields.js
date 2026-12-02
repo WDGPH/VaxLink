@@ -55,6 +55,7 @@
   const noticeType = choices(
     null,
     'inventory_mode',
+    'multiple_panorama_tabs',
     'repeated_agent',
     'scan_removed',
     'scan_kept',
@@ -68,6 +69,7 @@
     'catalogue_miss',
     'locked_resume_offer',
     'locked_resume_interrupted',
+    'capture_unconfirmed',
     'grid_added',
     'mode_changed',
     'autofill_review',

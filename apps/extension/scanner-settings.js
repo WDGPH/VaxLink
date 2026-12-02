@@ -3,14 +3,12 @@ import {
   LONG_RANGE_PROFILE_ID,
   SCANNER_DAEMON_ACTIONS,
   SCANNER_STATUS_STATES,
-  normalizeScannerStatusSnapshot,
-  getScannerConnectionLabel
+  normalizeScannerStatusSnapshot
 } from './scanner/scanner-daemon-shared.js';
 import { formatUsbId, ZEBRA_USB_VENDOR_ID } from './scanner/serial-profiles.js';
 import { isWebSerialSupported } from './scanner/serial-provider.js';
 
 let statusChangeVersion = 0;
-let actionNoticeTimer;
 
 const els = {};
 export function initializeScannerSettings() {
@@ -20,9 +18,7 @@ export function initializeScannerSettings() {
     'requestPortBtn',
     'connectGrantedBtn',
     'disconnectBtn',
-    'forgetScannerBtn',
     'scannerActionNotice',
-    'longRangeReceiptNote',
     'connectionStatus'
   ].forEach((id) => {
     els[id] = document.getElementById(id);
@@ -31,10 +27,10 @@ export function initializeScannerSettings() {
   if (!isWebSerialSupported()) {
     setStatus(
       els.connectionStatus,
-      'Web Serial is not available in this browser.',
+      'This browser does not support scanner access.',
       'error'
     );
-    setButtons({ canConnect: false, canDisconnect: false });
+    setButtons();
     return;
   }
   chrome.runtime.onMessage.addListener((request) => {
@@ -50,19 +46,14 @@ export function initializeScannerSettings() {
 }
 
 function bindEvents() {
-  els.requestPortBtn?.addEventListener('click', () => {
-    void openPairingWindow();
-  });
-
-  els.connectGrantedBtn?.addEventListener('click', () => {
-    void reconnectGrantedPort();
-  });
-
-  els.disconnectBtn?.addEventListener('click', () =>
-    stopScanner(SCANNER_DAEMON_ACTIONS.DISCONNECT)
+  els.requestPortBtn?.addEventListener('click', openPairingWindow);
+  els.connectGrantedBtn?.addEventListener('click', () =>
+    changeConnection(SCANNER_DAEMON_ACTIONS.CONNECT_GRANTED, 'Connecting…', {
+      enableAutostart: true
+    })
   );
-  els.forgetScannerBtn?.addEventListener('click', () =>
-    stopScanner(SCANNER_DAEMON_ACTIONS.FORGET)
+  els.disconnectBtn?.addEventListener('click', () =>
+    changeConnection(SCANNER_DAEMON_ACTIONS.DISCONNECT, 'Disconnecting…')
   );
 }
 
@@ -83,84 +74,111 @@ function sendScannerDaemonCommand(action, payload = {}) {
 }
 
 function applyDaemonStatus(status, source = 'live') {
-  const scannerStatusSnapshot = normalizeScannerStatusSnapshot(status);
-  const state = scannerStatusSnapshot.state;
-  const connected =
-    state === SCANNER_STATUS_STATES.CONNECTED &&
-    source === 'live' &&
-    !scannerStatusSnapshot.testing;
-  const tone = connected
-    ? 'success'
-    : source === 'live' &&
-        (state === SCANNER_STATUS_STATES.ERROR ||
-          state === SCANNER_STATUS_STATES.BUSY ||
-          state === SCANNER_STATUS_STATES.UNAVAILABLE)
-      ? 'error'
-      : 'info';
-  const identityKnown = !!scannerStatusSnapshot.profileId;
-  const { usbVendorId, usbProductId } = scannerStatusSnapshot.portInfo || {};
+  const snapshot = normalizeScannerStatusSnapshot(status);
+  const view = describeScanner(snapshot, source === 'live');
+  setStatus(els.connectionStatus, view.message, view.tone);
+  setButtons(view);
+  els.connectionStatus.title = scannerDetails(snapshot, source);
+}
+
+function describeScanner(snapshot, live) {
+  const { state, profileId, testing, selectionRequired, lastError } = snapshot;
+  const states = SCANNER_STATUS_STATES;
+  if (testing)
+    return {
+      message: live
+        ? 'Scanner test in progress.'
+        : 'Check the scanner test window.'
+    };
+  if (state === states.UNAVAILABLE)
+    return {
+      message: lastError || 'Could not confirm that the scanner stopped.',
+      tone: 'error',
+      disconnect: true
+    };
+  if (state === states.PERMISSION_LOST)
+    return {
+      message: 'Scanner access lost. Set up again.',
+      tone: 'warning',
+      setup: true
+    };
+  if (selectionRequired)
+    return {
+      message: lastError || 'Select a scanner in Setup.',
+      tone: 'warning',
+      setup: true
+    };
+  if (state === states.NEVER_CONFIGURED)
+    return { message: 'Not set up', setup: true };
+
+  const savedControls = { setup: true, reconnect: Boolean(profileId) };
+  if (!live)
+    return {
+      message:
+        state === states.DISABLED ? 'Disconnected' : 'Connection unknown',
+      ...savedControls
+    };
+
+  switch (state) {
+    case states.CONNECTED:
+      return { message: 'Connected', tone: 'success', disconnect: true };
+    case states.STARTING:
+      return { message: 'Connecting…', disconnect: true };
+    case states.RECOVERING:
+      return { message: 'Reconnecting…', disconnect: true };
+    case states.STOPPING:
+      return { message: 'Disconnecting…' };
+    case states.WAITING_FOR_DEVICE:
+      return {
+        message: 'Scanner not detected. Check the cradle or power.',
+        tone: 'warning',
+        ...savedControls
+      };
+    case states.BUSY:
+      return {
+        message: 'Scanner in use. Disconnect it in the other app or window.',
+        tone: 'error',
+        ...savedControls
+      };
+    case states.OPEN_FAILED:
+      return {
+        message:
+          'Could not connect. Check the cradle or other apps using the scanner.',
+        tone: 'error',
+        ...savedControls
+      };
+    case states.ERROR:
+      return {
+        message: lastError || 'Scanner connection failed.',
+        tone: 'error',
+        ...savedControls
+      };
+    default:
+      return { message: 'Disconnected', ...savedControls };
+  }
+}
+
+function scannerDetails(snapshot, source) {
+  const { usbVendorId, usbProductId } = snapshot.portInfo || {};
   const vendor = formatUsbId(usbVendorId);
   const product = formatUsbId(usbProductId);
-  const usb = vendor && product ? `[USB ${vendor}:${product}]` : '';
   const name =
     {
       [LIVE_SSI_PROFILE_ID]: 'Zebra live feedback',
       [LONG_RANGE_PROFILE_ID]: 'Zebra long range'
-    }[scannerStatusSnapshot.profileId] ||
+    }[snapshot.profileId] ||
     (usbVendorId === ZEBRA_USB_VENDOR_ID ? 'Zebra' : '');
-  const description = [name, usb].filter(Boolean).join(' ');
-  setStatus(
-    els.connectionStatus,
-    [
-      getScannerConnectionLabel(status, source),
-      description && (connected ? description : `Saved scanner ${description}`),
-      source === 'live' ? scannerStatusSnapshot.lastError : '',
-      source !== 'live' && scannerStatusSnapshot.lastKnownCaptureAt
-        ? `Last known capture ${new Date(scannerStatusSnapshot.lastKnownCaptureAt).toLocaleString()}`
-        : ''
-    ]
-      .filter(Boolean)
-      .join(' · '),
-    tone
-  );
-  els.connectionStatus.title = usb
-    ? 'USB vendor and product code. Different scanners can share this code.'
-    : '';
-  const stopping = state === SCANNER_STATUS_STATES.STOPPING;
-  const starting = state === SCANNER_STATUS_STATES.STARTING;
-  const retryStop = state === SCANNER_STATUS_STATES.UNAVAILABLE;
-  const needsSetup =
-    state === SCANNER_STATUS_STATES.PERMISSION_LOST ||
-    scannerStatusSnapshot.selectionRequired;
-  const testing = scannerStatusSnapshot.testing;
-  if (els.longRangeReceiptNote) {
-    els.longRangeReceiptNote.hidden =
-      scannerStatusSnapshot.profileId !== LONG_RANGE_PROFILE_ID;
-  }
-  const canStop =
-    retryStop ||
-    (identityKnown &&
-      !testing &&
-      !needsSetup &&
-      state !== SCANNER_STATUS_STATES.DISABLED);
-  setButtons({
-    canConnect: !stopping && !starting && !retryStop && !testing,
-    canDisconnect: canStop && !stopping
-  });
-  els.requestPortBtn.disabled = stopping || starting;
-  els.connectGrantedBtn.hidden =
-    connected ||
-    !identityKnown ||
-    needsSetup ||
-    starting ||
-    stopping ||
-    retryStop ||
-    testing;
-  els.disconnectBtn.hidden = !(canStop || stopping);
-  if (els.forgetScannerBtn) {
-    els.forgetScannerBtn.hidden = !identityKnown;
-    els.forgetScannerBtn.disabled = stopping || testing;
-  }
+  return [
+    name,
+    vendor && product && `USB ${vendor}:${product}`,
+    source !== 'live' &&
+      snapshot.lastKnownCaptureAt &&
+      `Last scan received ${new Date(snapshot.lastKnownCaptureAt).toLocaleString()}`,
+    snapshot.profileId === LONG_RANGE_PROFILE_ID &&
+      'Long-range scans show when VaxLink received them.'
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 async function refreshStatus() {
@@ -171,68 +189,57 @@ async function refreshStatus() {
     );
     if (version === statusChangeVersion)
       applyDaemonStatus(result.status, result.source);
-  } catch (error) {
-    if (version === statusChangeVersion)
-      setStatus(els.connectionStatus, error.message, 'error');
+  } catch {
+    if (version === statusChangeVersion) {
+      setStatus(
+        els.connectionStatus,
+        'Could not check scanner status.',
+        'error'
+      );
+      setButtons({ setup: true });
+    }
   }
 }
 
 async function openPairingWindow() {
-  showActionNotice();
+  setStatus(els.scannerActionNotice, '');
   try {
     await sendScannerDaemonCommand('scannerPairing.open');
   } catch (error) {
-    showActionNotice(error.message, 'error');
+    setStatus(els.scannerActionNotice, error.message, 'error');
   }
 }
 
-async function reconnectGrantedPort() {
-  showActionNotice();
-  setButtons({ canConnect: false, canDisconnect: true });
-  setStatus(els.connectionStatus, 'Connecting…', 'info');
+async function changeConnection(action, pendingMessage, payload) {
+  statusChangeVersion++;
+  setStatus(els.scannerActionNotice, '');
+  setStatus(els.connectionStatus, pendingMessage);
+  setButtons();
+  let failure;
   try {
-    await sendScannerDaemonCommand(SCANNER_DAEMON_ACTIONS.CONNECT_GRANTED, {
-      enableAutostart: true
-    });
-    await refreshStatus();
+    await sendScannerDaemonCommand(action, payload);
   } catch (error) {
-    setStatus(els.connectionStatus, error.message, 'error');
-    setButtons({ canConnect: true, canDisconnect: false });
-  }
-}
-
-async function stopScanner(action) {
-  showActionNotice();
-  setButtons({ canConnect: false, canDisconnect: false });
-  if (els.forgetScannerBtn) els.forgetScannerBtn.disabled = true;
-  try {
-    const result = await sendScannerDaemonCommand(action);
-    if (action === SCANNER_DAEMON_ACTIONS.FORGET) {
-      showActionNotice(
-        result.permissionRemoved
-          ? 'Scanner forgotten. Browser permission removed.'
-          : 'Scanner forgotten. Remove any remaining scanner permission in your browser’s site settings.',
-        'info',
-        result.permissionRemoved ? 8000 : 0
-      );
-    }
-  } catch (error) {
-    showActionNotice(error.message, 'error');
+    failure = error.message;
   }
   await refreshStatus();
+  if (failure && failure !== els.connectionStatus.textContent)
+    setStatus(els.scannerActionNotice, failure, 'error');
 }
 
-function showActionNotice(message = '', type = 'info', duration = 0) {
-  clearTimeout(actionNoticeTimer);
-  setStatus(els.scannerActionNotice, message, type);
-  if (duration)
-    actionNoticeTimer = setTimeout(() => showActionNotice(), duration);
-}
-
-function setButtons({ canConnect, canDisconnect }) {
-  if (els.requestPortBtn) els.requestPortBtn.disabled = !canConnect;
-  if (els.connectGrantedBtn) els.connectGrantedBtn.disabled = !canConnect;
-  if (els.disconnectBtn) els.disconnectBtn.disabled = !canDisconnect;
+function setButtons({
+  setup = false,
+  reconnect = false,
+  disconnect = false
+} = {}) {
+  if (setup && els.requestPortBtn)
+    els.requestPortBtn.textContent = reconnect ? 'Change scanner' : 'Set up';
+  for (const [button, visible] of [
+    [els.requestPortBtn, setup],
+    [els.connectGrantedBtn, reconnect],
+    [els.disconnectBtn, disconnect]
+  ]) {
+    if (button) button.hidden = button.disabled = !visible;
+  }
 }
 
 function setStatus(el, message, type = 'info') {

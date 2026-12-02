@@ -2,7 +2,7 @@ import { buildQueueRecord } from '../popup-inventory.js';
 import { getExpiryStatus, parseInputData } from '../popup-parser.js';
 import { escapeHtml, setButtonBusy } from '../popup-ui.js';
 import { readDialogChoice, writeOutput } from './browser.js';
-import { logAnalyticsEvent } from './activity.js';
+import { logAnalyticsEvent, recordPopupEvent } from './activity.js';
 import { enrichParsedData, parseImmunizationInput } from './scan-data.js';
 export function bindTrayTransfer(button, source, destination) {
   button?.addEventListener('click', async () => {
@@ -33,9 +33,10 @@ export function bindTrayTransfer(button, source, destination) {
   });
 }
 
-async function confirmExpiredTrayAdd(message) {
+async function confirmExpiredTrayAdd(message, title = 'Add expired lot?') {
   const dialog = document.getElementById('expiredTrayDialog');
   if (dialog.open) return false;
+  document.getElementById('expiredTrayTitle').textContent = title;
   document.getElementById('expiredTrayMessage').textContent = message;
   return (await readDialogChoice(dialog)) === 'add';
 }
@@ -46,8 +47,10 @@ export function bindTrayEntry(
   currentMode
 ) {
   let queueSaveNoticeVersion = 0;
-  bindEntry('Queue', 'addQueueBtn', 'Multiple Immunizations', saveMultipleScan);
+  const pendingSaves = new Set();
+  bindEntry('Queue', 'addQueueBtn', 'Immunization', saveMultipleScan);
   bindEntry('Inventory', 'addBatchBtn', 'Inventory', saveInventoryBatch);
+  return () => Promise.allSettled([...pendingSaves]);
 
   function showQueueSaveFailure(message) {
     queueSaveNoticeVersion += 1;
@@ -67,7 +70,6 @@ export function bindTrayEntry(
 
     function setOpen(open) {
       panel.hidden = !open;
-      toggle.textContent = open ? 'Close barcode entry' : 'Add to tray';
       toggle.setAttribute('aria-expanded', String(open));
       if (open) input.focus();
       else
@@ -76,7 +78,13 @@ export function bindTrayEntry(
         ).focus();
     }
 
-    async function submit() {
+    function submit() {
+      const work = saveDraft();
+      pendingSaves.add(work);
+      return work.finally(() => pendingSaves.delete(work));
+    }
+
+    async function saveDraft() {
       if (saving) return;
       const mode = currentMode();
       const draft = input.value;
@@ -96,7 +104,7 @@ export function bindTrayEntry(
       // Hiding the entry cannot cancel a save that has already started.
       toggle.disabled = cancel.disabled = true;
       try {
-        const result = await save(draft, clearSaveFailure);
+        const result = await save(draft, clearSaveFailure, Date.now());
         if (!result || input.value !== draft) return;
         input.value = result.pendingDraft;
         if (currentMode() !== mode) return;
@@ -130,7 +138,7 @@ export function bindTrayEntry(
     toggle.disabled = false;
   }
 
-  async function saveMultipleScan(draft, clearSaveFailure) {
+  async function saveMultipleScan(draft, clearSaveFailure, startedAt) {
     const rawBarcode = draft.trim();
     const baseData = parseImmunizationInput(
       rawBarcode,
@@ -141,24 +149,40 @@ export function bindTrayEntry(
     if (!baseData.scanned_at) {
       baseData.scanned_at = new Date().toISOString();
     }
-    const enriched = await enrichParsedData(baseData, 'multiple');
+    const enriched = await enrichParsedData(baseData, 'multiple', {
+      startedAt
+    });
     const record = buildQueueRecord(enriched, rawBarcode, {
       chartDose: true
     });
     const expired = globalThis.VaxLinkExpiryDate.isExpiredVaccine(record);
-    if (
-      expired &&
-      !(await confirmExpiredTrayAdd(
-        `Lot ${record.lot} has expired. You can save it for reference. VaxLink will block chart entry.`
-      ))
-    )
-      return;
-    await multipleInjectManager.add(record, { confirmExpired: expired });
+    if (expired) {
+      const notice = globalThis.VaxLinkScanData.expiryExtensionNotice(record);
+      const expirySource =
+        getExpiryStatus(record.barcode_expiry).flag === 'expired'
+          ? 'barcode'
+          : 'recorded';
+      const expiryMessage = notice
+        ? `The ${expirySource} expiry date has passed. ${notice}`
+        : `Lot ${record.lot} has expired.`;
+      if (
+        !(await confirmExpiredTrayAdd(
+          `${expiryMessage} You can save it for reference. VaxLink will block chart entry.`,
+          notice ? 'Add lot for reference?' : undefined
+        ))
+      )
+        return;
+    }
+    await multipleInjectManager.add(record, {
+      confirmExpired: expired,
+      startedAt
+    });
     clearSaveFailure();
     logAnalyticsEvent('queue_saved', {
       workflow: 'multiple',
       queue: 'multiple',
       source: 'popup_manual_entry',
+      startedAt,
       count: 1,
       queueSizeAfter: multipleInjectManager.count,
       vaccineLabel: globalThis.vaxlinkVaccineLabel(enriched),
@@ -176,12 +200,12 @@ export function bindTrayEntry(
       pendingDraft: '',
       message: expired
         ? `Saved for reference only: ${escapeHtml(label)}`
-        : `✓ Added to Multiple Immunizations tray: ${escapeHtml(label)}`,
+        : `✓ Added to Immunization tray: ${escapeHtml(label)}`,
       type: expired ? 'warning' : 'success'
     };
   }
 
-  async function saveInventoryBatch(draft, clearSaveFailure) {
+  async function saveInventoryBatch(draft, clearSaveFailure, startedAt) {
     const lines = draft
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -195,7 +219,10 @@ export function bindTrayEntry(
       const rawBarcode = lines[index];
       try {
         const baseData = parseInputData(rawBarcode);
-        const enriched = await enrichParsedData(baseData, 'inventory');
+        const enriched = await enrichParsedData(baseData, 'inventory', {
+          startedAt,
+          rawBarcode
+        });
         records.push(buildQueueRecord(enriched, rawBarcode));
         lastRecord = enriched;
       } catch (error) {
@@ -206,12 +233,13 @@ export function bindTrayEntry(
 
     const addedCount = records.length;
     if (records.length) {
-      await inventoryManager.addMany(records);
+      await inventoryManager.addMany(records, startedAt);
       if (!errors.length) clearSaveFailure();
       logAnalyticsEvent('queue_saved', {
         workflow: 'inventory',
         queue: 'inventory',
         source: 'popup_manual_batch',
+        startedAt,
         count: addedCount,
         queueSizeAfter: inventoryManager.count,
         vaccineLabel: globalThis.vaxlinkVaccineLabel(lastRecord),
@@ -225,11 +253,16 @@ export function bindTrayEntry(
       showQueueSaveFailure(
         `Inventory batch: ${errors.length} barcode(s) could not be added. ${errors.join('; ')}`
       );
-      logAnalyticsEvent('parse_error', {
-        workflow: 'inventory',
-        source: 'popup_batch',
-        count: errors.length
-      });
+      recordPopupEvent(
+        'barcode',
+        { result: 'malformed' },
+        {
+          workflow: 'inventory',
+          source: 'popup_batch',
+          startedAt,
+          count: errors.length
+        }
+      );
     }
 
     // Only failed lines remain, so retrying does not add confirmed rows twice.

@@ -157,16 +157,19 @@ async function verifyScannerChartFields(request, sender) {
   const check = await checkScannerDelivery(request, sender);
   if (!check.success || (delivery && check.delivery !== delivery)) return false;
   activeScannerDeliveries.delete(request.captureId);
-  const saved = await updateScannerDelivery(
-    check.delivery,
-    request.verified ? 'verified' : 'check_chart'
-  );
-  if (saved && request.verified && request.vaccine) {
-    await queueTrayWrite(() => rememberVerifiedChartLot(request.vaccine)).catch(
-      () => {}
+  const update = () =>
+    updateScannerDelivery(
+      check.delivery,
+      request.verified ? 'verified' : 'check_chart'
     );
-  }
-  return saved;
+  if (!request.verified || !request.vaccine) return update();
+  // Removing the held scan and remembering its lot must stay on the same
+  // side of a clear, or its lot could reappear after the inbox is cleared.
+  return queueTrayWrite(async () => {
+    const saved = await update();
+    if (saved) await rememberVerifiedChartLot(request.vaccine).catch(() => {});
+    return saved;
+  });
 }
 
 function handleChartDeliveryMessage(request, sender, sendResponse) {

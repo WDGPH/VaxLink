@@ -28,7 +28,12 @@ browser or updating the extension. Follow one operation through the captured
 route, lookup, prompt, field checks and outcome. The export identifies the
 installed build and settings at download. It can contain a recognized vaccine
 barcode. A lookup records the parsed GTIN, lot and expiry alongside its result
-and the NVC version it used, when available. Unreadable scans record the reason
+and the NVC version it used, when available. Compare the product and lot
+statuses, resolution source, public concept codes and any Agent rule positions
+with the exported build. Rule positions start at zero and are diagnostic.
+Check the chart's exact Agent and readback separately. Popup lookup events
+retain parsed barcode identifiers and use catalogue-confirmed lot evidence
+for manual inputs. Unreadable scans record the reason
 and input length in UTF-16 code units, plus any recognized leading fixed fields.
 Use fictional data when sharing an example and keep original workstation
 exports out of the repository.
@@ -40,8 +45,11 @@ input in the checkout. See the contributor guide for the command that extracts
 one observation for a regression test.
 
 Local Activity has separate daily totals. Compare Today or All time in the
-same installation when checking counts. Clearing Debug leaves both counts
-available.
+same installation when checking counts. Turning off Debug clears its session
+history and keeps the counts. **Settings ? Local data ? Clear all data**
+clears both histories, both trays, held scans and paired scanner settings.
+**Settings ? Chart display ? Reset HUD position** restores the default
+position independently.
 
 ## Validation
 

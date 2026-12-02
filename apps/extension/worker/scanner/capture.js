@@ -1,6 +1,32 @@
 let scannerWorkflowReceipts = Promise.resolve();
 let longRangeScanWrites = Promise.resolve();
 let liveScannerFeedbackWrites = Promise.resolve();
+let scannerFeedbackGeneration = 0;
+const scannerCaptureOperations = new Set();
+let scannerActivityReset;
+
+function withScannerActivityPaused(clear) {
+  // Finish scans already received; later ones wait and keep their receipt order.
+  const reset = Promise.allSettled([
+    scannerActivityReset,
+    ...scannerCaptureOperations
+  ])
+    .then(clear)
+    .finally(() => {
+      if (scannerActivityReset === reset) scannerActivityReset = undefined;
+    });
+  scannerActivityReset = reset;
+  return reset;
+}
+
+async function clearScannerActivity() {
+  scannerFeedbackGeneration++;
+  liveScannerFeedbackWrites = Promise.resolve();
+  await invalidateScannerChartRoute({ freshEpoch: true });
+  await clearScannerLockActivity();
+  await acknowledgeCaptureWarning();
+  return forgetSavedScanners();
+}
 
 function getScannerWorkflowCommand(rawText) {
   const text = String(rawText || '')
@@ -38,13 +64,16 @@ function showScannerWorkflowCommand(destination, snapshot, mode) {
 
 function readScannerWorkflowAtCapture() {
   return inScannerWorkflowOrder(() =>
-    getStorage([WORKFLOW_MODE_KEY, LEGACY_POPUP_MODE_KEY]).then(
-      normalizeWorkflowMode
-    )
+    getStorage([WORKFLOW_MODE_KEY]).then(normalizeWorkflowMode)
   );
 }
 
-async function routePhysicalScannerCapture(rawScan, observeRouting) {
+async function routePhysicalScannerCapture(
+  rawScan,
+  observeRouting,
+  afterReset,
+  feedbackToken
+) {
   const scan = {
     ...normalizeScanEvent(rawScan),
     captureId: newWorkerId()
@@ -52,25 +81,47 @@ async function routePhysicalScannerCapture(rawScan, observeRouting) {
   const command = getScannerWorkflowCommand(scan.rawText);
   if (command !== undefined) {
     if (command) {
-      const snapshot = observeScannerChartRoute();
-      const destination = getFocusedScannerTab();
+      const snapshot = afterReset ? null : observeScannerChartRoute();
+      const destination = afterReset ? null : getFocusedScannerTab();
       await inScannerWorkflowOrder(() =>
         setStorage({ [WORKFLOW_MODE_KEY]: command })
       );
+      if (afterReset) await afterReset;
       void logAnalyticsEvent('workflow_mode_set', {
         workflow: command,
         source: 'scanner_command'
       }).catch(() => {});
-      showScannerWorkflowCommand(destination, snapshot, command);
+      if (destination)
+        showScannerWorkflowCommand(destination, snapshot, command);
     }
     return { commandHandled: true, workflow: command || undefined };
   }
 
-  if (scan.device?.profileId !== LONG_RANGE_PROFILE_ID)
-    return routeScanToActiveSupportedTab(scan, observeRouting);
+  const workflowAtCapture = readScannerWorkflowAtCapture();
+  if (afterReset) {
+    const [, workflow] = await Promise.all([afterReset, workflowAtCapture]);
+    if (workflow === 'inventory')
+      return saveScannerScanForReview(scan, workflow, null, true);
+    // A chart may have changed while the reset waited for earlier writes.
+    const pendingCount = await enqueuePendingScan({
+      ...scan,
+      pending_workflow: workflow,
+      reviewState: 'inactive_chart'
+    });
+    return { routed: false, queued: true, workflow, pendingCount };
+  }
+
+  if (scan.device?.profileId !== LONG_RANGE_PROFILE_ID) {
+    sendLiveScannerFeedback(scan, feedbackToken, workflowAtCapture);
+    return routeScanToActiveSupportedTab(
+      scan,
+      observeRouting,
+      workflowAtCapture
+    );
+  }
 
   const receipt = Promise.all([
-    readScannerWorkflowAtCapture(),
+    workflowAtCapture,
     observeScannerLockAtCapture()
   ]);
   // Start both snapshots at receipt, even while an earlier frame is saving.
@@ -91,7 +142,7 @@ async function routePhysicalScannerCapture(rawScan, observeRouting) {
   return write;
 }
 
-async function assessLiveScannerCapture(rawText) {
+async function assessLiveScannerCapture(rawText, workflow) {
   const parser = globalThis.VaxLinkGS1Parser;
   const { isExpiredVaccine, parseDateToLocal } = globalThis.VaxLinkExpiryDate;
   try {
@@ -99,7 +150,9 @@ async function assessLiveScannerCapture(rawText) {
     const parsed = parser.parseGS1Barcode(rawText);
     parsed.barcode_expiry = parsed.expiry || '';
     if (isExpiredVaccine(parsed)) return 'expired';
-    if (!String(parsed.lot || '').trim()) return 'attention';
+    const productOnly =
+      workflow === 'inventory' && parser.isProductOnlyBarcode(rawText, parsed);
+    if (!String(parsed.lot || '').trim() && !productOnly) return 'attention';
 
     const info = await lookupVaccineInfo(parsed.lot, {
       gtin: parsed.gtin,
@@ -110,7 +163,7 @@ async function assessLiveScannerCapture(rawText) {
     if (parsed.nvc_lot_expiry && !parseDateToLocal(parsed.nvc_lot_expiry))
       return 'attention';
     return parsed.nvc_product_status === 'resolved' &&
-      !globalThis.VaxLinkScanData.productUseIssue(parsed)
+      (productOnly || !globalThis.VaxLinkScanData.productUseIssue(parsed))
       ? 'works'
       : 'attention';
   } catch {
@@ -118,21 +171,25 @@ async function assessLiveScannerCapture(rawText) {
   }
 }
 
-function sendLiveScannerFeedback(scan, feedbackToken) {
+function sendLiveScannerFeedback(scan, feedbackToken, workflowAtCapture) {
   if (
     scan?.device?.profileId !== LIVE_SSI_PROFILE_ID ||
     typeof feedbackToken !== 'string' ||
-    !feedbackToken ||
-    getScannerWorkflowCommand(scan.rawText) !== undefined
+    !feedbackToken
   ) {
     return;
   }
-  const assessment = assessLiveScannerCapture(scan.rawText);
+  const generation = scannerFeedbackGeneration;
+  const assessment = workflowAtCapture.then(
+    (workflow) => assessLiveScannerCapture(scan.rawText, workflow),
+    () => 'attention'
+  );
   // A fast expiry check must not sound before an earlier catalogue lookup.
   // The port owner discards old tokens while chart and tray work continues.
   liveScannerFeedbackWrites = liveScannerFeedbackWrites
     .then(async () => {
       const result = await assessment;
+      if (generation !== scannerFeedbackGeneration) return;
       void sendRuntimeMessage({
         target: SCANNER_DAEMON_TARGET,
         action: SCANNER_DAEMON_ACTIONS.FEEDBACK,
@@ -155,13 +212,16 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
       });
       return false;
     }
-    sendLiveScannerFeedback(request.scan, request.feedbackToken);
+    const afterReset = scannerActivityReset?.catch(() => {});
     const started = performance.now();
-    const traceTicket = recentActivity.open().catch(() => null);
+    const openTrace = () => recentActivity.open().catch(() => null);
+    const traceTicket = afterReset ? afterReset.then(openTrace) : openTrace();
     let routing;
-    routePhysicalScannerCapture(
+    const settled = routePhysicalScannerCapture(
       request.scan || null,
-      (observed) => (routing = observed)
+      (observed) => (routing = observed),
+      afterReset,
+      request.feedbackToken
     )
       .then((result) => {
         sendResponse({ success: true, ...result });
@@ -172,7 +232,7 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
           return;
         const ms = Math.round(performance.now() - started);
         // Capture acknowledgement depends on the saved scan, not Debug.
-        void traceTicket
+        return traceTicket
           .then((ticket) => {
             if (!ticket?.token) return;
             const status = result.response?.status;
@@ -221,12 +281,16 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
           .catch(() => {});
       })
       .catch((error) => {
-        void recordCaptureWarning().catch(() => undefined);
+        const warning = recordCaptureWarning().catch(() => undefined);
         sendResponse({
           success: false,
           error: error?.message || 'Scan routing failed'
         });
+        return warning;
       });
+    scannerCaptureOperations.add(settled);
+    const finished = () => scannerCaptureOperations.delete(settled);
+    void settled.then(finished, finished);
     return true;
   }
 }

@@ -241,6 +241,7 @@ async function downloadNVCCatalogue(headers) {
 }
 
 async function performNVCRefresh(options) {
+  const startedAt = Date.now();
   await loadNVCBundle();
   const trigger = options.trigger === 'manual' ? 'manual' : 'auto';
   nvcHealth.lastAttemptAt = new Date().toISOString();
@@ -336,6 +337,7 @@ async function performNVCRefresh(options) {
     });
     await logAnalyticsEvent('nvc_refresh_result', {
       trigger,
+      startedAt,
       success: true
     }).catch(() => undefined);
     return {
@@ -359,6 +361,7 @@ async function performNVCRefresh(options) {
     }).catch(() => undefined);
     await logAnalyticsEvent('nvc_refresh_result', {
       trigger,
+      startedAt,
       success: false
     }).catch(() => undefined);
     return nvcFailure(nvcHealth.lastError);
@@ -408,6 +411,22 @@ async function getNVCUpdateStatus() {
 }
 
 function handleCatalogueMessage(request, sender, sendResponse) {
+  if (['findStickerProducts', 'preflightSticker'].includes(request.action)) {
+    if (
+      sender.id !== chrome.runtime.id ||
+      sender.url !== chrome.runtime.getURL('stickers/index.html')
+    ) {
+      sendResponse({ success: false });
+      return false;
+    }
+    return sendAsyncReply(
+      sendResponse,
+      request.action === 'findStickerProducts'
+        ? findStickerProducts(request)
+        : preflightSticker(request),
+      'Catalogue lookup failed.'
+    );
+  }
   if (request.action === 'refreshNVCBundle') {
     refreshNVCBundleFromUrl(request.sourceUrl || DEFAULT_NVC_SOURCE_URL, {
       trigger: 'manual'
@@ -426,12 +445,66 @@ function handleCatalogueMessage(request, sender, sendResponse) {
   }
 
   if (request.action === 'lookupVaccineInfo') {
+    const isPopupLookup =
+      isPopupMessageSender(sender) &&
+      ['multiple', 'inventory'].includes(request.popupMode) &&
+      typeof request.waitForDownload === 'boolean' &&
+      Number.isSafeInteger(request.startedAt) &&
+      request.startedAt > 0 &&
+      Object.keys(request).every((key) =>
+        [
+          'action',
+          'lot',
+          'gtin',
+          'waitForDownload',
+          'popupMode',
+          'startedAt',
+          'barcodeIdentifiers'
+        ].includes(key)
+      );
+    const debugTicket =
+      isPopupLookup &&
+      !scannerActivityReset &&
+      recentActivity.open().catch(() => null);
     lookupVaccineInfo(request.lot, {
       gtin: request.gtin,
       waitForDownload: request.waitForDownload !== false
     })
       .catch(() => unavailableNvcLookup('unavailable'))
-      .then(sendResponse);
+      .then(async (response) => {
+        sendResponse(response);
+        const ticket = await debugTicket;
+        if (!ticket?.token || scannerActivityReset) return;
+        // A later line in a batch still belongs to the original submission.
+        const activity = await analyticsStore.load().catch(() => false);
+        if (
+          activity === false ||
+          scannerActivityReset ||
+          request.startedAt <= activity?.resetAt
+        )
+          return;
+        const barcode = request.barcodeIdentifiers;
+        const identifiers =
+          barcode &&
+          barcode.lot === request.lot &&
+          (barcode.gtin || '') === (request.gtin || '')
+            ? barcode
+            : { lot: response.lot_number };
+        // A ticket from before Clear all data cannot admit a delayed result.
+        await recentActivity
+          .append(ticket.token, ticket.source, [
+            {
+              operation: 1,
+              mode: request.popupMode,
+              stage: 'none',
+              ms: 0,
+              observedAt: Date.now(),
+              event: 'nvc_lookup',
+              ...globalThis.VaxLinkBarcodeDebug.lookup(identifiers, response)
+            }
+          ])
+          .catch(() => {});
+      });
 
     return true;
   }

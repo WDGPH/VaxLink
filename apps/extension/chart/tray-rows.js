@@ -67,8 +67,7 @@ function renderHudQueueList(rows, visible) {
         .then((result) => {
           if (result.status === 'grid_added') {
             record('grid_added');
-            if (!result.expiryNoticeShown)
-              showVaxlinkToast({ _gridAdded: true });
+            if (!result.scanNoticeShown) showVaxlinkToast({ _gridAdded: true });
           } else if (isAutofillPending(result)) {
             record('pending');
           } else if (isAutofillSuccess(result)) {
@@ -152,9 +151,10 @@ function showDoseReview(row, token) {
     <div class="vl-toast-actions">
       <button class="vl-toast-action" data-used="true" type="button">Remove one from tray</button>
       <button class="vl-toast-action" data-used="false" type="button">Keep in tray</button>
-      <button class="vl-toast-action secondary" data-dose-review-dismiss type="button">Not now</button>
     </div>
+    ${toastCloseButton}
   </div>`;
+  bindToastClose(toastWarningSlot);
   toastWarningSlot.querySelectorAll('[data-used]').forEach((button) => {
     button.addEventListener('click', async () => {
       try {
@@ -173,9 +173,6 @@ function showDoseReview(row, token) {
       }
     });
   });
-  toastWarningSlot
-    .querySelector('[data-dose-review-dismiss]')
-    .addEventListener('click', () => dismissToast(toastWarningSlot));
 }
 
 async function removeHudQueueRow(id) {

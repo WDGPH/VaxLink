@@ -554,6 +554,27 @@ test('a changed chart or fill owner permanently revokes its scan token and write
   }
 });
 
+test('a Panorama tab presence check leaves the active fill and delivery tokens current', () => {
+  const f = fixture();
+  const owner = f.beginPanoramaAutofill({});
+  const automatic = f.getScannerDeliveryContext('provider_single');
+  const explicit = f.getScannerDeliveryContext('provider_single', true);
+  let reply;
+  f.messageListeners[0](
+    { action: 'isSupportedPanoramaTab' },
+    { id: 'vaxlink-test' },
+    (response) => (reply = response)
+  );
+
+  assert.equal(reply?.supported, true);
+  assert.equal(f.isScannerDeliveryContextCurrent(automatic), true);
+  assert.equal(
+    f.isScannerDeliveryContextCurrent(explicit, undefined, true),
+    true
+  );
+  assert.equal(f.isPanoramaAutofillCurrent(owner), true);
+});
+
 test('manual edit of a newly probed replacement form invalidates its token', () => {
   const f = fixture();
   f.beginPanoramaAutofill({});
@@ -970,6 +991,33 @@ test('a delayed funding choice rechecks the scanner route and the same form befo
       outcome
     );
   }
+});
+
+test('closing the funding notice cancels the fill without choosing funding', () => {
+  const f = fixture();
+  const button = {};
+  const slot = {
+    innerHTML: '',
+    querySelector(selector) {
+      return selector === '[data-vl-toast-close]' &&
+        this.innerHTML.includes('data-vl-toast-close')
+        ? button
+        : null;
+    },
+    querySelectorAll: () => []
+  };
+  Object.assign(f.context, {
+    testSlot: slot,
+    ensureToastHost() {},
+    escapeToastHtml: (text) => text,
+    autoFillPanorama: () => assert.fail('Funding was chosen')
+  });
+  vm.runInContext('toastFundingSlot = testSlot;', f.context);
+  const data = f.beginPanoramaAutofill({ lot: 'LOT1' });
+  f.showVaxlinkToast({ ...data, _fundingChoiceRequired: 'manual' });
+  button.onclick();
+  assert.equal(data._vaxlinkOwner.cancelled, true);
+  assert.equal(slot.innerHTML, '');
 });
 
 test('automatic comparison waits for the Agent refresh before offering both funding choices', () => {

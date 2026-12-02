@@ -75,6 +75,13 @@ export function createContentHarness(
       runtime: {
         id: 'vaxlink-test',
         getManifest: () => manifest,
+        sendMessage(request) {
+          if (request.action === 'waitForVaxLinkStorage')
+            return Promise.resolve({ success: true });
+          throw new Error(
+            'No background message handler in this chart fixture'
+          );
+        },
         onMessage: {
           addListener: (listener) => messageListeners.push(listener)
         }
@@ -241,7 +248,7 @@ export function createBackgroundHarness(bundle, options = {}) {
         ((_message, callback) =>
           queueMicrotask(() => callback?.({ success: true }))),
       getManifest: () => ({
-        version: '1.1.5',
+        version: options.manifestVersion || '1.1.5',
         version_name: '1.2.0-alpha',
         name: options.manifestName || 'VaxLink Alpha'
       }),
@@ -356,6 +363,19 @@ export function createBackgroundHarness(bundle, options = {}) {
       },
       onChanged: { addListener: (fn) => changedListeners.push(fn) },
       local: {
+        async remove(keys) {
+          const changes = {};
+          for (const key of resolveKeys(keys)) {
+            if (storageData.has(key))
+              changes[key] = { oldValue: storageData.get(key) };
+            storageData.delete(key);
+          }
+          for (const fn of changedListeners) fn(changes, 'local');
+        },
+        async clear() {
+          await options.beforeStorageClear?.();
+          storageData.clear();
+        },
         get(keys, callback) {
           const result = {};
           for (const key of resolveKeys(keys)) {
@@ -403,6 +423,16 @@ export function createBackgroundHarness(bundle, options = {}) {
 
   const sandbox = {
     chrome,
+    indexedDB: {
+      deleteDatabase(name) {
+        const request = {};
+        queueMicrotask(() => {
+          options.indexedDatabases?.delete(name);
+          request.onsuccess();
+        });
+        return request;
+      }
+    },
     console: {
       log: (...args) => consoleLines.push(['log', ...args]),
       warn: (...args) => consoleLines.push(['warn', ...args]),
@@ -494,6 +524,7 @@ export function createBackgroundHarness(bundle, options = {}) {
   }
 
   return {
+    context: sandbox,
     sendMessage,
     context: sandbox,
     createPopupChrome,
@@ -513,7 +544,7 @@ export function createBackgroundHarness(bundle, options = {}) {
       );
     },
     startup: () => startupListeners.forEach((fn) => fn()),
-    install: () => installListeners.forEach((fn) => fn()),
+    install: (details) => installListeners.forEach((fn) => fn(details)),
     removeTab: (id) => tabRemovedListeners.forEach((fn) => fn(id)),
     activateTab: (tabId) => {
       for (const tab of options.tabs || []) tab.active = tab.id === tabId;

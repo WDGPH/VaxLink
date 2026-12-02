@@ -17,10 +17,16 @@ let panoramaSettingsInitialized = false;
 const chartActivity = isHandsFreeSupportedPage()
   ? globalThis.VaxLinkRecentActivity.createChartRecorder()
   : null;
+const recordChartEvent = globalThis.VaxLinkActivityEvents.createRecorder(
+  (metric, usage) => logAnalyticsEvent(metric, usage),
+  (event, fields, trace) => chartActivity?.record(trace, event, fields)
+);
 
 const {
   WORKFLOW_MODE_KEY,
-  LEGACY_POPUP_MODE_KEY,
+  HUD_POSITION_KEY,
+  HUD_HIDDEN_KEY,
+  AUDIO_FEEDBACK_KEY,
   SINGLE_SCAN_AUTOFILL_KEY,
   GRID_SCAN_AUTOFILL_KEY,
   GRID_DETAIL_AUTOFILL_KEY,
@@ -31,9 +37,6 @@ const {
 } = globalThis.VaxLinkWorkflow;
 const MULTIPLE_INJECT_QUEUE_KEY = 'multiple_inject_queue_v1';
 const SCANNER_LOCK_SESSION_KEY = 'vaxlink_scanner_lock_session_v1';
-const AUDIO_FEEDBACK_KEY = 'vaxlink_audio_feedback_enabled_v1';
-const HUD_POSITION_KEY = 'vaxlink_hud_position_v1';
-const HUD_HIDDEN_KEY = 'vaxlink_hud_hidden_v1';
 const CHART_INSTALLATIONS_ATTRIBUTE = 'data-vaxlink-installations';
 const PANORAMA_TRAINING_HOST = 'trpanoramadhir.prod.ehealthontario.ca';
 const MULTIPLE_INSTALLATIONS_WARNING =

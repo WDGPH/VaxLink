@@ -75,6 +75,7 @@ async function saveScannerScanForReview(
       ...scan,
       ...buildLockedScanQueueContext(lockSession),
       pending_workflow: workflow,
+      ...(saved.rejection.vaccine && { vaccine: saved.rejection.vaccine }),
       reviewState: saved.rejection.status
     });
     if (lockSession) recordWorkerActivity('locked_capture', { result: 'held' });
@@ -94,7 +95,7 @@ async function saveScannerScanForReview(
   };
 }
 
-function routeScanToActiveSupportedTab(scan, observeRouting) {
+function routeScanToActiveSupportedTab(scan, observeRouting, workflow) {
   // Take a turn at receipt, before a chart probe or lookup can finish out of
   // order. Only grid fills hold the turn until the chart responds.
   const earlierGridScans = gridScannerDeliveries;
@@ -107,7 +108,8 @@ function routeScanToActiveSupportedTab(scan, observeRouting) {
     scan,
     observeRouting,
     earlierGridScans,
-    finishGridTurn
+    finishGridTurn,
+    workflow
   ).finally(finishGridTurn);
 }
 
@@ -115,13 +117,13 @@ async function routeScannerScan(
   scan,
   observeRouting,
   earlierGridScans,
-  finishGridTurn
+  finishGridTurn,
+  workflow
 ) {
   const scannerResultSound = scan.device?.profileId === LIVE_SSI_PROFILE_ID;
   // Pin the destination before storage waits; focus changes never redirect it.
   const snapshot = observeScannerChartRoute();
   const capture = observeScannerLockAtCapture();
-  const workflow = readScannerWorkflowAtCapture();
   // Assign a place in the tray when the frame arrives. A slow chart
   // probe or an unlock must not reorder captures or hide a second Single scan.
   const lockedWrite = lockedScannerCaptureWrites.then(async () => {

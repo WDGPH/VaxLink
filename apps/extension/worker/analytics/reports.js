@@ -107,7 +107,10 @@ async function getAnalyticsExport(scope = 'pilot') {
 }
 
 async function resetAnalyticsStore() {
-  return accessAnalyticsStore(() => createAnalyticsStore());
+  return accessAnalyticsStore(() => ({
+    ...createAnalyticsStore(),
+    resetAt: Date.now()
+  }));
 }
 
 function handleAnalyticsMessage(request, sender, sendResponse) {
@@ -132,13 +135,5 @@ function handleAnalyticsMessage(request, sender, sendResponse) {
       request.scope === 'today' ? 'today' : 'pilot'
     ).then((data) => ({ success: true, data }));
     return sendAsyncReply(sendResponse, result, 'Analytics export failed');
-  }
-
-  if (request.action === 'resetAnalyticsStore') {
-    const result = resetAnalyticsStore().then((store) => ({
-      success: true,
-      summary: buildAnalyticsSummary(store)
-    }));
-    return sendAsyncReply(sendResponse, result, 'Analytics reset failed');
   }
 }

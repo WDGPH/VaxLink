@@ -22,6 +22,7 @@ function attachDetailDelete(slot, action) {
 function dismissToast(slot) {
   const el = slot && slot.querySelector('.vl-toast');
   if (!el) return;
+  el.inert = true;
   el.classList.remove('show');
   setTimeout(() => {
     if (slot.querySelector('.vl-toast') === el) el.remove();

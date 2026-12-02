@@ -5,8 +5,14 @@ import { createContentHarness } from './helpers/clinic-sim.js';
 function element() {
   const listeners = new Map();
   const attributes = new Map();
+  const closeButton = {
+    click() {
+      this.onclick?.();
+    }
+  };
   return {
     children: [],
+    innerHTML: '',
     classList: { add() {}, toggle() {} },
     style: { removeProperty() {} },
     get firstElementChild() {
@@ -20,6 +26,7 @@ function element() {
     replaceChildren(...children) {
       this.children.forEach((child) => (child.parent = null));
       this.children = [];
+      this.innerHTML = '';
       children.forEach((child) => this.appendChild(child));
     },
     remove() {
@@ -35,6 +42,14 @@ function element() {
       attributes.set(name, value);
     },
     getAttribute: (name) => attributes.get(name),
+    querySelector(selector) {
+      if (
+        selector === '[data-vl-toast-close]' &&
+        this.innerHTML.includes('data-vl-toast-close')
+      )
+        return closeButton;
+      return null;
+    },
     getBoundingClientRect: () => ({ width: 100, height: 20 }),
     addEventListener(type, listener) {
       listeners.set(type, listener);
@@ -51,8 +66,9 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     body.children
       .find(({ id }) => id === 'vaxlink-toast-host')
       ?.shadow.children.find(({ className }) => className === 'vl-toast-stack')
-      ?.children.map(({ firstElementChild }) => firstElementChild)
-      .find((item) => item?.getAttribute('data-vl-notice') === type);
+      ?.children.find((slot) =>
+        slot.innerHTML.includes(`data-vl-notice="${type}"`)
+      );
   const requests = [];
   const route = {
     epoch: 'sample-epoch',
@@ -440,10 +456,7 @@ for (const failure of [
         'rows filled'
       ].includes(failure)
     ) {
-      assert.match(
-        chart.interruption()?.firstElementChild.textContent,
-        /Immunization tray/
-      );
+      assert.match(chart.interruption()?.innerHTML, /Immunization tray/);
     } else {
       assert.equal(chart.interruption(), undefined);
     }
@@ -619,8 +632,8 @@ test('dismissing a resume interruption leaves the scan for staff to use from the
   await settle();
 
   const warning = chart.interruption();
-  assert.match(warning.firstElementChild.textContent, /Immunization tray/);
-  warning.children[1].click(true);
+  assert.match(warning.innerHTML, /Immunization tray/);
+  warning.querySelector('[data-vl-toast-close]').click();
   assert.equal(chart.interruption(), undefined);
   chart.blur();
   chart.focus();

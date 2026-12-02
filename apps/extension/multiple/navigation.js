@@ -304,6 +304,9 @@ function observeGridDetailAnchor(event) {
 function adoptGridDetailAnchor(session, form, position) {
   const navigation = session.navigation;
   session.url = navigation.anchorUrl;
+  // A notice shown before the fragment change has a Delete action bound to
+  // the previous URL. Recheck the row before offering it on this URL.
+  if (session.reportedPosition === position) session.reportedPosition = null;
 
   // The new detail can start filling before Panorama sets the fragment.
   // Carry its URL forward only for the writer confirmed by this Next.

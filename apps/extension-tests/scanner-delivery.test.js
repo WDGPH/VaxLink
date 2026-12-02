@@ -5,7 +5,10 @@ import {
   createBackgroundHarness,
   makeTestNvcBundle
 } from './helpers/clinic-sim.js';
-import { LONG_RANGE_PROFILE_ID } from '../extension/scanner/scanner-daemon-shared.js';
+import {
+  LIVE_SSI_PROFILE_ID,
+  LONG_RANGE_PROFILE_ID
+} from '../extension/scanner/scanner-daemon-shared.js';
 
 const inbox = 'vaxlink_pending_scan_inbox_v1';
 const workflowKey = 'vaxlink_workflow_mode_v1';
@@ -513,7 +516,7 @@ test('long-range rejections stay visible in held scans and expired stock stays f
 
   await captureLongRange(h, 'VAXLINK:INVENTORY');
   const garbage = await captureLongRange(h, 'not a vaccine barcode');
-  const noLot = await captureLongRange(h, '0100123456789012');
+  const noLot = await captureLongRange(h, '00123456789012');
   const inventory = await captureLongRange(h, expiredBarcode);
   assert.equal(garbage.response?.status, 'parse_error');
   assert.equal(noLot.response?.status, 'missing_lot');
@@ -523,6 +526,114 @@ test('long-range rejections stay visible in held scans and expired stock stays f
     Array.from(h.storageData.get(inbox), ({ reviewState }) => reviewState),
     ['expired', 'parse_error', 'missing_lot']
   );
+});
+
+test('product-only captures retain their Inventory identity when live, long-range or held', async () => {
+  const bundle = makeTestNvcBundle();
+  const gtin = '09504000059118';
+  const rawBarcode = ']d201' + gtin;
+  addTestGtin(
+    bundle,
+    bundle.entry[0].resource.compose.include[0].concept[0],
+    gtin,
+    '09876543'
+  );
+  const sounds = [];
+  const h = harness(
+    {
+      tabs: [],
+      storage: { [workflowKey]: 'inventory' },
+      runtimeSendMessage(message, callback) {
+        if (message.feedbackToken)
+          sounds.push([message.feedbackToken, message.result]);
+        callback?.({ success: true });
+      }
+    },
+    bundle
+  );
+  const sendLive = (feedbackToken) =>
+    h.sendMessage(
+      {
+        action: 'scannerScanCaptured',
+        scan: {
+          ...row(rawBarcode),
+          device: { profileId: LIVE_SSI_PROFILE_ID }
+        },
+        feedbackToken
+      },
+      {
+        id: 'vaxlink-test',
+        url: 'chrome-extension://vaxlink-test/scanner-daemon.html'
+      }
+    );
+  const accepted = sendLive('inventory');
+  const command = captureLongRange(h, 'VAXLINK:IMMUNIZATION');
+  const rejected = sendLive('immunization');
+  assert.equal((await accepted).queuedToWorkflow, true);
+  await command;
+  assert.equal((await rejected).response.status, 'missing_lot');
+  assert.equal(
+    (await captureLongRange(h, rawBarcode)).response.status,
+    'missing_lot'
+  );
+  assert.equal(h.storageData.has(immunizationTray), false);
+  assert.equal(
+    h.tabMessages.some(
+      ({ message }) => message.action === 'vaxlinkScanCaptured'
+    ),
+    false
+  );
+  const [held] = h.storageData.get(inbox);
+  assert.equal(
+    (await h.sendMessage(heldAction('move', [held], 'multiple'), popup)).count,
+    0
+  );
+  assert.equal(
+    (await h.sendMessage(heldAction('move', [held], 'inventory'), popup)).count,
+    1
+  );
+  await captureLongRange(h, 'VAXLINK:INVENTORY');
+  assert.equal((await captureLongRange(h, rawBarcode)).queuedToWorkflow, true);
+  assert.deepEqual(sounds, [
+    ['inventory', 'works'],
+    ['immunization', 'attention']
+  ]);
+  const stored = h.storageData.get(inventoryTray);
+  assert.equal(stored.length, 3);
+  for (const record of stored) {
+    assert.equal(record.raw_barcode, rawBarcode);
+    assert.equal(record.gtin, gtin);
+    assert.equal(record.nvc_product_status, 'resolved');
+    assert.equal(record.nvc_concept_code, 'trade-1');
+    assert.equal(record.barcode_lot_missing, true);
+    assert.equal(record.lot, '');
+    assert.equal(record.nvc_lot_status, 'missing');
+    assert.equal(record.nvc_lot_matched, false);
+    assert.equal(record.nvc_lot_expiry, '');
+    assert.equal(h.context.VaxLinkNvcLotReport.isCatalogueMiss(record), false);
+  }
+  const reloaded = {
+    ...structuredClone(stored[0]),
+    lot: 'MANUAL',
+    name: 'Renamed vaccine'
+  };
+  h.storageData.set(inventoryTray, [reloaded]);
+  assert.match(
+    h.context.VaxLinkScanData.productUseIssue(reloaded),
+    /barcode has no lot/
+  );
+  assert.equal(h.context.VaxLinkNvcLotReport.isCatalogueMiss(reloaded), false);
+  const transfer = await h.sendMessage(
+    {
+      action: 'mutateQueue',
+      storageKey: inventoryTray,
+      operation: 'transfer',
+      payload: { ids: [reloaded.id] }
+    },
+    popup
+  );
+  assert.match(transfer.error, /scan needs a lot number/);
+  assert.equal(h.storageData.has(immunizationTray), false);
 });
 
 test('long-range scans save to the selected tray while locked', async () => {

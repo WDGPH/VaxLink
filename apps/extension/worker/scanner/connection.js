@@ -1,4 +1,5 @@
 let scannerControlQueue = Promise.resolve();
+let scannerForgetRequest;
 
 const SCANNER_TEST_OWNER_KEY = 'vaxlink_scanner_test_owner_v1';
 
@@ -24,9 +25,7 @@ async function startConfiguredScanner(trigger) {
   ) {
     return { started: false, status: bootstrap.status };
   }
-  await ensureScannerDaemon();
-  const response = await sendRuntimeMessage({
-    target: SCANNER_DAEMON_TARGET,
+  const response = await sendScannerDaemonMessage({
     action: SCANNER_DAEMON_ACTIONS.CONNECT_GRANTED,
     profileId: bootstrap.profileId,
     preferredPortInfo: bootstrap.portInfo,
@@ -43,12 +42,50 @@ async function stopConfiguredScanner(
   portInfo
 ) {
   const reply = await sendScannerDaemonMessage({ action, portInfo });
-  if (!reply?.success) {
+  if (reply?.success !== true) {
     throw new Error(
       reply?.error || 'Could not confirm that the scanner stopped.'
     );
   }
   return reply;
+}
+
+function forgetSavedScanners() {
+  scannerForgetRequest ??= queueScannerControl(async () => {
+    // Prevent a failed disconnect from restarting capture on the next launch.
+    await setStorage({ [SCANNER_DAEMON_ENABLED_KEY]: false });
+    // A status callback from the retired host must not restore its snapshot.
+    scannerStatusUpdatesPaused = true;
+    try {
+      const reply = await stopConfiguredScanner(
+        SCANNER_DAEMON_ACTIONS.FORGET_ALL
+      );
+      return reply.permissionWarning;
+    } finally {
+      try {
+        if (await hasScannerDaemonDocument())
+          await chrome.offscreen.closeDocument();
+      } finally {
+        // A setup page that closes after reset must not restart a saved reader.
+        await chrome.storage.session.remove(SCANNER_TEST_OWNER_KEY);
+        await scannerStatusWriteQueue.catch(() => undefined);
+        await chrome.storage.local.remove([
+          SCANNER_DAEMON_ENABLED_KEY,
+          SCANNER_PROFILE_STORAGE_KEY,
+          SCANNER_PORT_INFO_STORAGE_KEY,
+          SCANNER_STATUS_SNAPSHOT_KEY
+        ]);
+        scannerDaemonStatusCache = createScannerStatusSnapshot();
+        const { status } = await readScannerStatus().catch(() => ({
+          status: scannerDaemonStatusCache
+        }));
+        await broadcastScannerStatus(status, true);
+      }
+    }
+  }).finally(() => {
+    scannerForgetRequest = undefined;
+  });
+  return scannerForgetRequest;
 }
 
 function isScannerSetupPage(sender) {
@@ -162,6 +199,23 @@ async function connectConfiguredScanner(request) {
 }
 
 function handleScannerConnectionMessage(request, sender, sendResponse) {
+  if (
+    scannerForgetRequest &&
+    [
+      SCANNER_DAEMON_ACTIONS.SELECT,
+      SCANNER_DAEMON_ACTIONS.CONNECT_GRANTED,
+      SCANNER_DAEMON_ACTIONS.START_TEST,
+      SCANNER_DAEMON_ACTIONS.ENABLE_AUTOSTART
+    ].includes(request.action)
+  ) {
+    sendResponse({
+      success: false,
+      error:
+        'Scanner settings are being cleared. Try again when the reset finishes.'
+    });
+    return false;
+  }
+
   if (request.action === SCANNER_DAEMON_ACTIONS.ENABLE_AUTOSTART) {
     const result = queueScannerControl(async () => {
       await requireRegularScannerControls();

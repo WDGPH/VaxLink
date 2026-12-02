@@ -133,6 +133,7 @@ async function sendRuntimeMessage(message) {
 }
 
 async function routeScannerScan(scan, feedbackToken) {
+  const connection = desiredConnection;
   let response = null;
   try {
     response = await sendRuntimeMessage({
@@ -142,8 +143,12 @@ async function routeScannerScan(scan, feedbackToken) {
     });
   } catch (error) {
     response = { success: false, error: error.message || 'Scan route failed.' };
+    if (connection === desiredConnection)
+      void sendRuntimeMessage({ action: 'recordScannerCaptureWarning' }).catch(
+        () => {}
+      );
   }
-  broadcastScanEcho(scan, response);
+  if (connection === desiredConnection) broadcastScanEcho(scan, response);
 }
 
 function requestConnect(message = {}) {
@@ -183,6 +188,7 @@ function requestWorker(worker, message, timeoutMs) {
 }
 
 async function requestDisconnect({ action, portInfo }) {
+  const forgetAll = action === SCANNER_DAEMON_ACTIONS.FORGET_ALL;
   desiredConnection = null;
   clearRestartTimer();
   stopping = true;
@@ -191,13 +197,14 @@ async function requestDisconnect({ action, portInfo }) {
     const reply = await requestWorker(ensureWorker(), {
       type: SCANNER_WORKER_MESSAGES.DISCONNECT,
       forget: action === SCANNER_DAEMON_ACTIONS.FORGET,
+      ...(forgetAll && { forgetAll: true }),
       portInfo
     });
     applyStatus(
-      reply.success
+      reply.status
         ? reply.status
         : {
-            ...currentStatus,
+            ...(forgetAll ? createScannerStatusSnapshot() : currentStatus),
             state: SCANNER_STATUS_STATES.UNAVAILABLE,
             lastError: reply.error
           }
@@ -285,8 +292,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
   if (
     request.action === SCANNER_DAEMON_ACTIONS.DISCONNECT ||
-    request.action === SCANNER_DAEMON_ACTIONS.FORGET
+    request.action === SCANNER_DAEMON_ACTIONS.FORGET ||
+    request.action === SCANNER_DAEMON_ACTIONS.FORGET_ALL
   ) {
+    if (
+      request.action === SCANNER_DAEMON_ACTIONS.FORGET_ALL &&
+      (sender.id !== chrome.runtime.id ||
+        sender.url !== chrome.runtime.getURL('background.js'))
+    ) {
+      sendResponse({ success: false });
+      return false;
+    }
     if (stopping) {
       sendResponse({
         success: false,

@@ -4,17 +4,32 @@
 
 const routineNoticeMs = 10000;
 const reviewNoticeMs = 20000;
+const toastCloseButton =
+  '<button class="vl-toast-close" type="button" data-vl-toast-close aria-label="Dismiss notification">×</button>';
+
+function bindToastClose(container, onClose = () => dismissToast(container)) {
+  const button = container.querySelector?.('[data-vl-toast-close]');
+  if (!button) return;
+  button.onclick = (event) => {
+    if (button === container.querySelector('[data-vl-toast-close]'))
+      return onClose(event);
+  };
+}
 
 let toastHost = null;
 let toastRoot = null;
 // Keep persistent warnings visible while routine feedback comes and goes.
 let toastWarningSlot = null;
+let toastCaptureWarningSlot = null;
+let captureWarningRead = 0;
 let toastRepeatedAgentSlot = null;
 let toastCarrySlot = null;
 let toastRoutineSlot = null;
 let toastFundingSlot = null;
 let toastSkippedDoseSlot = null;
 let toastInventorySlot = null;
+let inventoryModeNoticeChart;
+let toastPanoramaTabSlot = null;
 let toastCatalogueSlot = null;
 let toastResumeInterruptedSlot = null;
 let toastDismissTimer = null;
@@ -88,10 +103,11 @@ function ensureToastHost() {
       pointer-events: none;
     }
     .vl-toast {
+      position: relative;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       font-size: 13px;
       line-height: 1.4;
-      padding: 10px 16px;
+      padding: 10px 40px 10px 16px;
       border-radius: 8px;
       color: #fff;
       box-sizing: border-box;
@@ -114,28 +130,37 @@ function ensureToastHost() {
     .vl-toast.info     { background: #0e6575; }
     .vl-toast.duplicate { background: #52525b; }
     .vl-toast.persistent { pointer-events: auto; }
-    .vl-toast-dismiss {
-      margin-top: 8px;
-      padding: 4px 10px;
-      border: 1px solid rgba(255,255,255,.6);
+    .vl-toast-close {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
       border-radius: 5px;
-      background: rgba(0,0,0,.25);
+      background: transparent;
       color: #fff;
       font: inherit;
-      font-size: 12px;
-      font-weight: 600;
+      font-size: 20px;
+      line-height: 1;
       cursor: pointer;
+      pointer-events: none;
     }
-    .vl-toast-dismiss:hover { background: rgba(0,0,0,.4); }
+    .vl-toast.show .vl-toast-close { pointer-events: auto; }
+    .vl-toast-close:hover:not(:disabled) { background: rgba(0,0,0,.25); }
+    .vl-toast-close:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+    .vl-toast-close:disabled { opacity: .65; cursor: default; }
     .vl-toast-title { font-weight: 600; margin-bottom: 2px; }
     .vl-toast-detail { opacity: .9; font-size: 12px; }
     .vl-toast-undo {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 5px 8px 5px 12px;
+      padding: 5px 40px 5px 12px;
     }
-    .vl-toast-undo .vl-toast-dismiss { margin-top: 0; }
     .vl-repeated-lot { margin-top: 8px; }
     .vl-repeated-lot .vl-toast-actions { margin-top: 4px; }
     .vl-toast-actions {
@@ -168,6 +193,8 @@ function ensureToastHost() {
   const appendSlot = () => toastRoot.appendChild(document.createElement('div'));
   toastInventorySlot = appendSlot();
   toastWarningSlot = appendSlot();
+  toastCaptureWarningSlot = appendSlot();
+  toastPanoramaTabSlot = appendSlot();
   toastResumeInterruptedSlot = appendSlot();
   toastRepeatedAgentSlot = appendSlot();
   toastSkippedDoseSlot = appendSlot();
@@ -181,23 +208,92 @@ function ensureToastHost() {
   return toastRoot;
 }
 
+function watchScannerCaptureWarning() {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && 'vaxlink_scanner_capture_error_v1' in changes)
+      void refreshScannerCaptureWarning();
+  });
+  for (const type of ['focus', 'blur', 'pageshow', 'pagehide'])
+    window.addEventListener(type, () => void refreshScannerCaptureWarning());
+  document.addEventListener(
+    'visibilitychange',
+    () => void refreshScannerCaptureWarning()
+  );
+  window.navigation?.addEventListener(
+    'currententrychange',
+    () => void refreshScannerCaptureWarning()
+  );
+  void refreshScannerCaptureWarning();
+}
+
+function canShowScannerCaptureWarning() {
+  return document.body && isHandsFreeSupportedPage() && isPanoramaChartActive();
+}
+
+async function refreshScannerCaptureWarning() {
+  const read = ++captureWarningRead;
+  if (!canShowScannerCaptureWarning()) {
+    toastCaptureWarningSlot?.replaceChildren();
+    return;
+  }
+  let reply;
+  try {
+    reply = await chrome.runtime.sendMessage({
+      action: 'getScannerCaptureWarning'
+    });
+  } catch (_) {
+    return;
+  }
+  if (
+    read !== captureWarningRead ||
+    !reply?.success ||
+    !canShowScannerCaptureWarning()
+  )
+    return;
+  if (!reply.warningId) {
+    toastCaptureWarningSlot?.replaceChildren();
+    return;
+  }
+  const warningId = reply.warningId;
+  ensureToastHost();
+  if (
+    toastCaptureWarningSlot.firstElementChild?.dataset.warningId === warningId
+  )
+    return;
+  toastCaptureWarningSlot.innerHTML = `<div class="vl-toast expired persistent show" role="alert" data-vl-notice="capture_unconfirmed" data-warning-id="${escapeToastHtml(warningId)}">
+    <div class="vl-toast-title">Scan unconfirmed</div>
+    <div class="vl-toast-detail">Check the chart and Recent Scans before scanning again.</div>
+    ${toastCloseButton}
+  </div>`;
+  bindToastClose(toastCaptureWarningSlot, async ({ currentTarget: button }) => {
+    if (!canShowScannerCaptureWarning() || button.disabled) return;
+    button.disabled = true;
+    try {
+      const result = await chrome.runtime.sendMessage({
+        action: 'acknowledgeScannerCaptureError',
+        warningId
+      });
+      if (!result?.success)
+        throw new Error('Could not acknowledge the warning');
+      await refreshScannerCaptureWarning();
+    } catch (_) {
+      button.setAttribute('aria-label', 'Retry dismissal');
+      button.title = 'Retry dismissal';
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
 function showLockedScanResumeInterruption() {
   ensureToastHost();
-  const notice = document.createElement('div');
-  notice.className = 'vl-toast info persistent show';
-  notice.setAttribute('data-vl-notice', 'locked_resume_interrupted');
-  const detail = document.createElement('div');
-  detail.setAttribute('role', 'status');
-  detail.textContent =
-    'Check this chart and the Immunization tray before continuing.';
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'vl-toast-dismiss';
-  button.textContent = 'Dismiss';
-  button.addEventListener('click', () => notice.remove());
-  notice.appendChild(detail);
-  notice.appendChild(button);
-  toastResumeInterruptedSlot.replaceChildren(notice);
+  toastResumeInterruptedSlot.innerHTML = `<div class="vl-toast info persistent show" data-vl-notice="locked_resume_interrupted">
+    <div role="status">Check this chart and the Immunization tray before continuing.</div>
+    ${toastCloseButton}
+  </div>`;
+  bindToastClose(toastResumeInterruptedSlot, () =>
+    toastResumeInterruptedSlot.replaceChildren()
+  );
 }
 
 const CHART_HELD_SCAN_KEY = 'vaxlink_pending_scan_inbox_v1';
@@ -257,11 +353,11 @@ function showChartCatalogueNotice(
     <div class="vl-toast-title">${globalThis.VaxLinkNvcLotReport.catalogueMissLabel(data)}</div>
     <div class="vl-toast-detail">Lot ${escapeToastHtml(data.lot)}. ${guidance}</div>
     ${getLotReportMarkup(data)}
-    <button type="button" class="vl-toast-dismiss">Dismiss</button>
+    ${toastCloseButton}
   </div>`;
-  toastCatalogueSlot.querySelector('button').onclick = (event) => {
-    void dismissChartCatalogueNotice(id, event.currentTarget, held);
-  };
+  bindToastClose(toastCatalogueSlot, (event) =>
+    dismissChartCatalogueNotice(id, event.currentTarget, held)
+  );
   if (typeof MutationObserver === 'function') {
     chartCatalogueObserver = new MutationObserver(
       clearStaleChartCatalogueNotice
@@ -298,23 +394,35 @@ async function dismissChartCatalogueNotice(id, button, held = false) {
     )
       clearChartCatalogueNotice();
   } catch (_) {
-    button.textContent = 'Retry dismissal';
+    button.setAttribute('aria-label', 'Retry dismissal');
+    button.title = 'Retry dismissal';
   } finally {
     button.disabled = false;
   }
 }
 
 function updateInventoryModeNotice() {
-  if (activeWorkflowMode !== 'inventory') {
+  const chart =
+    activeWorkflowMode === 'inventory' &&
+    document.body &&
+    isHandsFreeSupportedPage()
+      ? location.pathname + location.search
+      : undefined;
+  if (chart === inventoryModeNoticeChart) return;
+  inventoryModeNoticeChart = chart;
+  if (!chart) {
     toastInventorySlot?.replaceChildren();
     return;
   }
-  if (!document.body || !isHandsFreeSupportedPage()) return;
   ensureToastHost();
   toastInventorySlot.innerHTML = `<div class="vl-toast info show" role="status" data-vl-notice="inventory_mode">
     <div class="vl-toast-title">Inventory mode</div>
     <div class="vl-toast-detail">Scans go to Inventory. Select Immunization in VaxLink to fill a chart.</div>
+    ${toastCloseButton}
   </div>`;
+  bindToastClose(toastInventorySlot, () =>
+    toastInventorySlot.replaceChildren()
+  );
 }
 
 async function handleUnusedSkippedDose(
@@ -348,10 +456,16 @@ async function handleUnusedSkippedDose(
     notice.setAttribute('data-vl-notice', type);
     notice.innerHTML = undo
       ? `<span class="vl-toast-detail">${title}${detail ? ` · ${detail}` : ''}</span>
-        <button class="vl-toast-dismiss" type="button" aria-label="Undo previous tray removal">Undo</button>`
+        <button class="vl-toast-action" type="button" data-vl-undo-removal aria-label="Undo previous tray removal">Undo</button>
+        ${toastCloseButton}`
       : `<div class="vl-toast-title">${title}</div>
       ${detail ? `<div class="vl-toast-detail">${detail}</div>` : ''}
+      ${toastCloseButton}
       `;
+    bindToastClose(notice, () => {
+      clearTimeout(timer);
+      notice.remove();
+    });
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (notice === slot.firstElementChild) notice.remove();
@@ -401,7 +515,7 @@ async function handleUnusedSkippedDose(
         true
       );
     notice
-      ?.querySelector('button')
+      ?.querySelector('[data-vl-undo-removal]')
       ?.addEventListener('click', async (event) => {
         if (
           !event.isTrusted ||

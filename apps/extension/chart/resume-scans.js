@@ -299,12 +299,16 @@ async function resumeLockedScans(offer, chart, gridTarget) {
   let waitingDose;
   let route;
   toastResumeInterruptedSlot?.replaceChildren();
-  chartActivity?.record(trace, 'locked_resume', {
-    result: 'started',
-    count: 0,
-    trigger: 'automatic'
-  });
-  logAnalyticsEvent('locked_batch_resumed', { workflow: 'immunization' });
+  recordChartEvent(
+    'locked_resume',
+    {
+      result: 'started',
+      count: 0,
+      trigger: 'automatic'
+    },
+    { workflow: 'immunization' },
+    trace
+  );
   try {
     while (filled < count && current() && offer?.sessionId === sessionId) {
       if (grid && !isLockedResumeGridTargetCurrent(gridTarget)) break;
@@ -384,17 +388,17 @@ async function resumeLockedScans(offer, chart, gridTarget) {
     if (waitingDose) activeTrayReservations.delete(waitingDose.token);
     resumeRunning = false;
     const complete = filled === count;
-    chartActivity?.record(trace, 'locked_resume', {
-      result: complete ? 'assigned' : stopReason,
-      count: filled,
-      trigger: 'automatic'
-    });
-    if (!complete) {
-      logAnalyticsEvent('locked_batch_interrupted', {
-        workflow: 'immunization'
-      });
-      if (current()) showLockedScanResumeInterruption();
-    }
+    recordChartEvent(
+      'locked_resume',
+      {
+        result: complete ? 'assigned' : stopReason,
+        count: filled,
+        trigger: 'automatic'
+      },
+      { workflow: 'immunization' },
+      trace
+    );
+    if (!complete && current()) showLockedScanResumeInterruption();
     updateLockedScanResume(true);
   }
 }

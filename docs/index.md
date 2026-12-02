@@ -23,6 +23,10 @@ VaxLink looks up product barcodes on the workstation. Privacy teams can trace wh
 
 ## Get started
 
+**Updating from 1.x to 2.0 resets VaxLink’s local data**, including historical
+analytics, settings and saved scanners. Export the reports you need before
+updating, then pair your scanner again. [Workstation upgrade instructions](workstation-setup.md#upgrading-from-1x-to-20)
+
 First test VaxLink in the Panorama training environment using fictional training
 records. After installing or updating the extension, reload the training page
 and open an immunization record. Check single forms, the Multiple Immunizations
@@ -30,10 +34,10 @@ grid and detail step, Inventory, and how held scans appear after unlock.
 
 [Staff scanner guide](scanner-quick-guide.md) · [Workstation setup](workstation-setup.md)
 
-In Settings, **Troubleshooting** keeps details for the current
-browser session. It starts on in packaged Alpha and off in production and
-development unless you save a different choice. Turning it off clears the
-details. Local Activity counts are separate.
+Under **Settings → Workstation**, **Record troubleshooting details** keeps
+details for the current browser session. It starts on in packaged Alpha and
+off in production and development unless you save a different choice.
+Turning it off clears the details. Local Activity counts are separate.
 
 <div class="grid cards" markdown>
 

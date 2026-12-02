@@ -13,6 +13,10 @@ immunization form. You review the details and save the record in Panorama.
 Use Inventory to track vaccine lots and expiry dates and download a list you
 can open in a spreadsheet.
 
+**Upgrading from 1.x to 2.0 resets VaxLink’s local user data.** Export any
+Inventory or Local Activity reports you need before updating. After the upgrade,
+pair the barcode scanner again and review the workstation’s autofill settings.
+
 VaxLink was built by Wellington-Dufferin-Guelph Public Health.
 
 [Set up a workstation](docs/workstation-setup.md) · [Use the scanner](docs/scanner-quick-guide.md) · [Privacy guide](docs/privacy-assessment.md)

@@ -1,15 +1,20 @@
 const ANALYTICS_STORAGE_KEY = 'vaxlink_analytics_v1';
 const ANALYTICS_TOP_LIMIT = 12;
-let analyticsWriteQueue = Promise.resolve();
+const analyticsStore = createEventStore(ANALYTICS_STORAGE_KEY, {
+  get: getStorage,
+  set: setStorage
+});
+
+function analyticsDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? new Date() : date;
+}
 
 function analyticsDayKey(value = Date.now()) {
   // Bucket by LOCAL calendar day: clinics run evenings, and UTC bucketing
   // splits a single Ontario clinic day at 8pm EDT (and mis-scopes the
   // "today" export filter, which uses this same key).
-  let d = new Date(value);
-  if (Number.isNaN(d.getTime())) {
-    d = new Date();
-  }
+  const d = analyticsDate(value);
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${mm}-${dd}`;
@@ -286,7 +291,7 @@ function applyAnalyticsEvent(day, event) {
 }
 
 function makeAnalyticsEvent(eventType, payload = {}) {
-  const ts = payload.ts || new Date().toISOString();
+  const ts = analyticsDate(payload.ts || Date.now()).toISOString();
   return {
     ts,
     day: analyticsDayKey(ts),
@@ -310,27 +315,36 @@ function makeAnalyticsEvent(eventType, payload = {}) {
 }
 
 function accessAnalyticsStore(mutator) {
-  analyticsWriteQueue = analyticsWriteQueue
-    .catch(() => undefined)
-    .then(async () => {
-      const stored = await getStorage([ANALYTICS_STORAGE_KEY]);
-      const existing = stored[ANALYTICS_STORAGE_KEY];
-      const normalized = normalizeAnalyticsStore(existing);
-      const store = mutator?.(normalized) ?? normalized;
-      // First use needs a lasting identity even when Activity opens before a scan.
-      if (mutator || !existing?.deviceId || !existing.firstSeenAt) {
-        await setStorage({ [ANALYTICS_STORAGE_KEY]: store });
-      }
-      return store;
-    });
-  return analyticsWriteQueue;
+  return analyticsStore.run(async () => {
+    const saved = await analyticsStore.load();
+    // A 2.0 candidate may have added to the 1.x totals in this same store.
+    // The daily counts do not identify which version recorded each event.
+    const existing =
+      saved && !Object.hasOwn(saved, 'recentEvents') ? saved : undefined;
+    const normalized = normalizeAnalyticsStore(existing);
+    const store = mutator?.(normalized) ?? normalized;
+    // First use needs a lasting identity even when Activity opens before a scan.
+    if (mutator || !existing?.deviceId || !existing.firstSeenAt) {
+      await analyticsStore.save(store);
+    }
+    return store;
+  });
 }
 
 async function logAnalyticsEvent(eventType, payload = {}) {
   const event = makeAnalyticsEvent(eventType, payload);
   return accessAnalyticsStore((store) => {
+    // A lookup or refresh can finish after the Activity that started it was cleared.
+    const startedAt = Number.isFinite(payload.startedAt)
+      ? payload.startedAt
+      : Date.parse(event.ts);
+    if (startedAt < store.resetAt) return;
     const day = ensureAnalyticsDay(store, event.day);
     applyAnalyticsEvent(day, event);
-    store.lastEventAt = event.ts;
+    // A chart can deliver an older observation after the popup records a newer one.
+    const lastEventTime = new Date(store.lastEventAt ?? NaN).getTime();
+    if (Number.isNaN(lastEventTime) || Date.parse(event.ts) > lastEventTime) {
+      store.lastEventAt = event.ts;
+    }
   });
 }

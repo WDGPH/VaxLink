@@ -5,10 +5,11 @@ import {
 } from './browser.js';
 import { escapeHtml } from '../popup-ui.js';
 import { downloadScanCsv } from '../popup-inventory.js';
-import { parseGS1Barcode } from '../popup-parser.js';
+import { getExpiryStatus, parseGS1Barcode } from '../popup-parser.js';
 
 const heldScans = new Map();
 const selectedHeldScans = new Set();
+let activeWorkflow;
 let heldScanRefresh = 0;
 let heldScanActionBusy = false;
 async function renderHeldScannerScans() {
@@ -20,15 +21,6 @@ async function renderHeldScannerScans() {
     const result = await sendRuntimeMessage({ action: 'getHeldScannerScans' });
     if (refresh !== heldScanRefresh || !result?.success) return;
     host.hidden = !result.scans.length;
-    const hasCatalogueMiss = result.scans.some(
-      (scan) =>
-        (scan.vaccine?.nvc_lot_status
-          ? scan.vaccine.nvc_lot_status === 'missing'
-          : Object.hasOwn(scan, 'missing_catalogue_version')) &&
-        scan.catalogue_notice_dismissed !== true
-    );
-    document.getElementById('heldScannerScanCount').textContent =
-      `Scans to review (${result.scans.length})${hasCatalogueMiss ? ' · Catalogue lot missing' : ''}`;
     list.replaceChildren();
     heldScans.clear();
     const legacyOccurrences = new Map();
@@ -43,7 +35,8 @@ async function renderHeldScannerScans() {
       heldScans.set(key, scan);
       const row = document.createElement('li');
       const label = document.createElement('div');
-      const title = document.createElement('strong');
+      const title = document.createElement('span');
+      title.className = 'held-scan-name';
       let parsed;
       try {
         parsed = parseGS1Barcode(scan.rawText);
@@ -61,31 +54,38 @@ async function renderHeldScannerScans() {
               timeStyle: 'medium'
             })}`
           : 'Time unknown';
+      const { productUseIssue, expiryExtensionNotice } =
+        globalThis.VaxLinkScanData;
+      const vaccine = scan.vaccine && { ...scan.vaccine, lot: parsed?.lot };
+      const issue = productUseIssue(vaccine);
+      const extensionNotice = expiryExtensionNotice(vaccine);
       const reason =
         {
           unknown_agent: 'Agent unknown',
-          product_review: 'Verify the vaccine and lot on the package',
+          product_review: 'Verify vaccine and lot',
           stale_chart: 'Chart needs refresh',
           inactive_chart: 'Chart unavailable',
           lock_unavailable: 'Lock check unavailable',
           lock_unknown: 'Lock state unknown',
-          expired: 'Expired vaccine',
+          expired: extensionNotice
+            ? getExpiryStatus(parsed?.expiry).flag === 'expired'
+              ? 'Barcode expiry date has passed'
+              : 'Recorded expiry date has passed'
+            : 'Expired vaccine',
           missing_lot: 'No lot number',
           parse_error: 'Unrecognized barcode',
           check_chart: 'Delivery unconfirmed',
           checking_chart: 'Awaiting verification'
         }[scan.reviewState] ||
         (scan.lock_session_id ? 'Captured while locked' : '');
-      const issue =
-        scan.vaccine &&
-        globalThis.VaxLinkScanData.productUseIssue({
-          ...scan.vaccine,
-          lot: parsed?.lot
-        });
-      label.append(title, [time, issue || reason].filter(Boolean).join(' · '));
-
+      const attention = document.createElement('b');
+      attention.textContent =
+        reason || (issue ? 'Verify vaccine and lot' : 'Needs review');
+      label.append(title, attention);
+      label.title = time;
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
+      checkbox.hidden = result.scans.length < 2;
       checkbox.checked = selectedHeldScans.has(key);
       checkbox.setAttribute(
         'aria-label',
@@ -140,12 +140,48 @@ async function renderHeldScannerScans() {
         summary.focus();
         void runHeldScannerAction('clear', [scan]);
       });
-      options.append(show, discard);
+      const download = document.createElement('button');
+      download.textContent = 'Export CSV';
+      download.addEventListener('click', () => {
+        menu.open = false;
+        summary.focus();
+        void runHeldScannerAction('export', [scan]);
+      });
+      options.append(show, download, discard);
       menu.append(summary, options);
-      row.append(checkbox, label, menu, barcode);
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.textContent = 'Add';
+      add.setAttribute('aria-describedby', 'recentScanDestination');
+      add.setAttribute('aria-label', `Add ${title.textContent} to tray`);
+      add.addEventListener(
+        'click',
+        () => void runHeldScannerAction('move', [scan], true)
+      );
+      row.append(checkbox, label, add, menu, barcode);
       appendHeldCatalogueNotice(row, scan, parsed);
+      if (scan.reviewState === 'unknown_agent') {
+        const draft = globalThis.VaxLinkNvcLotReport.makeAgentMappingDraft(
+          { ...scan.vaccine, lot: parsed?.lot, barcode_expiry: parsed?.expiry },
+          parsed && { ...parsed, barcode_input: true }
+        );
+        if (draft) {
+          const notice = document.createElement('div');
+          notice.className = 'inventory-lot-report';
+          const link = document.createElement('a');
+          link.href = draft;
+          link.textContent = 'Draft email to VaxLink support';
+          notice.append(link);
+          row.append(notice);
+        }
+      }
       list.append(row);
     }
+    const count = result.scans.length;
+    document.getElementById('pendingBulkActions').hidden = count < 2;
+    document.getElementById('recentScanAttention').textContent = count
+      ? `${count} ${count === 1 ? 'needs' : 'need'} review`
+      : '';
     for (const key of selectedHeldScans)
       if (!heldScans.has(key)) selectedHeldScans.delete(key);
     updateHeldScannerControls();
@@ -159,7 +195,7 @@ function appendHeldCatalogueNotice(row, scan, parsed) {
   const data = report.heldCatalogueMiss(scan, parsed);
   if (!report.showCatalogueMiss(data)) return;
   const notice = document.createElement('div');
-  notice.className = 'inventory-lot-report';
+  notice.className = 'inventory-lot-report dismissible-notice';
   const title = document.createElement('span');
   title.textContent = report.catalogueMissLabel(data);
   notice.append(title);
@@ -172,7 +208,8 @@ function appendHeldCatalogueNotice(row, scan, parsed) {
   }
   const dismiss = document.createElement('button');
   dismiss.type = 'button';
-  dismiss.textContent = 'Dismiss';
+  dismiss.className = 'notice-close';
+  dismiss.textContent = '\u00d7';
   dismiss.setAttribute(
     'aria-label',
     `Dismiss catalogue notice for lot ${data.lot}`
@@ -187,12 +224,14 @@ function appendHeldCatalogueNotice(row, scan, parsed) {
       if (!reply?.success) throw new Error('Notice dismissal failed');
       await renderHeldScannerScans();
     } catch (_) {
-      dismiss.textContent = 'Retry dismissal';
+      document.getElementById('heldScannerNotice').textContent =
+        'Could not dismiss the catalogue notice. Try again.';
       dismiss.disabled = false;
     }
   });
   notice.append(dismiss);
   row.append(notice);
+  return true;
 }
 
 function updateHeldScannerControls() {
@@ -208,7 +247,8 @@ function updateHeldScannerControls() {
   document.getElementById('clearHeldScansBtn').disabled = heldScanActionBusy;
 }
 
-function bindHeldScannerActions() {
+function bindHeldScannerActions(currentMode) {
+  activeWorkflow = currentMode;
   const selectAll = document.getElementById('selectHeldScans');
   if (!selectAll) return;
   selectAll.addEventListener('change', () => {
@@ -235,16 +275,41 @@ function bindHeldScannerActions() {
   }
 }
 
-function confirmHeldScannerAction(operation, count) {
+function confirmHeldScannerAction(operation, selected, destination) {
+  const count = selected.length;
   const dialog = document.getElementById('heldScannerDialog');
   const clear = operation === 'clear';
   const scans = `${count} ${count === 1 ? 'scan' : 'scans'}`;
   document.getElementById('heldScannerDialogTitle').textContent = clear
     ? `Clear ${scans}?`
-    : `Move ${scans} to a tray?`;
+    : `Add ${scans} to ${destination === 'inventory' ? 'Inventory' : 'Immunization'}?`;
   document.getElementById('heldScannerDialogMessage').textContent = clear
-    ? 'VaxLink will remove these scans from the review list.'
-    : 'Check the original chart first if a scan may have filled it. Expired vaccines moved to Immunization are for reference only.';
+    ? 'These pending scans will be removed from Recent Scans.'
+    : [
+        selected.some((scan) =>
+          ['checking_chart', 'check_chart'].includes(scan.reviewState)
+        )
+          ? 'Check the original chart before using this scan again.'
+          : '',
+        destination !== 'inventory' &&
+        selected.some(
+          (scan) =>
+            scan.reviewState === 'expired' ||
+            globalThis.VaxLinkExpiryDate.isExpiredVaccine(scan.vaccine)
+        )
+          ? 'Expired lots are for reference only. Chart entry is blocked.'
+          : '',
+        ...new Set(
+          selected
+            .flatMap((scan) => [
+              globalThis.VaxLinkScanData.productUseIssue(scan.vaccine),
+              globalThis.VaxLinkScanData.expiryExtensionNotice(scan.vaccine)
+            ])
+            .filter(Boolean)
+        )
+      ]
+        .filter(Boolean)
+        .join(' ');
   for (const button of dialog.querySelectorAll(
     'button[value]:not([value="cancel"])'
   ))
@@ -257,8 +322,10 @@ async function runHeldScannerAction(operation, scans, confirm = false) {
   const notice = document.getElementById('heldScannerNotice');
   heldScanActionBusy = true;
   try {
+    const destination =
+      activeWorkflow() === 'inventory' ? 'inventory' : 'multiple';
     const choice = confirm
-      ? await confirmHeldScannerAction(operation, scans.length)
+      ? await confirmHeldScannerAction(operation, scans, destination)
       : '';
     if (confirm && (!choice || choice === 'cancel')) return;
     updateHeldScannerControls();
@@ -267,7 +334,7 @@ async function runHeldScannerAction(operation, scans, confirm = false) {
       action: 'actOnHeldScannerScans',
       operation,
       scans,
-      destination: operation === 'move' ? choice : undefined
+      destination: operation === 'move' ? destination : undefined
     });
     if (!result?.success) throw new Error(result?.error || 'Try again.');
     let message;
@@ -279,11 +346,16 @@ async function runHeldScannerAction(operation, scans, confirm = false) {
       const quantity = `${count} ${count === 1 ? 'scan' : 'scans'}`;
       if (operation === 'clear') message = `Cleared ${quantity}.`;
       else {
-        const tray = choice === 'inventory' ? 'Inventory' : 'Immunization';
+        const tray = destination === 'inventory' ? 'Inventory' : 'Immunization';
         const remaining = scans.length - count;
         message = count ? `Moved ${quantity} to ${tray}. ` : '';
-        if (remaining)
-          message += `${remaining} could not be moved. Scans need a readable lot and must finish any chart verification.`;
+        if (remaining) {
+          const identifiers =
+            destination === 'inventory'
+              ? 'a readable lot or product GTIN'
+              : 'a readable lot';
+          message += `${remaining} could not be moved. Scans need ${identifiers} and must finish any chart verification.`;
+        }
         message = message.trimEnd();
       }
       await renderHeldScannerScans();

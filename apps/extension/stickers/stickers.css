@@ -1,0 +1,213 @@
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: #f4f7f8;
+  color: #102d41;
+  font:
+    15px/1.45 'Segoe UI',
+    Arial,
+    sans-serif;
+}
+main {
+  max-width: 990px;
+  margin: auto;
+  padding: 32px 24px;
+}
+header,
+.row,
+.actions,
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header {
+  font-weight: 650;
+}
+h1 {
+  font-size: 32px;
+  margin: 20px 0 4px;
+}
+h2 {
+  font-size: 19px;
+  margin: 0 0 14px;
+}
+.intro {
+  margin: 0 0 24px;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+section {
+  background: white;
+  border: 1px solid #d4dce6;
+  border-radius: 12px;
+  padding: 22px;
+  min-width: 0;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin: 14px 0 5px;
+}
+section > label:first-child {
+  margin-top: 0;
+}
+input,
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+input:not([type='checkbox']),
+select {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  border: 1px solid #95a8b7;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+button {
+  border: 1px solid #a5bac4;
+  border-radius: 6px;
+  background: white;
+  color: #0e6575;
+  font-weight: 600;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid #0f8b8d;
+  outline-offset: 2px;
+}
+#search {
+  padding-bottom: 15px;
+  border-bottom: 1px solid #d4dce6;
+}
+#matches:empty,
+#saveNotice:empty,
+#results:empty {
+  display: none;
+}
+#results {
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+  max-height: 190px;
+  overflow-y: auto;
+}
+#results button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid #d4dce6;
+}
+#results button:hover {
+  background: #ebf6f5;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.hint,
+#matches,
+#message,
+#optional {
+  font-size: 13px;
+  font-weight: normal;
+  color: #506575;
+}
+.hint,
+#message {
+  margin: 6px 0 0;
+}
+#manual {
+  margin-top: 8px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.check {
+  font-size: 14px;
+}
+.check input {
+  accent-color: #0e6575;
+}
+#preview {
+  min-height: 132px;
+  padding: 16px;
+  background: #edf3f4;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+}
+#preview:empty::after {
+  content: 'Your sticker will appear here';
+  color: #506575;
+}
+#preview img {
+  max-width: 100%;
+  height: auto;
+  box-shadow: 0 1px 4px #9aabad;
+}
+.actions {
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+#print {
+  background: #0e6575;
+  color: white;
+  border-color: #0e6575;
+}
+#sheets {
+  display: none;
+}
+@media (max-width: 700px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  main {
+    padding: 18px;
+  }
+}
+@page {
+  size: letter;
+  margin: 0;
+}
+@media print {
+  main {
+    display: none;
+  }
+  body {
+    background: white;
+  }
+  #sheets {
+    display: block;
+  }
+  .sheet {
+    position: relative;
+    width: 612pt;
+    height: 792pt;
+    break-after: page;
+  }
+  .sheet:last-child {
+    break-after: auto;
+  }
+  .sheet img {
+    position: absolute;
+  }
+}

@@ -71,7 +71,7 @@ function closeActiveConnection() {
   return closingPromise;
 }
 
-async function recoverFromReadFailure(error) {
+async function handlePortFailure(error) {
   try {
     await closeActiveConnection();
     handleConnectionFailure(error);
@@ -158,16 +158,22 @@ function connectGrantedPort() {
       return;
     }
 
-    updateStatus({
-      state:
-        recoverAttemptCount > 0
-          ? SCANNER_STATUS_STATES.RECOVERING
-          : SCANNER_STATUS_STATES.STARTING,
-      profileId: desiredProfileId,
-      portInfo: preferredPortInfo,
-      lastError: '',
-      recoverAttemptCount
-    });
+    // Keep the steps staff can take visible while the scanner retries.
+    if (
+      currentStatus.state !== SCANNER_STATUS_STATES.BUSY &&
+      currentStatus.state !== SCANNER_STATUS_STATES.OPEN_FAILED
+    ) {
+      updateStatus({
+        state:
+          recoverAttemptCount > 0
+            ? SCANNER_STATUS_STATES.RECOVERING
+            : SCANNER_STATUS_STATES.STARTING,
+        profileId: desiredProfileId,
+        portInfo: preferredPortInfo,
+        lastError: '',
+        recoverAttemptCount
+      });
+    }
 
     const profile = getSerialScannerProfile(desiredProfileId);
     const ports = await getGrantedSerialScannerPorts();
@@ -256,14 +262,14 @@ function connectGrantedPort() {
         }
 
         if (status.state === 'disconnected') {
-          void recoverFromReadFailure(
+          void handlePortFailure(
             new DOMException('Serial device disconnected.', 'NetworkError')
           );
         }
       },
       onError: (error) => {
         if (desiredConnected && !signal.aborted && activePort === port) {
-          void recoverFromReadFailure(error);
+          void handlePortFailure(error);
         }
       }
     });
@@ -274,7 +280,7 @@ function connectGrantedPort() {
         if (activePort) throw error;
         return;
       }
-      return recoverFromReadFailure(error);
+      return handlePortFailure(error);
     })
     .finally(() => {
       openingPromise = null;
@@ -309,8 +315,12 @@ async function playScannerFeedback(data, testing) {
   if (testing) reply(data.requestId, result);
 }
 
-async function disconnectScanner({ requestId, forget, portInfo }) {
+async function disconnectScanner({ requestId, forget, forgetAll, portInfo }) {
   desiredConnected = false;
+  if (forgetAll) {
+    desiredProfileId = '';
+    preferredPortInfo = null;
+  }
   stopping = true;
   recoverAttemptCount = 0;
   clearReconnectTimer();
@@ -319,6 +329,15 @@ async function disconnectScanner({ requestId, forget, portInfo }) {
   try {
     await openingPromise;
     await closeActiveConnection();
+    if (forgetAll) {
+      const permissionWarning = await forgetAllPortPermissions();
+      updateStatus(createScannerStatusSnapshot());
+      reply(requestId, {
+        status: currentStatus,
+        ...(permissionWarning && { permissionWarning })
+      });
+      return;
+    }
     let permissionRemoved = false;
     if (forget) {
       permissionRemoved = await forgetPortPermission(portInfo);
@@ -341,13 +360,28 @@ async function disconnectScanner({ requestId, forget, portInfo }) {
     reply(requestId, { status: currentStatus, permissionRemoved });
   } catch {
     updateStatus({
+      ...(forgetAll && createScannerStatusSnapshot()),
       state: SCANNER_STATUS_STATES.UNAVAILABLE,
       lastError: 'Could not confirm that the scanner stopped.'
     });
-    reply(requestId, { error: currentStatus.lastError });
+    reply(requestId, {
+      ...(forgetAll && { status: currentStatus }),
+      error: currentStatus.lastError
+    });
   } finally {
     stopping = false;
   }
+}
+
+async function forgetAllPortPermissions() {
+  try {
+    const ports = await getGrantedSerialScannerPorts();
+    await Promise.allSettled(ports.map(async (port) => port.forget()));
+    if (!(await getGrantedSerialScannerPorts()).length) return '';
+  } catch {
+    // The browser did not confirm that the granted ports were removed.
+  }
+  return 'Could not remove all scanner permissions. Check Chrome’s Serial ports settings.';
 }
 
 async function forgetPortPermission(info) {
@@ -372,7 +406,7 @@ async function refreshPorts() {
   if (desiredConnected && activeConnection && port) {
     const available = await getGrantedSerialScannerPorts();
     if (desiredConnected && activePort === port && !available.includes(port)) {
-      await recoverFromReadFailure(
+      await handlePortFailure(
         new DOMException('Serial device disconnected.', 'NetworkError')
       );
       return;

@@ -1,4 +1,8 @@
 const recentActivity = globalThis.VaxLinkRecentActivity.createRecorder(
+  createEventStore(
+    globalThis.VaxLinkRecentActivity.sessionKey,
+    chrome.storage.session
+  ),
   getStorage,
   setStorage,
   getDebugSettingsAtExport,
@@ -63,7 +67,6 @@ async function getDebugSettingsAtExport() {
     globalThis.VaxLinkWorkflow;
   const stored = await getStorage([
     WORKFLOW_MODE_KEY,
-    LEGACY_POPUP_MODE_KEY,
     ...AUTOFILL_STORAGE_KEYS
   ]);
   return {
@@ -85,39 +88,38 @@ function recordWorkerActivity(
   event,
   fields,
   mode = 'multiple',
-  stage = 'none'
+  stage = 'none',
+  related
 ) {
-  return recentActivity
-    .recordWorker({
-      operation: 1,
-      mode,
-      stage,
-      ms: 0,
-      observedAt: Date.now(),
-      event,
-      ...fields
-    })
-    .catch(() => {});
-}
-
-function recordScannerQueueLookup(mode, lookup, barcode) {
-  if (!barcode) {
-    void recordWorkerActivity('nvc_lookup', lookup, mode);
-    return;
-  }
   const operation = {
     operation: 1,
     ms: 0,
     mode,
-    stage: 'none',
-    observedAt: Date.now()
+    stage,
+    observedAt: fields.observedAt ?? Date.now()
   };
-  void recentActivity
+  return recentActivity
     .recordWorker(
-      { ...operation, event: 'barcode', ...barcode },
-      { ...operation, event: 'nvc_lookup', ...lookup }
+      { ...operation, event, ...fields },
+      ...(related ? [{ ...operation, ...related }] : [])
     )
     .catch(() => {});
+}
+
+const recordWorkerEvent = globalThis.VaxLinkActivityEvents.createRecorder(
+  (metric, usage) => void logAnalyticsEvent(metric, usage).catch(() => {}),
+  recordWorkerActivity
+);
+
+function recordScannerQueueLookup(mode, lookup, barcode, usage) {
+  if (barcode) {
+    void recordWorkerEvent('barcode', barcode, usage, mode, 'none', {
+      event: 'nvc_lookup',
+      ...lookup
+    });
+  } else {
+    void recordWorkerActivity('nvc_lookup', lookup, mode);
+  }
 }
 
 function handleRecentActivityMessage(request, sender, sendResponse) {

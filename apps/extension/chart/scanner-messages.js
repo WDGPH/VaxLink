@@ -138,6 +138,12 @@ function setupMessageListener() {
   window.__vaxlinkMessageListenerInitialized = true;
 
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    const presenceResponse = handleChartTabMessage(
+      request,
+      sender,
+      sendResponse
+    );
+    if (presenceResponse !== undefined) return presenceResponse;
     if (request.action === 'getLockedScanAnchor') {
       if (!isScannerWorkerSender(sender) || window.top !== window.self)
         return false;
@@ -227,13 +233,17 @@ function setupMessageListener() {
         showVaxlinkToast({ _commandMode: request.mode });
       return false;
     }
+    if (request.action === 'scannerCaptureWarningChanged') {
+      if (isScannerWorkerSender(sender)) void refreshScannerCaptureWarning();
+      return false;
+    }
     if (request.action === 'showScannerBarcodeFeedback') {
       if (
         !isScannerWorkerSender(sender) ||
         !isScannerDeliveryContextCurrent(request.contextToken)
       )
         return false;
-      const { status, lot, expiry, recordId } = request.feedback || {};
+      const { status, lot, expiry, recordId, vaccine } = request.feedback || {};
       if (
         ['catalogue_miss', 'product_review'].includes(status) &&
         typeof recordId === 'string'
@@ -259,8 +269,10 @@ function setupMessageListener() {
       }
       if (status === 'expired')
         blockIneligibleChartUse({
+          ...globalThis.VaxLinkScanData.scannerLookupSnapshot(vaccine),
           lot,
           expiry,
+          barcode_expiry: vaccine?.barcode_expiry,
           expiry_flag: 'expired',
           _scannerResultSound: request.scannerResultSound === true
         });

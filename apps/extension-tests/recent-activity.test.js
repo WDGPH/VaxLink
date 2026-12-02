@@ -261,6 +261,100 @@ test('Debug records the locked capture destination and the catalogue used by the
   assert.doesNotMatch(JSON.stringify(exported), /lockedAt|captureId/);
 });
 
+test('popup lookup Debug records barcode evidence once and rejects a delayed result from an old session', async () => {
+  const catalogue = makeTestNvcBundle();
+  const product = catalogue.entry[0].resource.compose.include[0].concept[0];
+  product.display = 'Gardasil 9';
+  const gtin = '00012345600012';
+  addTestGtin(catalogue, product, gtin, '02243676');
+  const worker = fixture({ catalogue, catalogueVersion: '1.140' });
+  const recorder = vm.runInContext('recentActivity', worker.context);
+  const append = recorder.append;
+  let recorded = Promise.withResolvers();
+  recorder.append = (...args) => {
+    const write = append(...args);
+    write.then(recorded.resolve, recorded.reject);
+    return write;
+  };
+  const request = {
+    popupMode: 'multiple',
+    waitForDownload: true,
+    startedAt: Date.now(),
+    lot: 'UNLISTED',
+    gtin,
+    barcodeIdentifiers: { lot: 'UNLISTED', gtin, expiry: '12/31/2099' }
+  };
+  await worker.manage('lookupVaccineInfo', request, chart);
+  await worker.manage('lookupVaccineInfo', request);
+  assert.equal((await recorded.promise).success, true);
+  recorded = Promise.withResolvers();
+  await worker.manage('lookupVaccineInfo', {
+    ...request,
+    lot: 'PRIVATE-TYPED-LOT',
+    barcodeIdentifiers: undefined
+  });
+  assert.equal((await recorded.promise).success, true);
+  const { rows } = await worker.manage('exportRecentActivity');
+  const lookups = rows.filter(({ event }) => event === 'nvc_lookup');
+  assert.equal(lookups.length, 2);
+  const [barcode, typed] = lookups;
+  assert.equal(barcode.result, 'product_only');
+  assert.equal(barcode.nvc_product_source, 'gtin');
+  assert.equal(barcode.catalogueVersion, '1.140');
+  assert.deepEqual(
+    structuredClone(barcode.identifiers),
+    request.barcodeIdentifiers
+  );
+  assert.ok(barcode.ruleIndexes.length);
+  assert.deepEqual(structuredClone(typed.identifiers), {
+    lot: null,
+    gtin: null,
+    expiry: null
+  });
+  assert.doesNotMatch(JSON.stringify(lookups), /PRIVATE-TYPED-LOT/);
+
+  const lookup = worker.context.lookupVaccineInfo;
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  worker.context.lookupVaccineInfo = async (...args) => {
+    started.resolve();
+    await release.promise;
+    return lookup(...args);
+  };
+  recorded = Promise.withResolvers();
+  const pending = worker.manage('lookupVaccineInfo', request);
+  await started.promise;
+  await worker.manage('setRecentActivity', { enabled: false });
+  await worker.manage('setRecentActivity', { enabled: true });
+  release.resolve();
+  await pending;
+  assert.equal((await recorded.promise).stale, true);
+  const afterReset = await worker.manage('exportRecentActivity');
+  assert.equal(afterReset.rows.length, 0);
+
+  // The next line of an older submission starts after another popup cleared
+  // local data. It can finish its read-only lookup without recording a row.
+  worker.context.lookupVaccineInfo = lookup;
+  assert.equal(
+    (await worker.manage('clearLocalActivity', { confirmed: true })).success,
+    true
+  );
+  const staleLookup = await worker.manage('lookupVaccineInfo', request);
+  assert.equal(staleLookup.nvc_product_status, 'resolved');
+  const restart = worker.storageData.get('vaxlink_analytics_v1').resetAt;
+  recorded = Promise.withResolvers();
+  await worker.manage('lookupVaccineInfo', {
+    ...request,
+    startedAt: restart + 1,
+    lot: 'FRESH',
+    barcodeIdentifiers: { ...request.barcodeIdentifiers, lot: 'FRESH' }
+  });
+  assert.equal((await recorded.promise).success, true);
+  const fresh = await worker.manage('exportRecentActivity');
+  assert.equal(fresh.rows.length, 1);
+  assert.equal(fresh.rows[0].identifiers.lot, 'FRESH');
+});
+
 test('lookup evidence survives a Debug export with validated product and batch identifiers', async () => {
   const worker = fixture();
   const ticket = await worker.open();
@@ -350,6 +444,13 @@ test('Debug records safe fields for unreadable tray scans and looks up held scan
     expiry: '12/31/2099'
   });
   assert.doesNotMatch(JSON.stringify(rows), /PRIVATE|🙂/u);
+  const { data } = await worker.manage('getAnalyticsExport');
+  assert.equal(
+    data.rollup.parsing.error,
+    1,
+    'review does not recount the rejected scan'
+  );
+  assert.doesNotMatch(JSON.stringify(data), /00012345600012|TESTLOT|PRIVATE/);
 });
 
 test('workflow Debug links the kept scan to the saved tray without exporting identifiers', async () => {
@@ -958,6 +1059,11 @@ test('Debug storage can fail without delaying capture, and disabling preserves L
       )?.queued,
       true
     );
+    const report = await Promise.race([
+      worker.manage('getAnalyticsExport'),
+      new Promise((resolve) => setImmediate(resolve))
+    ]);
+    assert.equal(report?.data.rollup.workflows.inventory.liveScans, 1);
   } finally {
     waiting.resolve();
   }
@@ -1039,14 +1145,12 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
     [true, 'TRAIN-ON']
   ]) {
     await setDebug(enabled);
-    if (enabled) {
-      for (const [raw, status] of [
-        [malformed, 'parse_error'],
-        [lotless, 'missing_lot']
-      ]) {
-        const rejected = await deliverScannerScanToChart(integration, raw);
-        assert.equal(rejected.status, status);
-      }
+    for (const [raw, status] of [
+      [malformed, 'parse_error'],
+      [lotless, 'missing_lot']
+    ]) {
+      const rejected = await deliverScannerScanToChart(integration, raw);
+      assert.equal(rejected.status, status);
     }
     const result = await deliverScannerScanToChart(
       integration,
@@ -1087,13 +1191,53 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
   assert.match(funding[0].barcode, /TRAIN-ON\x1d21VALID-SERIAL$/);
   await setDebug(false);
   const { data } = await worker.sendMessage({ action: 'getAnalyticsExport' });
+  assert.deepEqual(structuredClone(data.rollup.parsing), {
+    success: 2,
+    error: 2,
+    missingLot: 2
+  });
+  assert.deepEqual(structuredClone(data.rollup.lookup), {
+    success: 0,
+    error: 0
+  });
   assert.equal(data.rollup.funding.prompts, 2);
   assert.equal(data.rollup.autofill.attempts, 2);
   assert.equal(data.rollup.autofill.failure, 0);
   assert.doesNotMatch(
     JSON.stringify(data),
-    /TRAIN-ON|TRAIN-OFF|00123456789012/
+    /TRAIN-ON|TRAIN-OFF|00123456789012|SECRET|VALID-SERIAL/
   );
+});
+
+test('clearing local activity rejects an old Debug batch and creates a new recording', async () => {
+  const worker = fixture();
+  const ticket = await worker.open();
+  await worker.captureScannerScan({ rawText: '(01)00012345600012' });
+  const before = await worker.manage('getAnalyticsExport');
+  assert.equal(before.data.rollup.parsing.missingLot, 1);
+  const trace = await worker.manage('exportRecentActivity');
+  assert.ok(trace.rows.some(({ event }) => event === 'barcode'));
+
+  const reset = await worker.manage('clearLocalActivity', { confirmed: true });
+  assert.equal(reset.success, true);
+  const prompt = {
+    event: 'funding_prompt',
+    reason: 'both',
+    operation: 1,
+    ms: 0,
+    mode: 'single',
+    stage: 'detail'
+  };
+  assert.equal((await worker.append(ticket, [prompt])).stale, true);
+  const freshTicket = await worker.open();
+  assert.notEqual(freshTicket.token, ticket.token);
+  assert.equal((await worker.append(freshTicket, [prompt])).success, true);
+  const after = await worker.manage('exportRecentActivity');
+  assert.deepEqual(
+    Array.from(after.rows, (row) => row.event),
+    ['funding_prompt']
+  );
+  assert.equal((await worker.manage('getAnalyticsExport')).data.daysTracked, 0);
 });
 
 test('detailed Debug checks retain statuses under the byte cap and reject field values', async () => {
@@ -1281,7 +1425,7 @@ test('an expired scan on the Multiple grid is traced before chart entry', async 
   );
   assert.equal(
     rows.find(({ event }) => event === 'nvc_lookup').result,
-    'skipped_expired'
+    'not_found'
   );
   const stop = rows.find(({ event }) => event === 'stop');
   assert.equal(stop.reason, 'expired');

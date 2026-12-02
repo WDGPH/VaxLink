@@ -43,6 +43,7 @@
     ...identityFields,
     'nvc_candidate_codes'
   ];
+  const extensionDates = ['nvc_original_expiry', 'nvc_extension_approved'];
   const lookupTextFields = [
     ...productFields,
     'name',
@@ -77,7 +78,47 @@
         )
       ].sort();
     }
+    if (
+      fields.nvc_product_status === 'resolved' &&
+      fields.nvc_lot_status === 'matched'
+    ) {
+      for (const field of extensionDates) {
+        if (
+          typeof data[field] === 'string' &&
+          root.VaxLinkExpiryDate.parseDateToLocal(data[field])
+        )
+          fields[field] = data[field];
+      }
+    }
     return fields;
+  }
+
+  function expiryExtensionNotice(data, today = new Date()) {
+    if (
+      !data?.nvc_original_expiry ||
+      !data.lot ||
+      data.nvc_lot_status !== 'matched' ||
+      data.nvc_product_status !== 'resolved'
+    )
+      return '';
+    const { parseDateToLocal, daysUntil } = root.VaxLinkExpiryDate;
+    const approved = parseDateToLocal(data.nvc_extension_approved);
+    const original = parseDateToLocal(data.nvc_original_expiry);
+    const current = parseDateToLocal(data.nvc_lot_expiry);
+    if (
+      !original ||
+      !current ||
+      daysUntil(current, today) < 0 ||
+      current <= original
+    )
+      return '';
+    const dates = new Intl.DateTimeFormat('en-CA', { dateStyle: 'long' });
+    const catalogue = data.nvc_catalogue_version
+      ? `National Vaccine Catalogue ${data.nvc_catalogue_version}`
+      : 'The vaccine catalogue used for this lookup';
+    if (approved && daysUntil(approved, today) <= 0)
+      return `${catalogue} listed an approved expiry extension for lot ${data.lot} from ${dates.format(original)} to ${dates.format(current)}.`;
+    return `${catalogue} listed ${dates.format(current)} as the revised expiry for lot ${data.lot}. The original expiry was ${dates.format(original)}.`;
   }
 
   function validIdentifier(value) {
@@ -130,6 +171,7 @@
 
   function applyScannerLookup(parsed, result) {
     if (!result) return;
+    for (const field of extensionDates) delete parsed[field];
     if (hasResolutionEvidence(result)) {
       for (const field of resolutionKeys) delete parsed[field];
     }
@@ -182,7 +224,7 @@
   }
 
   function verifiedVaccineFields(data) {
-    return safeVaccineFields(data, [
+    const fields = safeVaccineFields(data, [
       ...lookupTextFields,
       'lot',
       'gtin',
@@ -192,6 +234,8 @@
       'expiry',
       'expiry_source'
     ]);
+    if (data?.barcode_lot_missing === true) fields.barcode_lot_missing = true;
+    return fields;
   }
 
   function queueRecordVaccineFields(data, fallbackName) {
@@ -227,6 +271,7 @@
 
   root.VaxLinkScanData = Object.freeze({
     applyScannerLookup,
+    expiryExtensionNotice,
     productUseIssue,
     scannerLookupSnapshot,
     verifiedVaccineFields,

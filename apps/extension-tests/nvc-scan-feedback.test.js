@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { buildLegacyQueueRecord } from '../extension/queue-record.js';
+import { parseInputData } from '../extension/popup-parser.js';
 import {
   addTestGtin,
   createBackgroundHarness,
@@ -229,7 +230,9 @@ test('a package barcode saved without a scanned lot stays out of chart use after
   await capture(h, '0100012345600012');
   const [row] = h.storageData.get('inventory_scan_batch_v1');
   assert.equal(row.gtin, '00012345600012');
-  assert.ok(!row.lot && !row.nvc_product_status);
+  assert.equal(row.lot, '');
+  assert.equal(row.nvc_product_status, 'unidentified');
+  assert.equal(row.nvc_lot_status, 'missing');
   const { context } = createContentHarness();
   const renamed = buildLegacyQueueRecord({ ...row, name: 'Training vaccine' });
   const payload = context.buildAutofillPayloadFromQueueRecord(renamed);
@@ -288,22 +291,55 @@ test('support drafts distinguish a recognized package from a compatible catalogu
   }
 });
 
+test('Agent support drafts use barcode evidence only from barcode input', () => {
+  const { context } = createContentHarness();
+  const { makeAgentMappingDraft } = context.VaxLinkNvcLotReport;
+  const row = {
+    lot: 'KNOWNLOT',
+    tradename: 'Training vaccine',
+    nvc_product_status: 'resolved',
+    nvc_product_source: 'lot',
+    nvc_lot_status: 'matched',
+    nvc_concept_code: '123456789'
+  };
+  const manual = parseInputData(
+    'name=Private010001234560001210PATIENT001\nlot=KNOWNLOT'
+  );
+  const manualBody = new URL(
+    makeAgentMappingDraft(row, manual)
+  ).searchParams.get('body');
+  assert.match(manualBody, /Catalogue lot: KNOWNLOT/);
+  assert.doesNotMatch(manualBody, /Private|PATIENT001|GTIN on barcode/);
+  const barcode = parseInputData('010001234560001210UNLISTED');
+  const scannedBody = new URL(
+    makeAgentMappingDraft(
+      { ...row, lot: 'UNLISTED', nvc_lot_status: 'missing' },
+      barcode
+    )
+  ).searchParams.get('body');
+  assert.match(scannedBody, /Scanned lot: UNLISTED/);
+  assert.match(scannedBody, /GTIN on barcode: 00012345600012/);
+});
+
 test('chart fill retains barcode fields on lookup failure and normalizes a catalogue fallback', async () => {
   const barcode = '01001234567890121799123110TRAININGLOT';
-  for (const { raw, lookup, expectedExpiry } of [
+  for (const { raw, lookup, expectedExpiry, metric } of [
     {
       raw: barcode,
       lookup: { error: 'NVC catalogue is unavailable' },
+      metric: 'lookup_error',
       expectedExpiry: '12/31/2099'
     },
     {
       raw: barcode,
       lookup: { error: 'Lot not found in the NVC catalogue' },
+      metric: 'lookup_error',
       expectedExpiry: '12/31/2099'
     },
     {
       raw: '010012345678901210TRAININGLOT',
       lookup: { tradename: 'Test vaccine', lot_expiry: '12/31/2099' },
+      metric: 'lookup_success',
       expectedExpiry: '2099-12-31'
     },
     {
@@ -342,7 +378,13 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
         return { status: lookup.nvc_product_status ? 'pending' : 'failed' };
       }
     });
+    const lookupCounts = [];
     context.chrome.runtime.sendMessage = (request, done) => {
+      if (
+        request.action === 'logAnalyticsEvent' &&
+        request.eventType.startsWith('lookup_')
+      )
+        lookupCounts.push(request.eventType);
       const response =
         request.action === 'lookupVaccineInfo' ? lookup : { success: true };
       if (done) done(response);
@@ -350,6 +392,7 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
     };
     const result = await deliverScannerScanToChart(chart, raw);
     assert.equal(result.success, false);
+    assert.deepEqual(lookupCounts, metric ? [metric] : []);
     assert.equal(fillPayload.lot, 'TRAININGLOT');
     assert.equal(fillPayload.gtin, '00123456789012');
     assert.equal(fillPayload.expiry, expectedExpiry);
@@ -372,6 +415,119 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
       assert.equal(fillPayload.nvc_lot_expiry, '12/31/2099');
     }
   }
+});
+
+test('confirmed expiry extensions reach chart feedback without overriding an expired barcode', async () => {
+  const today = new Date(2026, 11, 1, 12).getTime();
+  class ClockDate extends Date {
+    constructor(...args) {
+      super(...(args.length ? args : [today]));
+    }
+    static now() {
+      return today;
+    }
+  }
+  const lot = 'LP5417';
+  const bundle = makeTestNvcBundle(lot);
+  const original = '2026-06-30';
+  const current = '2027-06-30';
+  bundle.entry[1].resource.concept[0].property.push(
+    { code: 'originalExpiryDate', valueDateTime: original },
+    { code: 'expiryDate', valueDateTime: current },
+    { code: 'shelfLifeExtensionApprovalDate', valueDateTime: '2026-03-19' }
+  );
+  const worker = createBackgroundHarness(bundle, {
+    tabs: [
+      {
+        id: 1,
+        active: true,
+        url: 'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/form'
+      }
+    ],
+    tabResponse: {
+      supported: true,
+      contextToken: 'training-grid',
+      formContext: { kind: 'multiple_grid', ready: true }
+    }
+  });
+  worker.context.Date = ClockDate;
+  const chart = createContentHarness({
+    Date: ClockDate,
+    setTimeout: () => 1,
+    clearTimeout() {}
+  });
+  const { context, storageReads } = chart;
+  storageReads
+    .find(({ keys }) => keys.includes('vaxlink_workflow_mode_v1'))
+    .callback({});
+  const routine = { innerHTML: '' };
+  const warning = { innerHTML: '', querySelector: () => null };
+  const form = { isConnected: true };
+  let fills = 0;
+  Object.assign(context, {
+    routine,
+    warning,
+    ensureToastHost() {},
+    getPanoramaAutofillForm: () => form,
+    getPanoramaFormContext: () => ({ kind: 'provider_single', ready: true }),
+    getPanoramaMultiStepIndicatorKey: () => '',
+    playAudioCue() {},
+    showChartCatalogueNotice() {},
+    getPanoramaAgentCandidates: () => ['Test vaccine'],
+    escapeToastHtml: (text) => text,
+    autoFillPanorama() {
+      fills += 1;
+      return { status: 'success' };
+    }
+  });
+  vm.runInContext(
+    'toastRoutineSlot = routine; toastWarningSlot = warning;',
+    context
+  );
+  const waits = [];
+  context.chrome.runtime.sendMessage = (request, done) => {
+    if (request.action !== 'lookupVaccineInfo') {
+      done?.({ success: true });
+      return Promise.resolve({ success: true });
+    }
+    waits.push(request.waitForDownload);
+    void worker.sendMessage(request).then(done);
+  };
+  const assertNotice = (html) => {
+    assert.match(html, /approved expiry extension for lot LP5417/);
+    assert.match(html, /June 30, 2026/);
+    assert.match(html, /June 30, 2027/);
+  };
+
+  const single = await deliverScannerScanToChart(chart, `10${lot}`);
+  assert.equal(single.status, 'success', single.error);
+  assert.equal(single.vaccine.lot, lot);
+  assertNotice(routine.innerHTML);
+  assert.ok(context.showGridScanNotice(single.vaccine, 2));
+  assert.match(routine.innerHTML, /Added to the grid/);
+  assertNotice(routine.innerHTML);
+
+  const raw = `1726063010${lot}`;
+  const expired = await deliverScannerScanToChart(chart, raw);
+  assert.equal(expired.status, 'expired');
+  assert.equal(fills, 1);
+  assert.deepEqual(waits, [true, false]);
+  assert.match(warning.innerHTML, /Expired barcode date/);
+  assert.match(warning.innerHTML, /Autofill stopped/);
+  assertNotice(warning.innerHTML);
+
+  const grid = await capture(worker, raw, 'generic-usb-cdc');
+  assert.equal(grid.response.status, 'expired');
+  assert.equal(grid.queuedToWorkflow, false);
+  assert.equal(grid.response.vaccine.nvc_lot_expiry, current);
+  const feedback = worker.tabMessages.find(
+    ({ message }) => message.action === 'showScannerBarcodeFeedback'
+  );
+  assert.equal(feedback.message.feedback.vaccine.nvc_original_expiry, original);
+  await capture(worker, raw, 'zebra-ds8178-cdc-long-range');
+  const [held] = await worker.context.getHeldScannerScans();
+  assert.equal(held.reviewState, 'expired');
+  assert.equal(held.vaccine.nvc_original_expiry, original);
 });
 
 test('partial new resolution cannot turn into legacy Trade-only eligibility', () => {

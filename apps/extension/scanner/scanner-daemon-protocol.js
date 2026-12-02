@@ -20,6 +20,7 @@
     SELECT: 'scannerDaemon.select',
     DISCONNECT: 'scannerDaemon.disconnect',
     FORGET: 'scannerDaemon.forget',
+    FORGET_ALL: 'scannerDaemon.forgetAll',
     START_TEST: 'scannerDaemon.startTest',
     END_TEST: 'scannerDaemon.endTest',
     ENABLE_AUTOSTART: 'scannerDaemon.enableAutostart',
@@ -52,6 +53,7 @@
     WAITING_FOR_DEVICE: 'waiting_for_device',
     PERMISSION_LOST: 'permission_lost',
     BUSY: 'busy',
+    OPEN_FAILED: 'open_failed',
     ERROR: 'error',
     DISABLED: 'disabled'
   });

@@ -143,6 +143,7 @@ function watchRepeatedGridAgents() {
   if (!document.body) return;
   let shownChoices = [];
   let shownSnapshot;
+  let dismissedSnapshot;
   const update = () => {
     const inGrid =
       isPanoramaMultipleImmunizationGridPage({ visibleOnly: true }) &&
@@ -165,7 +166,13 @@ function watchRepeatedGridAgents() {
     )
       repeatedGridConfirmation = null;
     if (
+      dismissedSnapshot &&
+      !matchesGridConfirmation(dismissedSnapshot, snapshot)
+    )
+      dismissedSnapshot = null;
+    if (
       repeatedGridConfirmation ||
+      dismissedSnapshot ||
       !snapshot ||
       panoramaEntryBlockReason() === MULTIPLE_INSTALLATIONS_WARNING
     ) {
@@ -210,6 +217,7 @@ function watchRepeatedGridAgents() {
         <div class="vl-toast-actions">
           <button class="vl-toast-action secondary" type="button" data-dismiss-repeated-grid>Keep all rows</button>
         </div>
+        ${toastCloseButton}
       </div>`;
     const current = () =>
       !repeatedGridCorrection &&
@@ -219,6 +227,11 @@ function watchRepeatedGridAgents() {
         shownSnapshot,
         snapshotGridConfirmation(form, visiblePopulatedGridRows())
       );
+    bindToastClose(toastRepeatedAgentSlot, (event) => {
+      if (!event.isTrusted || !current()) return;
+      dismissedSnapshot = shownSnapshot;
+      update();
+    });
     toastRepeatedAgentSlot
       .querySelector('[data-dismiss-repeated-grid]')
       .addEventListener('click', (event) => {

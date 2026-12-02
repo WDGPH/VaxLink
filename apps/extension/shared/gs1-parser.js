@@ -213,11 +213,22 @@
     return sum % 10 === 0;
   }
 
+  function isProductOnlyBarcode(raw, parsed) {
+    const gtin = parsed?.gtin;
+    return (
+      /^\d{14}$/.test(gtin || '') &&
+      !/^0+$/.test(gtin) &&
+      isRetailBarcode(gtin) &&
+      normalizeGS1BarcodeText(raw) === '01' + gtin
+    );
+  }
+
   root.VaxLinkGS1Parser = Object.freeze({
     GS,
     formatDate,
     normalizeGS1BarcodeText,
     parseGS1Barcode,
-    isRetailBarcode
+    isRetailBarcode,
+    isProductOnlyBarcode
   });
 })(globalThis);

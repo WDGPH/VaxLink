@@ -68,6 +68,11 @@ and owns the live connection and reconnect attempts. `scanner/serial-provider.js
 reads incoming bytes and assembles complete scans. The worker sends those scans
 and connection status back to the hidden host.
 
+The reader tracks whether Web Serial failed while opening the port or after it
+started reading. Chrome can return the same opening error for a busy port and
+other device problems. Setup and the popup explain how to release the scanner
+in another window or app, and the reader keeps retrying.
+
 `scanner/serial-decoder.js` handles CDC text. `scanner/ssi-transport.js` checks
 SSI packet checksums, joins barcode fragments and sends acknowledgements and
 the three fixed sound commands. The reader owns the serial writer so it can
@@ -89,6 +94,12 @@ the chart after checking unsaved work. Packaged Alpha and production builds can
 fill supported training and production charts. Development copies fill training
 charts only. Scanner capture and local trays remain available while chart entry
 is blocked.
+
+Each supported top-level chart reports its tab ID to the worker. The worker
+keeps those IDs in browser-session storage so it can tell the popup and charts
+when several Panorama tabs are open in this profile. This check reads no
+patient or form data. Automatic scan delivery still checks the foreground
+chart and its readiness separately.
 
 The chart integration reports the visible form and its readiness to callers.
 It distinguishes provider and non-provider single forms, the Multiple grid and
@@ -123,16 +134,35 @@ access to the page in the current tab.
 The header shows the installed version below VaxLink and provides separate
 Settings and Local Activity controls. Each view uses the top bar for its title
 and a close button that returns to the workflow.
-Settings includes Scanner, Autofill, National Vaccine Catalogue, and Troubleshooting.
+Settings groups Scanner, National Vaccine Catalogue, **Record troubleshooting
+details**, **Reset HUD position** and **Reset all data and settings** under
+Workstation. Autofill keeps its own controls.
+
+**Create barcode stickers** beside the Inventory Tray heading opens
+`stickers/index.html`. The editor searches the active catalogue by product name,
+DIN, GTIN or lot. Compare the offered GTIN with the source package. When several GTINs fit a
+product, choose the one on the package. The editor shows NVC package information
+where available and labels reviewed local corrections separately. You can also
+enter package details manually.
+
+Before printing, the worker parses the actual GS1 payload and resolves the
+product and lot from its encoded fields. The editor shows whether the catalogue
+agrees with the selection and any difference between printed and compatible
+catalogue expiry. A manual sticker is marked unverified. Preview, print and PDF
+use the same label image and sheet positions. A product-only sticker carries the
+GTIN for Inventory identification. Immunization still requires an original
+scanned lot. A date entered separately in the tray stays distinct from a date
+encoded in the barcode or found in the catalogue.
+
 `scanner-settings.js` provides connection controls directly within the Scanner
 section. It shows the saved device and gets current connection status from the
 reader. When the reader does not reply, Settings shows the last known capture
-time if available. The popup sends connection requests to the background. **Reconnect** resumes
-capture with the saved device. **Disconnect** stops capture and keeps the
-selection. **Forget** clears the selection after a confirmed stop and removes
-the browser's grant if it can identify exactly one matching port.
+time in the status tooltip if available. The popup sends connection requests
+to the background. **Reconnect** resumes capture with the saved device.
+**Disconnect** stops capture and keeps the selection. Settings shows up to
+two scanner controls based on the connection state.
 
-Under **Scanner**, **Setup** opens a temporary standard browser window
+Under **Scanner**, **Set up** or **Change scanner** opens a temporary standard browser window
 (`scanner-pairing.html` and `scanner-pairing.js`). Chromium needs its extensions
 toolbar to display the device chooser. Opening setup again brings the same
 setup page forward while it is still open. Staff click **Connect scanner** and choose a
@@ -141,8 +171,9 @@ replacing a scanner, the background waits for the existing port to close before
 saving the new device and starting capture. The setup window closes after the
 hidden reader accepts the request. Settings confirms when it is connected.
 
-After connecting a device, reopen setup and choose **Test saved
-scanner**. The reader pauses regular capture and checks for a sample barcode.
+After connecting a device, choose **Disconnect**, then use **Change scanner** to
+reopen the scanner window and choose **Test saved scanner**. The reader
+pauses regular capture and checks for a sample barcode.
 It only reports whether a sample arrived. Sample scans stay out of charts and
 trays. **Finish test** and closing the window both restore the previous capture
 setting, even if no sample arrived. If capture was off, the scanner stays
@@ -180,23 +211,62 @@ chart. If the catalogue matched and Panorama could not find the lot, the
 chart offers a draft for the Panorama support contact. Staff choose that
 recipient, review the vaccine details, and decide whether to send.
 
+The worker keeps the NVC concept, generic code and resolution source with an
+enriched scan. The chart, Immunization tray and catalogue audit share the
+product-to-Agent decision in `shared/panorama-agent-mapping.js`. The chart
+checks the clinical lot, limits selection to the exact Agent where required,
+and verifies the Panorama control after selection. The Immunization tray and
+held scans offer a support draft when an identified product has no supported
+Agent mapping. An unmatched scanned lot can still carry a verified product
+identity.
+
 Local Activity is available from the header and shows a table with Today and All
-time columns. All statistics stay visible,
-with JSON export and reset buttons in one row. JSON exports cover
+time columns and a JSON export button. JSON exports cover
 today in local time or all activity since the last reset. The popup reports
 activity and starts downloads. The background worker saves the daily totals and
 prepares the summaries and JSON export. The totals describe extension activity,
 and staff verify and save clinical records in Panorama.
 
+`shared/activity-events.js` translates barcode, catalogue lookup, funding and
+locked-batch resume observations into usage counts when the workflow tracks them.
+It submits the count as soon as the event occurs. Debug can then record details
+from the same observation, including product identifiers where its schema permits.
+`worker/event-store.js` orders reads and writes separately for each history.
+Local Activity uses persistent local storage for daily totals. Debug uses session
+storage for detailed rows.
+
+**Reset all data and settings** under Workstation asks for confirmation.
+The worker finishes pending scanner captures and clears both trays, Recent
+Scans, scanner history, Debug and daily totals. A reserved dose must be
+reviewed first. The next activity uses a fresh device identifier. The worker
+stops the scanner, clears its saved configuration, removes the serial grants
+it can access and restores default preferences. All autofill options turn on
+and troubleshooting recording returns to its build default. The cached
+catalogue is kept.
+**Reset HUD position** restores the chart tray's default placement and keeps
+its visibility preference.
+
+Starting with 2.0.0-rc6, a packaged update from 1.x discards the previous
+installation’s data, settings and saved scanners. Staff pair their scanner again.
+Updates between 2.0 candidates keep their own activity. If an older candidate
+added counts to a 1.x analytics store, RC6 discards the entire mixed history
+because the daily totals cannot be separated by release.
+
 Troubleshooting keeps a separate session history. Packaged
 Alpha starts with Debug on. Production and development start with Debug off.
-A saved preference overrides the starting value. Staff can download the
-retained history in Settings.
+A saved preference overrides the starting value. The **Record troubleshooting
+details** checkbox is directly in Workstation. The download and support
+controls appear while recording is on or on the dedicated support page.
 Turning Debug off clears the session details without changing Local Activity. The export
 includes the build, autofill settings at download, and the observed route and
 chart checks. The export groups related events by operation. For a physical
 scan, barcode and lookup events can identify the scanned product fields and
-the catalogue version that returned a match or miss. For unreadable input,
+the catalogue version that returned a match or miss. A lookup can include
+product and lot statuses, the source of identification, public concept and
+generic codes, and matching Agent rule positions in table order, starting at
+zero. Popup lookup events can include scanned barcode identifiers or a
+catalogue-confirmed lot for manually entered input.
+For unreadable input,
 Debug records a parser reason and length and can retain a recognized product
 identifier. Chart field checks record statuses, and repeated
 observations are summarized. Detail readbacks record the funding radio, the native
@@ -226,14 +296,15 @@ one another. New events carry a worker receipt time and, when recorded at the
 source, an observation time. Field values, reservation tokens and patient
 identifiers are excluded from these additions.
 
-Immunization and Inventory show a Setup Scanner button when no scanner
-is configured or permission needs to be granted again. It opens Settings with
-the Scanner section expanded and focused. The small close button allows manual
+Immunization and Inventory show **Set up scanner** when no scanner is
+configured or permission needs to be granted again. It opens Settings,
+expands Workstation and focuses Scanner. The small close button allows manual
 input and saved queues without scanner setup. This choice lasts for the current
 popup and does not change scanner capture or routing.
 
-The Immunization and Inventory trays use **+** to open barcode text
-entry in packaged and unpacked installs. They use the existing parser, catalogue
+In either tray, **⋯ → Add barcode** opens barcode text entry. The tray header
+shows **Empty tray** when there are no rows. With rows it shows **Tray** and
+the count. Barcode entry uses the existing parser, catalogue
 lookup, and background queue writer. Inventory accepts one barcode per line and
 keeps CSV export. Entry closes after a confirmed save when the input has not
 changed; failed saves and newly typed text keep the entry open. After a partial
@@ -313,22 +384,22 @@ time. Existing USB CDC profiles keep their usual delivery behaviour.
 
 ## Key storage keys
 
-| Key                                         | Writers         | Purpose                                       |
-| ------------------------------------------- | --------------- | --------------------------------------------- |
-| `multiple_inject_queue_v1`                  | background      | Immunization tray rows                        |
-| `inventory_scan_batch_v1`                   | background      | Inventory tray rows                           |
-| `vaxlink_pending_scan_inbox_v1`             | background      | Scans held for staff review                   |
-| `vaxlink_scanner_capture_error_v1`          | background      | Capture warning awaiting acknowledgement      |
-| `vaxlink_scanner_status_snapshot_v1`        | background      | Last saved scanner status and capture history |
-| `nvc_bundle_override`                       | background      | Cached NVC catalogue                          |
-| `vaxlink_administered_date_autofill_v1`     | popup           | Date Administered autofill preference         |
-| `vaxlink_administered_time_autofill_v1`     | popup           | Time Administered autofill preference         |
-| `vaxlink_administered_datetime_autofill_v1` | legacy popup    | Default for unset date and time switches      |
-| `vaxlink_reason_autofill_v1`                | popup           | Reason for Immunization autofill preference   |
-| `vaxlink_consent_autofill_v1`               | popup           | Consent for Service autofill preference       |
-| `vaxlink_reason_consent_autofill_v1`        | legacy popup    | Default for unset reason and consent switches |
-| `vaxlink_workflow_mode_v1`                  | popup + content | Current workflow mode                         |
-| `vaxlink_analytics_v1`                      | background      | Local Activity daily totals                   |
+| Key                                         | Writers         | Purpose                                            |
+| ------------------------------------------- | --------------- | -------------------------------------------------- |
+| `multiple_inject_queue_v1`                  | background      | Immunization tray rows                             |
+| `inventory_scan_batch_v1`                   | background      | Inventory tray rows                                |
+| `vaxlink_pending_scan_inbox_v1`             | background      | Scans held for staff review                        |
+| `vaxlink_scanner_capture_error_v1`          | background      | Latest capture warning ID awaiting acknowledgement |
+| `vaxlink_scanner_status_snapshot_v1`        | background      | Last saved scanner status and capture history      |
+| `nvc_bundle_override`                       | background      | Cached NVC catalogue                               |
+| `vaxlink_administered_date_autofill_v1`     | popup           | Date Administered autofill preference              |
+| `vaxlink_administered_time_autofill_v1`     | popup           | Time Administered autofill preference              |
+| `vaxlink_administered_datetime_autofill_v1` | legacy popup    | Default for unset date and time switches           |
+| `vaxlink_reason_autofill_v1`                | popup           | Reason for Immunization autofill preference        |
+| `vaxlink_consent_autofill_v1`               | popup           | Consent for Service autofill preference            |
+| `vaxlink_reason_consent_autofill_v1`        | legacy popup    | Default for unset reason and consent switches      |
+| `vaxlink_workflow_mode_v1`                  | popup + content | Current workflow mode                              |
+| `vaxlink_analytics_v1`                      | background      | Local Activity daily totals                        |
 
 Queue appends, popup edits, HUD removals, and dose consumption share the
 background writer. Each change reads the latest rows after earlier writes finish,
@@ -421,12 +492,24 @@ The background writes both tray changes together and blocks transfer of a
 reserved dose. A scan that finishes lookup late can be inserted ahead of later
 captures without changing the order of existing rows.
 
-Recent chart lots appear below both trays. The worker keeps up to 20 named
-product, lot and expiry combinations in browser-session storage. A direct scan
-enters that list only when the original chart's field verification clears its
-pending receipt. A reserved tray dose enters the list when a verified use
-removes the final dose. Each addition requires confirmation. Immunization gets
-one use, and Inventory starts with an unknown count.
+Both workflows share **Recent Scans**. It displays pending scanner captures,
+removed single-use scans from Multiple Immunizations and reusable lots.
+The worker keeps up to 20 named product, lot and expiry combinations in
+browser-session storage. Successfully saved, reusable barcode scans from
+either tray and verified chart fills can enter that history. A direct chart
+scan enters only when the original chart's field verification clears its
+pending receipt. A verified use can also refresh the entry after it removes
+the final reserved dose. History keeps the earliest date used for chart entry
+and preserves distinct printed and recorded expiry evidence. The worker keeps
+the saved vaccine evidence without the raw barcode, serial or reservation.
+It writes the history after the tray save, so a history failure leaves the
+tray save valid.
+
+Adding a recent lot requires confirmation and checks for an existing row
+in the selected tray. A removed scan is added back by its original row ID.
+Immunization gets one use when staff add a reusable recent lot, and Inventory
+starts with an unknown count. Lots that expire after being saved require
+confirmation before addition to Immunization for reference.
 
 ## Pending scanner scans
 
@@ -465,14 +548,15 @@ Multiple grid or fills the original Single form when exactly one eligible dose
 was captured during the lock. Choosing **Use** takes the dose out of automatic
 resume. Long-range arrivals stay in the tray for deliberate
 selection. Rejected captures and scans with uncertain delivery stay available
-under **Scans to review**.
+as pending scans in **Recent Scans**.
 
 The pending inbox holds up to 250 scans and 1 MiB of JSON data. When either
 limit is reached, VaxLink keeps the existing scans and reports that the new scan
-was not saved. Storage errors also leave a capture warning. Check pending scans
-and the intended chart before rescanning; a warning does not identify which
-scan failed. Scanner delivery and persistence are not crash-proof exactly-once
-operations.
+was not saved. An unconfirmed-capture warning stays pending until staff account
+for the scan and close the notice on an active Panorama chart. Check pending
+scans and the intended chart before rescanning. The warning does not identify
+which scan failed. Scanner delivery and persistence are not crash-proof
+exactly-once operations.
 
 ## Panorama autofill sequence
 

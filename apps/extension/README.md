@@ -35,9 +35,14 @@ current browser profile. Troubleshooting details are kept in browser
 session storage. See the [architecture guide](../../docs/architecture.md)
 for storage keys and which part of VaxLink writes each one.
 
+Under **Settings → Workstation**, **Record troubleshooting details** enables
+session recording and shows the download and support controls. **Reset all
+data and settings** clears local activity, restores default preferences and
+forgets saved scanners after confirmation. The vaccine catalogue stays available.
+
 ## Dedicated Scanner Channel
 
-Scanner capture uses a Chrome offscreen document and dedicated worker instead of page-level keyboard, paste, or input interception. Use Scanner in Settings to pair the scanner and check its connection. The popup can then be closed.
+Scanner capture uses a Chrome offscreen document and dedicated worker instead of page-level keyboard, paste, or input interception. Use **Settings → Workstation → Scanner** to pair the scanner and check its connection. The popup can then be closed.
 
 This channel requires Chrome 114 or newer because it uses the offscreen `WORKERS` lifecycle reason.
 

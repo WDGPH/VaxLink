@@ -5,6 +5,7 @@ test('offscreen daemon starts its worker, forwards connect, and echoes routed sc
   const runtimeListeners = [];
   const runtimeMessages = [];
   const workers = [];
+  let routeFails = false;
 
   class FakeWorker {
     constructor(url, options) {
@@ -38,9 +39,15 @@ test('offscreen daemon starts its worker, forwards connect, and echoes routed sc
       sendMessage(message, callback) {
         runtimeMessages.push(message);
         if (message.action === 'scannerScanCaptured') {
-          queueMicrotask(() =>
-            callback?.({ success: true, locked: true, queueSizeAfter: 1 })
-          );
+          queueMicrotask(() => {
+            if (routeFails)
+              chrome.runtime.lastError = { message: 'Worker disconnected' };
+            try {
+              callback?.({ success: true, locked: true, queueSizeAfter: 1 });
+            } finally {
+              chrome.runtime.lastError = null;
+            }
+          });
           return;
         }
         queueMicrotask(() => callback?.({ success: true }));
@@ -209,6 +216,35 @@ test('offscreen daemon starts its worker, forwards connect, and echoes routed sc
     !runtimeMessages.find(
       (message) =>
         message.action === 'scannerDaemon.scanEcho' && message.feedbackToken
+    )
+  );
+
+  const forgetAll = {
+    target: 'scannerDaemon',
+    action: 'scannerDaemon.forgetAll'
+  };
+  assert.equal((await send(forgetAll, {})).success, false);
+  const forgetting = send(forgetAll, sender);
+  const forget = liveWorker.messages.at(-1);
+  assert.equal(forget.type, 'disconnect');
+  assert.equal(forget.forgetAll, true);
+  liveWorker.emit('message', {
+    type: 'reply',
+    requestId: forget.requestId,
+    status: { state: 'never_configured' }
+  });
+  assert.equal((await forgetting).status.state, 'never_configured');
+
+  runtimeListeners[0](connectRequest, {}, () => {});
+  routeFails = true;
+  liveWorker.emit('message', {
+    type: 'scan',
+    scan: { rawText: 'UNCONFIRMED' }
+  });
+  await new Promise(setImmediate);
+  assert.ok(
+    runtimeMessages.some(
+      ({ action }) => action === 'recordScannerCaptureWarning'
     )
   );
 

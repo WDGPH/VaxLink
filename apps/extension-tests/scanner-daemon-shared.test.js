@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   SCANNER_DAEMON_ACTIONS,
   SCANNER_STATUS_STATES,
+  SerialPortOpenError,
   buildScannerStatusDescriptor,
   getScannerConnectionLabel,
   classifyScannerConnectionFailure,
@@ -132,7 +133,7 @@ test('connection labels do not present a cached connection as confirmed', () => 
   );
 });
 
-test('serial failure classification distinguishes recoverable disconnects from busy ports', () => {
+test('serial failure classification distinguishes read failures, confirmed busy ports and unknown open failures', () => {
   const recovering = classifyScannerConnectionFailure(
     new DOMException('Serial device disconnected.', 'NetworkError')
   );
@@ -140,8 +141,41 @@ test('serial failure classification distinguishes recoverable disconnects from b
   assert.equal(recovering.recoverable, true);
 
   const busy = classifyScannerConnectionFailure(
-    new Error('Failed to open serial port: Access denied')
+    new SerialPortOpenError(
+      new DOMException(
+        'Failed to open serial port: Resource busy.',
+        'NetworkError'
+      )
+    )
   );
   assert.equal(busy.state, SCANNER_STATUS_STATES.BUSY);
-  assert.equal(busy.recoverable, false);
+  assert.match(
+    busy.message,
+    /already in use.*browser window or app.*try again/i
+  );
+
+  for (const detail of [
+    'Failed to open serial port.',
+    'Failed to open serial port: Access denied.'
+  ]) {
+    const failure = classifyScannerConnectionFailure(
+      new SerialPortOpenError(new DOMException(detail, 'NetworkError'))
+    );
+    assert.equal(failure.state, SCANNER_STATUS_STATES.OPEN_FAILED);
+    assert.equal(failure.recoverable, true);
+    assert.match(
+      failure.message,
+      /if another browser window or app.*try again.*reconnect/i
+    );
+    const status = { state: failure.state, lastError: failure.message };
+    assert.equal(
+      buildScannerStatusDescriptor(status).bannerText,
+      failure.message
+    );
+  }
+
+  const permissionLost = classifyScannerConnectionFailure(
+    new SerialPortOpenError(new DOMException('Access denied.', 'SecurityError'))
+  );
+  assert.equal(permissionLost.state, SCANNER_STATUS_STATES.PERMISSION_LOST);
 });

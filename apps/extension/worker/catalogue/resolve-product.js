@@ -29,12 +29,13 @@ function nvcCandidateCodes(candidates) {
   return [...new Set(candidates.map(({ code }) => code))].sort();
 }
 
-function readGtinProduct(gtin, indexes) {
+function readGtinProduct(gtin, indexes, omitCorrection) {
   const mappings = indexes.gtinsByCode[gtin] || [];
   const dins = [...new Set(mappings.map(({ din }) => din))];
   const candidates = dins.flatMap((din) => indexes.productsByDin[din] || []);
   const brand = commonNvcValue(mappings.map((record) => record.brand));
-  const [expectedDin, expectedCode] = NVC_GTIN_CORRECTIONS[gtin] || [];
+  const [expectedDin, expectedCode] =
+    omitCorrection === gtin ? [] : NVC_GTIN_CORRECTIONS[gtin] || [];
   if (expectedCode) {
     const representations = indexes.productsByCode[expectedCode] || [];
     const legacyWithoutDin =
@@ -65,7 +66,7 @@ function readGtinProduct(gtin, indexes) {
   };
 }
 
-function readLotEvidence(concept, lotKey, indexes) {
+function readLotEvidence(concept, lotKey, indexes, omitCorrection) {
   const refs = getLotTradenameReferences(concept);
   const codes = [
     ...new Set(refs.map(({ code }) => normalizeCodeKey(code)).filter(Boolean))
@@ -89,9 +90,10 @@ function readLotEvidence(concept, lotKey, indexes) {
       candidates = candidates.filter((candidate) => !candidate.din);
     }
   }
-  const [expectedDin, expectedCode] = Object.hasOwn(NVC_LOT_CORRECTIONS, lotKey)
-    ? NVC_LOT_CORRECTIONS[lotKey]
-    : [];
+  const [expectedDin, expectedCode] =
+    omitCorrection !== lotKey && Object.hasOwn(NVC_LOT_CORRECTIONS, lotKey)
+      ? NVC_LOT_CORRECTIONS[lotKey]
+      : [];
   const corrected =
     expectedCode &&
     codes.includes(expectedCode) &&
@@ -200,12 +202,16 @@ function assembleNvcProduct(candidates, din) {
   };
 }
 
-function resolveNvcProductAndLot(lot, gtin, indexes) {
+function resolveNvcProductAndLot(lot, gtin, indexes, omitCorrection = {}) {
   const lotKey = typeof lot === 'string' ? normalizeCodeKey(lot) : '';
-  const gtinProduct = readGtinProduct(exactNvcGtin(gtin), indexes);
+  const gtinProduct = readGtinProduct(
+    exactNvcGtin(gtin),
+    indexes,
+    omitCorrection.gtin
+  );
   const lotRecords = indexes.lotsByNumber[lotKey] || [];
   const lots = lotRecords.map((concept) =>
-    readLotEvidence(concept, lotKey, indexes)
+    readLotEvidence(concept, lotKey, indexes, omitCorrection.lot)
   );
   let productCandidates = gtinProduct.candidates;
   let source = gtinProduct.source;
@@ -285,6 +291,17 @@ function resolveNvcProductAndLot(lot, gtin, indexes) {
     const { concept } = matchedLot;
     result.lot_number = extractLotNumber(concept);
     result.lot_expiry = extractLotExpiry(concept);
+    const original = concept.property?.find(
+      ({ code }) => code === 'originalExpiryDate'
+    )?.valueDateTime;
+    if (original && original !== result.lot_expiry) {
+      result.nvc_original_expiry = original;
+      // A revised date alone does not establish that an extension was approved.
+      const approval = concept.property.find(
+        ({ code }) => code === 'shelfLifeExtensionApprovalDate'
+      )?.valueDateTime;
+      if (approval) result.nvc_extension_approved = approval;
+    }
     if (info.nvc_product_status !== 'resolved') {
       const names = getLotTradenameReferences(concept).map(
         ({ display, raw }) => display || raw

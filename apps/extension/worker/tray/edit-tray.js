@@ -103,7 +103,17 @@ function mutateQueue(
       );
 
     let record = null;
+    let addedScans;
     if (operation === 'add') {
+      // Another popup may have cleared the trays while this entry was looking
+      // up its first barcode or waiting for staff to confirm an expired lot.
+      if (popup && payload.startedAt !== undefined) {
+        if (!Number.isFinite(payload.startedAt))
+          throw new Error('Invalid tray entry time.');
+        const activity = await analyticsStore.load();
+        if (scannerActivityReset || payload.startedAt <= activity?.resetAt)
+          throw new Error('Local data was cleared. Enter the barcodes again.');
+      }
       const records =
         storageKey === MULTIPLE_INJECT_QUEUE_KEY
           ? payload.records.map((row) => {
@@ -123,6 +133,7 @@ function mutateQueue(
             })
           : payload.records;
       rows = [...rows, ...records];
+      if (popup) addedScans = records;
     } else if (operation === 'clear') {
       rows = [];
     } else if (operation === 'remove') {
@@ -215,6 +226,7 @@ function mutateQueue(
       throw new Error('Invalid queue operation');
     }
     await setStorage({ [storageKey]: rows });
+    if (addedScans) await rememberTrayScans(addedScans).catch(() => undefined);
     const source = popup ? 'popup' : 'hud';
     if (operation === 'clear' && originalCount)
       recordTrayMutation(storageKey, 'clear', source, 'cleared');
@@ -254,7 +266,11 @@ async function transferTrayScans(storageKey, rows, payload) {
     delete moved.locked_resume_order;
     delete moved.unused_dose_release;
     if (!toImmunization) return moved;
-    if (typeof row.lot !== 'string' || !row.lot.trim())
+    if (
+      row.barcode_lot_missing ||
+      typeof row.lot !== 'string' ||
+      !row.lot.trim()
+    )
       throw new Error('A scan needs a lot number to move to Immunization.');
     if (globalThis.VaxLinkExpiryDate.isExpiredVaccine(row)) {
       if (payload.confirmExpired !== true)

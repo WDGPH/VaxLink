@@ -1,4 +1,5 @@
 let scannerStatusWriteQueue = Promise.resolve();
+let scannerStatusUpdatesPaused = false;
 let scannerDaemonStatusCache = createScannerStatusSnapshot();
 
 const SCANNER_PROFILE_STORAGE_KEY = 'vaxlink_serial_scanner_profile_v1';
@@ -19,7 +20,6 @@ async function getScannerBootstrapState() {
   const status = stored[SCANNER_STATUS_SNAPSHOT_KEY]
     ? normalizeScannerStatusSnapshot(stored[SCANNER_STATUS_SNAPSHOT_KEY])
     : buildDefaultScannerStatus({ enabled, profileId, portInfo });
-  scannerDaemonStatusCache = status;
   return { enabled, profileId, portInfo, status };
 }
 
@@ -84,12 +84,13 @@ function persistScannerStatusSnapshot(snapshot) {
   return result;
 }
 
-async function broadcastScannerStatus(snapshot) {
+async function broadcastScannerStatus(snapshot, configurationCleared = false) {
   return new Promise((resolve) => {
     chrome.runtime.sendMessage(
       {
         action: SCANNER_DAEMON_ACTIONS.STATUS_CHANGED,
-        status: snapshot
+        status: snapshot,
+        ...(configurationCleared && { configurationCleared })
       },
       () => {
         void chrome.runtime.lastError;
@@ -115,12 +116,8 @@ async function readScannerStatus() {
       .at(-1) || '';
   let source = 'cached';
   let captureSource = 'cached';
-  const captureError =
-    scannerCaptureWarning ||
-    (await getStorage([SCANNER_CAPTURE_ERROR_KEY]))[
-      SCANNER_CAPTURE_ERROR_KEY
-    ] === true;
-  if (await hasScannerDaemonDocument()) {
+  const captureError = !!(await readCaptureWarning());
+  if (!scannerStatusUpdatesPaused && (await hasScannerDaemonDocument())) {
     const reply = await new Promise((resolve) => {
       const timer = setTimeout(() => resolve(null), 1000);
       sendRuntimeMessage({
@@ -162,6 +159,10 @@ function handleScannerStatusMessage(request, sender, sendResponse) {
     request?.target === SCANNER_DAEMON_BACKGROUND_TARGET &&
     request.action === SCANNER_DAEMON_ACTIONS.STATUS_UPDATE
   ) {
+    if (scannerStatusUpdatesPaused) {
+      sendResponse({ success: true });
+      return false;
+    }
     const result = persistScannerStatusSnapshot(request.status || null).then(
       async (status) => {
         await broadcastScannerStatus(status);

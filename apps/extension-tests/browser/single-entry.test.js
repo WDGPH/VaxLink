@@ -104,24 +104,27 @@ function chartPage({
 
 const fictionalPackage = '00012345600012';
 
-async function prepareScanner(worker, lot, withGtin = false) {
+async function prepareScanner(worker, lot, { withGtin, unmapped } = {}) {
   const bundle = makeTestNvcBundle(lot);
   const product = bundle.entry[0].resource.compose.include[0].concept[0];
-  product.display = 'Fictional measles mumps rubella vaccine';
+  product.display = unmapped
+    ? 'Staff-selected Agent'
+    : 'Fictional measles mumps rubella vaccine';
   if (withGtin) {
-    product.extension = [
-      {
-        url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-generic-concept',
-        valueCodeableConcept: {
-          coding: [
-            {
-              code: '871831003',
-              display: '[MMR] Measles, mumps and rubella vaccine'
-            }
-          ]
+    if (!unmapped)
+      product.extension = [
+        {
+          url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-generic-concept',
+          valueCodeableConcept: {
+            coding: [
+              {
+                code: '871831003',
+                display: '[MMR] Measles, mumps and rubella vaccine'
+              }
+            ]
+          }
         }
-      }
-    ];
+      ];
     addTestGtin(bundle, product, fictionalPackage, '00000001');
   }
   await simulateUnlockedWorkstation(worker);
@@ -163,6 +166,54 @@ function waitForRecentChartLot(worker, lot) {
   );
 }
 
+test('expired feedback stays on the chart after blur and clears on a changed chart path', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: chartPage() })
+  );
+  await prepareScanner(worker, lot);
+  await page.goto(url);
+  await page.bringToFront();
+  const debuggerSession = await context.newCDPSession(page);
+  async function hasExpiryWarning() {
+    const { root } = await debuggerSession.send('DOM.getDocument', {
+      depth: -1,
+      pierce: true
+    });
+    const containsExpiry = (node) =>
+      node.attributes?.includes('expired') ||
+      [...(node.children || []), ...(node.shadowRoots || [])].some(
+        containsExpiry
+      );
+    return containsExpiry(root);
+  }
+  const { response } = await worker.evaluate(
+    (lot) =>
+      routePhysicalScannerCapture({
+        rawText: '1701010110' + lot,
+        source: 'web-serial'
+      }),
+    lot
+  );
+  assert.equal(response.status, 'expired');
+  await until('expiry warning on the original chart', hasExpiryWarning);
+
+  await page.evaluate(() => window.dispatchEvent(new FocusEvent('blur')));
+  assert.equal(await hasExpiryWarning(), true);
+  await page.evaluate(() => history.pushState({}, '', '#same-chart'));
+  assert.equal(await hasExpiryWarning(), true);
+
+  await page.evaluate(() => {
+    const form = document.querySelector('form');
+    form.replaceWith(form.cloneNode(true));
+    history.pushState({}, '', 'different-chart');
+  });
+  await until(
+    'expiry warning cleared from the new chart',
+    async () => !(await hasExpiryWarning())
+  );
+});
+
 test(
   'a GTIN with an unlisted lot selects the mapped Agent, waits for the available Panorama Lot and verifies the deferred fields',
   { timeout: 25_000 },
@@ -171,7 +222,7 @@ test(
     await page.route(url, (route) =>
       route.fulfill({ contentType: 'text/html', body: chartPage() })
     );
-    await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', true);
+    await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', { withGtin: true });
     await page.goto(url);
     await page.bringToFront();
     const { result, route } = await scan(worker, lot, fictionalPackage);
@@ -225,8 +276,7 @@ test(
     const popup = await context.newPage();
     popup.setDefaultTimeout(5000);
     await popup.goto(new URL('popup.html', worker.url()).href);
-    await popup.locator('#continueWithoutScannerBtn').click();
-    await popup.locator('#heldScannerScanCount').click();
+    await popup.locator('#recentScansSummary').click();
     const review = popup.locator('#heldScannerScans');
     const report = review.getByRole('link', { name: 'Draft catalogue report' });
     const draft = new URL(await report.getAttribute('href'));
@@ -236,6 +286,11 @@ test(
       .click();
     await report.waitFor({ state: 'detached' });
     assert.equal((await held()).length, 1);
+    const continueWithoutScanner = popup.getByRole('button', {
+      name: 'Continue without scanner'
+    });
+    if (await continueWithoutScanner.isVisible())
+      await continueWithoutScanner.click();
     const trayReport = popup
       .locator('#multipleModeSection')
       .getByRole('link', { name: 'Draft catalogue report' });
@@ -246,6 +301,64 @@ test(
     );
   }
 );
+
+test('a held Agent gap offers a support draft before chart ownership and after recovery', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: chartPage() })
+  );
+  await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', {
+    withGtin: true,
+    unmapped: true
+  });
+  await page.goto(url);
+  await page.bringToFront();
+  await scan(worker, 'GAP-TRAINING', fictionalPackage);
+  const [held] = await worker.evaluate(() => getHeldScannerScans());
+  assert.equal(held.reviewState, 'unknown_agent');
+  assert.equal(held.vaccine.nvc_lot_status, 'missing');
+  assert.deepEqual(await page.evaluate(() => window.fieldChanges), []);
+  await page.close();
+
+  const popup = await context.newPage();
+  popup.setDefaultTimeout(6000);
+  await popup.goto(new URL('popup.html', worker.url()).href);
+  await popup.locator('#recentScansSummary').click();
+  const linkName = 'Draft email to VaxLink support';
+  const heldLink = popup.locator('#heldScannerScans').getByRole('link', {
+    name: linkName
+  });
+  const urlDraft = new URL(await heldLink.getAttribute('href'));
+  assert.equal(urlDraft.pathname, 'innovation@wdgpublichealth.ca');
+  assert.match(urlDraft.searchParams.get('body'), /Scanned lot: GAP-TRAINING/);
+  assert.match(urlDraft.searchParams.get('body'), /NVC concept: trade-1/);
+  assert.doesNotMatch(
+    urlDraft.searchParams.get('body'),
+    /Catalogue lot:|https?:\/\//
+  );
+  await popup
+    .locator('#heldScannerScans')
+    .getByRole('button', {
+      name: /^Add Staff-selected Agent.*to tray$/
+    })
+    .click();
+  await popup
+    .getByRole('dialog', { name: 'Add 1 scan to Immunization?' })
+    .getByRole('button', {
+      name: 'Add to tray',
+      exact: true
+    })
+    .click();
+  const continueWithoutScanner = popup.getByRole('button', {
+    name: 'Continue without scanner'
+  });
+  if (await continueWithoutScanner.isVisible())
+    await continueWithoutScanner.click();
+  const trayLink = popup.locator('#multipleModeSection').getByRole('link', {
+    name: linkName
+  });
+  assert.equal(await trayLink.getAttribute('href'), urlDraft.href);
+});
 
 for (const kind of ['provider_single', 'non_provider_single'])
   test(
@@ -372,7 +485,7 @@ test(
         body: chartPage({ nonProvider: true, missingLot: true })
       })
     );
-    await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', true);
+    await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH', { withGtin: true });
     await page.goto(url);
     await page.bringToFront();
     const { result, route } = await scan(worker, scannedLot, fictionalPackage);

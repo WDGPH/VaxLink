@@ -2,9 +2,13 @@ setupMessageListener();
 initHandsFreeScanner();
 registerPanoramaInstallation();
 function startChartDisplay() {
-  if (isHandsFreeSupportedPage()) watchRepeatedGridAgents();
+  if (isHandsFreeSupportedPage()) {
+    watchRepeatedGridAgents();
+    watchScannerCaptureWarning();
+  }
   watchPanoramaInstallations();
   initHud();
+  monitorChartTabPresence();
 }
 
 if (document.readyState === 'loading')

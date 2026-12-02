@@ -1,9 +1,9 @@
-import {
-  writeOutput,
-  sendRuntimeMessage,
-  downloadJsonFile
-} from './browser.js';
+import { sendRuntimeMessage, downloadJsonFile } from './browser.js';
 import { escapeHtml } from '../popup-ui.js';
+import '../shared/activity-events.js';
+
+const recordPopupEvent =
+  globalThis.VaxLinkActivityEvents.createRecorder(logAnalyticsEvent);
 
 function logAnalyticsEvent(eventType, payload = {}) {
   void sendRuntimeMessage({ action: 'logAnalyticsEvent', eventType, payload })
@@ -20,9 +20,15 @@ async function loadAnalyticsSummary() {
     if (!result?.success) throw new Error(result?.error);
     renderAnalyticsSummary(result.summary);
   } catch (_) {
-    if (analyticsSummaryDiv) {
-      analyticsSummaryDiv.textContent =
-        'Local activity is unavailable on this device.';
+    const status = document.getElementById('activitySummaryStatus');
+    if (status) {
+      const hasCounts = !!document.getElementById('activityOverview');
+      if (!hasCounts && analyticsSummaryDiv)
+        analyticsSummaryDiv.replaceChildren();
+      status.textContent = hasCounts
+        ? 'Activity could not be refreshed. Showing the last counts.'
+        : 'Local activity is unavailable on this device.';
+      status.hidden = false;
     }
   }
 }
@@ -68,7 +74,7 @@ function renderAnalyticsSummary(summary) {
   const todayMetrics = metrics(summary.today || {});
   const allMetrics = metrics(summary.rollup || {});
   const renderRow = (label) => `
-    <tr><th scope="row">${escapeHtml(label)}</th><td>${formatAnalyticsNumber(todayMetrics[label])}</td><td>${formatAnalyticsNumber(allMetrics[label])}</td></tr>
+    <tr><th scope="row">${escapeHtml(label)}</th><td>${escapeHtml(formatAnalyticsNumber(todayMetrics[label]))}</td><td>${escapeHtml(formatAnalyticsNumber(allMetrics[label]))}</td></tr>
   `;
   const groups = [
     [
@@ -97,23 +103,21 @@ function renderAnalyticsSummary(summary) {
         'No funding category matched'
       ]
     ],
-    ['Trays & exports', ['Immunization tray adds', 'Inventory exports']]
+    ['Trays and exports', ['Immunization tray adds', 'Inventory exports']]
   ];
-  analyticsSummaryDiv.innerHTML = `
-    <table class="activity-table" aria-label="Activity statistics">
-      <thead><tr><td></td><th scope="col">Today</th><th scope="col">All time</th></tr></thead>
-      ${groups
-        .map(
-          ([title, labels]) => `
-        <tbody aria-label="${escapeHtml(title)}">
-          <tr class="activity-group"><th scope="rowgroup" colspan="3">${escapeHtml(title)}</th></tr>
-          ${labels.map(renderRow).join('')}
-        </tbody>
-      `
-        )
-        .join('')}
-    </table>
-  `;
+  document.getElementById('activitySummaryStatus').hidden = true;
+  const columns =
+    '<thead><tr><td></td><th scope="col">Today</th><th scope="col">All time</th></tr></thead>';
+  analyticsSummaryDiv.innerHTML = `<table id="activityOverview" class="activity-table" aria-label="Activity summary">${columns}${groups
+    .map(
+      ([title, labels]) => `
+      <tbody aria-label="${escapeHtml(title)}">
+        <tr class="activity-group"><th scope="rowgroup" colspan="3">${escapeHtml(title)}</th></tr>
+        ${labels.map(renderRow).join('')}
+      </tbody>
+    `
+    )
+    .join('')}</table>`;
 }
 
 function formatAnalyticsNumber(value) {
@@ -123,23 +127,25 @@ function formatAnalyticsNumber(value) {
 }
 
 async function exportAnalyticsJson() {
+  const status = document.getElementById('activityExportStatus');
+  status.textContent = '';
   try {
     const result = await sendRuntimeMessage({ action: 'getAnalyticsExport' });
     if (!result?.success)
-      throw new Error(result?.error || 'Could not export analytics');
+      throw new Error(result?.error || 'Could not download activity.');
     const data = result.data;
     const filename = `vaxlink-activity-${data.exportedAt.replace(/[:.]/g, '-')}.json`;
     downloadJsonFile(filename, data);
+    status.textContent = 'Activity download started.';
     await loadAnalyticsSummary();
-    writeOutput(`Analytics export ready: ${filename}`, 'success');
   } catch (error) {
-    writeOutput(error.message || 'Could not export analytics', 'error');
+    status.textContent = error.message || 'Could not download activity.';
   }
 }
 
 export {
   loadAnalyticsSummary,
-  renderAnalyticsSummary,
   exportAnalyticsJson,
+  recordPopupEvent,
   logAnalyticsEvent
 };

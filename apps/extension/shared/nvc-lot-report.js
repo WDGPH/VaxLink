@@ -4,8 +4,10 @@
   const project = 'https://github.com/WDGPH/VaxLink';
 
   function isCatalogueMiss(data) {
+    if (data?.barcode_lot_missing || !String(data?.lot || '').trim())
+      return false;
     return data?.nvc_lot_status
-      ? data.nvc_lot_status === 'missing' && !!data.lot
+      ? data.nvc_lot_status === 'missing'
       : data?.lookup_error_category === 'not_found';
   }
 
@@ -76,6 +78,61 @@
       : '';
   }
 
+  function makeAgentMappingDraft(data, input) {
+    if (
+      !identifiedProduct(data) ||
+      globalThis.VaxLinkExpiryDate.blocksChartUse(data) ||
+      globalThis.VaxLinkPanoramaAgentMapping.decide(data).reason !== 'missing'
+    )
+      return '';
+
+    const { tradename, generic_name, din, nvc_concept_code, nvc_generic_code } =
+      data;
+    const barcode = input?.barcode_input ? input : undefined;
+    const scannedLot = barcode?.lot;
+    const matched = data.nvc_lot_status === 'matched';
+    const lot = scannedLot || (matched ? data.lot : '');
+    const lotLabel =
+      matched && (!scannedLot || scannedLot === data.lot)
+        ? 'Catalogue lot'
+        : 'Scanned lot';
+    const label = cleanText(tradename || generic_name);
+    const version = data.nvc_catalogue_version;
+    const manifest = globalThis.chrome?.runtime?.getManifest?.();
+    const extensionVersion = manifest?.version_name || manifest?.version;
+    const channel = new Map([
+      ['VaxLink', 'Production'],
+      ['VaxLink Alpha', 'Alpha'],
+      ['VaxLink Development', 'Development']
+    ]).get(manifest?.name);
+    const fields = [
+      /^[\p{L}\p{N} ()+.,'’®™/_-]{1,120}$/u.test(label) && `Vaccine: ${label}`,
+      /^[A-Za-z0-9-]{1,32}$/.test(nvc_concept_code || '') &&
+        `NVC concept: ${nvc_concept_code}`,
+      /^[A-Za-z0-9-]{1,32}$/.test(nvc_generic_code || '') &&
+        `NVC generic concept: ${nvc_generic_code}`,
+      /^[A-Za-z0-9 ._/-]{1,20}$/.test(lot || '') && `${lotLabel}: ${lot}`,
+      /^\d{14}$/.test(barcode?.gtin || '') &&
+        `GTIN on barcode: ${barcode.gtin}`,
+      /^\d{8}$/.test(din || '') && `DIN: ${din}`,
+      String(version).length <= 32 &&
+        /^\d+(?:\.\d+)*$/.test(version) &&
+        `Catalogue version: ${version}`,
+      /^\d[\w.-]{0,31}$/.test(extensionVersion || '') &&
+        `VaxLink version: ${extensionVersion}`,
+      channel && `VaxLink channel: ${channel}`,
+      ['gtin_correction', 'lot_correction'].includes(data.nvc_product_source) &&
+        `Applied correction: ${data.nvc_product_source.split('_')[0]}`
+    ].filter(Boolean);
+    const subject = 'VaxLink Agent mapping request';
+    const body = [
+      'The National Vaccine Catalogue identified this vaccine. VaxLink could not find a supported Panorama Agent mapping. Could you review it?',
+      '',
+      ...fields
+    ].join('\r\n');
+    return `mailto:${cc}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+
   function makeDraft(
     data,
     { panorama = false, training = false, bothFundingCategories = false } = {}
@@ -142,6 +199,7 @@
     hasCatalogueMatch,
     showCatalogueMiss,
     heldCatalogueMiss,
+    makeAgentMappingDraft,
     makeDraft
   };
 })();

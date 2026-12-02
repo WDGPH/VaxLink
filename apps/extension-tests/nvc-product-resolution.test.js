@@ -31,8 +31,7 @@ const batch = (lot, code, din, refs, expiry = '2027-08-01') => ({
   property: [
     { code: 'lotNumber', valueString: lot },
     ...(din ? [dinProperty(din)] : []),
-    { code: 'originalExpiryDate', valueDateTime: expiry },
-    { code: 'expiryDate', valueDateTime: '2028-08-01' }
+    { code: 'expiryDate', valueDateTime: expiry }
   ],
   extension: [extension('linked-tradename-concept', refs)]
 });
@@ -156,6 +155,55 @@ test('exact GTINs identify product presentations independently of a missing lot'
   const vial = await send('SYNTHETIC-ABSENT', '00067055045233');
   assert.equal(vial.strength, '10');
   assert.equal(vial.dose_value, null);
+});
+
+test('matched lots use the current NVC expiry and distinguish an approved extension from a revised date', async () => {
+  // Published lot dates from NVC 1.140. All three records put the original date first.
+  for (const [lot, original, current, approval] of [
+    ['LP5417', '2026-06-30', '2027-06-30', '2026-03-19'],
+    ['E5N74', '2026-05-31', '2027-05-31'],
+    ['UK207AA', '2026-03-31', '2025-08-08']
+  ]) {
+    const bundle = makeTestNvcBundle(lot);
+    bundle.entry[1].resource.version = '1.140';
+    const properties = bundle.entry[1].resource.concept[0].property;
+    properties.push(
+      { code: 'originalExpiryDate', valueDateTime: original },
+      { code: 'expiryDate', valueDateTime: current }
+    );
+    if (approval)
+      properties.push({
+        code: 'shelfLifeExtensionApprovalDate',
+        valueDateTime: approval
+      });
+    const worker = createBackgroundHarness(bundle);
+    const result = await worker.sendMessage({
+      action: 'lookupVaccineInfo',
+      lot
+    });
+    assert.equal(result.lot_expiry, current, lot);
+    const { applyScannerLookup, expiryExtensionNotice } =
+      worker.context.VaxLinkScanData;
+    const scan = { lot };
+    applyScannerLookup(scan, result);
+    const today = new Date(2026, 11, 1);
+    const notice = expiryExtensionNotice(scan, today);
+    if (lot === 'LP5417') {
+      assert.match(
+        notice,
+        /National Vaccine Catalogue 1\.140 listed an approved expiry extension for lot LP5417 from June 30, 2026 to June 30, 2027/
+      );
+      assert.equal(expiryExtensionNotice(scan, new Date(2027, 6, 1)), '');
+      applyScannerLookup(scan, { nvc_lot_status: 'conflict' });
+      assert.equal(expiryExtensionNotice(scan, today), '');
+    } else if (lot === 'E5N74') {
+      assert.match(
+        notice,
+        /1\.140 listed May 31, 2027 as the revised expiry for lot E5N74/
+      );
+      assert.doesNotMatch(notice, /approved/);
+    } else assert.equal(notice, '');
+  }
 });
 
 test('exact lot and DIN narrow shared products, with no expiry on conflicts or duplicate records', async () => {

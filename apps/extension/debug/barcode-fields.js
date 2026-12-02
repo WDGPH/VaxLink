@@ -104,39 +104,22 @@
     };
   }
 
-  function lookupResult(lookup) {
-    if (lookup?.nvc_lot_status === 'conflict') return 'conflict';
-    if (
-      lookup?.nvc_lot_status === 'ambiguous' ||
-      lookup?.nvc_product_status === 'ambiguous'
-    )
-      return 'ambiguous';
-    if (
-      lookup?.nvc_lot_status === 'missing' &&
-      lookup?.nvc_product_status === 'resolved'
-    )
-      return 'product_only';
-    if (lookup?.nvc_product_status === 'unidentified' && !lookup.error)
-      return lookup.nvc_lot_status === 'missing' ? 'not_found' : 'incomplete';
-    if (lookup?.nvc_product_status === 'unavailable' && !lookup.error)
-      return 'unavailable';
-    if (lookup && !lookup.error) return 'found';
-    if (
-      ['not_found', 'incomplete', 'initializing', 'invalid'].includes(
-        lookup?.errorCategory
-      )
-    )
-      return lookup.errorCategory;
-    return 'unavailable';
-  }
-
-  function lookup(parsed, response, result = lookupResult(response)) {
+  function lookup(
+    parsed,
+    response,
+    result = globalThis.VaxLinkActivityEvents.lookupResult(response)
+  ) {
     const version = response?.catalogueVersion;
+    const ruleIndexes =
+      response?.nvc_product_status === 'resolved'
+        ? globalThis.VaxLinkPanoramaAgentMapping.evaluate(response).ruleIndexes
+        : [];
     return {
       result,
       catalogueVersion: catalogueVersion(version) ? version : null,
       identifiers: identifiers(parsed),
-      ...lookupEvidence(response)
+      ...lookupEvidence(response),
+      ...(ruleIndexes.length && { ruleIndexes })
     };
   }
 
@@ -166,6 +149,7 @@
       'gtin_lot'
     ),
     nvc_concept_code: conceptCode,
+    nvc_generic_code: conceptCode,
     nvc_gtin_din: (value) => typeof value === 'string' && /^\d{8}$/.test(value),
     nvc_candidate_codes: (value) =>
       Array.isArray(value) &&
@@ -228,7 +212,20 @@
         Object.entries(evidenceFields).filter(([key]) =>
           Object.hasOwn(row, key)
         )
-      )
+      ),
+      ...(Object.hasOwn(row, 'ruleIndexes') && {
+        ruleIndexes: (values) =>
+          Array.isArray(values) &&
+          values.length > 0 &&
+          values.length <= globalThis.VAXLINK_PANORAMA_AGENT_RULES.length &&
+          Array.from(values).every(
+            (value, index) =>
+              Number.isInteger(value) &&
+              value >= 0 &&
+              value < globalThis.VAXLINK_PANORAMA_AGENT_RULES.length &&
+              (!index || value > values[index - 1])
+          )
+      })
     };
   }
 

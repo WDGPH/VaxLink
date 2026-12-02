@@ -78,6 +78,9 @@ async function popup(failSave = false, mode = 'inventory') {
         listeners: {},
         classList: { toggle() {} },
         attributes: {},
+        matches() {
+          return false;
+        },
         setAttribute(name, value) {
           this.attributes[name] = value;
         },
@@ -92,6 +95,7 @@ async function popup(failSave = false, mode = 'inventory') {
   );
   globalThis.document = {
     getElementById: (id) => nodes[id] || null,
+    querySelectorAll: () => [],
     addEventListener(_type, listener) {
       ready = listener;
     }

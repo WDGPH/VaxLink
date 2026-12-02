@@ -1,3 +1,4 @@
+import { SerialPortOpenError } from './scanner-daemon-shared.js';
 import { makeScanEvent } from './scanner-events.js';
 import { createLineFrameDecoder } from './serial-decoder.js';
 import { getSerialScannerProfile } from './serial-profiles.js';
@@ -79,7 +80,7 @@ export async function openSerialScanner(port, profileConfig, handlers = {}) {
     await port.open(profile.serialOptions || { baudRate: 9600 });
   } catch (error) {
     if (signal?.aborted) return null;
-    throw error;
+    throw new SerialPortOpenError(error);
   }
   if (
     !signal?.aborted &&

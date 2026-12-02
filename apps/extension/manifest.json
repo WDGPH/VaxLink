@@ -41,12 +41,15 @@
       ],
       "js": [
         "build-info.js",
+        "shared/storage-ready.js",
         "panorama-agent-rules.js",
+        "shared/panorama-agent-mapping.js",
         "shared/gs1-parser.js",
         "shared/expiry-date.js",
         "shared/scan-data.js",
         "shared/tray-doses.js",
         "shared/workflow.js",
+        "shared/activity-events.js",
         "shared/vaccine-label.js",
         "shared/nvc-lot-report.js",
         "debug/detail-fields.js",
@@ -86,6 +89,7 @@
         "chart/resume-scans.js",
         "chart/tray-rows.js",
         "chart/installation.js",
+        "chart/tab-presence.js",
         "content.js"
       ],
       "run_at": "document_start"

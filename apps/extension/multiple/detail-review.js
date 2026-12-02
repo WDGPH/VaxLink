@@ -153,14 +153,16 @@ async function reviewMultipleDetail(session, detail, match, controls) {
     await clearLot();
     return;
   }
-  // Clearing a default proves the field is blank. Wait for Panorama's Lot
-  // list before reporting that this dose is missing from the chart.
+  // After clearing a default, let Panorama finish replacing the Lot choices.
+  // Training can also open with a blank Lot and an already populated list.
+  const clearedLot = !!row?.entry && session.clearedLotEntry === row.entry;
   if (
-    session.clearedLotEntry &&
-    session.clearedLotEntry === row?.entry &&
-    input.review.expired &&
     decision.uniqueExactIdentity &&
     decision.lotEvidence === 'native_no_match' &&
+    (clearedLot
+      ? input.review.expired
+      : decision.action === 'review' &&
+        location.hostname === PANORAMA_TRAINING_HOST) &&
     !isExplicitPanoramaFundingValue(getPanoramaFundedRadioValue())
   ) {
     session.clearedLotEntry = null;
@@ -169,7 +171,7 @@ async function reviewMultipleDetail(session, detail, match, controls) {
       {
         ...row.record,
         _fillFeedback: 'lot_not_matched',
-        _lotCleanup: 'cleared'
+        ...(clearedLot && { _lotCleanup: 'cleared' })
       },
       row
     );

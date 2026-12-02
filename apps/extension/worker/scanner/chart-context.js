@@ -59,13 +59,13 @@ function observeScannerChartRoute() {
   return scannerChartRoute;
 }
 
-function invalidateScannerChartRoute() {
+function invalidateScannerChartRoute({ freshEpoch = false } = {}) {
   // Replace the snapshot immediately so an in-flight check cannot accept it.
   // Save changes in order so a replacement worker also sees the latest route.
   scannerChartRoute = observeScannerChartRoute()
     .then((route) =>
       saveScannerChartRoute(
-        route && route.generation < Number.MAX_SAFE_INTEGER
+        !freshEpoch && route && route.generation < Number.MAX_SAFE_INTEGER
           ? { epoch: route.epoch, generation: route.generation + 1 }
           : { epoch: newWorkerId(), generation: 0 }
       )
@@ -76,6 +76,7 @@ function invalidateScannerChartRoute() {
         .catch(() => {});
       return null;
     });
+  return scannerChartRoute;
 }
 
 async function getActiveScannerChartRoute(tabId, route, windowId) {
