@@ -192,6 +192,7 @@
         'parse_error',
         'expired',
         'unknown_agent',
+        'product_review',
         'fill_stopped',
         'error'
       ),
@@ -202,7 +203,7 @@
       action: choices('remove', 'restore'),
       result: choices('removed', 'restored', 'kept', 'unavailable', 'error')
     },
-    barcode: {},
+    barcode: barcodeEventFields,
     nvc_lookup: lookupEventFields,
     options: { ...lotList, target: choices(true, false) },
     lot_search_end: {
@@ -478,19 +479,13 @@
       (row.event === 'notice_change' && row.notice === row.previous)
     )
       return false;
+    const eventFields = details[row.event];
     const fields = {
       ...common,
-      ...(row.event === 'barcode'
-        ? barcodeEventFields(row)
-        : details[row.event])
+      ...(typeof eventFields === 'function' ? eventFields(row) : eventFields)
     };
     if (Object.hasOwn(row, 'observedAt'))
       fields.observedAt = integer(1, Number.MAX_SAFE_INTEGER);
-    if (row.event === 'nvc_lookup')
-      for (const [key, validate] of Object.entries(
-        globalThis.VaxLinkBarcodeDebug.evidenceFields
-      ))
-        if (Object.hasOwn(row, key)) fields[key] = validate;
     if (row.event === 'grid_handoff' && Object.hasOwn(row, 'expiryNoticeShown'))
       fields.expiryNoticeShown = choices(true);
     if (

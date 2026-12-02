@@ -1,6 +1,13 @@
 const activeScannerDeliveries = new Map();
 
-function updateScannerDelivery(delivery, reviewState, missingCatalogueVersion) {
+function updateScannerDelivery(
+  delivery,
+  reviewState,
+  missingCatalogueVersion,
+  vaccine
+) {
+  const lookup = globalThis.VaxLinkScanData.scannerLookupSnapshot(vaccine);
+  const hasLookup = Object.keys(lookup).length > 0;
   const hasCatalogueMiss =
     missingCatalogueVersion === null ||
     typeof missingCatalogueVersion === 'string';
@@ -23,12 +30,14 @@ function updateScannerDelivery(delivery, reviewState, missingCatalogueVersion) {
       // Focus can change before the chart replies. Keep the reason already
       // saved for review and attach only the result of this scan's lookup.
       if (
-        hasCatalogueMiss &&
-        !Object.hasOwn(rows[index], 'missing_catalogue_version')
+        (hasCatalogueMiss &&
+          !Object.hasOwn(rows[index], 'missing_catalogue_version')) ||
+        (hasLookup && !rows[index].vaccine)
       ) {
         rows[index] = {
           ...rows[index],
-          missing_catalogue_version: version
+          ...(hasCatalogueMiss && { missing_catalogue_version: version }),
+          ...(hasLookup && { vaccine: lookup })
         };
         await setStorage({ [PENDING_SCAN_INBOX_KEY]: rows });
       }
@@ -48,6 +57,7 @@ function updateScannerDelivery(delivery, reviewState, missingCatalogueVersion) {
     } else {
       const { acknowledgedDelivery, ...scan } = rows[index];
       rows[index] = { ...scan, reviewState };
+      if (hasLookup) rows[index].vaccine = lookup;
       if (hasCatalogueMiss) rows[index].missing_catalogue_version = version;
       if (reviewState === 'checking_chart') {
         rows[index].acknowledgedDelivery = {

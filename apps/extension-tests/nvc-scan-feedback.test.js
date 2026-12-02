@@ -251,6 +251,7 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
       getPanoramaAutofillForm: () => form,
       getPanoramaFormContext: () => ({ kind: 'provider_single', ready: true }),
       getPanoramaAgentCandidates: () => ['Training vaccine'],
+      showChartCatalogueNotice() {},
       getPanoramaMultiStepIndicatorKey: () => '',
       playAudioCue: (cue) => sounds.push(cue),
       showVaxlinkToast: (data) => notices.push(data),
@@ -289,6 +290,50 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
       assert.equal(fillPayload.nvc_lot_expiry, '12/31/2099');
     }
   }
+});
+
+test('partial new resolution cannot turn into legacy Trade-only eligibility', () => {
+  const { context } = createContentHarness();
+  const { productUseIssue } = context.VaxLinkScanData;
+  const imported = { gtin: '00123456789012', tradename: 'Training vaccine' };
+  assert.equal(productUseIssue(buildLegacyQueueRecord(imported)), '');
+
+  for (const evidence of [
+    { nvc_concept_code: '123' },
+    { nvc_product_source: 'gtin' },
+    { nvc_product_status: 'unexpected' },
+    {
+      lot: 'LOT1',
+      nvc_product_status: 'resolved',
+      nvc_product_source: 'gtin',
+      nvc_concept_code: '123',
+      nvc_lot_status: 'unavailable'
+    },
+    {
+      lot: 'LOT1',
+      nvc_product_status: 'resolved',
+      nvc_product_source: 'gtin',
+      nvc_lot_status: 'matched'
+    }
+  ]) {
+    const raw = { ...imported, ...evidence };
+    assert.ok(productUseIssue(raw));
+    const saved = buildLegacyQueueRecord(raw);
+    assert.ok(
+      productUseIssue(context.buildAutofillPayloadFromQueueRecord(saved))
+    );
+  }
+
+  const equivalents = buildLegacyQueueRecord({
+    ...imported,
+    lot: 'LOT1',
+    nvc_product_status: 'resolved',
+    nvc_product_source: 'gtin',
+    nvc_lot_status: 'missing',
+    nvc_generic_code: '456',
+    nvc_candidate_codes: ['123', '234']
+  });
+  assert.equal(productUseIssue(equivalents), '');
 });
 
 test('terminal feedback names the fields or catalogue to review and counts rendered expiry notices', () => {

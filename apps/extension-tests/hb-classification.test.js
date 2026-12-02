@@ -4,8 +4,17 @@ import { createContentHarness } from './helpers/clinic-sim.js';
 
 const { context } = createContentHarness();
 
+const resolvedProductFixture = {
+  nvc_product_status: 'resolved',
+  nvc_product_source: 'gtin',
+  nvc_lot_status: 'missing',
+  nvc_concept_code: '123456789',
+  tradename: 'Test Product',
+  lot: 'TEST'
+};
+
 test('hepatitis Agent classification uses the generic ID or explicit formulation', () => {
-  for (const [data, agent] of [
+  for (const [evidence, agent] of [
     [
       {
         tradename: 'VAQTA',
@@ -67,6 +76,9 @@ test('hepatitis Agent classification uses the generic ID or explicit formulation
       'Hib-HB'
     ]
   ]) {
+    const data = evidence.nvc_generic_code
+      ? { ...resolvedProductFixture, ...evidence }
+      : evidence;
     assert.deepEqual(Array.from(context.getMappedPanoramaAgents(data)), [
       agent
     ]);

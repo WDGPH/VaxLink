@@ -254,7 +254,7 @@ function showChartCatalogueNotice(
       ? 'Verify the vaccine and check the Agent in Panorama.'
       : 'Verify the vaccine on the package and enter it manually in Panorama.';
   toastCatalogueSlot.innerHTML = `<div class="vl-toast info persistent show" role="status" data-vl-notice="catalogue_miss">
-    <div class="vl-toast-title">Lot missing from the National Vaccine Catalogue</div>
+    <div class="vl-toast-title">${globalThis.VaxLinkNvcLotReport.catalogueMissLabel(data)}</div>
     <div class="vl-toast-detail">Lot ${escapeToastHtml(data.lot)}. ${guidance}</div>
     ${getLotReportMarkup(data)}
     <button type="button" class="vl-toast-dismiss">Dismiss</button>

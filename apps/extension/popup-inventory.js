@@ -419,18 +419,22 @@ function buildQueueItemMarkup(row, index, options) {
       .join(' · ')
   );
   const id = escapeHtml(row.id || '');
-  const { showCatalogueMiss, makeDraft } = globalThis.VaxLinkNvcLotReport;
+  const { showCatalogueMiss, makeDraft, catalogueMissLabel } =
+    globalThis.VaxLinkNvcLotReport;
   const catalogueMiss = showCatalogueMiss(row);
   const reportUrl = makeDraft(row);
-  const lookupMessage = catalogueMiss
-    ? 'Lot missing from the National Vaccine Catalogue'
-    : row.lookup_error_category === 'not_found'
-      ? ''
-      : row.lookup_error;
+  const issue = globalThis.VaxLinkScanData.productUseIssue(row);
+  const lookupMessage = [
+    issue || (row.lookup_error_category !== 'not_found' && row.lookup_error),
+    catalogueMiss && catalogueMissLabel(row)
+  ]
+    .filter(Boolean)
+    .join(' ');
   const held =
     Array.isArray(row.dose_reservations) && row.dose_reservations.length > 0;
   const useActionMarkup =
     options.showUseAction &&
+    !issue &&
     !trayDoseNeedsReview(row) &&
     !globalThis.VaxLinkExpiryDate.blocksChartUse(row)
       ? `<button class="inventory-use" type="button" data-use-id="${id}" aria-label="Use ${title}, lot ${lot}, for chart">Use</button>`
