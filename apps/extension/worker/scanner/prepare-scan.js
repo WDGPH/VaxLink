@@ -107,12 +107,10 @@ async function prepareScannerQueueRecord(scan, mode, options) {
   parsed.scanned_at = scan.capturedAt || new Date().toISOString();
 
   parsed.barcode_expiry = parsed.expiry || '';
+  if (!parsed.lot && parsed.gtin) parsed.barcode_lot_missing = true;
   if (options.lookupSnapshot) {
     Object.assign(parsed, options.lookupSnapshot);
-  } else if (
-    !parsed.lot &&
-    !(mode === 'inventory' && /^\d{14}$/.test(parsed.gtin))
-  ) {
+  } else if (!parsed.lot) {
     recordLookup(null, status === 'parse_error' ? 'not_attempted' : 'no_lot');
   } else if (
     immunization &&

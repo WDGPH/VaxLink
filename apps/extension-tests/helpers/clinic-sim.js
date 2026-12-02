@@ -171,6 +171,28 @@ export function makeTestNvcBundle(code = 'TESTLOT') {
   };
 }
 
+// Fictional package identifiers for offline browser and scanner tests.
+export function addTestGtin(bundle, product, gtin, din) {
+  product.property = [
+    ...(product.property || []),
+    {
+      code: 'drugIdentificationNumber',
+      valueCoding: { code: din }
+    }
+  ];
+  let table = bundle.entry.find(({ resource }) => resource.id === 'nvc-gtin');
+  if (!table) {
+    table = {
+      resource: { resourceType: 'CodeSystem', id: 'nvc-gtin', concept: [] }
+    };
+    bundle.entry.push(table);
+  }
+  table.resource.concept.push({
+    code: gtin,
+    property: [{ code: 'drugIdentificationNumber', valueCoding: { code: din } }]
+  });
+}
+
 export function createBackgroundHarness(bundle, options = {}) {
   const storageData = new Map();
   // Seed storage the way a synced production install looks: cached bundle plus
@@ -473,6 +495,7 @@ export function createBackgroundHarness(bundle, options = {}) {
 
   return {
     sendMessage,
+    context: sandbox,
     createPopupChrome,
     captureScannerScan(scan) {
       return sendMessage(

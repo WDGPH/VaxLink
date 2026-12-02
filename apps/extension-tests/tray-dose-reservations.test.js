@@ -33,6 +33,7 @@ function tray(rows, options = {}) {
     storage: { [key]: rows, ...options.storage }
   });
   return {
+    context: harness.context,
     change(sender, operation, id, token, details) {
       return harness.sendMessage(
         {
@@ -52,6 +53,123 @@ function tray(rows, options = {}) {
     }
   };
 }
+
+test('an exact expired batch blocks a saved dose even if current product details are incomplete', async () => {
+  const freshExpiry = '2099-12-31';
+  const old = {
+    id: 'old',
+    lot: 'SAMPLE',
+    tradename: 'GARDASIL',
+    dose_tracking: 'single_use',
+    barcode_expiry: freshExpiry,
+    nvc_lot_expiry: freshExpiry,
+    inventory_expiry: freshExpiry,
+    expiry_flag: 'valid'
+  };
+  const { change, get, context } = tray([old]);
+  context.lookupVaccineInfo = async () => ({
+    nvc_product_status: 'unidentified',
+    nvc_lot_status: 'matched',
+    lot_expiry: '2001-01-01',
+    errorCategory: 'incomplete'
+  });
+  const first = await change(chart(1), 'reserve_dose', old.id, randomUUID());
+  assert.match(first.error, /expired/);
+  assert.equal(get(old.id).dose_reservations, undefined);
+  assert.equal(get(old.id).barcode_expiry, freshExpiry);
+  assert.equal(get(old.id).nvc_lot_expiry, '2001-01-01');
+  assert.equal(get(old.id).expiry_flag, 'expired');
+
+  context.lookupVaccineInfo = async () => ({
+    nvc_product_status: 'unavailable',
+    nvc_lot_status: 'unavailable'
+  });
+  const retry = await change(chart(1), 'reserve_dose', old.id, randomUUID());
+  assert.match(retry.error, /expired/);
+  assert.equal(get(old.id).dose_reservations, undefined);
+});
+
+test('an older GTIN scan with a shared hepatitis DIN needs catalogue evidence before use', async () => {
+  const old = {
+    id: 'old',
+    lot: 'SAMPLE',
+    tradename: 'VAQTA adult',
+    gtin: '00067055042997',
+    din: '02229702',
+    dose_tracking: 'single_use'
+  };
+  const other = { ...old, id: 'other', din: '02374485', tradename: 'GARDASIL' };
+  const { change, get, context } = tray([old, other]);
+  context.lookupVaccineInfo = async () => ({
+    nvc_product_status: 'unavailable',
+    nvc_lot_status: 'unavailable'
+  });
+  const blocked = await change(chart(1), 'reserve_dose', old.id, randomUUID());
+  assert.match(blocked.error, /verify the vaccine presentation/);
+  assert.deepEqual(get(old.id), old);
+  assert.equal(
+    (await change(chart(1), 'reserve_dose', other.id, randomUUID())).reserved,
+    true
+  );
+});
+
+test('use checks a newly listed conflicting batch without borrowing its expiry', async () => {
+  const old = {
+    id: 'old',
+    lot: 'SAMPLE',
+    gtin: '00067055042997',
+    tradename: 'VAQTA Pediatric',
+    scanned_at: '2026-11-30T12:00:00.000Z',
+    barcode_expiry: '2099-12-31',
+    dose_tracking: 'single_use',
+    nvc_product_status: 'resolved',
+    nvc_lot_status: 'missing',
+    nvc_product_source: 'gtin',
+    nvc_concept_code: '6891000087102',
+    nvc_gtin_din: '02229702'
+  };
+  const { change, get, context } = tray([old]);
+  context.lookupVaccineInfo = async (lot, { gtin }) => {
+    assert.equal(lot, old.lot);
+    assert.equal(gtin, old.gtin);
+    return { ...old, nvc_lot_status: 'conflict', lot_expiry: '2001-01-01' };
+  };
+  const reply = await change(chart(1), 'reserve_dose', old.id, randomUUID());
+  assert.match(reply.error, /disagree/);
+  assert.equal(get(old.id).dose_reservations, undefined);
+  assert.equal(get(old.id).nvc_lot_status, 'conflict');
+  assert.equal(get(old.id).nvc_lot_expiry, '');
+  assert.equal(get(old.id).gtin, old.gtin);
+  assert.equal(get(old.id).scanned_at, old.scanned_at);
+  assert.equal(get(old.id).barcode_expiry, old.barcode_expiry);
+});
+
+test('use retains an independent inventory expiry without marking it as a barcode date', async () => {
+  const expiry = new Date();
+  expiry.setDate(expiry.getDate() + 1);
+  const old = {
+    id: 'old',
+    lot: 'SAMPLE',
+    tradename: 'GARDASIL',
+    dose_tracking: 'single_use',
+    inventory_expiry: expiry.toLocaleDateString('en-US')
+  };
+  const { change, context } = tray([old]);
+  context.lookupVaccineInfo = async () => ({
+    tradename: 'GARDASIL',
+    nvc_concept_code: 'fictional',
+    nvc_product_status: 'resolved',
+    nvc_product_source: 'lot',
+    nvc_lot_status: 'matched',
+    lot_expiry: '2099-12-31'
+  });
+  const reply = await change(chart(1), 'reserve_dose', old.id, randomUUID());
+  assert.equal(reply.reserved, true, reply.error);
+  assert.equal(reply.record.inventory_expiry, old.inventory_expiry);
+  assert.equal(reply.record.barcode_expiry, '');
+  assert.equal(reply.record.nvc_lot_expiry, '2099-12-31');
+  assert.equal(reply.record.expiry_days_remaining, 1);
+});
 
 test('only one chart reserves the last dose and a possible write requires review', async () => {
   const row = { id: 'one', lot: 'LOT1', dose_tracking: 'single_use' };

@@ -32,3 +32,14 @@ export async function openExtensionProfile(t) {
     (await context.waitForEvent('serviceworker'));
   return { context, worker, page: context.pages()[0] };
 }
+
+export function simulateUnlockedWorkstation(worker) {
+  return worker.evaluate(async () => {
+    // Only the workstation signal is synthetic. Browser focus, chart ownership
+    // and the production lock handler still take part in the scenario.
+    chrome.idle.onStateChanged.removeListener(handleScannerIdleStateChanged);
+    chrome.idle.queryState = (_seconds, reply) => reply('active');
+    lastScannerIdleState = 'active';
+    await updateScannerLockState('active');
+  });
+}

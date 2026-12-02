@@ -395,14 +395,7 @@ function buildQueueItemMarkup(row, index, options) {
       `Scan ${index + 1}`
   );
   const lot = escapeHtml(row.lot || 'Unknown');
-  const expiredDate = options.showUseAction
-    ? globalThis.VaxLinkExpiryDate.expiredVaccineDate(row)
-    : null;
-  const expiry =
-    expiredDate ||
-    row.inventory_expiry ||
-    row.barcode_expiry ||
-    row.nvc_lot_expiry;
+  const expiry = globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(row).date;
   const date = parseDateToLocal(expiry);
   const { flag } = getExpiryStatus(expiry);
   const expired = flag === 'expired' || row.expiry_flag === 'expired';

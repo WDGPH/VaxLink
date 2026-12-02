@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { replayDetailExport } from '../../../scripts/replay-detail.js';
-import { openExtensionProfile, until } from './extension.js';
+import {
+  openExtensionProfile,
+  simulateUnlockedWorkstation,
+  until
+} from './extension.js';
 import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
 import {
   agents,
@@ -171,12 +175,8 @@ for (const scenario of ['ordered', 'reordered', 'leave chart during Delete']) {
     { timeout: 90_000 },
     async (t) => {
       const { context, worker, page } = await openExtensionProfile(t);
+      await simulateUnlockedWorkstation(worker);
       await worker.evaluate(async (bundle) => {
-        // This visit takes place at an unlocked workstation. A background CI
-        // machine may be locked even while its chart tab has browser focus.
-        chrome.idle.queryState = (_seconds, reply) => reply('active');
-        lastScannerIdleState = 'active';
-        await updateScannerLockState('active');
         await chrome.storage.local.set({
           nvc_bundle_override: bundle,
           nvc_bundle_last_check_at: new Date().toISOString(),

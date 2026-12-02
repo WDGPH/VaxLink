@@ -998,7 +998,15 @@ test('automatic comparison waits for the Agent refresh before offering both fund
       reports.push([event, payload.outcome])
   });
   f.schedulePanoramaLotOrTradeSelection(
-    f.beginPanoramaAutofill({ lot: 'TRAIN' })
+    f.beginPanoramaAutofill({
+      lot: 'TRAIN',
+      tradename: 'Test vaccine',
+      nvc_product_status: 'resolved',
+      nvc_product_source: 'gtin',
+      nvc_concept_code: 'test-vaccine',
+      nvc_lot_status: 'missing',
+      nvc_lot_matched: false
+    })
   );
   f.runTimer();
   f.runTimer();

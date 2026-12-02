@@ -234,7 +234,10 @@ function setupMessageListener() {
       )
         return false;
       const { status, lot, expiry, recordId } = request.feedback || {};
-      if (status === 'catalogue_miss' && typeof recordId === 'string') {
+      if (
+        ['catalogue_miss', 'product_review'].includes(status) &&
+        typeof recordId === 'string'
+      ) {
         void getLocalStorage([MULTIPLE_INJECT_QUEUE_KEY])
           .then((stored) => {
             if (
@@ -246,7 +249,11 @@ function setupMessageListener() {
             const rows = stored[MULTIPLE_INJECT_QUEUE_KEY]?.filter(
               (candidate) => candidate?.id === recordId
             );
-            if (rows?.length === 1) showChartCatalogueNotice(rows[0], recordId);
+            if (rows?.length !== 1) return;
+            if (status === 'product_review') {
+              const issue = globalThis.VaxLinkScanData.productUseIssue(rows[0]);
+              if (issue) warnPanoramaEntryBlocked(issue);
+            } else showChartCatalogueNotice(rows[0], recordId);
           })
           .catch(() => {});
       }

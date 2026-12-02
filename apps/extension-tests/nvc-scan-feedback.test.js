@@ -206,6 +206,72 @@ test('inventory keeps catalogue expiry separate from barcode expiry', async () =
   assert.equal(popupRecord.remaining_doses, 0);
 });
 
+test('a package barcode saved without a scanned lot stays out of chart use after a rename', async () => {
+  const h = createBackgroundHarness(makeTestNvcBundle(), {
+    storage: { vaxlink_workflow_mode_v1: 'inventory' }
+  });
+  await capture(h, '0100012345600012');
+  const [row] = h.storageData.get('inventory_scan_batch_v1');
+  assert.equal(row.gtin, '00012345600012');
+  assert.ok(!row.lot && !row.nvc_product_status);
+  const { context } = createContentHarness();
+  const renamed = buildLegacyQueueRecord({ ...row, name: 'Training vaccine' });
+  const payload = context.buildAutofillPayloadFromQueueRecord(renamed);
+  assert.match(
+    context.VaxLinkScanData.productUseIssue(payload),
+    /no lot number/
+  );
+});
+
+test('support drafts distinguish a recognized package from a compatible catalogue batch', () => {
+  const report = createContentHarness().context.VaxLinkNvcLotReport;
+  const scan = {
+    lot: 'SAMPLE-123',
+    gtin: '00012345600012',
+    tradename: 'Sample vaccine',
+    nvc_product_status: 'resolved',
+    nvc_concept_code: 'test-vaccine',
+    nvc_product_source: 'gtin',
+    nvc_lot_status: 'missing',
+    barcode_expiry: '12/31/2099',
+    nvc_catalogue_version: '1.140',
+    // Legacy data may have a date or success flag even on a contradicted batch.
+    nvc_lot_expiry: '2099-01-01',
+    nvc_lot_matched: true
+  };
+  const draft = (row) =>
+    new URL(report.makeDraft(row)).searchParams.get('body');
+  assert.match(draft(scan), /identified the product from its barcode/);
+  assert.doesNotMatch(draft(scan), /matched this lot|2099-01-01/);
+  assert.equal(report.makeDraft(scan, { panorama: true }), '');
+  assert.equal(
+    report.makeDraft(
+      { ...scan, nvc_lot_status: 'matched', nvc_product_status: 'ambiguous' },
+      { panorama: true }
+    ),
+    ''
+  );
+  assert.equal(
+    report.isCatalogueMiss({ ...scan, catalogue_notice_dismissed: true }),
+    true
+  );
+  assert.equal(
+    report.makeDraft({ ...scan, catalogue_notice_dismissed: true }),
+    ''
+  );
+  for (const status of ['conflict', 'ambiguous', 'unavailable']) {
+    const held = report.heldCatalogueMiss(
+      {
+        vaccine: { ...scan, nvc_lot_status: status },
+        missing_catalogue_version: '1.139'
+      },
+      scan
+    );
+    assert.equal(report.showCatalogueMiss(held), false);
+    assert.equal(report.makeDraft(held, { panorama: true }), '');
+  }
+});
+
 test('chart fill retains barcode fields on lookup failure and normalizes a catalogue fallback', async () => {
   const barcode = '01001234567890121799123110TRAININGLOT';
   for (const { raw, lookup, expectedExpiry } of [
