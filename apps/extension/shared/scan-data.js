@@ -113,9 +113,12 @@
     )
       return '';
     const dates = new Intl.DateTimeFormat('en-CA', { dateStyle: 'long' });
+    const catalogue = data.nvc_catalogue_version
+      ? `National Vaccine Catalogue ${data.nvc_catalogue_version}`
+      : 'The vaccine catalogue used for this lookup';
     if (approved && daysUntil(approved, today) <= 0)
-      return `The National Vaccine Catalogue lists an approved expiry extension for lot ${data.lot} from ${dates.format(original)} to ${dates.format(current)}.`;
-    return `The National Vaccine Catalogue lists ${dates.format(current)} as the current expiry for lot ${data.lot}. The original expiry was ${dates.format(original)}.`;
+      return `${catalogue} listed an approved expiry extension for lot ${data.lot} from ${dates.format(original)} to ${dates.format(current)}.`;
+    return `${catalogue} listed ${dates.format(current)} as the revised expiry for lot ${data.lot}. The original expiry was ${dates.format(original)}.`;
   }
 
   function validIdentifier(value) {

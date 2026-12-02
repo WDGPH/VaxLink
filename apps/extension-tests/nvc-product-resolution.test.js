@@ -165,6 +165,7 @@ test('matched lots use the current NVC expiry and distinguish an approved extens
     ['UK207AA', '2026-03-31', '2025-08-08']
   ]) {
     const bundle = makeTestNvcBundle(lot);
+    bundle.entry[1].resource.version = '1.140';
     const properties = bundle.entry[1].resource.concept[0].property;
     properties.push(
       { code: 'originalExpiryDate', valueDateTime: original },
@@ -190,13 +191,16 @@ test('matched lots use the current NVC expiry and distinguish an approved extens
     if (lot === 'LP5417') {
       assert.match(
         notice,
-        /approved expiry extension for lot LP5417 from June 30, 2026 to June 30, 2027/
+        /National Vaccine Catalogue 1\.140 listed an approved expiry extension for lot LP5417 from June 30, 2026 to June 30, 2027/
       );
       assert.equal(expiryExtensionNotice(scan, new Date(2027, 6, 1)), '');
       applyScannerLookup(scan, { nvc_lot_status: 'conflict' });
       assert.equal(expiryExtensionNotice(scan, today), '');
     } else if (lot === 'E5N74') {
-      assert.match(notice, /May 31, 2027 as the current expiry for lot E5N74/);
+      assert.match(
+        notice,
+        /1\.140 listed May 31, 2027 as the revised expiry for lot E5N74/
+      );
       assert.doesNotMatch(notice, /approved/);
     } else assert.equal(notice, '');
   }
