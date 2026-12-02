@@ -61,7 +61,7 @@ const PANORAMA_AGENT_RULES = Array.isArray(
 function buildPanoramaAgentSourceText(data) {
   return normalizeForMatch(
     [
-      data?.name,
+      panoramaProductName(data),
       data?.generic_name,
       data?.tradename,
       data?.disease,
@@ -75,7 +75,109 @@ function buildPanoramaAgentSourceText(data) {
   );
 }
 
+// NVC generic concepts distinguish formulations even when the picklist labels
+// or strength fields are identical.
+const PANORAMA_AGENT_BY_GENERIC_CODE = new Map([
+  ['19371000087102', 'HA'],
+  ['9811000087103', 'HA-pediatric'],
+  ['871804001', 'HA-Typh-I'],
+  ['8771000087109', 'HB'],
+  ['9831000087108', 'HB-pediatric'],
+  ['8781000087106', 'HB-dialysis'],
+  ['24371000087105', 'HAHB'],
+  ['9801000087100', 'HAHB-pediatric'],
+  ['871806004', 'Hib-HB'],
+  ['7731000087108', 'DTaP-HB-IPV-Hib']
+]);
+
+function panoramaProductName(data) {
+  if (
+    (data?.nvc_product_status === 'unavailable' ||
+      data?.nvc_product_status === 'unidentified') &&
+    data?.name === data?.lot
+  )
+    return '';
+  return data?.name;
+}
+
+// An exact Agent code limits selection to that Agent. Null means review is
+// needed. Undefined leaves Agent matching to the existing general rules.
+function getAuthoritativePanoramaAgent(data) {
+  if (globalThis.VaxLinkScanData?.productUseIssue?.(data)) return null;
+
+  const fromConcept = PANORAMA_AGENT_BY_GENERIC_CODE.get(
+    data?.nvc_generic_code
+  );
+  if (fromConcept) return fromConcept;
+
+  const labelledFormulation = normalizeForMatch(
+    [
+      data?.tradename,
+      data?.generic_name,
+      panoramaProductName(data),
+      data?.disease
+    ]
+      .filter(Boolean)
+      .join(' ')
+  )
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '');
+  const antigen = normalizeForMatch(data?.antigen);
+  const text = labelledFormulation + ' ' + antigen;
+  const hepatitisA = /\bhepatitis a\b/.test(text);
+  const hepatitisB = /\bhepatitis b\b/.test(text);
+  const hib = /\b(?:hib|haemophilus influenzae type b)\b/.test(text);
+  const pediatric = /\b(?:pa?ediatric|pediatrique|junior)\b/.test(
+    labelledFormulation
+  );
+  const adult = /\b(?:adult|regular strength)\b/.test(labelledFormulation);
+  const dialysis = /\bdialysis\b/.test(labelledFormulation);
+
+  if (
+    /\b(?:vaxelis|infanrix hexa|hexaxim)\b/.test(text) ||
+    (hepatitisB &&
+      hib &&
+      /\b(?:dtap|acellular pertussis)\b/.test(text) &&
+      /\b(?:ipv|poliomyelitis|polio)\b/.test(text))
+  )
+    return 'DTaP-HB-IPV-Hib';
+
+  // Other pertussis-containing combinations use their existing ordered rules.
+  if (/\b(?:pertussis|dtap|dtwp|dpt|diphtheria|pediarix)\b/.test(text))
+    return undefined;
+
+  if (/\b(?:hepatitis b immune globulin|hbig)\b/.test(text)) return 'HBIg';
+  if (
+    /\bcomvax\b/.test(text) ||
+    (hib && (hepatitisB || /\bhib hb\b/.test(text)))
+  )
+    return 'Hib-HB';
+  if (/\bvivaxim\b/.test(text) || (hepatitisA && /\btyphoid\b/.test(text)))
+    return 'HA-Typh-I';
+
+  const combined =
+    /\b(?:twinrix|hepatitis a and b)\b/.test(text) ||
+    (hepatitisA && hepatitisB);
+  const standaloneA = hepatitisA || /\b(?:vaqta|havrix|avaxim)\b/.test(text);
+  const standaloneB =
+    hepatitisB || /\b(?:recombivax|engerix|heplisav)\b/.test(text);
+  if (!combined && !standaloneA && !standaloneB) {
+    // These shared DINs cannot identify a presentation in older saved scans.
+    return ['02229702', '02243676'].includes(data?.din) ? null : undefined;
+  }
+  if ((adult && (pediatric || dialysis)) || (pediatric && dialysis))
+    return null;
+  if (combined) return pediatric ? 'HAHB-pediatric' : adult ? 'HAHB' : null;
+  if (standaloneA) return pediatric ? 'HA-pediatric' : adult ? 'HA' : null;
+  if (pediatric) return 'HB-pediatric';
+  if (dialysis) return 'HB-dialysis';
+  if (adult || /\bheplisav\b/.test(text)) return 'HB';
+  return null;
+}
+
 function getMappedPanoramaAgents(data) {
+  const agent = getAuthoritativePanoramaAgent(data);
+  if (agent !== undefined) return agent ? [agent] : [];
   const source = buildPanoramaAgentSourceText(data);
   const words = new Set(source.split(' '));
   function matchesTerm(term) {
@@ -114,19 +216,22 @@ function distinctVaccineNames(values) {
 }
 
 function getPanoramaAgentCandidates(data) {
+  const agent = getAuthoritativePanoramaAgent(data);
+  if (agent !== undefined) return agent ? [agent] : [];
   return distinctVaccineNames([
     data?.tradename,
     data?.generic_name,
-    data?.name,
+    panoramaProductName(data),
     ...getMappedPanoramaAgents(data),
     data?.din
   ]);
 }
 
 function getPanoramaTradeCandidates(data) {
+  if (getAuthoritativePanoramaAgent(data) === null) return [];
   return distinctVaccineNames([
     data?.tradename,
-    data?.name,
+    panoramaProductName(data),
     data?.generic_name
   ]);
 }
@@ -224,7 +329,14 @@ function getPanoramaCurrentAgentSelectionText(scope) {
 }
 
 function hasPanoramaAgentSelection(data) {
-  const selected = getPanoramaSelectedAgentTexts(data?._vaxlinkOwner?.form);
+  const agent = getAuthoritativePanoramaAgent(data);
+  if (agent === null) return false;
+  const scope = data?._vaxlinkOwner?.form;
+  if (agent)
+    return getPanoramaDetailAgentFields(scope).some((field) =>
+      panoramaSelectHasAgentCode(field, agent)
+    );
+  const selected = getPanoramaSelectedAgentTexts(scope);
   const candidates = getPanoramaAgentCandidates(data);
   if (!candidates.length) return selected.length > 0;
   const mappedAgents = getMappedPanoramaAgents(data);
@@ -241,6 +353,9 @@ function panoramaAgentIdentity(text) {
 function queueRecordMatchesPanoramaAgentText(record, agentText) {
   const payload = buildAutofillPayloadFromQueueRecord(record);
   if (!payload) return false;
+  const agent = getAuthoritativePanoramaAgent(record);
+  if (agent !== undefined)
+    return !!agent && matchesPanoramaAgentCode(agent, agentText);
   return matchesExactPanoramaAgent(
     agentText,
     getPanoramaAgentCandidates(payload),
@@ -259,11 +374,26 @@ function matchesExactPanoramaAgent(agentText, candidates, mappedAgents) {
   );
 }
 
+function matchesPanoramaAgentCode(agent, text) {
+  return normalizeForMatch(agent) === panoramaAgentIdentity(text);
+}
+
 function tryFillPanoramaAgent(data) {
   if (data?._vaxlinkOwner?.kind === 'multiple_detail') return false;
+  const scope = data?._vaxlinkOwner?.form;
+  const agent = getAuthoritativePanoramaAgent(data);
+  if (agent === null) return false;
+  if (agent) {
+    const fields = getPanoramaDetailAgentFields(scope).filter(
+      canFillPanoramaControl
+    );
+    return (
+      fields.some((field) => fillExactPanoramaAgentSelect(field, agent)) &&
+      hasPanoramaAgentSelection(data)
+    );
+  }
   const candidates = getPanoramaAgentCandidates(data);
   if (!candidates.length) return false;
-  const scope = data?._vaxlinkOwner?.form;
   for (const candidate of candidates) {
     const fields = panoramaSelectionControls(
       getPanoramaDetailAgentFields(scope)

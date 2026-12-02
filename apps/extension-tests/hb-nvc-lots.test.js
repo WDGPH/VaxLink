@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseInputData } from '../extension/popup-parser.js';
 import {
@@ -17,7 +17,25 @@ const bundle = makeTestNvcBundle();
 const tradenames = bundle.entry[0].resource.compose.include[0];
 const lots = bundle.entry[1].resource;
 const link = lots.concept[0].extension[0].url;
-tradenames.concept = [pediatric, adult];
+tradenames.concept = [pediatric, adult].map((concept) => ({
+  ...concept,
+  extension: [
+    {
+      url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-generic-concept',
+      valueCodeableConcept: {
+        coding: [
+          {
+            code: concept === adult ? '8771000087109' : '9831000087108',
+            display:
+              concept === adult
+                ? 'Hepatitis B regular strength vaccine'
+                : 'Hepatitis B pediatric strength vaccine'
+          }
+        ]
+      }
+    }
+  ]
+}));
 lots.concept = ['Y020519', 'Y016312', 'Y-020-519', 'Y020519A'].map((lot) => ({
   code: lot,
   property: [{ code: 'lotNumber', valueString: lot }],

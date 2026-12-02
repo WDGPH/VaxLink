@@ -142,13 +142,11 @@ test(
           );
           if (expected) assert.equal(actualHb[0], expected);
         } else {
-          // These products may also match a standalone HB rule. The combination
-          // agent must appear first so Panorama tries it before the fallback.
           const combination = hbCombinations.find(([product]) =>
             product.test(label)
           );
           if (combination) {
-            assert.equal(agents[0], combination[1]);
+            assert.deepEqual(Array.from(agents), [combination[1]]);
           } else {
             assert.ok(
               !agents.some((agent) => /^HB(?:-|$)/.test(agent)),

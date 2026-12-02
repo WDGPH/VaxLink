@@ -580,12 +580,20 @@ test('formulation-specific vaccines do not match the broader Agent on a detail s
       'MMR'
     ],
     [
-      { tradename: 'Engerix-B', antigen: 'Hepatitis B', strength: '10' },
+      {
+        tradename: 'Engerix-B',
+        antigen: 'Hepatitis B',
+        generic_name: 'Hepatitis B pediatric strength vaccine'
+      },
       'HB-pediatric',
       'HB'
     ],
     [
-      { tradename: 'Recombivax HB', antigen: 'Hepatitis B', strength: '10' },
+      {
+        tradename: 'Recombivax HB',
+        antigen: 'Hepatitis B',
+        generic_name: 'Hepatitis B regular strength vaccine'
+      },
       'HB',
       'HB-pediatric'
     ]

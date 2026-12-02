@@ -341,6 +341,8 @@ function isPrimeFacesAjaxBusy() {
 }
 
 function panoramaDetailAgentMatches(data) {
+  if (getAuthoritativePanoramaAgent(data) !== undefined)
+    return hasPanoramaAgentSelection(data);
   return (
     !getPanoramaAgentCandidates(data).length || hasPanoramaAgentSelection(data)
   );
