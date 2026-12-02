@@ -4,36 +4,6 @@ function normalizeCodeKey(value) {
     .toLowerCase();
 }
 
-function conceptRichness(concept) {
-  if (!concept || typeof concept !== 'object') return 0;
-  const extCount = Array.isArray(concept.extension)
-    ? concept.extension.length
-    : 0;
-  const propCount = Array.isArray(concept.property)
-    ? concept.property.length
-    : 0;
-  const desigCount = Array.isArray(concept.designation)
-    ? concept.designation.length
-    : 0;
-  const hasDisplay = concept.display ? 1 : 0;
-  return extCount * 4 + propCount * 3 + desigCount * 2 + hasDisplay;
-}
-
-function normalizeDinKey(value) {
-  const raw = String(value || '').trim();
-  if (!raw) return '';
-  const digitsOnly = raw.replace(/\D/g, '');
-  if (digitsOnly) {
-    return digitsOnly.replace(/^0+/, '') || '0';
-  }
-  return raw.toLowerCase();
-}
-
-function normalizeGtinKey(value) {
-  const digitsOnly = String(value || '').replace(/\D/g, '');
-  return digitsOnly || '';
-}
-
 function normalizeNameKey(value) {
   return String(value || '')
     .toLowerCase()
@@ -41,61 +11,6 @@ function normalizeNameKey(value) {
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function indexTradenameNames(map, concept) {
-  const candidates = [];
-  if (concept && concept.display) {
-    candidates.push(concept.display);
-  }
-  for (const designation of (concept && concept.designation) || []) {
-    if (designation && designation.value) {
-      candidates.push(designation.value);
-    }
-  }
-  for (const value of candidates) {
-    const key = normalizeNameKey(value);
-    if (!key) continue;
-    const existing = map[key];
-    if (!existing || conceptRichness(concept) >= conceptRichness(existing)) {
-      map[key] = concept;
-    }
-  }
-}
-
-function mergeDefinedVaccineFields(target, source) {
-  if (!source || typeof source !== 'object') return;
-  const keys = [
-    'tradename',
-    'generic_name',
-    'disease',
-    'antigen',
-    'manufacturer',
-    'route',
-    'strength',
-    'dose_value',
-    'dose_unit'
-  ];
-  for (const key of keys) {
-    const value = source[key];
-    if (value === undefined || value === null) continue;
-    if (!String(value).trim()) continue;
-    target[key] = value;
-  }
-}
-
-function extractLotDirectVaccineInfo(concept) {
-  const refs = getLotTradenameReferences(concept);
-  return {
-    tradename: refs[0]?.display || refs[0]?.raw || '',
-    generic_name: extractTradenameGeneric(concept) || '',
-    disease: extractTradenameDisease(concept) || '',
-    antigen: extractTradenameAntigen(concept) || '',
-    route: extractTradenameRoute(concept) || '',
-    strength: extractTradenameStrength(concept) || '',
-    dose_value: extractTradenameDoseValue(concept) || '',
-    dose_unit: extractTradenameDoseUnit(concept) || ''
-  };
 }
 
 function extractTradenameDisplay(concept) {
@@ -267,7 +182,18 @@ function extractCodeableConceptDisplay(cc) {
   return cc.text || null;
 }
 
-function looksLikeGtinOrNumericId(key) {
-  const k = String(key || '').trim();
-  return /^\d{8,14}$/.test(k);
+function readTradenameInfo(concept) {
+  if (!concept) return null;
+
+  return {
+    tradename: extractTradenameDisplay(concept),
+    generic_name: extractTradenameGeneric(concept),
+    disease: extractTradenameDisease(concept),
+    antigen: extractTradenameAntigen(concept),
+    manufacturer: extractTradenameManufacturer(concept),
+    route: extractTradenameRoute(concept),
+    strength: extractTradenameStrength(concept),
+    dose_value: extractTradenameDoseValue(concept),
+    dose_unit: extractTradenameDoseUnit(concept)
+  };
 }
