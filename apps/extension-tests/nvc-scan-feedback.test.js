@@ -223,6 +223,19 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
       raw: '010012345678901210TRAININGLOT',
       lookup: { tradename: 'Test vaccine', lot_expiry: '12/31/2099' },
       expectedExpiry: '2099-12-31'
+    },
+    {
+      raw: barcode,
+      lookup: {
+        tradename: 'Test vaccine',
+        nvc_product_status: 'resolved',
+        nvc_product_source: 'gtin',
+        nvc_lot_status: 'missing',
+        nvc_concept_code: '123',
+        nvc_generic_code: '456',
+        lot_expiry: '01/01/2000'
+      },
+      expectedExpiry: '12/31/2099'
     }
   ]) {
     const chart = createContentHarness();
@@ -233,16 +246,17 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
     const form = { isConnected: true };
     const notices = [];
     let fillPayload;
+    const sounds = [];
     Object.assign(context, {
       getPanoramaAutofillForm: () => form,
       getPanoramaFormContext: () => ({ kind: 'provider_single', ready: true }),
       getPanoramaAgentCandidates: () => ['Training vaccine'],
       getPanoramaMultiStepIndicatorKey: () => '',
-      playAudioCue() {},
+      playAudioCue: (cue) => sounds.push(cue),
       showVaxlinkToast: (data) => notices.push(data),
       autoFillPanorama: (data) => {
         fillPayload = data;
-        return { status: 'failed' };
+        return { status: lookup.nvc_product_status ? 'pending' : 'failed' };
       }
     });
     context.chrome.runtime.sendMessage = (request, done) => {
@@ -258,6 +272,17 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
     assert.equal(fillPayload.expiry, expectedExpiry);
     if (lookup.error) {
       assert.equal(notices[0].lookup_error, lookup.error);
+    } else if (lookup.nvc_product_status) {
+      assert.equal(result.pending, true);
+      assert.deepEqual(sounds, []);
+      const record = buildLegacyQueueRecord(fillPayload, raw);
+      const reused = context.buildAutofillPayloadFromQueueRecord(record);
+      assert.equal(reused.nvc_lot_matched, false);
+      assert.equal(reused.nvc_lot_status, 'missing');
+      assert.equal(reused.nvc_concept_code, '123');
+      assert.equal(reused.nvc_generic_code, '456');
+      assert.equal(reused.nvc_lot_expiry, '');
+      assert.equal(reused.barcode_expiry, '12/31/2099');
     } else {
       assert.equal(fillPayload.tradename, 'Test vaccine');
       assert.equal(fillPayload.barcode_expiry, '');

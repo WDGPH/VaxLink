@@ -25,6 +25,7 @@ function recentLotExpiry(vaccine) {
 function recentLotKey(vaccine) {
   const product =
     vaccine.gtin ||
+    vaccine.nvc_concept_code ||
     vaccine.din ||
     vaccine.tradename ||
     vaccine.generic_name ||
@@ -39,35 +40,18 @@ function recentLotKey(vaccine) {
 }
 
 async function rememberVerifiedChartLot(data) {
-  if (!data || data.reference_only) return;
-  const vaccine = {};
-  // Store only vaccine identification needed to recognize or add this lot again.
-  for (const field of [
-    'lot',
-    'gtin',
-    'din',
-    'tradename',
-    'generic_name',
-    'name',
-    'disease',
-    'antigen',
-    'manufacturer',
-    'inventory_expiry',
-    'barcode_expiry',
-    'nvc_lot_expiry',
-    'expiry',
-    'nvc_catalogue_version'
-  ]) {
-    const value = data[field];
-    if (typeof value === 'string' && value.trim() && value.length <= 200)
-      vaccine[field] = value.trim();
-  }
+  if (
+    !data ||
+    data.reference_only ||
+    globalThis.VaxLinkScanData.productUseIssue(data)
+  )
+    return;
+  const vaccine = globalThis.VaxLinkScanData.verifiedVaccineFields(data);
   if (
     !vaccine.lot ||
     !globalThis.vaxlinkVaccineLabel({ ...vaccine, drug_code: data.drug_code })
   )
     return;
-  if (data.nvc_lot_matched === true) vaccine.nvc_lot_matched = true;
 
   const expiry = recentLotExpiry(vaccine);
   if (expiry) vaccine.inventory_expiry = expiry;

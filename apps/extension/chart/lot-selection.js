@@ -342,7 +342,15 @@ function setPanoramaFundedRadioValue(value) {
 }
 
 function blockIneligibleChartUse(data) {
-  if (!globalThis.VaxLinkExpiryDate.blocksChartUse(data)) return null;
+  if (!globalThis.VaxLinkExpiryDate.blocksChartUse(data)) {
+    const warning = globalThis.VaxLinkScanData?.productUseIssue(data);
+    if (!warning) return null;
+    warnPanoramaEntryBlocked(warning);
+    return createAutofillResult('product_review', {
+      success: false,
+      error: warning
+    });
+  }
   const expiry = globalThis.VaxLinkExpiryDate.expiredVaccineDate(data);
   chartActivity?.record(data._vaxlinkOwner?.activity, 'stop', {
     reason: 'expired'

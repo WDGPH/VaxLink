@@ -486,6 +486,11 @@
     };
     if (Object.hasOwn(row, 'observedAt'))
       fields.observedAt = integer(1, Number.MAX_SAFE_INTEGER);
+    if (row.event === 'nvc_lookup')
+      for (const [key, validate] of Object.entries(
+        globalThis.VaxLinkBarcodeDebug.evidenceFields
+      ))
+        if (Object.hasOwn(row, key)) fields[key] = validate;
     if (row.event === 'grid_handoff' && Object.hasOwn(row, 'expiryNoticeShown'))
       fields.expiryNoticeShown = choices(true);
     if (

@@ -257,6 +257,44 @@ test('Debug records the locked capture destination and the catalogue used by the
   assert.doesNotMatch(JSON.stringify(exported), /lockedAt|captureId/);
 });
 
+test('lookup evidence survives a Debug export with validated product and batch identifiers', async () => {
+  const worker = fixture();
+  const ticket = await worker.open();
+  const fields = createContentHarness().context.VaxLinkBarcodeDebug.lookup(
+    { gtin: '00012345600012', lot: 'SAMPLE' },
+    {
+      nvc_product_status: 'resolved',
+      nvc_lot_status: 'missing',
+      nvc_product_source: 'gtin',
+      nvc_gtin_din: '00000001',
+      nvc_concept_code: '12345678',
+      catalogueVersion: '1.140'
+    }
+  );
+  const lookup = {
+    operation: 1,
+    ms: 1,
+    mode: 'single',
+    stage: 'none',
+    event: 'nvc_lookup',
+    ...fields
+  };
+  assert.equal(lookup.result, 'product_only');
+  for (const invalid of [
+    { nvc_product_source: 'staff note' },
+    { nvc_candidate_codes: ['private'] }
+  ]) {
+    assert.equal(
+      (await worker.append(ticket, [{ ...lookup, ...invalid }])).success,
+      false
+    );
+  }
+  assert.equal((await worker.append(ticket, [lookup])).success, true);
+  const exported = (await worker.manage('exportRecentActivity')).rows[0];
+  assert.equal(exported.nvc_gtin_din, '00000001');
+  assert.equal(exported.nvc_lot_status, 'missing');
+});
+
 test('Debug records safe fields for unreadable tray scans and looks up held scans during review', async () => {
   const worker = fixture({ catalogueVersion: '1.138', idleError: true });
   const rawText = '01000123456000121729PRIVATE🙂';
