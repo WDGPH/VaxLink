@@ -230,6 +230,121 @@ test('a display fallback equal to the scanned lot is never an Agent candidate', 
   }
 });
 
+test('product-only identification requires one supported exact Agent', () => {
+  for (const [data, expected] of [
+    [
+      { tradename: 'NIMENRIX', nvc_generic_code: '7121000087107' },
+      'Men-C-ACYW-135'
+    ],
+    [
+      {
+        tradename: 'PRIORIX-TETRA',
+        generic_name: '[MMR-Var] Measles, mumps, rubella and varicella vaccine',
+        nvc_generic_code: '871908002'
+      },
+      'MMR-Var'
+    ],
+    [
+      {
+        generic_name:
+          '[JE] Whole inactivated Japanese encephalitis virus antigen',
+        nvc_generic_code: '871725009'
+      },
+      'JE'
+    ],
+    [
+      {
+        generic_name: '[Hib] Haemophilus influenzae type b vaccine',
+        nvc_generic_code: '871764007'
+      },
+      'Hib'
+    ],
+    [
+      { tradename: 'FLUMIST QUADRIVALENT', nvc_generic_code: '871768005' },
+      'LAIV'
+    ],
+    [{ tradename: 'FluMist', nvc_generic_code: '7691000087100' }, 'LAIV'],
+    [
+      {
+        tradename: 'Fluzone Trivalent',
+        route: 'Intramuscular: IM',
+        nvc_generic_code: '7691000087100'
+      },
+      'Inf (TIV)'
+    ],
+    [
+      { nvc_generic_code: '7691000087100', route: 'Intranasal, intramuscular' },
+      null
+    ],
+    [
+      {
+        nvc_generic_code: '7691000087100',
+        generic_name: '[Inf] Influenza trivalent vaccine'
+      },
+      null
+    ],
+    [{ nvc_generic_code: '33381000087107' }, 'Inf High Dose (QIV)'],
+    [{ nvc_generic_code: '21921000087108' }, 'Inf High Dose (TIV)'],
+    [{ nvc_generic_code: '1119349007' }, 'COVID-19 mRNA'],
+    [{ nvc_generic_code: '1162643001' }, 'COVID-19 recombinant spike protein'],
+    [{ generic_name: '[COVID-19] COVID-19 vaccine' }, null],
+    [
+      {
+        generic_name: '[Chik] Chikungunya vaccine',
+        nvc_generic_code: '1345036005'
+      },
+      null
+    ]
+  ]) {
+    assert.deepEqual(
+      Array.from(
+        context.getPanoramaAgentCandidates({
+          ...resolvedProductFixture,
+          ...data
+        })
+      ),
+      expected ? [expected] : [],
+      JSON.stringify(data)
+    );
+  }
+});
+
+test('exact Agent selection keeps parentheses and rejects nonunique option values', () => {
+  const data = {
+    nvc_product_status: 'resolved',
+    nvc_product_source: 'gtin',
+    nvc_lot_status: 'missing',
+    nvc_concept_code: '21931000087105',
+    nvc_generic_code: '21921000087108',
+    tradename: 'FLUZONE High-Dose',
+    lot: 'TEST'
+  };
+  const highDoseTiv = 'Influenza [Inf High Dose (TIV)]';
+  const { context, select, events } = agentControls([
+    'Influenza [Inf High Dose (QIV)]',
+    'Influenza [Inf]',
+    'Influenza [Inf (TIV)]',
+    highDoseTiv
+  ]);
+  select.options[1].value = select.options[4].value;
+  assert.equal(context.tryFillPanoramaAgent(data), false);
+  assert.equal(context.fillPanoramaMultipleGridAgent(0, data), false);
+  assert.deepEqual(events, []);
+  select.value = '4';
+  // Panorama can preselect the intended label by index even if the
+  // submitted native value also belongs to a different Agent.
+  Object.defineProperty(select, 'selectedIndex', { value: 4 });
+  assert.equal(context.hasPanoramaAgentSelection(data), false);
+  assert.equal(context.panoramaDetailAgentMatches(data), false);
+  assert.equal(context.fillPanoramaMultipleGridRow(0, data), false);
+  assert.deepEqual(events, []);
+  select.options[1].value = '1';
+  select.value = '';
+  assert.equal(context.tryFillPanoramaAgent(data), true);
+  assert.equal(select.value, '4');
+  assert.deepEqual(events, ['input', 'change']);
+});
+
 test('an incompatible pre-selected Agent cannot promote unresolved hepatitis evidence', () => {
   const data = { tradename: 'VAQTA', lot: 'A123', din: '02229702' };
   const { context, select, events } = agentControls(['Hepatitis A [HA]']);
