@@ -154,7 +154,10 @@ function mutateQueue(
         rows.findLastIndex((row) => row?.id === payload.id) !== index
       )
         throw new Error('The scan changed. Check the tray and try again.');
-      if (!globalThis.VaxLinkNvcLotReport.showCatalogueMiss(current))
+      if (
+        !globalThis.VaxLinkNvcLotReport.showCatalogueMiss(current) &&
+        !globalThis.VaxLinkNvcLotReport.showProductSupport(current)
+      )
         return { rows, record, consumed: null };
       record = { ...current, catalogue_notice_dismissed: true };
       rows = rows.map((row) => (row === current ? record : row));

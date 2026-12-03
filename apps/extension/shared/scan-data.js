@@ -43,7 +43,8 @@
   const resolutionKeys = [
     ...Object.keys(statusValues),
     ...identityFields,
-    'nvc_candidate_codes'
+    'nvc_candidate_codes',
+    'nvc_passive_immunizing_agent'
   ];
   const extensionDates = ['nvc_original_expiry', 'nvc_extension_approved'];
   const lookupTextFields = [
@@ -72,6 +73,14 @@
     }
     for (const field of identityFields) {
       if (validIdentifier(data?.[field])) fields[field] = data[field];
+    }
+    const passive = data?.nvc_passive_immunizing_agent;
+    if (
+      fields.nvc_product_status === 'resolved' &&
+      Object.hasOwn(data, 'nvc_passive_immunizing_agent')
+    ) {
+      fields.nvc_passive_immunizing_agent =
+        typeof passive === 'boolean' ? passive : null;
     }
     if (Array.isArray(data?.nvc_candidate_codes)) {
       fields.nvc_candidate_codes = [

@@ -333,9 +333,13 @@ function updateChartCatalogueNotice(changes) {
 function showChartCatalogueNotice(
   data,
   id,
-  { held = false, explicitOwner } = {}
+  { held = false, explicitOwner, barcode } = {}
 ) {
-  if (!globalThis.VaxLinkNvcLotReport.showCatalogueMiss(data)) return;
+  const report = globalThis.VaxLinkNvcLotReport;
+  if (!barcode && data?.nvc_product_status === 'unidentified')
+    barcode = globalThis.VaxLinkGS1Parser.readBarcodeInput(data.raw_barcode);
+  const productDraft = report.makeProductSupportDraft(data, barcode);
+  if (!productDraft && !report.showCatalogueMiss(data)) return false;
   ensureToastHost();
   clearChartCatalogueNotice();
   chartCatalogueNotice = {
@@ -346,13 +350,20 @@ function showChartCatalogueNotice(
   };
   const guidance = globalThis.VaxLinkExpiryDate.blocksChartUse(data)
     ? 'Saved for reference only.'
-    : getPanoramaAgentCandidates(data).length
+    : !productDraft && getPanoramaAgentCandidates(data).length
       ? 'Verify the vaccine and check the Agent in Panorama.'
       : 'Verify the vaccine on the package and enter it manually in Panorama.';
-  toastCatalogueSlot.innerHTML = `<div class="vl-toast info persistent show" role="status" data-vl-notice="catalogue_miss">
-    <div class="vl-toast-title">${globalThis.VaxLinkNvcLotReport.catalogueMissLabel(data)}</div>
-    <div class="vl-toast-detail">Lot ${escapeToastHtml(data.lot)}. ${guidance}</div>
-    ${getLotReportMarkup(data)}
+  const title = productDraft
+    ? 'VaxLink could not identify this product'
+    : report.catalogueMissLabel(data);
+  const lot = data.lot ? `Lot ${escapeToastHtml(data.lot)}. ` : '';
+  const link = productDraft
+    ? `<a class="vl-toast-action vl-toast-report" href="${escapeToastHtml(productDraft)}">Contact VaxLink support</a>`
+    : getLotReportMarkup(data);
+  toastCatalogueSlot.innerHTML = `<div class="vl-toast info persistent show" role="status" data-vl-notice="${productDraft ? 'product_support' : 'catalogue_miss'}">
+    <div class="vl-toast-title">${title}</div>
+    <div class="vl-toast-detail">${lot}${guidance}</div>
+    ${link}
     ${toastCloseButton}
   </div>`;
   bindToastClose(toastCatalogueSlot, (event) =>
@@ -369,6 +380,7 @@ function showChartCatalogueNotice(
       attributeFilter: ['class', 'hidden', 'style']
     });
   }
+  return true;
 }
 
 async function dismissChartCatalogueNotice(id, button, held = false) {

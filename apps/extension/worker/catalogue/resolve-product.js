@@ -135,6 +135,7 @@ function assembleNvcProduct(candidates, din) {
     );
   }
   if (!info.tradename && !info.generic_name) return {};
+  const passive = candidates[0].passiveImmunizingAgent;
   return {
     ...info,
     tradename:
@@ -145,6 +146,13 @@ function assembleNvcProduct(candidates, din) {
     nvc_generic_code: commonNvcValue(
       candidates.map(({ genericCode }) => genericCode)
     ),
+    nvc_passive_immunizing_agent:
+      typeof passive === 'boolean' &&
+      candidates.every(
+        (candidate) => candidate.passiveImmunizingAgent === passive
+      )
+        ? passive
+        : null,
     ...(equivalentNimenrix
       ? { nvc_candidate_codes: codes, manufacturer: null }
       : {})

@@ -31,6 +31,16 @@ function isForeignNvcDinCoding(coding) {
   return Boolean(coding?.system && coding.system !== NVC_DIN_SYSTEM);
 }
 
+function readNvcPassiveFlag(concept) {
+  const flags = (concept.extension || [])
+    .filter(({ url }) => url === NVC_EXTENSION + 'nvc-passive-immunizing-agent')
+    .map(({ valueBoolean }) => valueBoolean);
+  return typeof flags[0] === 'boolean' &&
+    flags.every((flag) => flag === flags[0])
+    ? flags[0]
+    : null;
+}
+
 function buildProductIndexes(bundle, tradenames, lots) {
   const productsByCode = Object.create(null);
   const productsByDin = Object.create(null);
@@ -56,6 +66,7 @@ function buildProductIndexes(bundle, tradenames, lots) {
     const foreignGeneric = genericCodings.some(({ system }) =>
       isForeignNvcTradenameSystem(system)
     );
+    const passiveImmunizingAgent = readNvcPassiveFlag(concept);
     const names = new Set(
       [
         concept.display,
@@ -70,6 +81,7 @@ function buildProductIndexes(bundle, tradenames, lots) {
         code,
         genericCode: genericCodes.length === 1 ? genericCodes[0] : '',
         conflictingGenericCodes: genericCodes.length > 1,
+        passiveImmunizingAgent,
         din,
         ...(foreignDin && { foreignDin }),
         ...(foreignGeneric && { foreignGeneric }),

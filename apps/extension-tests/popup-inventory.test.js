@@ -95,6 +95,100 @@ test('saved rows offer an NVC draft only for a confirmed catalogue miss', () => 
   }
 });
 
+test('a passive product skips the lot notice while the scan retains its missing-lot status', () => {
+  const report = globalThis.VaxLinkNvcLotReport;
+  const saved = {
+    lot: 'SAMPLE',
+    tradename: 'BEYFORTUS',
+    nvc_product_status: 'resolved',
+    nvc_lot_status: 'missing',
+    nvc_product_source: 'gtin_supplement',
+    nvc_concept_code: '58301000087109',
+    nvc_generic_code: '58531000087106'
+  };
+  assert.equal(report.isCatalogueMiss(saved), true);
+  assert.equal(report.makeDraft(saved), '');
+  const current = { ...saved, nvc_generic_code: 'another-generic' };
+  assert.equal(
+    report.makeDraft({ ...current, nvc_passive_immunizing_agent: true }),
+    ''
+  );
+  for (const flag of [false, null])
+    assert.match(
+      report.makeDraft({ ...saved, nvc_passive_immunizing_agent: flag }),
+      /^mailto:NVC-CNV/
+    );
+});
+
+test('unknown packages offer support with scanned fields and prompts for label details', () => {
+  const previousChrome = globalThis.chrome;
+  globalThis.chrome = { storage: { onChanged: { addListener() {} } } };
+  try {
+    const list = { querySelectorAll: () => [] };
+    const manager = new ScanQueueManager({
+      storageKey: 'inventory_scan_batch_v1',
+      listEl: list,
+      summaryEl: {}
+    });
+    const gtin = '09506000134352';
+    const data = {
+      gtin,
+      nvc_product_status: 'unidentified',
+      nvc_lot_status: 'missing'
+    };
+    for (const productOnly of [false, true]) {
+      const raw =
+        '01' +
+        gtin +
+        (productOnly ? '' : '1729123110ABC123\x1d21PRIVATE-SERIAL');
+      const row = buildQueueRecord(
+        {
+          ...data,
+          lot: productOnly ? '' : 'ABC123',
+          barcode_lot_missing: productOnly
+        },
+        raw
+      );
+      manager.setRows([row]);
+      assert.match(list.innerHTML, /Contact VaxLink support/);
+      assert.doesNotMatch(list.innerHTML, /Draft catalogue report/);
+      const href = list.innerHTML.match(/href="(mailto:[^"]+)"/)[1];
+      const draft = new URL(href.replaceAll('&amp;', '&'));
+      assert.equal(draft.pathname, 'innovation@wdgpublichealth.ca');
+      assert.equal(draft.searchParams.has('cc'), false);
+      const body = draft.searchParams.get('body');
+      for (const value of [
+        gtin,
+        'Product name',
+        'Strength and presentation',
+        'DIN',
+        'Packaging level',
+        'Number of units',
+        'photo'
+      ])
+        assert.ok(body.includes(value), value);
+      assert.equal(body.includes('Lot on barcode: ABC123'), !productOnly);
+      assert.equal(
+        body.includes('Expiry on barcode: 2029-12-31'),
+        !productOnly
+      );
+      assert.doesNotMatch(body, /PRIVATE-SERIAL/);
+      manager.setRows([{ ...row, raw_barcode: 'name=Private\nlot=ABC123' }]);
+      assert.doesNotMatch(list.innerHTML, /mailto:/);
+      manager.setRows([
+        {
+          ...row,
+          nvc_product_status: 'unavailable',
+          nvc_lot_status: 'unavailable'
+        }
+      ]);
+      assert.doesNotMatch(list.innerHTML, /mailto:/);
+    }
+  } finally {
+    globalThis.chrome = previousChrome;
+  }
+});
+
 test('a verified Panorama miss prepares a staff-addressed draft with explicit environment and expiry sources', () => {
   const makeDraft = globalThis.VaxLinkNvcLotReport.makeDraft;
   const row = {

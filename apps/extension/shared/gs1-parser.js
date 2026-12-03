@@ -213,6 +213,18 @@
     return sum % 10 === 0;
   }
 
+  // Saved input can also be manual text. Only use barcode fields in a draft
+  // when the input starts with a GS1 identifier or scanner symbology prefix.
+  function readBarcodeInput(raw) {
+    if (!/^(?:\][A-Za-z]\d|\(?(?:01|10|17|21))/.test(String(raw || '').trim()))
+      return;
+    try {
+      return { ...parseGS1Barcode(raw), barcode_input: true };
+    } catch {
+      // An incomplete scan can still be shown for review.
+    }
+  }
+
   function isProductOnlyBarcode(raw, parsed) {
     const gtin = parsed?.gtin;
     return (
@@ -228,6 +240,7 @@
     formatDate,
     normalizeGS1BarcodeText,
     parseGS1Barcode,
+    readBarcodeInput,
     isRetailBarcode,
     isProductOnlyBarcode
   });

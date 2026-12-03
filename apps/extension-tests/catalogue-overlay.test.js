@@ -186,3 +186,50 @@ test('a shared DIN needs a reviewed presentation while each GTIN keeps its own p
     data.product.code
   );
 });
+
+test('official passive immunization evidence survives scan lookup and queue saves', async () => {
+  const passiveExtension = (valueBoolean) => ({
+    url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-passive-immunizing-agent',
+    valueBoolean
+  });
+  for (const [flags, expected] of [
+    [[true], true],
+    [[false], false],
+    [[], null],
+    [[true, false], null],
+    [['true'], null]
+  ]) {
+    const { bundle, overlay, product, addition } = sample();
+    const genericCode = '12345';
+    product.extension = [
+      {
+        url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-generic-concept',
+        valueCodeableConcept: { coding: [{ code: genericCode }] }
+      },
+      ...flags.map(passiveExtension)
+    ];
+    const worker = createBackgroundHarness(bundle, {
+      catalogueOverlay: overlay
+    });
+    const { record } = await worker.context.prepareScannerQueueRecord(
+      { rawText: `01${addition.code}1729123110TESTLOT` },
+      'inventory',
+      {}
+    );
+    assert.equal(record.nvc_product_status, 'resolved');
+    assert.equal(record.nvc_generic_code, genericCode);
+    assert.equal(record.nvc_passive_immunizing_agent, expected);
+    const snapshot =
+      worker.context.VaxLinkScanData.scannerLookupSnapshot(record);
+    assert.equal(snapshot.nvc_passive_immunizing_agent, expected);
+    const legacy = { ...record };
+    delete legacy.nvc_passive_immunizing_agent;
+    assert.equal(
+      Object.hasOwn(
+        worker.context.VaxLinkScanData.queueRecordVaccineFields(legacy),
+        'nvc_passive_immunizing_agent'
+      ),
+      false
+    );
+  }
+});

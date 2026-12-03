@@ -442,6 +442,12 @@ lot records retain this evidence. Inventory CSV keeps its existing columns.
 Debug lookup events can include the source, product and lot outcomes and bounded
 candidate identifiers alongside the existing chart verification events.
 
+The missing-lot notification policy in `shared/nvc-lot-report.js` suppresses
+routine lot reports for resolved products marked as passive immunizing agents by
+the NVC. Older saved scans use the generic concept recorded at lookup. The
+underlying lot status still controls verification. An unidentified package with
+a scanned GTIN can open a draft to VaxLink support for a packaging review.
+
 Without a usable catalogue, a lookup waits up to five seconds for the existing
 initialization attempt. Downloads stop after fifteen seconds. Lookup errors use
 `errorCategory`: `initializing`, `unavailable`, `invalid`, `not_found`, or `incomplete`. A matched
