@@ -16,6 +16,7 @@ const pediatric = {
 const bundle = makeTestNvcBundle();
 const tradenames = bundle.entry[0].resource.compose.include[0];
 const lots = bundle.entry[1].resource;
+lots.version = '1.140';
 const link = lots.concept[0].extension[0].url;
 tradenames.concept = [pediatric, adult].map((concept) => ({
   ...concept,
@@ -33,15 +34,42 @@ tradenames.concept = [pediatric, adult].map((concept) => ({
           }
         ]
       }
+    },
+    {
+      url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-din',
+      valueCodeableConcept: {
+        coding: [
+          {
+            system: 'http://hl7.org/fhir/NamingSystem/ca-hc-din',
+            code: '02243676'
+          }
+        ]
+      }
     }
   ]
 }));
-lots.concept = ['Y020519', 'Y016312', 'Y-020-519', 'Y020519A'].map((lot) => ({
-  code: lot,
-  property: [{ code: 'lotNumber', valueString: lot }],
+lots.concept = [
+  ['Y020519', 'Y020519_[3725]'],
+  ['Y016312', 'Y016312_[3672]'],
+  ['Y-020-519', 'Y-020-519'],
+  ['Y020519A', 'Y020519A']
+].map(([lot, code]) => ({
+  code,
+  property: [
+    { code: 'lotNumber', valueString: lot },
+    {
+      code: 'drugIdentificationNumber',
+      valueCoding: {
+        system: 'http://hl7.org/fhir/NamingSystem/ca-hc-din',
+        code: '02243676'
+      }
+    }
+  ],
   extension: [pediatric, adult].map(({ code }) => ({
     url: link,
-    valueCodeableConcept: { coding: [{ code }] }
+    valueCodeableConcept: {
+      coding: [{ system: 'http://snomed.info/sct/20611000087101', code }]
+    }
   }))
 }));
 

@@ -22,9 +22,11 @@
       'gtin',
       'lot',
       'gtin_correction',
+      'gtin_supplement',
       'lot_correction',
       'gtin_lot'
     ],
+    nvc_lot_source: ['lot_correction'],
     nvc_lot_status: [
       'matched',
       'missing',

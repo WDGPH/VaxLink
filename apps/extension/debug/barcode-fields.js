@@ -128,6 +128,7 @@
   const conceptCode = (value) =>
     typeof value === 'string' && /^\d{6,18}$/.test(value);
   const evidenceFields = {
+    overlayVersion: (value) => value !== null && catalogueVersion(value),
     nvc_product_status: choices(
       'resolved',
       'ambiguous',
@@ -145,9 +146,11 @@
       'gtin',
       'lot',
       'gtin_correction',
+      'gtin_supplement',
       'lot_correction',
       'gtin_lot'
     ),
+    nvc_lot_source: choices('lot_correction'),
     nvc_concept_code: conceptCode,
     nvc_generic_code: conceptCode,
     nvc_gtin_din: (value) => typeof value === 'string' && /^\d{8}$/.test(value),

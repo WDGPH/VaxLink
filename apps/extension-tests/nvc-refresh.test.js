@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import {
   createBackgroundHarness,
+  makeTestCatalogueOverlay,
   makeTestNvcBundle
 } from './helpers/clinic-sim.js';
 import { describeNVCHealth } from '../extension/popup-ui.js';
@@ -261,6 +263,61 @@ test('conditional refresh accepts 304 only with usable cache and keeps download 
   });
   assert.equal((await refresh(missing)).errorCategory, 'invalid');
   assert.equal((await lookup(missing)).errorCategory, 'invalid');
+});
+
+test('a new worker applies its packaged version to an unchanged official cache', async () => {
+  const officialBundle = bundle();
+  const officialProduct =
+    officialBundle.entry[0].resource.compose.include[0].concept[0];
+  const din = '09876543';
+  const gtin = '09504000059118';
+  officialProduct.property = [
+    { code: 'drugIdentificationNumber', valueString: din }
+  ];
+  const raw = JSON.stringify(officialBundle);
+  const sha256 = createHash('sha256').update(raw).digest('hex');
+  const storage = { nvc_bundle_sha256: sha256 };
+  const scan = (harness) =>
+    harness.sendMessage({
+      action: 'lookupVaccineInfo',
+      lot: 'MISSING',
+      gtin
+    });
+  for (const oldOverlay of [
+    null,
+    { resourceType: 'Bundle' },
+    makeTestCatalogueOverlay([], '3.2.0')
+  ]) {
+    const harness = createBackgroundHarness(officialBundle, {
+      catalogueOverlay: oldOverlay,
+      storage
+    });
+    assert.equal(
+      (await lookup(harness, 'TESTLOT')).nvc_product_status,
+      'resolved'
+    );
+    assert.equal((await scan(harness)).nvc_product_status, 'unidentified');
+  }
+  for (const reply of [
+    response(null, { status: 304 }),
+    response(officialBundle)
+  ]) {
+    const harness = createBackgroundHarness(officialBundle, {
+      catalogueOverlay: makeTestCatalogueOverlay([{ gtin, din }]),
+      storage,
+      fetch: fetchCatalogue(() => reply)
+    });
+    assert.equal((await scan(harness)).nvc_product_source, 'gtin_supplement');
+    const update = await refresh(harness);
+    assert.equal(update.unchanged, true);
+    assert.equal(update.overlayVersion, '3.2.1');
+    assert.equal((await status(harness)).sha256, sha256);
+    assert.equal((await scan(harness)).nvc_lot_status, 'missing');
+    assert.equal(
+      JSON.stringify(harness.storageData.get('nvc_bundle_override')),
+      raw
+    );
+  }
 });
 
 test('simultaneous refreshes share results, retain ready lookups, and recover after failure', async () => {

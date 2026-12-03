@@ -1,24 +1,3 @@
-const NVC_GTIN_CORRECTIONS = {
-  // NVC 1.140 GS1 descriptions explicitly distinguish these packages, whose
-  // DINs are shared by adult and pediatric concepts. Review if the NVC
-  // GTIN-to-DIN association or the linked tradename changes.
-  // https://nvc-cnv.canada.ca/fhir/v2/Bundle/NVC
-  '00067055042966': ['02229702', '6901000087101'],
-  '00067055042997': ['02229702', '6891000087102'],
-  '00067055045233': ['02243676', '6931000087109'],
-  // Documented local correction, absent from the NVC 1.140 GTIN subset.
-  // https://github.com/WDGPH/VaxLink/commit/e6a3c7a
-  '00067055046339': ['02243676', '6951000087100']
-};
-
-// The NVC lists both presentations for these previously verified adult lots.
-// Keep each correction tied to its original DIN and exact scanned batch.
-const NVC_LOT_CORRECTIONS = {
-  y016312: ['02243676', '6951000087100'],
-  y020519: ['02243676', '6951000087100'],
-  y018089: ['02229702', '6901000087101']
-};
-
 function commonNvcValue(values) {
   return values.length && values.every((value) => value === values[0])
     ? values[0] || null
@@ -29,34 +8,17 @@ function nvcCandidateCodes(candidates) {
   return [...new Set(candidates.map(({ code }) => code))].sort();
 }
 
-function readGtinProduct(gtin, indexes, omitCorrection) {
+function readGtinProduct(gtin, indexes) {
+  return (
+    indexes.overlay?.gtins.get(gtin) || readOfficialGtinProduct(gtin, indexes)
+  );
+}
+
+function readOfficialGtinProduct(gtin, indexes) {
   const mappings = indexes.gtinsByCode[gtin] || [];
   const dins = [...new Set(mappings.map(({ din }) => din))];
   const candidates = dins.flatMap((din) => indexes.productsByDin[din] || []);
   const brand = commonNvcValue(mappings.map((record) => record.brand));
-  const [expectedDin, expectedCode] =
-    omitCorrection === gtin ? [] : NVC_GTIN_CORRECTIONS[gtin] || [];
-  if (expectedCode) {
-    const representations = indexes.productsByCode[expectedCode] || [];
-    const legacyWithoutDin =
-      gtin === '00067055046339' && !representations.some(({ din }) => din);
-    const corrected = representations.filter(
-      ({ din }) => din === expectedDin || legacyWithoutDin
-    );
-    if (
-      (!dins.length || (dins.length === 1 && dins[0] === expectedDin)) &&
-      corrected.length
-    ) {
-      return {
-        candidates: corrected,
-        din: expectedDin,
-        brand,
-        source: 'gtin_correction'
-      };
-    }
-    if (dins.length)
-      return { candidates, brand, source: 'gtin', contradictory: true };
-  }
   return {
     candidates,
     din: dins.length === 1 ? dins[0] : null,
@@ -66,7 +28,7 @@ function readGtinProduct(gtin, indexes, omitCorrection) {
   };
 }
 
-function readLotEvidence(concept, lotKey, indexes, omitCorrection) {
+function readLotEvidence(concept, indexes) {
   const refs = getLotTradenameReferences(concept);
   const codes = [
     ...new Set(refs.map(({ code }) => normalizeCodeKey(code)).filter(Boolean))
@@ -90,25 +52,11 @@ function readLotEvidence(concept, lotKey, indexes, omitCorrection) {
       candidates = candidates.filter((candidate) => !candidate.din);
     }
   }
-  const [expectedDin, expectedCode] =
-    omitCorrection !== lotKey && Object.hasOwn(NVC_LOT_CORRECTIONS, lotKey)
-      ? NVC_LOT_CORRECTIONS[lotKey]
-      : [];
-  const corrected =
-    expectedCode &&
-    codes.includes(expectedCode) &&
-    (!din || din === expectedDin) &&
-    candidates.filter(
-      (candidate) =>
-        candidate.code === expectedCode &&
-        (!candidate.din || candidate.din === expectedDin)
-    );
   return {
     concept,
     codes,
     din,
-    candidates: corrected?.length ? corrected : candidates,
-    corrected: Boolean(corrected?.length),
+    candidates,
     mapping,
     unverifiedCodes: codes.filter(
       (code) => !indexes.productsByCode[code]?.length
@@ -117,7 +65,8 @@ function readLotEvidence(concept, lotKey, indexes, omitCorrection) {
       dins.length > 1 ||
       (din &&
         codes.some((code) => indexes.productsByCode[code]?.length) &&
-        !candidates.length)
+        !candidates.length),
+    ...indexes.overlay?.lots.get(concept)
   };
 }
 
@@ -202,17 +151,11 @@ function assembleNvcProduct(candidates, din) {
   };
 }
 
-function resolveNvcProductAndLot(lot, gtin, indexes, omitCorrection = {}) {
+function resolveNvcProductAndLot(lot, gtin, indexes) {
   const lotKey = typeof lot === 'string' ? normalizeCodeKey(lot) : '';
-  const gtinProduct = readGtinProduct(
-    exactNvcGtin(gtin),
-    indexes,
-    omitCorrection.gtin
-  );
+  const gtinProduct = readGtinProduct(exactNvcGtin(gtin), indexes);
   const lotRecords = indexes.lotsByNumber[lotKey] || [];
-  const lots = lotRecords.map((concept) =>
-    readLotEvidence(concept, lotKey, indexes, omitCorrection.lot)
-  );
+  const lots = lotRecords.map((concept) => readLotEvidence(concept, indexes));
   let productCandidates = gtinProduct.candidates;
   let source = gtinProduct.source;
   let lotStatus = 'missing';
@@ -289,6 +232,7 @@ function resolveNvcProductAndLot(lot, gtin, indexes, omitCorrection = {}) {
   };
   if (matchedLot) {
     const { concept } = matchedLot;
+    if (matchedLot.corrected) result.nvc_lot_source = 'lot_correction';
     result.lot_number = extractLotNumber(concept);
     result.lot_expiry = extractLotExpiry(concept);
     const original = concept.property?.find(
@@ -315,7 +259,8 @@ function resolveNvcProductAndLot(lot, gtin, indexes, omitCorrection = {}) {
       result.manufacturer ||= extractLotManufacturer(concept);
     }
   }
-  if (source === 'gtin_correction') result.nvc_override = 'gtin';
+  if (source === 'gtin_correction' || source === 'gtin_supplement')
+    result.nvc_override = 'gtin';
   if (source === 'lot_correction') result.nvc_override = 'lot';
   return result;
 }
