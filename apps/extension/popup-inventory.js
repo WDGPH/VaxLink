@@ -10,6 +10,10 @@ import {
 } from './popup-parser.js';
 import { escapeHtml } from './popup-ui.js';
 import {
+  monographProduct,
+  openProductMonograph
+} from './popup/product-monograph.js';
+import {
   downloadTextFile,
   getLocalStorage,
   sendRuntimeMessage
@@ -238,6 +242,24 @@ export class ScanQueueManager {
         );
       });
     });
+    for (const button of this.listEl.querySelectorAll('[data-monograph-id]')) {
+      button.addEventListener('click', async () => {
+        const row = this.getById(button.dataset.monographId);
+        const product = row && monographProduct(row);
+        if (!product || button.disabled) return;
+        button.disabled = true;
+        try {
+          if (!(await openProductMonograph(product)))
+            this.onNotice(
+              'The National Vaccine Catalogue has no matching product monograph link for this vaccine.'
+            );
+        } catch {
+          this.onNotice('Could not open the product monograph. Try again.');
+        } finally {
+          button.disabled = false;
+        }
+      });
+    }
     for (const button of this.listEl.querySelectorAll(
       '[data-dismiss-catalogue-id]'
     )) {
@@ -492,6 +514,7 @@ function buildQueueItemMarkup(row, index, options) {
       <div class="inventory-item-details" title="${description}">
         <div class="inventory-item-title">${title}</div>
         <div class="inventory-item-meta">Lot ${lot}${expired && extensionNotice ? '<br>' : ' · '}<span class="inventory-item-expiry"${tone === 'expiring_soon' ? ' title="Expiring soon"' : ''}>${escapeHtml(expiryText)}</span></div>
+        ${id && monographProduct(row) ? `<button class="inventory-monograph" type="button" data-monograph-id="${id}" aria-label="Product monograph for ${title}, lot ${lot} (opens in a new tab)">Product monograph</button>` : ''}
       </div>
       <input class="inventory-quantity" type="text" inputmode="numeric" value="${quantity}" placeholder="${pinned ? '∞' : '—'}" data-set-doses-id="${id}" data-dose-fields="${escapeHtml(getTrayDoseFields(row))}" aria-label="Remaining doses for ${title}, lot ${lot}" title="Press Enter to save or Escape to cancel">
       <div class="inventory-item-actions">
