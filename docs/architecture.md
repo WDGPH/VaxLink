@@ -197,6 +197,10 @@ a sole match. If both funding categories list the lot, staff choose one.
 VaxLink keeps an existing category and waits for the Lot list to change after
 a category change. After a miss in one category, staff can try the other.
 
+**Deduct doses from the Immunization tray after verified autofill** is on by
+default. Turn it off to keep tray quantities after verified Single or Multiple
+autofill. Use the tray controls to update quantities manually.
+
 If the Lot cannot be matched, VaxLink only clears a different selection it can
 attribute to the current fill. On a carried detail step this includes the only
 enabled Lot for the assigned Agent. After a final miss on a Single form it
@@ -587,9 +591,10 @@ during the attempt, check the original chart before trying the held dose again.
 For a counted tray dose, the chart obtains a reservation before it writes to
 Panorama. Once the watched product and detail fields stay settled, one
 finalization on the current owner asks the background to consume the reservation.
-The queue writer matches the token to the chart document in storage, releases
-the reservation, and decrements the count or removes the last dose in one
-write. If that write fails, the tray reports no verified use. A later repair
+The queue writer matches the token to the chart document in storage and releases
+the reservation in one write. If automatic deduction is enabled when the writer
+finalizes the fill, the same write decrements the count or removes the last dose.
+If that write fails, the tray reports no verified use. A later repair
 can restore a blank detail on the same chart without another tray write.
 Staff verify and save the immunization in Panorama.
 

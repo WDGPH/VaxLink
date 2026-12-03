@@ -1,4 +1,6 @@
 const { getTrayRemainingDoses } = globalThis.VaxLinkTrayDoses;
+const [drainImmunizationTrayKey] =
+  globalThis.VaxLinkWorkflow.AUTOFILL_PREFERENCES.drainImmunizationTray;
 
 const DOSE_RESERVATION_OPERATIONS = [
   'reserve_dose',
@@ -245,11 +247,25 @@ async function consumeTrayDose(storageKey, rows, index, reservation, source) {
   let record = null;
   if (consumed) {
     const remaining = getTrayRemainingDoses(consumed);
+    const otherReservations = doseReservations(consumed).filter(
+      (dose) => dose !== reservation
+    );
+    if (source === 'verified_fill') {
+      const stored = await getStorage([drainImmunizationTrayKey]);
+      if (stored[drainImmunizationTrayKey] === false) {
+        // Keep the quantity and release only the verified chart's reservation.
+        record = withDoseReservations(consumed, otherReservations);
+        rows = rows.slice();
+        rows[index] = record;
+        await setStorage({ [storageKey]: rows });
+        return { rows, record, consumed };
+      }
+    }
     if (remaining === null) record = consumed;
     else if (remaining > 1)
       record = withDoseReservations(
         { ...consumed, remaining_doses: remaining - 1 },
-        doseReservations(consumed).filter((dose) => dose !== reservation)
+        otherReservations
       );
     rows = rows.slice();
     if (record) rows[index] = record;

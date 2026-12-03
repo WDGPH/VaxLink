@@ -276,6 +276,11 @@ test('Settings resets local activity, scanner setup and preferences only after c
 
   await page.goto(new URL('popup.html', worker.url()).href);
   await page.locator('#settingsToggleBtn').click();
+  await page.locator('#autofillSettingsSection > summary').click();
+  const drainTray = page.locator('#drainImmunizationTrayToggle');
+  assert.equal(await drainTray.isChecked(), true);
+  await drainTray.uncheck();
+  await page.locator('#workstationSettings > summary').click();
   const otherPopup = await context.newPage();
   await otherPopup.goto(new URL('popup.html', worker.url()).href);
   await otherPopup.waitForFunction(
@@ -283,7 +288,8 @@ test('Settings resets local activity, scanner setup and preferences only after c
       document
         .getElementById('inventoryModeBtn')
         ?.getAttribute('aria-selected') === 'true' &&
-      !document.getElementById('gridScanAutofillToggle').checked
+      !document.getElementById('gridScanAutofillToggle').checked &&
+      !document.getElementById('drainImmunizationTrayToggle').checked
   );
   const clear = page.getByRole('button', {
     name: 'Reset all data and settings'
@@ -365,6 +371,7 @@ test('Settings resets local activity, scanner setup and preferences only after c
     days: {}
   });
   await page.locator('#autofillSettingsSection > summary').click();
+  assert.equal(await drainTray.isChecked(), true);
   assert.equal(await page.locator('#gridScanAutofillToggle').isChecked(), true);
   assert.equal(
     await page.locator('#adminDateAutofillToggle').isChecked(),

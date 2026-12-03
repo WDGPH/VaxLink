@@ -262,6 +262,54 @@ test('verified chart use consumes its reserved count once and preserves other ow
   assert.equal(get('two'), undefined);
 });
 
+test('disabling tray draining preserves quantities and releases only the verified reservation', async () => {
+  const preference = 'vaxlink_drain_immunization_tray_v1';
+  const { change, get, context } = tray(
+    [
+      { id: 'one', lot: 'LOT1', remaining_doses: 1 },
+      { id: 'two', lot: 'LOT2', remaining_doses: 2 }
+    ],
+    { storage: { [preference]: false } }
+  );
+  const last = randomUUID();
+  const first = randomUUID();
+  const otherChart = randomUUID();
+  assert.equal(
+    (await change(chart(1), 'reserve_dose', 'one', last)).reserved,
+    true
+  );
+  assert.equal(
+    (await change(chart(1), 'reserve_dose', 'two', first)).reserved,
+    true
+  );
+  assert.equal(
+    (await change(chart(2), 'reserve_dose', 'two', otherChart)).reserved,
+    true
+  );
+
+  const result = await change(chart(1), 'consume', 'one', last);
+  assert.equal(result.success, true);
+  assert.equal(result.consumed.id, 'one');
+  assert.equal(get('one').remaining_doses, 1);
+  assert.equal(get('one').dose_reservations, undefined);
+  assert.equal((await change(chart(1), 'consume', 'two', first)).success, true);
+  assert.equal(get('two').remaining_doses, 2);
+  assert.equal(get('two').dose_reservations.length, 1);
+  assert.equal(get('two').dose_reservations[0].token, otherChart);
+  assert.equal(
+    (await change(chart(1), 'consume', 'two', first)).success,
+    false
+  );
+
+  await context.setStorage({ [preference]: true });
+  assert.equal(
+    (await change(chart(2), 'consume', 'two', otherChart)).success,
+    true
+  );
+  assert.equal(get('two').remaining_doses, 1);
+  assert.equal(get('two').dose_reservations, undefined);
+});
+
 test('pinned and uncounted rows bypass counting only when the lot is eligible', async () => {
   const rows = [
     { id: 'pinned', lot: 'LOT1', dose_tracking: 'retained' },
