@@ -6,11 +6,15 @@ import {
   until
 } from './extension.js';
 import { addTestGtin, makeTestNvcBundle } from '../helpers/clinic-sim.js';
-import { lotField } from './multiple-chart.js';
+import { lotField, siteField } from './multiple-chart.js';
 
 const url =
   'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/single';
 const lot = 'SINGLETRAINING';
+const holdingPointName =
+  'recordImmsForm:immsDetails_dataTable:immsDetails_Factory:addimmsdetails_vaccDetailssection1_holdingPointName:selectOneMenu';
+const holdingPointLocation =
+  'recordImmsForm:immsDetails_dataTable:immsDetails_Factory:addimmsdetails_vaccDetailssection1_holdingPointLocation:selectOneMenu';
 
 function operateChart(wrongLotWidget) {
   const agent = document.querySelector('select[id*="agentiterm"]');
@@ -90,20 +94,30 @@ function chartPage({
       </div>
       ${
         holdingPoint
-          ? `<label for="training-holding_focus">Holding Point *</label>
-        <div id="training-holding">
-          <button type="button" id="training-holding_focus">Change holding point</button>
-          <select id="training-holding_input" hidden>
+          ? `<span>Holding Point Name</span>
+        <div class="ui-selectonemenu" id="${holdingPointName}">
+          <select id="${holdingPointName}_input"><option>Sample office</option></select>
+        </div>
+        <span>Holding Point Location</span>
+        <div class="ui-selectonemenu" id="${holdingPointLocation}">
+          <select id="${holdingPointLocation}_input" hidden>
             <option value="original">Original</option>
             <option value="refreshed">Refreshed</option>
             <option value="settled">Settled</option>
-            <option value="different">Different</option>
+            <option value="empty">Empty</option>
           </select>
         </div>`
           : ''
       }
       <label>Date <input id="immsDetailssection_dateAdministedDate:dateInput_input"></label>
       <label>Time <input id="immsDetailssection_dateAdministedDate:timeInput:timeInput" disabled></label>
+      ${
+        holdingPoint
+          ? `<label>Site <select id="${siteField}_input">
+        <option value="">Select</option><option value="left">Left arm</option>
+      </select></label>`
+          : ''
+      }
       ${
         delayedConsent
           ? `<span id="immsDetailssection_consentReadinessText"></span>
@@ -114,9 +128,16 @@ function chartPage({
           : ''
       }
     </form>
+    ${
+      holdingPoint
+        ? `<ul role="listbox" class="ui-selectonemenu-panel" id="${holdingPointLocation}_panel">
+      <li role="option" class="ui-selectonemenu-item">Change location</li>
+    </ul>`
+        : ''
+    }
     <script>(${operateChart})(${JSON.stringify(wrongLotWidget)})
-      const holding = document.getElementById('training-holding_input');
-      document.getElementById('training-holding_focus')?.addEventListener('click', () => {
+      const holding = document.getElementById('${holdingPointLocation}_input');
+      document.getElementById('${holdingPointLocation}_panel')?.addEventListener('click', () => {
         ++holding.selectedIndex;
         holding.dispatchEvent(new Event('change', { bubbles: true }));
         const previous = document.getElementById('${lotField}_input');
@@ -125,10 +146,9 @@ function chartPage({
         previous.addEventListener('change', () => { window.usedOldLotList = true; });
         setTimeout(() => {
           const updated = previous.cloneNode(true);
-          const different = holding.value === 'different';
-          updated.options[1].value = different ? 'different-lot' : 'sample-at-' + holding.value;
-          if (different) updated.options[1].textContent = 'DIFFERENT - Exp. 2099/12/31';
-          updated.selectedIndex = different ? 1 : 0;
+          if (holding.value === 'empty') updated.options[1].remove();
+          else updated.options[1].value = 'sample-at-' + holding.value;
+          updated.selectedIndex = 0;
           previous.replaceWith(updated);
           updated.nextElementSibling.textContent = updated.options[updated.selectedIndex].text;
           window.holdingPointRefreshed = holding.value;
@@ -219,8 +239,8 @@ async function chartNotice(session, name) {
   return find(root);
 }
 
-test('changing Holding Point restores the exact scanned Lot on the refreshed list', async (t) => {
-  const { worker, page } = await openExtensionProfile(t);
+test('Holding Point Location uses the refreshed Lot menu and reports an unavailable scanned Lot', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
   await page.route(url, (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -236,7 +256,7 @@ test('changing Holding Point restores the exact scanned Lot on the refreshed lis
   await page.evaluate(() => window.refreshLot());
   await page.waitForFunction(() => !!window.enableAdministrationFields);
 
-  const holding = page.locator('#training-holding_focus');
+  const holding = page.getByRole('option', { name: 'Change location' });
   const lotSelect = page.locator('#lot-widget select');
   async function chooseHoldingPoint(point, expectedLot) {
     await holding.click();
@@ -268,7 +288,16 @@ test('changing Holding Point restores the exact scanned Lot on the refreshed lis
     'lot'
   ]);
 
-  await chooseHoldingPoint('different', 'different-lot');
+  const site = page.getByLabel('Site');
+  await site.press('ArrowDown');
+  assert.equal(await site.inputValue(), 'left');
+  await chooseHoldingPoint('empty', '');
+  const debuggerSession = await context.newCDPSession(page);
+  await until('Holding Point Lot notice', () =>
+    chartNotice(debuggerSession, 'data-vl-holding-point-lot-miss')
+  );
+  assert.equal(await lotSelect.inputValue(), '');
+  assert.equal(await site.inputValue(), 'left');
 });
 
 test('expired feedback stays on the chart after blur and clears on a changed chart path', async (t) => {

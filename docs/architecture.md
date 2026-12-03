@@ -599,6 +599,13 @@ takes focus while the chart remains visible.
 Changing Holding Point can clear a filled Lot. VaxLink waits for Panorama's
 refreshed Lot list, then restores a blank selection only if the same scanned
 Lot is still uniquely available under the same Agent and funding category.
+When the refreshed list excludes the lot, the chart explains why the field
+is blank. Confirming Reset Form on the same entry can also offer to restore a
+deducted dose. The worker couples each verified tray deduction with a receipt
+bound to the chart document and reservation. Choosing **Add back to tray**
+restores one dose and marks the receipt used in the same tray write.
+Debug records the confirmed reset, the Holding Point lot check, recovery
+offers and staff actions, and successful tray restores.
 
 Using a saved dose on the Multiple grid reserves it before assigning one
 empty row. VaxLink checks the same row after the Agent event. A verified grid

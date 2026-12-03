@@ -1,3 +1,191 @@
+let pendingPanoramaReset;
+
+function getPanoramaResetPanels(prefix) {
+  return ['factoryArea', 'factoryActionPanel', 'factoryActionPanelBottom'].map(
+    (panel) => document.getElementById(prefix + panel)
+  );
+}
+
+function getPanoramaResetSurface(form, button) {
+  const id = button.id || '';
+  if (!/:(?:_btnReset|Bottom_btnReset)$/.test(id) || !form.contains(button))
+    return null;
+  const prefix = id.slice(0, id.lastIndexOf(':') + 1);
+  const panels = getPanoramaResetPanels(prefix);
+  return panels.every((panel) => panel?.isConnected && form.contains(panel)) &&
+    [...document.querySelectorAll('.ui-confirm-dialog[role="dialog"]')].some(
+      (dialog) => dialog.id.startsWith(prefix)
+    )
+    ? { prefix, panels }
+    : null;
+}
+
+function getPanoramaResetDialog(button, prefix) {
+  const dialog = button?.closest('.ui-confirm-dialog[role="dialog"]');
+  return dialog?.id.startsWith(prefix) &&
+    isVisible(dialog) &&
+    dialog.getAttribute('aria-hidden') !== 'true'
+    ? dialog
+    : null;
+}
+
+function isPanoramaResetConfirmation(dialog) {
+  return (
+    normalizeLabelText(
+      dialog?.querySelector('.ui-confirm-dialog-message')?.textContent
+    ) === 'confirm page reset - any data entered will not be saved.'
+  );
+}
+
+function isPanoramaResetInteraction(form, button) {
+  const pending = pendingPanoramaReset;
+  return !!(
+    getPanoramaResetSurface(form, button) ||
+    (pending?.form === form &&
+      !pending.confirming &&
+      isPanoramaResetConfirmation(
+        getPanoramaResetDialog(button, pending.prefix)
+      ))
+  );
+}
+
+function stopPanoramaResetWork() {
+  cancelPanoramaAutofill();
+  endMultipleSession('grid_reset');
+}
+
+function observeConfirmedPanoramaReset(reset) {
+  const { form, prefix, kind, panels, url, entry, position, detail } = reset;
+  const sameChart = () =>
+    form.isConnected &&
+    location.href === url &&
+    window.navigation?.currentEntry?.key === entry &&
+    isPanoramaChartActive();
+  const sameEntry = () => {
+    if (
+      getPanoramaAutofillForm() !== form ||
+      getPanoramaFormContext({ checkReadiness: false }).kind !== kind
+    )
+      return false;
+    if (kind !== 'multiple_detail') return true;
+    const current = readGridDetailIdentity(form);
+    return (
+      getPanoramaMultiStepIndicatorKey({ visibleOnly: true }) === position &&
+      panoramaAgentIdentity(current.agent) ===
+        panoramaAgentIdentity(detail.agent) &&
+      (current.date === detail.date || sameGridDate(current.date, detail.date))
+    );
+  };
+
+  const until = performance.now() + 10000;
+  function check() {
+    if (pendingPanoramaReset !== reset) return;
+    if (!sameChart() || performance.now() >= until) {
+      pendingPanoramaReset = null;
+      return;
+    }
+    const replacement = getPanoramaResetPanels(prefix);
+    // Reset replaces the factory area and both action panels. The Lot and
+    // detail can also rerender after validation or a Holding Location change.
+    if (
+      !isPrimeFacesAjaxBusy() &&
+      panels.every((panel) => !panel.isConnected) &&
+      replacement.every((panel) => panel?.isConnected && form.contains(panel))
+    ) {
+      pendingPanoramaReset = null;
+      if (!sameEntry()) return;
+      reset.report('confirmed');
+      if (kind !== 'multiple_grid')
+        void reportConfirmedFormReset(
+          reset.owner,
+          () =>
+            sameChart() &&
+            sameEntry() &&
+            replacement.every(
+              (panel) => panel.isConnected && form.contains(panel)
+            )
+        );
+      return;
+    }
+    setTimeout(check, 120);
+  }
+  setTimeout(check, 120);
+}
+
+function handlePanoramaResetClick(button, label) {
+  const pending = pendingPanoramaReset;
+  pendingPanoramaReset = null;
+  if (pending && !pending.confirming) {
+    const dialog = getPanoramaResetDialog(button, pending.prefix);
+    if (dialog) {
+      if (
+        button.classList.contains('ui-confirmdialog-yes') &&
+        pending.form.isConnected &&
+        location.href === pending.url &&
+        window.navigation?.currentEntry?.key === pending.entry &&
+        pending.panels.every((panel) => panel.isConnected) &&
+        isPanoramaChartActive()
+      ) {
+        stopPanoramaResetWork();
+        if (isPanoramaResetConfirmation(dialog)) {
+          pending.confirming = true;
+          pendingPanoramaReset = pending;
+          observeConfirmedPanoramaReset(pending);
+        }
+      }
+      return true;
+    }
+  }
+  if (label !== 'reset') return false;
+
+  const form = getPanoramaAutofillForm();
+  if (!form?.contains(button) || !isPanoramaChartActive()) return true;
+  const { kind } = getPanoramaFormContext({ checkReadiness: false });
+  if (
+    kind !== 'multiple_grid' &&
+    kind !== 'multiple_detail' &&
+    kind !== 'provider_single' &&
+    kind !== 'non_provider_single'
+  )
+    return true;
+  const inDetails = kind === 'multiple_detail';
+  const single = kind === 'provider_single' || kind === 'non_provider_single';
+  const trace = chartActivity?.begin(
+    single ? 'single' : 'multiple',
+    kind === 'multiple_grid' ? 'grid' : 'detail'
+  );
+  const { step, total } = inDetails
+    ? currentGridDetailStep()
+    : { step: 0, total: 0 };
+  const report = (result) =>
+    chartActivity?.record(trace, 'multiple_form_action', {
+      action: 'reset',
+      result,
+      step,
+      total
+    });
+  report('selected');
+
+  const surface = getPanoramaResetSurface(form, button);
+  if (!surface) {
+    // Older Multiple forms still need to release their carried reservations.
+    if (!single) stopPanoramaResetWork();
+    return true;
+  }
+  pendingPanoramaReset = {
+    form,
+    ...surface,
+    kind,
+    url: location.href,
+    entry: window.navigation?.currentEntry?.key,
+    position: inDetails ? `${step}-of-${total}` : '',
+    detail: inDetails ? readGridDetailIdentity(form) : null,
+    owner: kind !== 'multiple_grid' ? currentDoseRecoveryOwner() : null,
+    report
+  };
+  return true;
+}
+
 function getPanoramaMultipleAction(button) {
   const id = button.id?.split(':').at(-1);
   switch (id) {
@@ -15,6 +203,9 @@ function getPanoramaMultipleAction(button) {
     case '_btnRemoveNext':
     case 'Bottom_btnRemoveNext':
       return 'delete';
+    case '_btnReset':
+    case 'Bottom_btnReset':
+      return 'reset';
   }
   const label = normalizeLabelText(
     button.textContent || button.value || button.title
@@ -28,30 +219,10 @@ function handleMultipleFormClick(event) {
   const button = event.target?.closest?.(
     'button, a, input[type="submit"], input[type="button"], input[type="reset"], [role="button"]'
   );
+  const label = button && getPanoramaMultipleAction(button);
+  if (handlePanoramaResetClick(button, label)) return;
   if (!button) return;
-  const label = getPanoramaMultipleAction(button);
-  if (label === 'reset') {
-    const form = getPanoramaAutofillForm();
-    if (!form?.contains(button) || !isPanoramaChartActive()) return;
-    const { kind } = getPanoramaFormContext({ checkReadiness: false });
-    if (kind !== 'multiple_grid' && kind !== 'multiple_detail') return;
-    const inDetails = kind === 'multiple_detail';
-    const trace = chartActivity?.begin(
-      'multiple',
-      inDetails ? 'detail' : 'grid'
-    );
-    const { step, total } = inDetails
-      ? currentGridDetailStep()
-      : { step: 0, total: 0 };
-    chartActivity?.record(trace, 'multiple_form_action', {
-      action: 'reset',
-      result: 'selected',
-      step,
-      total
-    });
-    cancelPanoramaAutofill();
-  }
-  if (['cancel', 'close', 'reset'].includes(label)) {
+  if (['cancel', 'close'].includes(label)) {
     endMultipleSession(`grid_${label}`);
     return;
   }

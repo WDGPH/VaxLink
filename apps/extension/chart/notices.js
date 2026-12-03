@@ -31,6 +31,7 @@ let toastInventorySlot = null;
 let inventoryModeNoticeChart;
 let toastPanoramaTabSlot = null;
 let toastCatalogueSlot = null;
+let toastDoseRecoverySlot = null;
 let toastResumeInterruptedSlot = null;
 let toastDismissTimer = null;
 let detailLotNoticeObserver = null;
@@ -200,6 +201,7 @@ function ensureToastHost() {
   toastSkippedDoseSlot = appendSlot();
   toastCarrySlot = appendSlot();
   toastCatalogueSlot = appendSlot();
+  toastDoseRecoverySlot = appendSlot();
   toastFundingSlot = appendSlot();
   toastRoutineSlot = appendSlot();
   shadow.appendChild(toastRoot);

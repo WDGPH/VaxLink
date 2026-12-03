@@ -125,6 +125,159 @@ function catalogue() {
   return bundle;
 }
 
+test('a confirmed native Reset can restore the verified dose to the tray', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await simulateUnlockedWorkstation(worker);
+  await worker.evaluate(async (bundle) => {
+    await chrome.storage.local.set({
+      nvc_bundle_override: bundle,
+      nvc_bundle_last_check_at: new Date().toISOString(),
+      vaxlink_administered_time_autofill_v1: false,
+      vaxlink_reason_autofill_v1: false,
+      vaxlink_consent_autofill_v1: false
+    });
+    await loadNVCBundle();
+    bundleLoadPromise = null;
+    await loadNVCBundle();
+    await recentActivity.manage('setRecentActivity', true);
+  }, catalogue());
+  const factory = 'recordImmsForm:immsDetails_dataTable:immsDetails_Factory:';
+  const resetAction = factory + '_btnReset';
+  const top = factory + 'factoryActionPanel';
+  const area = factory + 'factoryArea';
+  const bottom = factory + 'factoryActionPanelBottom';
+  const dialog = factory + 'resetConfirmation';
+  const addReset = (markup) =>
+    markup
+      .replace(
+        /<section[^>]*>/,
+        (opening) =>
+          `${opening}<div id="${top}"><button id="${resetAction}" type="button">Reset</button></div><div id="${area}">`
+      )
+      .replace(
+        '</section>',
+        `</div><div id="${bottom}"></div><div id="${dialog}" class="ui-confirm-dialog" role="dialog" hidden>
+          <p class="ui-confirm-dialog-message">Confirm page reset - any data entered will not be saved.</p>
+          <button type="button" class="ui-confirmdialog-yes">Confirm</button>
+          <button type="button" class="ui-confirmdialog-no">Cancel</button></div></section>`
+      );
+  await context.route('**/*', (route) => {
+    if (route.request().url() === url) {
+      const script = `<script>
+        document.addEventListener('click', ({ target }) => {
+          const confirmation = document.getElementById(${JSON.stringify(dialog)});
+          if (target.id === ${JSON.stringify(resetAction)}) confirmation.hidden = false;
+          if (target.matches('.ui-confirmdialog-no')) confirmation.hidden = true;
+          if (!target.matches('.ui-confirmdialog-yes')) return;
+          confirmation.hidden = true;
+          window.completeReset = () => {
+            for (const id of ${JSON.stringify([top, area, bottom])}) {
+              const panel = document.getElementById(id);
+              panel.replaceWith(panel.cloneNode(true));
+            }
+            const lot = document.getElementById(${JSON.stringify(lotField + '_input')});
+            lot.value = '';
+            lot.dispatchEvent(new Event('change', { bubbles: true }));
+          };
+        });
+      </script>`;
+      return route.fulfill({
+        contentType: 'text/html',
+        body: addReset(chartPage(false)) + script
+      });
+    }
+    if (route.request().url() !== new URL('details', url).href)
+      return route.abort();
+    const { date } = JSON.parse(route.request().postData());
+    return route.fulfill({
+      contentType: 'text/html',
+      body: addReset(
+        detailForm('Enter Details', date, false).replace(
+          '1 of 3 Immunizations',
+          '1 of 1 Immunizations'
+        )
+      )
+    });
+  });
+  await page.goto(url);
+  await page.bringToFront();
+  const debuggerSession = await context.newCDPSession(page);
+  const result = await worker.evaluate(
+    (rawText) => routePhysicalScannerCapture({ rawText, source: 'web-serial' }),
+    '10' + lots[0]
+  );
+  assert.ok(result.routed, JSON.stringify(result));
+  await page.waitForFunction(
+    () => !!document.querySelector('select[id*=":0:immsAgentMenu"]').value
+  );
+  const queue = () =>
+    worker.evaluate(async () => {
+      const stored = await chrome.storage.local.get('multiple_inject_queue_v1');
+      return stored.multiple_inject_queue_v1 ?? [];
+    });
+  const reset = page.getByRole('button', { name: 'Reset', exact: true });
+  const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+  const gridReservation = await until(
+    'grid reservation',
+    async () => (await queue())[0]?.dose_reservations?.[0]?.token
+  );
+  await reset.press('Enter');
+  await cancel.click();
+  assert.equal(
+    (await queue())[0]?.dose_reservations?.[0]?.token,
+    gridReservation
+  );
+  await page
+    .getByRole('button', { name: 'Enter Details', exact: true })
+    .click();
+  const rows = async () =>
+    (await worker.evaluate(() => recentActivity.manage('exportRecentActivity')))
+      .rows;
+  await until('verified fill', async () =>
+    (await rows()).some(
+      ({ event, reason }) => event === 'stop' && reason === 'settled'
+    )
+  );
+  assert.deepEqual(await queue(), []);
+
+  await reset.click();
+  await cancel.click();
+  assert.equal(
+    await page.locator(`[id="${lotField}_input"]`).inputValue(),
+    'v0'
+  );
+  assert.equal(await page.evaluate(() => !!window.completeReset), false);
+
+  await reset.click();
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await page.waitForFunction(() => !!window.completeReset);
+  assert.equal(
+    await findChartNode(debuggerSession, (node) =>
+      hasAttribute(node, 'data-restore-dose', '')
+    ),
+    undefined
+  );
+  await page.evaluate(() => window.completeReset());
+  await clickNotice(page, debuggerSession, 'data-restore-dose');
+  const restored = await until('dose restored', async () => (await queue())[0]);
+  assert.equal(restored.lot, lots[0]);
+  await until('recovery debug events', async () => {
+    const debugRows = await rows();
+    const reset = debugRows.some(
+      ({ event, action, result }) =>
+        event === 'multiple_form_action' &&
+        action === 'reset' &&
+        result === 'confirmed'
+    );
+    const recovery = debugRows
+      .filter(
+        ({ event, trigger }) => event === 'dose_recovery' && trigger === 'reset'
+      )
+      .map(({ result }) => result);
+    return reset && recovery.join(',') === 'offered,requested,restored';
+  });
+});
+
 function replayVisit(debug, verifiedCount) {
   const visits = replayDetailExport(debug);
   assert.equal(visits.length, 1);

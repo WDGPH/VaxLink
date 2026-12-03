@@ -1,5 +1,5 @@
 function getHoldingPointSelect(form, control, overlay) {
-  const field = [...form.querySelectorAll('select')].find((select) => {
+  return [...form.querySelectorAll('select')].find((select) => {
     if (!select.id) return false;
     const id = select.id.replace(/_input$/, '');
     const widget = document.getElementById(id);
@@ -9,6 +9,11 @@ function getHoldingPointSelect(form, control, overlay) {
       overlay?.id !== id + '_panel'
     )
       return false;
+
+    // The Multiple form labels Name and Location separately. Only the
+    // Location control refreshes Lot; Single also has a labelled fallback.
+    if (id.endsWith('_holdingPointLocation:selectOneMenu')) return true;
+    if (id.endsWith('_holdingPointName:selectOneMenu')) return false;
     return (
       normalizeLabelText(select.getAttribute('aria-label')) ===
         'holding point' ||
@@ -19,7 +24,27 @@ function getHoldingPointSelect(form, control, overlay) {
       )
     );
   });
-  return field;
+}
+
+function readHoldingPointLotList(widget, original) {
+  const select = widget?.select;
+  // Panorama replaces this select on Location change. Clearing the old
+  // selection alone can leave the previous location's options in place.
+  if (
+    widget?.id !== original.id ||
+    select === original.select ||
+    !select?.options.length
+  )
+    return null;
+  return {
+    control: select,
+    rows: [...select.options].map((node) => ({
+      node,
+      text: node.text,
+      value: node.value,
+      disabled: node.disabled
+    }))
+  };
 }
 
 function preserveLotAfterHoldingPoint(owner, form, control, overlay, event) {
@@ -32,41 +57,80 @@ function preserveLotAfterHoldingPoint(owner, form, control, overlay, event) {
   const select = getHoldingPointSelect(form, control, overlay);
   if (!select) return false;
   const data = { ...owner.lotRecoveryData };
-  if (!isPanoramaAutofillCurrent(data)) return false;
-  if (owner.holdingPointRefresh?.id === select.id) return true;
-  if (!['pointerdown', 'keydown'].includes(event.type)) return false;
+  // Staff can edit other fields after the dose settles. The prior verified
+  // Lot can still be checked on this same detail without writing to it.
+  const readOnly =
+    owner.cancelled &&
+    owner.detailOutcome === 'verified' &&
+    currentDoseRecoveryOwner() === owner;
+  if (!readOnly && !isPanoramaAutofillCurrent(data)) return false;
+  const startingInteraction = ['pointerdown', 'keydown'].includes(event.type);
+  const pending = owner.holdingPointRefresh;
+  if (pending?.id === select.id) {
+    if (!startingInteraction || select.value === pending.oldValue) return true;
+    // A second interaction before the first refresh settles can leave two
+    // responses in flight. Start again only after the prior lot is verified.
+    if (!pending.confirmSelection(select)) return false;
+  }
+  if (!startingInteraction) return false;
 
   const original = getPanoramaLotWidget(form);
   const label = readAgreedNativeLot(original);
-  const originalList = readPanoramaLotList(original);
-  const { funding } = readPanoramaLotLabel(label);
+  const { funding } = readPanoramaLotLabel(
+    original?.select?.options[original.select.selectedIndex]?.text
+  );
   const radio = getPanoramaFundedRadioValue();
   const agent = getPanoramaCurrentAgentSelectionText(form);
   if (
     !agent ||
-    !originalList ||
+    !label ||
     !funding ||
     !panoramaLotLabelMatches(label, data.lot, funding) ||
     (isExplicitPanoramaFundingValue(radio) && radio !== funding)
   )
     return false;
 
-  const refresh = { id: select.id, until: performance.now() + 4500 };
+  const refresh = {
+    id: select.id,
+    oldValue: select.value,
+    until: performance.now() + 4500,
+    confirmSelection(point) {
+      if (
+        !attempted ||
+        point.value !== changedValue ||
+        isPrimeFacesAjaxBusy() ||
+        !stillCurrent() ||
+        readAgreedNativeLot(getPanoramaLotWidget(form)) !== label
+      )
+        return false;
+      finish('reselected');
+      return true;
+    }
+  };
   owner.holdingPointRefresh = refresh;
   if (owner.detailOutcome) owner.detailReadOnly = true;
   data._fundedRadioChoice = funding;
-  const oldValue = select.value;
   let before;
+  let changedValue;
   let attempted = false;
 
   function stillCurrent() {
     return (
       isPanoramaChartActive() &&
-      isPanoramaAutofillCurrent(data) &&
+      (readOnly
+        ? currentDoseRecoveryOwner() === owner
+        : isPanoramaAutofillCurrent(data)) &&
       !globalThis.VaxLinkExpiryDate.blocksChartUse(data) &&
       getPanoramaCurrentAgentSelectionText(form) === agent &&
       getPanoramaFundedRadioValue() === radio
     );
+  }
+
+  function finish(outcome, cancel = false, isNoticeCurrent) {
+    delete owner.holdingPointRefresh;
+    if (outcome) reportHoldingPointLotOutcome(owner, outcome, isNoticeCurrent);
+    if (cancel && owner === panoramaAutofillOwner && !owner.cancelled)
+      cancelPanoramaAutofill();
   }
 
   function blankLot(widget) {
@@ -78,86 +142,124 @@ function preserveLotAfterHoldingPoint(owner, form, control, overlay, event) {
     );
   }
 
-  function exactOption(widget) {
-    const options = panoramaLotSelectOptions(widget?.select).filter(
-      (option) => getPanoramaNonemptyLotLabel(option.text) === label
-    );
-    return options.length === 1 && !options[0].disabled ? options[0] : null;
+  function isCurrentPoint(point) {
+    return point?.tagName === 'SELECT' && form.contains(point);
   }
 
   function check() {
     if (owner.holdingPointRefresh !== refresh) return;
     if (!stillCurrent()) {
-      if (owner === panoramaAutofillOwner) cancelPanoramaAutofill();
+      finish(null, true);
       return;
+    }
+    const point = document.getElementById(refresh.id);
+    if (isCurrentPoint(point)) {
+      if (point.value !== refresh.oldValue && changedValue === undefined)
+        changedValue = point.value;
+      else if (changedValue !== undefined && point.value !== changedValue) {
+        finish('uncertain', true);
+        return;
+      }
     }
     const widget = getPanoramaLotWidget(form);
-    const point = document.getElementById(select.id);
-    const changed =
-      point?.tagName === 'SELECT' &&
-      form.contains(point) &&
-      point.value &&
-      point.value !== oldValue;
     const now = performance.now();
     const agreed = readAgreedNativeLot(widget);
-    if (attempted && agreed === label && !isPrimeFacesAjaxBusy()) {
-      delete owner.holdingPointRefresh;
-      return;
-    }
+    const busy = isPrimeFacesAjaxBusy();
     if (
-      now < refresh.until &&
-      !attempted &&
-      changed &&
-      !isPrimeFacesAjaxBusy() &&
-      blankLot(widget)
+      changedValue !== undefined &&
+      isCurrentPoint(point) &&
+      point.value === changedValue &&
+      !busy
     ) {
-      const list = readPanoramaLotList(widget);
-      // The old location's options can remain while Panorama clears Lot.
-      const option =
-        !samePanoramaLotList(originalList, list) && exactOption(widget);
-      if (
-        option &&
-        before?.option === option &&
-        before.value === point.value &&
-        samePanoramaLotList(before.list, list)
-      ) {
-        if (now - before.since >= 300) {
-          try {
-            runPanoramaAutofill(data, () =>
-              fillPanoramaLotFromSelect(
-                widget,
-                data.lot,
-                (current, selected) => {
-                  attempted =
-                    stillCurrent() &&
-                    !isPrimeFacesAjaxBusy() &&
-                    document.getElementById(select.id) === point &&
-                    point.value === before.value &&
-                    blankLot(current) &&
-                    selected === option &&
-                    samePanoramaLotList(list, readPanoramaLotList(current)) &&
-                    exactOption(current) === option;
-                  return attempted;
-                }
-              )
-            );
-          } catch {
-            // A chart event can replace the form during the Lot change.
+      if (refresh.confirmSelection(point)) return;
+      const list = readHoldingPointLotList(widget, original);
+      if (list && !attempted && now < refresh.until) {
+        if (
+          before?.value !== changedValue ||
+          !samePanoramaLotList(before.list, list)
+        )
+          before = { value: changedValue, list, since: now };
+        else if (now - before.since >= 300) {
+          const exact = list.rows.filter(
+            (row) =>
+              row.value && getPanoramaNonemptyLotLabel(row.text) === label
+          );
+          const matchingLot = list.rows.some(
+            (row) =>
+              row.value && panoramaLotLabelMatches(row.text, data.lot, funding)
+          );
+          if (
+            !matchingLot &&
+            !exact.length &&
+            changedValue &&
+            (blankLot(widget) || agreed)
+          ) {
+            finish('missing', true, () => {
+              const current = document.getElementById(refresh.id);
+              return (
+                current === point &&
+                current.value === changedValue &&
+                getPanoramaAutofillForm() === form &&
+                owner.url === location.href &&
+                owner.step ===
+                  getPanoramaMultiStepIndicatorKey({ visibleOnly: true }) &&
+                getPanoramaCurrentAgentSelectionText(form) === agent &&
+                getPanoramaFundedRadioValue() === radio &&
+                samePanoramaLotList(
+                  list,
+                  readHoldingPointLotList(getPanoramaLotWidget(form), original)
+                )
+              );
+            });
+            return;
           }
-          before = undefined;
+          if (agreed === label) {
+            finish();
+            return;
+          }
+          const [choice] = exact;
+          if (
+            !readOnly &&
+            exact.length === 1 &&
+            !choice.disabled &&
+            readPanoramaLotLabel(choice.text).funding === funding &&
+            blankLot(widget)
+          ) {
+            try {
+              runPanoramaAutofill(data, () =>
+                fillPanoramaLotFromSelect(
+                  widget,
+                  data.lot,
+                  (current, selected) => {
+                    attempted =
+                      stillCurrent() &&
+                      !isPrimeFacesAjaxBusy() &&
+                      document.getElementById(refresh.id) === point &&
+                      point.value === changedValue &&
+                      blankLot(current) &&
+                      selected === choice.node &&
+                      samePanoramaLotList(
+                        list,
+                        readHoldingPointLotList(current, original)
+                      );
+                    return attempted;
+                  }
+                )
+              );
+            } catch {
+              // A chart event can replace the form during the Lot change.
+            }
+          }
         }
-      } else
-        before = option && { option, list, value: point.value, since: now };
+      } else before = undefined;
     } else before = undefined;
 
-    const displayed = getPanoramaDisplayedLot(widget);
-    if (now < refresh.until && (!displayed || displayed === label)) {
+    if (now < refresh.until) {
       setTimeout(check, 120);
       return;
     }
-    delete owner.holdingPointRefresh;
-    if (owner === panoramaAutofillOwner && agreed !== label)
-      cancelPanoramaAutofill();
+    const didChange = changedValue !== undefined;
+    finish(didChange ? 'uncertain' : null, didChange && agreed !== label);
   }
 
   setTimeout(check, 120);
