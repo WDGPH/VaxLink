@@ -35,6 +35,33 @@ function renderHudQueueList(rows, visible) {
       hudQueueListEl.appendChild(item);
       continue;
     }
+    if (row.id && globalThis.VaxLinkMonographProduct.monographProduct(row)) {
+      const monograph = document.createElement('button');
+      monograph.type = 'button';
+      monograph.className = 'vl-hud-monograph';
+      monograph.textContent = '↗';
+      monograph.title = 'Product monograph (opens in a background tab)';
+      monograph.setAttribute(
+        'aria-label',
+        `Product monograph for ${name}, opens in a background tab`
+      );
+      monograph.addEventListener('click', async (event) => {
+        if (!event.isTrusted || monograph.disabled) return;
+        monograph.disabled = true;
+        try {
+          const reply = await chrome.runtime.sendMessage({
+            action: 'openHudMonograph',
+            id: row.id
+          });
+          if (!reply?.success) throw new Error('Monograph tab unavailable');
+        } catch {
+          warnPanoramaEntryBlocked('Could not open the product monograph.');
+        } finally {
+          monograph.disabled = false;
+        }
+      });
+      item.appendChild(monograph);
+    }
     const use = document.createElement('button');
     use.type = 'button';
     use.className = 'vl-hud-btn';

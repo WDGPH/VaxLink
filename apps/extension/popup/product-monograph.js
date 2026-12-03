@@ -1,28 +1,9 @@
+import '../shared/monograph-product.js';
+
+export const { monographProduct } = globalThis.VaxLinkMonographProduct;
+
 const nvcOrigin = 'https://nvc-cnv.canada.ca';
 const healthCanadaOrigin = 'https://health-products.canada.ca';
-
-export function monographProduct(row) {
-  if (
-    row.nvc_product_status !== 'resolved' ||
-    !['matched', 'missing'].includes(row.nvc_lot_status) ||
-    typeof row.din !== 'string' ||
-    !/^\d{8}$/.test(row.din)
-  )
-    return null;
-
-  // The resolver can identify one product shared by two tradename concepts.
-  const codes = row.nvc_concept_code
-    ? [row.nvc_concept_code]
-    : row.nvc_candidate_codes;
-  if (
-    !Array.isArray(codes) ||
-    !codes.length ||
-    codes.length > 2 ||
-    !codes.every((code) => typeof code === 'string' && /^\d{1,18}$/.test(code))
-  )
-    return null;
-  return { din: row.din, codes };
-}
 
 async function readMonographLink(code, din) {
   const response = await fetch(`${nvcOrigin}/en/tradename/${code}`, {
@@ -58,12 +39,17 @@ async function readMonographLink(code, din) {
   return monographs.size === 1 ? [...monographs][0] : null;
 }
 
-export async function openProductMonograph(product) {
+export async function findProductMonograph(product) {
   const links = await Promise.all(
     product.codes.map((code) => readMonographLink(code, product.din))
   );
   const [url] = links;
-  if (!url || !links.every((link) => link === url)) return false;
+  return url && links.every((link) => link === url) ? url : null;
+}
+
+export async function openProductMonograph(product) {
+  const url = await findProductMonograph(product);
+  if (!url) return false;
   await chrome.tabs.create({ url });
   return true;
 }

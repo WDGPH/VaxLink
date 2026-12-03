@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openExtensionProfile } from './extension.js';
+import { openExtensionProfile, until } from './extension.js';
 
 test('tray monographs use the NVC link for the exact resolved DIN', async (t) => {
   const { context, page, worker } = await openExtensionProfile(t);
@@ -18,7 +18,10 @@ test('tray monographs use the NVC link for the exact resolved DIN', async (t) =>
   };
   await worker.evaluate(async (row) => {
     await chrome.storage.local.set({
-      [MULTIPLE_INJECT_QUEUE_KEY]: [row],
+      [MULTIPLE_INJECT_QUEUE_KEY]: [
+        row,
+        { ...row, id: 'hud-conflict', nvc_lot_status: 'conflict' }
+      ],
       [INVENTORY_BATCH_KEY]: [
         row,
         { ...row, id: 'conflict', nvc_lot_status: 'conflict' },
@@ -75,4 +78,47 @@ test('tray monographs use the NVC link for the exact resolved DIN', async (t) =>
     action('sample').click()
   ]);
   await tab.waitForURL(productUrl);
+
+  await page.locator('#immunizationModeBtn').click();
+  await immunization
+    .getByRole('button', { name: /Product monograph/ })
+    .waitFor();
+  const chart = await context.newPage();
+  const chartUrl =
+    'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/monograph';
+  await chart.route(chartUrl, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<main>Sample chart</main>'
+    })
+  );
+  await chart.goto(chartUrl);
+  await chart.bringToFront();
+  const activeTab = () =>
+    worker.evaluate(
+      async () => (await chrome.tabs.query({ active: true }))[0].id
+    );
+  const chartTabId = await activeTab();
+  const cdp = await context.newCDPSession(chart);
+  const symbol = await until('HUD monograph symbol', async () => {
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    const buttons = nodes.filter(
+      (node) =>
+        node.role?.value === 'button' &&
+        node.name?.value.startsWith('Product monograph for ')
+    );
+    if (!buttons.length) return;
+    assert.equal(buttons.length, 1);
+    const { model } = await cdp.send('DOM.getBoxModel', {
+      backendNodeId: buttons[0].backendDOMNodeId
+    });
+    const [left, top, , , right, bottom] = model.border;
+    return { x: (left + right) / 2, y: (top + bottom) / 2 };
+  });
+  const [hudTab] = await Promise.all([
+    context.waitForEvent('page'),
+    chart.mouse.click(symbol.x, symbol.y)
+  ]);
+  await hudTab.waitForURL(productUrl);
+  assert.equal(await activeTab(), chartTabId);
 });

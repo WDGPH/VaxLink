@@ -47,6 +47,7 @@
         "shared/gs1-parser.js",
         "shared/expiry-date.js",
         "shared/scan-data.js",
+        "shared/monograph-product.js",
         "shared/tray-doses.js",
         "shared/workflow.js",
         "shared/activity-events.js",
