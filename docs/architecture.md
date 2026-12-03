@@ -425,6 +425,13 @@ a product through its lot. A compatible batch can narrow a shared DIN to one
 presentation. Only a compatible batch supplies a catalogue expiry. The barcode
 expiry stays on the scan and either date can block use.
 
+The worker reads WDGPH's packaged FHIR catalogue overlay when it prepares the
+official indexes. The overlay version, reviewed GTINs and exact lot associations
+stay separate from the NVC bundle, checksum and release metadata. A new
+extension version can apply a revised overlay to the existing cache. Conflicting
+evidence leaves the affected lookup for review. Inventory, stickers, chart
+lookups and the offline audit use the same reconciliation and resolver.
+
 Saved scans carry separate `nvc_product_status` and `nvc_lot_status` fields,
 with the resolution source, catalogue version and applicable concept and DIN.
 A resolved product can enter the existing Panorama workflow with an unlisted

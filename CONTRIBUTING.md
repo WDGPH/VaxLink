@@ -141,10 +141,20 @@ a mapping. Lot availability is a separate check. Panorama can offer the correct
 Agent while omitting an NVC-matched lot from that row's Lot dropdown. Record
 that as unavailable on the observed form and leave the dose for staff review.
 
-The correction review compares the resolved product, formulation and Agent
-with one GTIN or lot correction disabled at a time. It uses either the GTIN
-or the lot as input. The report flags absent records and results that cannot
-be assessed. Review supported catalogue caches before removing a correction.
+WDGPH maintains reviewed package and lot associations in
+`apps/extension/worker/catalogue/catalogue-overlay.json`. A new verified
+Canadian GTIN can be added in a data-only PR. Record the DIN, package evidence
+and NVC release reviewed. For a shared DIN, establish which presentation the
+label supports. A package match identifies a product. Only the official batch
+record can supply an NVC lot match and expiry.
+
+The audit compares the official result, each reviewed association in isolation
+and the full overlay. It reports changes to the presentation and Panorama Agent.
+When upstream evidence conflicts or an entry appears redundant, review its
+source and older supported caches before changing it. See the
+[maintenance guide and worked example](https://github.com/WDGPH/VaxLink/blob/alpha/skills/vaxlink-nvc-maintenance/SKILL.md)
+for the FHIR properties, packaging levels, evidence requirements and optional
+comparison with the experimental GS1 audit.
 
 Relevant pull requests run offline fixtures. Relevant pushes to `alpha` run the
 live audit and can publish one workflow-owned issue for `alpha`. Changed active
