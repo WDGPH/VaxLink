@@ -6,6 +6,7 @@ import { buildLegacyQueueRecord } from './queue-record.js';
 import { getExpiryStatus, parseDateToLocal } from './popup-parser.js';
 import { escapeHtml } from './popup-ui.js';
 import {
+  bookIcon,
   monographProduct,
   openProductMonograph
 } from './popup/product-monograph.js';
@@ -490,6 +491,10 @@ function buildQueueItemMarkup(row, index, options) {
       : '';
   const pinned = row.dose_tracking === 'retained';
   const quantity = getTrayRemainingDoses(row) ?? '';
+  const monographMarkup =
+    id && monographProduct(row)
+      ? `<button class="tray-tool inventory-monograph" type="button" data-monograph-id="${id}" title="Product monograph (opens in a new tab)" aria-label="Product monograph for ${title}, lot ${lot} (opens in a new tab)">${bookIcon}</button>`
+      : '';
   const pinMarkup =
     useActionMarkup && canPinTrayDose(row)
       ? `<button class="tray-tool tray-pin" type="button" data-pin-dose-id="${id}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${title}, lot ${lot}" title="${pinned ? 'Unpin' : 'Pin for reuse'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m16 3 5 5-3 1-3 4v4l-3 1-6-6 1-3h4l4-3 1-3ZM9 15l-6 6"/></svg></button>`
@@ -504,9 +509,8 @@ function buildQueueItemMarkup(row, index, options) {
           : '<span></span><span></span>'
       }
       <div class="inventory-item-details" title="${description}">
-        <div class="inventory-item-title">${title}</div>
+        <div class="inventory-item-title">${title} ${monographMarkup}</div>
         <div class="inventory-item-meta">Lot ${lot}${expired && extensionNotice ? '<br>' : ' · '}<span class="inventory-item-expiry"${tone === 'expiring_soon' ? ' title="Expiring soon"' : ''}>${escapeHtml(expiryText)}</span></div>
-        ${id && monographProduct(row) ? `<button class="inventory-monograph" type="button" data-monograph-id="${id}" aria-label="Product monograph for ${title}, lot ${lot} (opens in a new tab)">Product monograph</button>` : ''}
       </div>
       <input class="inventory-quantity" type="text" inputmode="numeric" value="${quantity}" placeholder="${pinned ? '∞' : '—'}" data-set-doses-id="${id}" data-dose-fields="${escapeHtml(getTrayDoseFields(row))}" aria-label="Remaining doses for ${title}, lot ${lot}" title="Press Enter to save or Escape to cancel">
       <div class="inventory-item-actions">

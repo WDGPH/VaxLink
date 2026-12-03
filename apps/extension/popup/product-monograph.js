@@ -1,6 +1,7 @@
 import '../shared/monograph-product.js';
 
-export const { monographProduct } = globalThis.VaxLinkMonographProduct;
+export const { bookIcon, monographProduct } =
+  globalThis.VaxLinkMonographProduct;
 
 const nvcOrigin = 'https://nvc-cnv.canada.ca';
 const healthCanadaOrigin = 'https://health-products.canada.ca';
