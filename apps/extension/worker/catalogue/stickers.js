@@ -38,11 +38,11 @@ function stickerRow(candidate, batch = {}) {
 function stickerPackageChoices(row, packageCodes, indexes) {
   const choices = [];
   for (const gtin of packageCodes) {
-    const mappings = indexes.gtinsByCode[gtin] || [];
-    const correction = NVC_GTIN_CORRECTIONS[gtin];
+    const product = readGtinProduct(gtin, indexes);
     if (
-      !mappings.some(({ din }) => din === row.din) &&
-      correction?.[1] !== row.code
+      product.contradictory ||
+      (row.din && product.din !== row.din) ||
+      !product.candidates.some(({ code }) => code === row.code)
     )
       continue;
     if (!VaxLinkGS1Parser.isRetailBarcode(gtin) || /^0+$/.test(gtin)) continue;
@@ -52,16 +52,19 @@ function stickerPackageChoices(row, packageCodes, indexes) {
       ['conflict', 'ambiguous'].includes(identity.nvc_lot_status)
     )
       continue;
-    const supporting = mappings.filter(({ din }) => din === identity.din);
+    const supporting = (indexes.gtinsByCode[gtin] || []).filter(
+      ({ din }) => din === identity.din
+    );
+    const localPackage = supporting.length === 0;
     choices.push({
       gtin,
-      source: supporting.length ? 'nvc' : 'correction',
-      description: commonNvcValue(
-        supporting.map(({ description }) => description)
-      ),
-      packageLevel: commonNvcValue(
-        supporting.map(({ packageLevel }) => packageLevel)
-      )
+      source: localPackage ? 'correction' : 'nvc',
+      description: localPackage
+        ? (product.description ?? null)
+        : commonNvcValue(supporting.map(({ description }) => description)),
+      packageLevel: localPackage
+        ? (product.packageLevel ?? null)
+        : commonNvcValue(supporting.map(({ packageLevel }) => packageLevel))
     });
   }
   return choices;
@@ -80,7 +83,7 @@ async function findStickerProducts({ query, productOnly }) {
   const packageCodes = [
     ...new Set([
       ...Object.keys(indexes.gtinsByCode),
-      ...Object.keys(NVC_GTIN_CORRECTIONS)
+      ...(indexes.overlay?.gtins.keys() || [])
     ])
   ].sort();
   const exactGtin =
@@ -89,9 +92,11 @@ async function findStickerProducts({ query, productOnly }) {
     packageCodes.includes(term.padStart(14, '0'))
       ? term.padStart(14, '0')
       : '';
-  const matchedPackages = exactGtin
-    ? readGtinProduct(exactGtin, indexes).candidates
-    : [];
+  const matchedPackage = exactGtin && readGtinProduct(exactGtin, indexes);
+  const matchedPackages =
+    matchedPackage && !matchedPackage.contradictory
+      ? matchedPackage.candidates
+      : [];
   const nameTerm = normalizeNameKey(term);
   const names = new Set(
     Object.entries(indexes.productsByName)
@@ -115,9 +120,10 @@ async function findStickerProducts({ query, productOnly }) {
     for (const candidate of Object.values(indexes.productsByCode).flat())
       add(candidate);
   } else {
-    for (const [lotKey, records] of Object.entries(indexes.lotsByNumber)) {
+    for (const records of Object.values(indexes.lotsByNumber)) {
       for (const record of records) {
-        const evidence = readLotEvidence(record, lotKey, indexes);
+        const evidence = readLotEvidence(record, indexes);
+        if (evidence.contradictory) continue;
         const batch = {
           lot: extractLotNumber(record),
           expiry: extractLotExpiry(record)

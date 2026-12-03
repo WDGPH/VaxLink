@@ -201,6 +201,24 @@ function waitForRecentChartLot(worker, lot) {
   );
 }
 
+async function chartNotice(session, name) {
+  const { root } = await session.send('DOM.getDocument', {
+    depth: -1,
+    pierce: true
+  });
+  function find(node) {
+    if (node.attributes?.includes(name)) return node;
+    for (const child of [
+      ...(node.children || []),
+      ...(node.shadowRoots || [])
+    ]) {
+      const match = find(child);
+      if (match) return match;
+    }
+  }
+  return find(root);
+}
+
 test('changing Holding Point restores the exact scanned Lot on the refreshed list', async (t) => {
   const { worker, page } = await openExtensionProfile(t);
   await page.route(url, (route) =>
@@ -262,18 +280,8 @@ test('expired feedback stays on the chart after blur and clears on a changed cha
   await page.goto(url);
   await page.bringToFront();
   const debuggerSession = await context.newCDPSession(page);
-  async function hasExpiryWarning() {
-    const { root } = await debuggerSession.send('DOM.getDocument', {
-      depth: -1,
-      pierce: true
-    });
-    const containsExpiry = (node) =>
-      node.attributes?.includes('expired') ||
-      [...(node.children || []), ...(node.shadowRoots || [])].some(
-        containsExpiry
-      );
-    return containsExpiry(root);
-  }
+  const hasExpiryWarning = async () =>
+    Boolean(await chartNotice(debuggerSession, 'expired'));
   const { response } = await worker.evaluate(
     (lot) =>
       routePhysicalScannerCapture({
@@ -388,6 +396,51 @@ test(
     );
   }
 );
+
+test('an unidentified GTIN offers VaxLink support without filling the chart', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: chartPage() })
+  );
+  await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH');
+  await page.goto(url);
+  await page.bringToFront();
+  await scan(worker, 'UNKNOWN-PRODUCT', fictionalPackage);
+
+  const heldScans = () => worker.evaluate(() => getHeldScannerScans());
+  const [held] = await heldScans();
+  assert.equal(held.reviewState, 'unknown_agent');
+  assert.equal(held.vaccine.nvc_product_status, 'unidentified');
+  assert.deepEqual(await page.evaluate(() => window.fieldChanges), []);
+  const debuggerSession = await context.newCDPSession(page);
+  const notice = await until('product support on chart', () =>
+    chartNotice(debuggerSession, 'product_support')
+  );
+  const contact = { name: 'Contact VaxLink support' };
+  const attributes = notice.children.find(
+    (child) => child.nodeName === 'A'
+  ).attributes;
+  const draft = new URL(attributes[attributes.indexOf('href') + 1]);
+  assert.equal(draft.pathname, 'innovation@wdgpublichealth.ca');
+  assert.match(draft.searchParams.get('body'), new RegExp(fictionalPackage));
+  assert.equal(await chartNotice(debuggerSession, 'catalogue_miss'), undefined);
+
+  const popup = await context.newPage();
+  popup.setDefaultTimeout(5000);
+  await popup.goto(new URL('popup.html', worker.url()).href);
+  await popup.locator('#recentScansSummary').click();
+  const review = popup.locator('#heldScannerScans');
+  const support = review.getByRole('link', contact);
+  assert.equal(
+    new URL(await support.getAttribute('href')).pathname,
+    draft.pathname
+  );
+  await review
+    .getByRole('button', { name: /Dismiss catalogue notice/ })
+    .click();
+  await support.waitFor({ state: 'detached' });
+  assert.equal((await heldScans())[0].catalogue_notice_dismissed, true);
+});
 
 test('a held Agent gap offers a support draft before chart ownership and after recovery', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);

@@ -32,9 +32,9 @@ const showSaveNotice = bindNotice('saveNotice', 'dismissSaveNoticeBtn', 'save');
 function packageLabel(choice) {
   return [
     choice.gtin,
+    choice.source === 'correction' && 'WDGPH review',
     choice.description,
-    choice.packageLevel && 'NVC package level ' + choice.packageLevel,
-    choice.source === 'correction' && 'Reviewed local correction'
+    choice.packageLevel && 'Package level ' + choice.packageLevel
   ]
     .filter(Boolean)
     .join(' · ');

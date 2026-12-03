@@ -15,6 +15,63 @@ const BACKGROUND_PATH = path.resolve(
   '../../../extension/background.js'
 );
 const BACKGROUND_DIR = path.dirname(BACKGROUND_PATH);
+const OVERLAY_PATH = 'worker/catalogue/catalogue-overlay.json';
+
+export function loadTestCatalogueOverlay() {
+  return JSON.parse(
+    readFileSync(path.join(BACKGROUND_DIR, OVERLAY_PATH), 'utf8')
+  );
+}
+
+export function makeTestCatalogueOverlay(entries, version = '3.2.1') {
+  const overlay = loadTestCatalogueOverlay();
+  for (const { resource } of overlay.entry) {
+    resource.version = version;
+    resource.concept =
+      resource.id === 'vaxlink-gtin'
+        ? entries.map(({ gtin, din, target, packageLevel }) => ({
+            code: gtin,
+            definition: 'Synthetic mapping for an offline test.',
+            property: [
+              {
+                code: 'drugIdentificationNumber',
+                valueCoding: {
+                  system: 'http://hl7.org/fhir/NamingSystem/ca-hc-din',
+                  code: din
+                }
+              },
+              { code: 'intent', valueCode: 'addition' },
+              { code: 'reviewStatus', valueCode: 'reviewed' },
+              { code: 'reviewedNvcVersion', valueString: '1.140' },
+              { code: 'evidenceSource', valueString: 'Synthetic fixture' },
+              {
+                code: 'evidenceReference',
+                valueString: 'Offline extension test'
+              },
+              ...(packageLevel
+                ? [{ code: 'packageLevel', valueString: packageLevel }]
+                : [])
+            ],
+            ...(target && {
+              extension: [
+                {
+                  url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept',
+                  valueCodeableConcept: {
+                    coding: [
+                      {
+                        system: 'http://snomed.info/sct/20611000087101',
+                        code: target
+                      }
+                    ]
+                  }
+                }
+              ]
+            })
+          }))
+        : [];
+  }
+  return overlay;
+}
 
 export const popupSender = {
   id: 'vaxlink-test',
@@ -438,11 +495,18 @@ export function createBackgroundHarness(bundle, options = {}) {
       warn: (...args) => consoleLines.push(['warn', ...args]),
       error: (...args) => consoleLines.push(['error', ...args])
     },
-    // Network is forbidden in tests; the icon fetch failure is caught inside
-    // ensureActionIcon and the bundle path never hits fetch (storage is seeded).
-    fetch:
-      options.fetch ||
-      (() => Promise.reject(new Error('network disabled in clinic-sim tests'))),
+    async fetch(url, init) {
+      if (url === 'chrome-extension://vaxlink-test/' + OVERLAY_PATH) {
+        const overlay = options.catalogueOverlay;
+        return {
+          ok: overlay !== null,
+          json: async () =>
+            overlay === undefined ? loadTestCatalogueOverlay() : overlay
+        };
+      }
+      if (options.fetch) return options.fetch(url, init);
+      throw new Error('network disabled in clinic-sim tests');
+    },
     crypto: globalThis.crypto,
     TextEncoder,
     performance,

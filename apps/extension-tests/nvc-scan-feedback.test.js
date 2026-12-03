@@ -279,7 +279,7 @@ test('support drafts distinguish a recognized package from a compatible catalogu
     ''
   );
   for (const status of ['conflict', 'ambiguous', 'unavailable']) {
-    const held = report.heldCatalogueMiss(
+    const held = report.heldReportData(
       {
         vaccine: { ...scan, nvc_lot_status: status },
         missing_catalogue_version: '1.139'

@@ -3,6 +3,7 @@ let nvcIndexes = {};
 let bundleLoadPromise = null;
 let nvcInitializationPromise = null;
 let nvcRefreshPromise = null;
+let catalogueOverlayPromise;
 let nvcCacheInvalid = false;
 let nvcHealth = {};
 let nvcUsingCache = false;
@@ -11,6 +12,7 @@ const NVC_DOWNLOAD_TIMEOUT_MS = 15000;
 const DEFAULT_NVC_SOURCE_URL = 'https://nvc-cnv.canada.ca/fhir/v2/Bundle/NVC';
 const AUTO_SYNC_INTERVAL_MINUTES = 24 * 60;
 const AUTO_SYNC_ALARM_NAME = 'nvc-auto-sync';
+const CATALOGUE_OVERLAY_PATH = 'worker/catalogue/catalogue-overlay.json';
 
 const NVC_FETCH_HEADERS = {
   Accept: 'application/json+fhir',
@@ -120,7 +122,8 @@ async function lookupVaccineInfo(lot, options = {}) {
   return {
     ...info,
     ...(errorCategory ? nvcFailure(errorCategory) : {}),
-    catalogueVersion
+    catalogueVersion,
+    overlayVersion: nvcIndexes.overlay?.version ?? null
   };
 }
 
@@ -133,20 +136,42 @@ function prepareNVCCatalogue(data) {
   ) {
     throw new Error('NVC catalogue has no usable lots or vaccine names');
   }
-  const canEnrichLot = Object.entries(indexes.lotsByNumber).some(
-    ([lot, records]) =>
-      records.some((concept) => {
-        const evidence = readLotEvidence(concept, lot, indexes);
-        return (
-          !evidence.contradictory &&
-          evidence.candidates.some(
-            ({ info }) => info.tradename || info.generic_name
-          )
-        );
-      })
+  const canEnrichLot = Object.values(indexes.lotsByNumber).some((records) =>
+    records.some((concept) => {
+      const evidence = readLotEvidence(concept, indexes);
+      return (
+        !evidence.contradictory &&
+        evidence.candidates.some(
+          ({ info }) => info.tradename || info.generic_name
+        )
+      );
+    })
   );
   if (!canEnrichLot)
     throw new Error('NVC catalogue has no usable vaccine links');
+  return indexes;
+}
+
+function loadPackagedCatalogueOverlay() {
+  return (catalogueOverlayPromise ||= (async () => {
+    const response = await fetch(chrome.runtime.getURL(CATALOGUE_OVERLAY_PATH));
+    if (!response.ok) throw new Error('Could not read the packaged overlay');
+    return response.json();
+  })());
+}
+
+async function prepareEffectiveNVCCatalogue(data) {
+  const indexes = prepareNVCCatalogue(data);
+  try {
+    indexes.overlay = reconcileCatalogueOverlay(
+      await loadPackagedCatalogueOverlay(),
+      indexes
+    );
+    if (indexes.overlay.issues.length)
+      console.warn('WDGPH catalogue overlay:', indexes.overlay.issues);
+  } catch (error) {
+    console.warn('WDGPH catalogue overlay is unavailable:', error.message);
+  }
   return indexes;
 }
 
@@ -174,7 +199,9 @@ function loadNVCBundle() {
       };
       if (!stored[STORAGE_KEYS.bundle]) return false;
       try {
-        const indexes = prepareNVCCatalogue(stored[STORAGE_KEYS.bundle]);
+        const indexes = await prepareEffectiveNVCCatalogue(
+          stored[STORAGE_KEYS.bundle]
+        );
         nvcBundle = stored[STORAGE_KEYS.bundle];
         nvcIndexes = indexes;
         nvcUsingCache = true;
@@ -270,7 +297,7 @@ async function performNVCRefresh(options) {
         throw Object.assign(new Error(), { category: 'invalid' });
     } else {
       category = 'invalid';
-      indexes = prepareNVCCatalogue(bundle);
+      indexes = await prepareEffectiveNVCCatalogue(bundle);
       computedSha256 = await sha256Hex(JSON.stringify(bundle));
       const previousSha256 =
         nvcHealth.sha256 ||
@@ -286,7 +313,8 @@ async function performNVCRefresh(options) {
       firstRefresh,
       unchanged,
       addedLotCount,
-      ...indexes.catalogueInfo
+      ...indexes.catalogueInfo,
+      overlayVersion: indexes.overlay?.version ?? null
     };
     const lastModified =
       response.headers.get('Last-Modified') ||
@@ -406,6 +434,7 @@ async function getNVCUpdateStatus() {
       releaseVersion: null,
       releaseDate: null
     }),
+    overlayVersion: nvcIndexes.overlay?.version ?? null,
     autoSyncIntervalMinutes: AUTO_SYNC_INTERVAL_MINUTES
   };
 }

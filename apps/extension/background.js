@@ -30,6 +30,8 @@ importScripts(
   'worker/catalogue/product-indexes.js',
   'worker/catalogue/build-indexes.js',
   'worker/catalogue/resolve-product.js',
+  'worker/catalogue/overlay.js',
+  'worker/catalogue/reconcile-overlay.js',
   'worker/catalogue/stickers.js',
   'worker/catalogue/sync.js',
   'worker/analytics/record-events.js',
