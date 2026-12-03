@@ -560,6 +560,31 @@ test('Single autofill disabled or an unready form leaves the locked scan in the 
   }
 });
 
+test('a grid waits for delayed window focus only while its original empty row is current', async () => {
+  for (const changedRow of [false, true]) {
+    const chart = clinic();
+    const grant = chart.grant();
+    chart.scannerState('locked');
+    await settle();
+    chart.setRouteReady(false);
+    chart.scannerState('active');
+    await settle();
+    chart.recheckOffer();
+    await settle();
+    assert.equal(chart.called('resumeLockedScan').length, 0);
+    if (changedRow) chart.replaceRow();
+    chart.setRouteReady(true);
+    chart.recheckOffer();
+    await settle();
+    assert.equal(chart.called('resumeLockedScan').length, changedRow ? 0 : 1);
+    if (!changedRow) {
+      assert.equal((await grant.request).sessionId, 'lock-session');
+      grant.deny();
+      await settle();
+    }
+  }
+});
+
 test('Single unlock rechecks an unavailable route once on the original chart', async () => {
   for (const transition of [
     'route ready',

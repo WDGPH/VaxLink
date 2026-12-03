@@ -134,7 +134,7 @@ async function getLockedScanResume(target, capacity, retrySessionId) {
   if (!route.success) {
     const result = report(route.reason);
     if (
-      !retrySessionId &&
+      (!retrySessionId || target.kind === 'multiple_grid') &&
       ['inactive_chart', 'route_changed'].includes(route.reason) &&
       anchor &&
       capacity &&
