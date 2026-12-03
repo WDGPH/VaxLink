@@ -204,7 +204,7 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
 
 test('Settings resets local activity, scanner setup and preferences only after confirmation', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);
-  await worker.evaluate(async (catalogue) => {
+  const previousRecording = await worker.evaluate(async (catalogue) => {
     await chrome.storage.local.set({
       [MULTIPLE_INJECT_QUEUE_KEY]: [{ id: 'dose', lot: 'SAMPLE' }],
       [INVENTORY_BATCH_KEY]: [{ id: 'inventory', lot: 'SAMPLE' }],
@@ -237,7 +237,10 @@ test('Settings resets local activity, scanner setup and preferences only after c
       reservations: 0,
       review: 0
     });
+    const key = VaxLinkRecentActivity.sessionKey;
+    return (await chrome.storage.session.get(key))[key];
   }, makeTestNvcBundle('RESET-FIXTURE'));
+  assert.ok(previousRecording?.token && previousRecording.rows.length);
   const chart = await context.newPage();
   const chartUrl =
     'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/reset-fixture';
@@ -325,9 +328,14 @@ test('Settings resets local activity, scanner setup and preferences only after c
         ?.getAttribute('aria-selected') === 'true' &&
       document.getElementById('gridScanAutofillToggle').checked
   );
-  const result = await worker.evaluate(async () => {
+  const result = await worker.evaluate(async (previous) => {
     const local = await chrome.storage.local.get(null);
     const session = await chrome.storage.session.get(null);
+    // Alpha enables Debug by default. An open chart can start a fresh recording
+    // once reset removes the preference and clears the previous recording.
+    const recording = session[VaxLinkRecentActivity.sessionKey];
+    const alpha = chrome.runtime.getManifest().name === 'VaxLink Alpha';
+    const oldRows = new Set(previous.rows.map((row) => JSON.stringify(row)));
     return {
       retained: [
         MULTIPLE_INJECT_QUEUE_KEY,
@@ -336,7 +344,11 @@ test('Settings resets local activity, scanner setup and preferences only after c
         SKIPPED_DOSE_HISTORY_KEY
       ].filter((key) => key in local),
       recent: RECENT_CHART_LOTS_KEY in session,
-      debug: VaxLinkRecentActivity.sessionKey in session,
+      debugCleared:
+        !recording ||
+        (alpha &&
+          recording.token !== previous.token &&
+          recording.rows.every((row) => !oldRows.has(JSON.stringify(row)))),
       configured:
         !!local[SCANNER_PROFILE_STORAGE_KEY] ||
         !!local[SCANNER_PORT_INFO_STORAGE_KEY] ||
@@ -353,11 +365,11 @@ test('Settings resets local activity, scanner setup and preferences only after c
       catalogueVersion: local.nvc_bundle_override?.entry[1].resource.version,
       days: local[ANALYTICS_STORAGE_KEY].days
     };
-  });
+  }, previousRecording);
   assert.deepEqual(result, {
     retained: [],
     recent: false,
-    debug: false,
+    debugCleared: true,
     configured: false,
     remainingPreferences: [],
     catalogueVersion:
