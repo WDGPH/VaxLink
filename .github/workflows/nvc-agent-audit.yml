@@ -9,11 +9,15 @@ on:
       - 'apps/extension/chart/vaccine-selection.js'
       - 'apps/extension/shared/panorama-agent-mapping.js'
       - 'apps/extension/shared/expiry-date.js'
+      - 'apps/extension/shared/gs1-parser.js'
       - 'apps/extension/shared/scan-data.js'
       - 'apps/extension/worker/catalogue/**'
+      - 'apps/extension-tests/catalogue-overlay*.test.js'
+      - 'apps/extension-tests/helpers/clinic-sim.js'
       - 'apps/extension-tests/nvc-agent-audit.test.js'
       - 'apps/extension-tests/nvc-release-changes.test.js'
       - 'scripts/*nvc-agent-audit.js'
+      - 'scripts/nvc-overlay-audit.js'
       - 'scripts/nvc-release-changes.js'
       - 'scripts/fetch-nvc.sh'
       - '.github/workflows/nvc-agent-audit.yml'
@@ -37,7 +41,12 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - run: node --test apps/extension-tests/nvc-agent-audit.test.js apps/extension-tests/nvc-release-changes.test.js
+      - run: >-
+          node --test
+          apps/extension-tests/catalogue-overlay.test.js
+          apps/extension-tests/catalogue-overlay-lot.test.js
+          apps/extension-tests/nvc-agent-audit.test.js
+          apps/extension-tests/nvc-release-changes.test.js
 
   publish:
     if: >-
