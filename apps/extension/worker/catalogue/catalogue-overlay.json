@@ -1,0 +1,890 @@
+{
+  "resourceType": "Bundle",
+  "id": "vaxlink-catalogue-overlay",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "https://phiz.ca/fhir/CodeSystem/vaxlink-gtin",
+      "resource": {
+        "resourceType": "CodeSystem",
+        "id": "vaxlink-gtin",
+        "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-gtin",
+        "version": "1.0.0",
+        "name": "VaxLinkGtin",
+        "title": "VaxLink GTIN associations",
+        "status": "active",
+        "publisher": "Wellington-Dufferin-Guelph Public Health",
+        "description": "WDGPH-reviewed mappings from package GTINs to Canadian DINs and clinical presentations.",
+        "caseSensitive": true,
+        "content": "complete",
+        "property": [
+          {
+            "code": "drugIdentificationNumber",
+            "description": "The DIN associated with the drug linked to this GTIN",
+            "type": "Coding"
+          },
+          {
+            "code": "brand",
+            "description": "The brand name (English) associated with this GTIN",
+            "type": "string"
+          },
+          {
+            "code": "brandFrench",
+            "description": "The brand name (French) associated with this GTIN",
+            "type": "string"
+          },
+          {
+            "code": "packageLevel",
+            "description": "The GS1 package level for this GTIN",
+            "type": "string"
+          },
+          {
+            "code": "shortDescriptionEnglish",
+            "description": "The short description (English) of the product associated with this GTIN",
+            "type": "string"
+          },
+          {
+            "code": "shortDescriptionFrench",
+            "description": "The short description (French) of the product associated with this GTIN",
+            "type": "string"
+          },
+          {
+            "code": "rxDosageForm",
+            "description": "The dosage form of the product associated with this GTIN",
+            "type": "string"
+          },
+          {
+            "code": "size",
+            "description": "The size of the product associated with this GTIN",
+            "type": "string"
+          },
+          {
+            "code": "sizeUOM",
+            "description": "The unit of measure for the size of the product associated with this GTIN",
+            "type": "string"
+          },
+          {
+            "code": "totalUnits",
+            "description": "The total number of units contained in the product associated with this GTIN",
+            "type": "string"
+          },
+          {
+            "code": "expectedTradename",
+            "description": "A tradename code in the reviewed upstream candidate set.",
+            "type": "Coding"
+          },
+          {
+            "code": "expectedGeneric",
+            "description": "The generic clinical concept linked to the reviewed tradename.",
+            "type": "Coding"
+          },
+          {
+            "code": "intent",
+            "description": "Whether the entry adds a missing mapping, distinguishes presentations, or corrects an upstream association.",
+            "type": "code"
+          },
+          {
+            "code": "reviewStatus",
+            "description": "Whether the mapping is reviewed and eligible for use.",
+            "type": "code"
+          },
+          {
+            "code": "evidenceSource",
+            "description": "The source that supports the mapping.",
+            "type": "string"
+          },
+          {
+            "code": "evidenceReference",
+            "description": "A link to the evidence or its review record.",
+            "type": "string"
+          },
+          {
+            "code": "reviewedNvcVersion",
+            "description": "The NVC release used to check the mapping.",
+            "type": "string"
+          },
+          {
+            "code": "verifiedOn",
+            "description": "The date when the evidence was verified, if known.",
+            "type": "dateTime"
+          },
+          {
+            "code": "legacyNvcVersion",
+            "description": "An older NVC release where this mapping can fill a gap only when the entire official GTIN table is absent and the reviewed DIN and full tradename candidate set still match.",
+            "type": "string"
+          }
+        ],
+        "concept": [
+          {
+            "extension": [
+              {
+                "url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct/20611000087101",
+                      "code": "6901000087101",
+                      "display": "[HA] VAQTA"
+                    }
+                  ],
+                  "text": "[HA] VAQTA"
+                }
+              }
+            ],
+            "code": "00067055042966",
+            "display": "VAQTA adult 1.0 mL",
+            "definition": "The NVC package descriptions identify adult VAQTA. Both presentations share this DIN.",
+            "property": [
+              {
+                "code": "brand",
+                "valueString": "VAQTA"
+              },
+              {
+                "code": "brandFrench",
+                "valueString": "VAQTA"
+              },
+              {
+                "code": "packageLevel",
+                "valueString": "EA"
+              },
+              {
+                "code": "shortDescriptionEnglish",
+                "valueString": "VAQTA 1.0mL Adult"
+              },
+              {
+                "code": "shortDescriptionFrench",
+                "valueString": "VAQTA 1.0mL Adulte"
+              },
+              {
+                "code": "rxDosageForm",
+                "valueString": "SUSP"
+              },
+              {
+                "code": "size",
+                "valueString": "1"
+              },
+              {
+                "code": "sizeUOM",
+                "valueString": "EA"
+              },
+              {
+                "code": "totalUnits",
+                "valueString": "1"
+              },
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02229702"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6891000087102"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6901000087101"
+                }
+              },
+              {
+                "code": "expectedGeneric",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "19371000087102"
+                }
+              },
+              {
+                "code": "intent",
+                "valueCode": "disambiguation"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "PHAC NVC GS1 package descriptions"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://nvc-cnv.canada.ca/fhir/v2/Bundle/NVC"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/pull/135"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.140"
+              },
+              {
+                "code": "legacyNvcVersion",
+                "valueString": "1.100"
+              },
+              {
+                "code": "legacyNvcVersion",
+                "valueString": "1.139"
+              }
+            ]
+          },
+          {
+            "extension": [
+              {
+                "url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct/20611000087101",
+                      "code": "6891000087102",
+                      "display": "[HA] VAQTA pediatric"
+                    }
+                  ],
+                  "text": "[HA] VAQTA pediatric"
+                }
+              }
+            ],
+            "code": "00067055042997",
+            "display": "VAQTA pediatric and adolescent 0.5 mL",
+            "definition": "The NVC package descriptions identify pediatric and adolescent VAQTA. Both presentations share this DIN.",
+            "property": [
+              {
+                "code": "brand",
+                "valueString": "VAQTA"
+              },
+              {
+                "code": "brandFrench",
+                "valueString": "VAQTA"
+              },
+              {
+                "code": "packageLevel",
+                "valueString": "EA"
+              },
+              {
+                "code": "shortDescriptionEnglish",
+                "valueString": "VAQTA 0.5mL pediatric/adolesc"
+              },
+              {
+                "code": "shortDescriptionFrench",
+                "valueString": "VAQTA 0.5mL enfant/adolescent"
+              },
+              {
+                "code": "rxDosageForm",
+                "valueString": "SUSP"
+              },
+              {
+                "code": "size",
+                "valueString": "1"
+              },
+              {
+                "code": "sizeUOM",
+                "valueString": "EA"
+              },
+              {
+                "code": "totalUnits",
+                "valueString": "1"
+              },
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02229702"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6891000087102"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6901000087101"
+                }
+              },
+              {
+                "code": "expectedGeneric",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "9811000087103"
+                }
+              },
+              {
+                "code": "intent",
+                "valueCode": "disambiguation"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "PHAC NVC GS1 package descriptions"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://nvc-cnv.canada.ca/fhir/v2/Bundle/NVC"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/pull/135"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.140"
+              },
+              {
+                "code": "legacyNvcVersion",
+                "valueString": "1.100"
+              },
+              {
+                "code": "legacyNvcVersion",
+                "valueString": "1.139"
+              }
+            ]
+          },
+          {
+            "extension": [
+              {
+                "url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct/20611000087101",
+                      "code": "6931000087109",
+                      "display": "[HB] RECOMBIVAX HB pediatric"
+                    }
+                  ],
+                  "text": "[HB] RECOMBIVAX HB pediatric"
+                }
+              }
+            ],
+            "code": "00067055045233",
+            "display": "RECOMBIVAX HB pediatric 0.5 mL",
+            "definition": "The NVC package descriptions identify pediatric RECOMBIVAX HB. Both presentations share this DIN.",
+            "property": [
+              {
+                "code": "brand",
+                "valueString": "RECOMBIVAX HB"
+              },
+              {
+                "code": "brandFrench",
+                "valueString": "RECOMBIVAX HB"
+              },
+              {
+                "code": "packageLevel",
+                "valueString": "EA"
+              },
+              {
+                "code": "shortDescriptionEnglish",
+                "valueString": "RECOMBIVAX HB 0.5mL pediatric"
+              },
+              {
+                "code": "shortDescriptionFrench",
+                "valueString": "RECOMBIVAX HB 0.5mL enfant"
+              },
+              {
+                "code": "rxDosageForm",
+                "valueString": "SOLN"
+              },
+              {
+                "code": "size",
+                "valueString": "1"
+              },
+              {
+                "code": "sizeUOM",
+                "valueString": "EA"
+              },
+              {
+                "code": "totalUnits",
+                "valueString": "1"
+              },
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02243676"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6931000087109"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6951000087100"
+                }
+              },
+              {
+                "code": "expectedGeneric",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "9831000087108"
+                }
+              },
+              {
+                "code": "intent",
+                "valueCode": "disambiguation"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "PHAC NVC GS1 package descriptions"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://nvc-cnv.canada.ca/fhir/v2/Bundle/NVC"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/pull/135"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.140"
+              },
+              {
+                "code": "legacyNvcVersion",
+                "valueString": "1.100"
+              },
+              {
+                "code": "legacyNvcVersion",
+                "valueString": "1.139"
+              }
+            ]
+          },
+          {
+            "extension": [
+              {
+                "url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct/20611000087101",
+                      "code": "6951000087100",
+                      "display": "[HB] RECOMBIVAX HB"
+                    }
+                  ],
+                  "text": "[HB] RECOMBIVAX HB"
+                }
+              }
+            ],
+            "code": "00067055046339",
+            "display": "RECOMBIVAX HB adult",
+            "definition": "The earlier VaxLink investigation identifies this package as adult RECOMBIVAX HB. NVC 1.140 links the adult tradename to this DIN and has no record for this GTIN.",
+            "property": [
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02243676"
+                }
+              },
+              {
+                "code": "brand",
+                "valueString": "RECOMBIVAX HB"
+              },
+              {
+                "code": "expectedGeneric",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "8771000087109"
+                }
+              },
+              {
+                "code": "intent",
+                "valueCode": "addition"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "WDGPH RECOMBIVAX HB investigation and PHAC NVC"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/commit/e6a3c7a0b05f597f328906cbad7ed5119e698413"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://nvc-cnv.canada.ca/fhir/v2/Bundle/NVC"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.140"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://phiz.ca/fhir/CodeSystem/vaxlink-lot-associations",
+      "resource": {
+        "resourceType": "CodeSystem",
+        "id": "vaxlink-lot-associations",
+        "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-lot-associations",
+        "version": "1.0.0",
+        "name": "VaxLinkLotAssociations",
+        "title": "VaxLink lot association corrections",
+        "status": "active",
+        "publisher": "Wellington-Dufferin-Guelph Public Health",
+        "description": "WDGPH-reviewed corrections to tradename associations on specific PHAC lot records.",
+        "caseSensitive": true,
+        "content": "complete",
+        "property": [
+          {
+            "code": "sourceLot",
+            "description": "The exact PHAC lot concept this correction addresses.",
+            "type": "Coding"
+          },
+          {
+            "code": "drugIdentificationNumber",
+            "description": "The DIN associated with the drug associated with this vaccine lot",
+            "type": "Coding"
+          },
+          {
+            "code": "lotNumber",
+            "description": "The lot number associated to this vaccine lot",
+            "type": "string"
+          },
+          {
+            "code": "expectedTradename",
+            "description": "A tradename code in the reviewed upstream candidate set.",
+            "type": "Coding"
+          },
+          {
+            "code": "expectedGeneric",
+            "description": "The generic clinical concept linked to the reviewed tradename.",
+            "type": "Coding"
+          },
+          {
+            "code": "intent",
+            "description": "Whether the entry adds a missing mapping, distinguishes presentations, or corrects an upstream association.",
+            "type": "code"
+          },
+          {
+            "code": "reviewStatus",
+            "description": "Whether the mapping is reviewed and eligible for use.",
+            "type": "code"
+          },
+          {
+            "code": "evidenceSource",
+            "description": "The source that supports the mapping.",
+            "type": "string"
+          },
+          {
+            "code": "evidenceReference",
+            "description": "A link to the evidence or its review record.",
+            "type": "string"
+          },
+          {
+            "code": "reviewedNvcVersion",
+            "description": "The NVC release used to check the mapping.",
+            "type": "string"
+          },
+          {
+            "code": "verifiedOn",
+            "description": "The date when the evidence was verified, if known.",
+            "type": "dateTime"
+          }
+        ],
+        "concept": [
+          {
+            "extension": [
+              {
+                "url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct/20611000087101",
+                      "code": "6951000087100",
+                      "display": "[HB] RECOMBIVAX HB"
+                    }
+                  ],
+                  "text": "[HB] RECOMBIVAX HB"
+                }
+              }
+            ],
+            "code": "Y016312_[3672]",
+            "display": "Y016312",
+            "definition": "The NVC lists adult and pediatric RECOMBIVAX HB for this lot. The WDGPH review confirmed the adult presentation.",
+            "property": [
+              {
+                "code": "sourceLot",
+                "valueCoding": {
+                  "system": "https://nvc-cnv.canada.ca/fhir/v2/CodeSystem/nvc-vaccine-lot-id",
+                  "code": "Y016312_[3672]"
+                }
+              },
+              {
+                "code": "lotNumber",
+                "valueString": "Y016312"
+              },
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02243676"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6931000087109"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6951000087100"
+                }
+              },
+              {
+                "code": "expectedGeneric",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "8771000087109"
+                }
+              },
+              {
+                "code": "intent",
+                "valueCode": "correction"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "WDGPH hepatitis B classification review"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/blob/e000e99da1ddc18a8a67af4f2978929dd155d7b3/docs/hb-pediatric-adult-classification-fix.md"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://nvc-cnv.canada.ca/fhir/v2/Bundle/NVC"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/issues/8#issuecomment-4692976995"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/pull/10"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.140"
+              }
+            ]
+          },
+          {
+            "extension": [
+              {
+                "url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct/20611000087101",
+                      "code": "6901000087101",
+                      "display": "[HA] VAQTA"
+                    }
+                  ],
+                  "text": "[HA] VAQTA"
+                }
+              }
+            ],
+            "code": "Y018089_[3697]",
+            "display": "Y018089",
+            "definition": "The NVC lists adult and pediatric VAQTA for this lot. The WDGPH correction identifies the adult presentation.",
+            "property": [
+              {
+                "code": "sourceLot",
+                "valueCoding": {
+                  "system": "https://nvc-cnv.canada.ca/fhir/v2/CodeSystem/nvc-vaccine-lot-id",
+                  "code": "Y018089_[3697]"
+                }
+              },
+              {
+                "code": "lotNumber",
+                "valueString": "Y018089"
+              },
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02229702"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6891000087102"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6901000087101"
+                }
+              },
+              {
+                "code": "expectedGeneric",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "19371000087102"
+                }
+              },
+              {
+                "code": "intent",
+                "valueCode": "correction"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "WDGPH VAQTA lot correction record"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/commit/77c1bc425adf4fa0ae11e9ea802876a52de8f2f7"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://nvc-cnv.canada.ca/fhir/v2/Bundle/NVC"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/pull/30"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.140"
+              }
+            ]
+          },
+          {
+            "extension": [
+              {
+                "url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct/20611000087101",
+                      "code": "6951000087100",
+                      "display": "[HB] RECOMBIVAX HB"
+                    }
+                  ],
+                  "text": "[HB] RECOMBIVAX HB"
+                }
+              }
+            ],
+            "code": "Y020519_[3725]",
+            "display": "Y020519",
+            "definition": "The NVC lists adult and pediatric RECOMBIVAX HB for this lot. The WDGPH review confirmed the adult presentation.",
+            "property": [
+              {
+                "code": "sourceLot",
+                "valueCoding": {
+                  "system": "https://nvc-cnv.canada.ca/fhir/v2/CodeSystem/nvc-vaccine-lot-id",
+                  "code": "Y020519_[3725]"
+                }
+              },
+              {
+                "code": "lotNumber",
+                "valueString": "Y020519"
+              },
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02243676"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6931000087109"
+                }
+              },
+              {
+                "code": "expectedTradename",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "6951000087100"
+                }
+              },
+              {
+                "code": "expectedGeneric",
+                "valueCoding": {
+                  "system": "http://snomed.info/sct/20611000087101",
+                  "code": "8771000087109"
+                }
+              },
+              {
+                "code": "intent",
+                "valueCode": "correction"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "WDGPH hepatitis B classification review"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/blob/e000e99da1ddc18a8a67af4f2978929dd155d7b3/docs/hb-pediatric-adult-classification-fix.md"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://nvc-cnv.canada.ca/fhir/v2/Bundle/NVC"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/issues/8#issuecomment-4692976995"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://github.com/WDGPH/VaxLink/pull/10"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.140"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
