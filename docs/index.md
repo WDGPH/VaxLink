@@ -35,8 +35,9 @@ grid and detail step, Inventory, and how held scans appear after unlock.
 [Staff scanner guide](scanner-quick-guide.md) · [Workstation setup](workstation-setup.md)
 
 Under **Settings → Workstation**, **Record troubleshooting details** keeps
-details for the current browser session. It starts on in packaged Alpha and
-off in production and development unless you save a different choice.
+a log across browser restarts in packaged Alpha and for the current session
+in production and development. Recording starts on in Alpha and off in the
+other builds unless you save a different choice.
 Turning it off clears the details. Local Activity counts are separate.
 
 <div class="grid cards" markdown>

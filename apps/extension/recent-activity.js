@@ -1,7 +1,8 @@
 (() => {
   const preferenceKey = 'vaxlink_recent_activity_enabled';
-  const debugEnabled = (value) =>
-    value ?? chrome.runtime.getManifest().name === 'VaxLink Alpha';
+  const isPackagedAlpha = () =>
+    chrome.runtime.getManifest().name === 'VaxLink Alpha';
+  const debugEnabled = (value) => value ?? isPackagedAlpha();
   const sessionKey = 'vaxlink_recent_activity_v1';
   const {
     detailReplayVersion,
@@ -152,6 +153,28 @@
       });
     }
 
+    // Session storage survives worker suspension and resets on browser restart
+    // or extension reload. The timestamp is when this worker saw the boundary.
+    function observeSessionStart() {
+      const key = 'vaxlink_debug_session_seen';
+      return serialize(async () => {
+        if ((await chrome.storage.session.get(key))[key]) return;
+        await chrome.storage.session.set({ [key]: true });
+        const state = (await enabled()) ? await load() : null;
+        if (state?.rows.length)
+          await appendRows(state, state.nextSource++, [
+            {
+              event: 'debug_session_started',
+              observedAt: Date.now(),
+              operation: 1,
+              ms: 0,
+              mode: 'browser',
+              stage: 'none'
+            }
+          ]);
+      });
+    }
+
     function manage(action, nextEnabled) {
       const manageRequest = async (getTrayAtExport) => {
         const wasEnabled = await enabled();
@@ -201,6 +224,7 @@
       open,
       append,
       recordWorker,
+      observeSessionStart,
       manage,
       clear: () =>
         afterTrayCapture(async () => {
@@ -365,6 +389,7 @@
   }
 
   globalThis.VaxLinkRecentActivity = {
+    isPackagedAlpha,
     validScanKey,
     trayBalance,
     preferenceKey,

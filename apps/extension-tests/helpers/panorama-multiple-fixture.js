@@ -259,7 +259,8 @@ export async function multipleChart({
       { action: 'exportRecentActivity' },
       { id: 'vaxlink-test', url: 'chrome-extension://vaxlink-test/popup.html' }
     );
-    return rows;
+    // Runtime messaging delivers serialized rows into the caller's realm.
+    return structuredClone(rows);
   }
 
   return {

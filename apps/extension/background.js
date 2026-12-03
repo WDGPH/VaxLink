@@ -100,6 +100,9 @@ monitorPanoramaTabs();
 registerScannerTestCleanup();
 initializeScannerLockMonitoring();
 
+if (globalThis.VaxLinkRecentActivity.isPackagedAlpha())
+  void recentActivity.observeSessionStart().catch(() => {});
+
 ensureActionIcon();
 watchQueueBadge();
 initQueueBadge();

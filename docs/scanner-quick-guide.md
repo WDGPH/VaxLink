@@ -142,7 +142,11 @@ A reserved dose shows **Reserved on chart** in the popup and **In progress** on 
 
 Under **Settings → Workstation**, turn on **Record troubleshooting details**.
 The download and support controls appear while recording is on. Choose
-**Download details** before closing the browser or turning recording off.
+**Download details** before turning recording off. In production and development,
+download before closing the browser. Packaged Alpha keeps the log across
+restarts. If it contains earlier events, `debug_session_started` marks when
+VaxLink first observed a new session. The browser could have closed earlier,
+or VaxLink could have reloaded or updated.
 For a Multiple Immunizations issue, leave the tray
 as you found it until you download the file. It includes the saved tray at
 download, recent removals, HUD counts and which grid row you chose to keep.

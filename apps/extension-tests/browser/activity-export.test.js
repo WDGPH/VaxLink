@@ -238,7 +238,11 @@ test('Settings resets local activity, scanner setup and preferences only after c
       review: 0
     });
     const key = VaxLinkRecentActivity.sessionKey;
-    return (await chrome.storage.session.get(key))[key];
+    const area =
+      chrome.runtime.getManifest().name === 'VaxLink Alpha'
+        ? chrome.storage.local
+        : chrome.storage.session;
+    return (await area.get(key))[key];
   }, makeTestNvcBundle('RESET-FIXTURE'));
   assert.ok(previousRecording?.token && previousRecording.rows.length);
   const chart = await context.newPage();
@@ -339,8 +343,10 @@ test('Settings resets local activity, scanner setup and preferences only after c
     const session = await chrome.storage.session.get(null);
     // Alpha enables Debug by default. An open chart can start a fresh recording
     // once reset removes the preference and clears the previous recording.
-    const recording = session[VaxLinkRecentActivity.sessionKey];
     const alpha = chrome.runtime.getManifest().name === 'VaxLink Alpha';
+    const recording = (alpha ? local : session)[
+      VaxLinkRecentActivity.sessionKey
+    ];
     const oldRows = new Set(previous.rows.map((row) => JSON.stringify(row)));
     return {
       retained: [

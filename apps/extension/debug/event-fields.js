@@ -82,6 +82,7 @@
     'dose_recovery'
   );
   const details = {
+    debug_session_started: { mode: choices('browser'), stage: choices('none') },
     holding_point_lot: {
       result: choices('reselected', 'missing', 'uncertain')
     },
@@ -465,7 +466,8 @@
     )
       return false;
     if (
-      (row.event === 'tray_mutation' && !worker) ||
+      (['debug_session_started', 'tray_mutation'].includes(row.event) &&
+        !worker) ||
       (row.event === 'notice_change' && row.notice === row.previous)
     )
       return false;

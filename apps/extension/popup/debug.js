@@ -121,7 +121,8 @@ function setupRecentActivityControls(carrySupportPage) {
   );
   chrome.storage.onChanged.addListener((changes, area) => {
     if (
-      ((area === 'session' && changes.vaxlink_recent_activity_v1) ||
+      ((['session', 'local'].includes(area) &&
+        changes.vaxlink_recent_activity_v1) ||
         (area === 'local' && changes.vaxlink_recent_activity_enabled)) &&
       !document.getElementById('settingsPanel')?.hidden
     )

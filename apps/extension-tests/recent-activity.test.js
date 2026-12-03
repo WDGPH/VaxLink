@@ -47,6 +47,14 @@ function fixture({
   return { ...worker, manage, open, append };
 }
 
+function productionFixture(options) {
+  return fixture({
+    ...options,
+    manifestName: 'VaxLink',
+    storage: { ...options.storage, [preference]: true }
+  });
+}
+
 function replayInput() {
   return {
     stage: 'detail',
@@ -187,6 +195,71 @@ test('packaged Alpha defaults on while other builds and an explicit opt-out defa
     });
     assert.equal((await worker.manage('getRecentActivity')).enabled, enabled);
     assert.equal(!!(await worker.open()).token, enabled);
+  }
+});
+
+test('only Alpha carries Debug events into a new session and marks the boundary once', async () => {
+  const key = 'vaxlink_recent_activity_v1';
+  for (const manifestName of [
+    'VaxLink Alpha',
+    'VaxLink',
+    'VaxLink Development'
+  ]) {
+    const alpha = manifestName === 'VaxLink Alpha';
+    const sessionStorage = new Map();
+    const first = fixture({
+      manifestName,
+      storage: { [preference]: true },
+      sessionStorage
+    });
+    assert.equal(
+      (await first.append(await first.open(), [row()])).success,
+      true
+    );
+    assert.equal(first.storageData.has(key), alpha);
+    assert.equal(sessionStorage.has(key), !alpha);
+
+    // Waking another worker in this browser session preserves the log.
+    const storage = Object.fromEntries(first.storageData);
+    const awake = fixture({ manifestName, storage, sessionStorage });
+    assert.deepEqual(
+      Array.from(
+        (await awake.manage('exportRecentActivity')).rows,
+        (r) => r.event
+      ),
+      ['scan']
+    );
+
+    const restarted = fixture({ manifestName, storage });
+    const { rows } = await restarted.manage('exportRecentActivity');
+    const events = Array.from(rows, (r) => r.event);
+    assert.deepEqual(events, alpha ? ['scan', 'debug_session_started'] : []);
+    if (!alpha) continue;
+    // A delayed Chrome startup event must not duplicate the boundary.
+    restarted.startup();
+    assert.equal((await restarted.manage('getRecentActivity')).retained, 2);
+    const marker = rows[1];
+    assert.equal(marker.mode, 'browser');
+    assert.equal(marker.stage, 'none');
+    assert.ok(marker.observedAt >= rows[0].receivedAt);
+    const { receivedAt, ...spoofed } = marker;
+    assert.equal(
+      (
+        await restarted.append(await restarted.open(), [
+          { ...spoofed, operation: 1 }
+        ])
+      ).success,
+      false
+    );
+    await restarted.manage('setRecentActivity', { enabled: false });
+    assert.equal(restarted.storageData.has(key), false);
+    const optedOut = fixture({
+      manifestName,
+      storage: Object.fromEntries(restarted.storageData)
+    });
+    optedOut.startup();
+    assert.equal((await optedOut.manage('getRecentActivity')).enabled, false);
+    assert.equal(optedOut.storageData.has(key), false);
   }
 });
 
@@ -871,7 +944,7 @@ test('a carry report opens Debug in the background and only the extension page c
 
 test('Debug retains only the newest 3,000 rows across worker restarts', async () => {
   const sessionStorage = new Map();
-  const worker = fixture({ sessionStorage });
+  const worker = productionFixture({ sessionStorage });
   const ticket = await worker.open();
   const detail = {
     event: 'detail_action',
@@ -903,7 +976,7 @@ test('Debug retains only the newest 3,000 rows across worker restarts', async ()
     (await worker.append(ticket, [{ ...detail, sequence: 2 }])).success,
     true
   );
-  const reopened = fixture({ sessionStorage });
+  const reopened = productionFixture({ sessionStorage });
   const exported = await reopened.manage('exportRecentActivity');
   assert.equal(exported.retained, 3000);
   assert.equal(exported.overwritten, 42);
@@ -922,7 +995,7 @@ test('Debug retains only the newest 3,000 rows across worker restarts', async ()
 test('export and disable are ordered with a delayed append, then old tickets are stale', async () => {
   const appending = Promise.withResolvers();
   const wait = Promise.withResolvers();
-  const worker = fixture({
+  const worker = productionFixture({
     async beforeSessionSet(values) {
       if (!Object.values(values)[0].rows?.length) return;
       appending.resolve();
@@ -950,7 +1023,7 @@ test('export and disable are ordered with a delayed append, then old tickets are
 test('Debug export includes popup tray observations requested before it', async () => {
   const writing = Promise.withResolvers();
   const wait = Promise.withResolvers();
-  const worker = fixture({
+  const worker = productionFixture({
     async beforeSessionSet() {
       writing.resolve();
       await wait.promise;
@@ -1038,7 +1111,7 @@ test('Debug exports the tray and committed removal events at the same write boun
 test('Debug storage can fail without delaying capture, and disabling preserves Local Activity', async () => {
   const appending = Promise.withResolvers();
   const waiting = Promise.withResolvers();
-  const worker = fixture({
+  const worker = productionFixture({
     storage: { vaxlink_workflow_mode_v1: 'inventory' },
     async beforeSessionSet(values) {
       if (!Object.values(values)[0].rows?.length) return;
@@ -1241,8 +1314,7 @@ test('clearing local activity rejects an old Debug batch and creates a new recor
 });
 
 test('detailed Debug checks retain statuses under the byte cap and reject field values', async () => {
-  const sessionStorage = new Map();
-  const worker = fixture({ sessionStorage });
+  const worker = fixture();
   const ticket = await worker.open();
   const statuses = {
     date: 'not_requested',
@@ -1309,7 +1381,7 @@ test('detailed Debug checks retain statuses under the byte cap and reject field 
     );
   }
   const exported = await worker.manage('exportRecentActivity');
-  const saved = [...sessionStorage.values()][0];
+  const saved = worker.storageData.get('vaxlink_recent_activity_v1');
   const bytes = Buffer.byteLength(JSON.stringify(saved));
   assert.ok(
     exported.retained < 3000,
@@ -1332,7 +1404,7 @@ test('detailed Debug checks retain statuses under the byte cap and reject field 
 
 test('Debug keeps the observed routing reason when a chart has no delivery token', async () => {
   const logged = Promise.withResolvers();
-  const worker = fixture({
+  const worker = productionFixture({
     buildId: 'training-build',
     storage: {
       vaxlink_workflow_mode_v1: 'single',
@@ -1357,7 +1429,7 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
         blockedBy: 'form_missing_or_ambiguous'
       },
       buildAtLoad: {
-        name: 'VaxLink Alpha',
+        name: 'VaxLink',
         version: '1.1.5',
         versionName: '1.2.0-alpha',
         fingerprint: 'training-build'
@@ -1402,7 +1474,7 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
 
 test('an expired scan on the Multiple grid is traced before chart entry', async () => {
   const logged = Promise.withResolvers();
-  const worker = fixture({
+  const worker = productionFixture({
     buildId: 'training-build',
     tabs: [{ id: 4, active: true, url: chartUrl }],
     tabResponse: {

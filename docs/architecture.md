@@ -236,8 +236,8 @@ locked-batch resume observations into usage counts when the workflow tracks them
 It submits the count as soon as the event occurs. Debug can then record details
 from the same observation, including product identifiers where its schema permits.
 `worker/event-store.js` orders reads and writes separately for each history.
-Local Activity uses persistent local storage for daily totals. Debug uses session
-storage for detailed rows.
+Local Activity uses local storage for daily totals. Packaged Alpha also uses local
+storage for Debug rows. Production and development keep Debug in session storage.
 
 **Reset all data and settings** under Workstation asks for confirmation.
 The worker finishes pending scanner captures and clears both trays, Recent
@@ -256,12 +256,14 @@ Updates between 2.0 candidates keep their own activity. If an older candidate
 added counts to a 1.x analytics store, RC6 discards the entire mixed history
 because the daily totals cannot be separated by release.
 
-Troubleshooting keeps a separate session history. Packaged
-Alpha starts with Debug on. Production and development start with Debug off.
+Packaged Alpha starts with Debug on. When the log already contains events, the worker adds
+`debug_session_started` the first time it observes a new extension session.
+A browser restart, extension reload or extension update can start a new
+session. The timestamp records when the worker observed the change. Production and development start with Debug off.
 A saved preference overrides the starting value. The **Record troubleshooting
 details** checkbox is directly in Workstation. The download and support
 controls appear while recording is on or on the dedicated support page.
-Turning Debug off clears the session details without changing Local Activity. The export
+Turning Debug off clears the retained details. The export
 includes the build, autofill settings at download, and the observed route and
 chart checks. The export groups related events by operation. For a physical
 scan, barcode and lookup events can identify the scanned product fields and
