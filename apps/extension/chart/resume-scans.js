@@ -2,6 +2,7 @@ let lockedScanChart = null;
 let resumeRead = 0;
 let resumeRunning = false;
 let automaticResumeSessionId;
+let delayedGridOffer;
 let declinedResume;
 let scannerLockedForResume = false;
 let lastResumeProbe;
@@ -226,6 +227,15 @@ function updateLockedScanResume(refresh = false) {
   void readLockedScanOffer(chart, capacity)
     .then(async (offer) => {
       const retrySession = offer?.retrySessionId;
+      if (
+        grid &&
+        retrySession &&
+        read === resumeRead &&
+        delayedGridOffer?.sessionId !== retrySession
+      )
+        // A capacity change can start a fresh probe while Chrome regains
+        // focus. Keep that probe tied to the row we saw at unlock.
+        delayedGridOffer = { sessionId: retrySession, generation, gridTarget };
       for (const delay of grid ? GRID_UNLOCK_RECHECK_MS : [500]) {
         if (
           !retrySession ||
@@ -257,7 +267,14 @@ function updateLockedScanResume(refresh = false) {
         return;
       const sameChart =
         isPanoramaChartActive() && getLockedScanChart() === chart;
-      const current = sameChart && generation === panoramaContextGeneration;
+      const original =
+        grid && delayedGridOffer?.sessionId === offer.sessionId
+          ? delayedGridOffer
+          : { generation, gridTarget };
+      const current =
+        sameChart &&
+        original.generation === panoramaContextGeneration &&
+        generation === panoramaContextGeneration;
       let reason = '';
       if (!sameChart) reason = 'chart_changed';
       else if (
@@ -268,7 +285,8 @@ function updateLockedScanResume(refresh = false) {
       else if (!current) reason = 'chart_changed';
       else if (
         grid &&
-        (!gridTarget || !isLockedResumeGridTargetCurrent(gridTarget))
+        (!original.gridTarget ||
+          !isLockedResumeGridTargetCurrent(original.gridTarget))
       )
         reason = 'row_changed';
       if (reason) {

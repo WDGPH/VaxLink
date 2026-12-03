@@ -368,6 +368,7 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     },
     occupyRemainingRows() {
       freeRows = 1;
+      context.updateLockedScanResume();
     }
   };
 }
@@ -577,6 +578,11 @@ test('a grid waits for delayed window focus only while its original empty row is
     chart.recheckOffer();
     await settle();
     assert.equal(chart.called('resumeLockedScan').length, changedRow ? 0 : 1);
+    if (changedRow) {
+      chart.occupyRemainingRows();
+      await settle();
+      assert.equal(chart.called('resumeLockedScan').length, 0);
+    }
     if (!changedRow) {
       assert.equal((await grant.request).sessionId, 'lock-session');
       grant.deny();

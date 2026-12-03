@@ -559,7 +559,9 @@ original lock session even if a write finishes after unlock. At lock, the worker
 the previously verified document and form in the selected Chrome tab. A recent
 focus loss or a still-focused chart can supply evidence when Chrome already
 reports the window as unfocused. At unlock, the worker checks the foreground
-document and form again before reserving eligible doses in capture order. With
+document and form again before reserving eligible doses in capture order. If
+Chrome is slow to report window focus, the Multiple grid briefly rechecks the
+same lock session while the original empty row and chart are still current. With
 the form's automatic entry setting on, VaxLink fills available rows on the original
 Multiple grid or fills the original Single form when exactly one eligible dose
 was captured during the lock. Choosing **Use** takes the dose out of automatic
