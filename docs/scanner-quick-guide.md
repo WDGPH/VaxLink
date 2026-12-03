@@ -115,7 +115,9 @@ The chart tray also has a **Use** button beside each available vaccine.
 
 If you confirm **Reset Form** after VaxLink deducted a dose from that entry,
 choose **Add back to tray** to return one dose to the Immunization tray.
-You can choose **Use** later when the chart is ready. A reset before deduction
+You can choose **Use** later when the chart is ready. If Panorama resets the
+same verified Multiple Immunizations entry, VaxLink keeps the untouched grid
+rows ready for the later details. A reset before deduction
 releases an unused reservation. If VaxLink had started a chart write and could
 not verify it, the dose stays reserved for review.
 

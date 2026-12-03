@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fixture, shown } from './helpers/panorama-lot-fixture.js';
+import { multipleChart } from './helpers/panorama-multiple-fixture.js';
 
 const prefix = 'recordImmsForm:immsDetails_dataTable:immsDetails_Factory:';
 const resetPanels = [
@@ -9,11 +10,8 @@ const resetPanels = [
   'factoryActionPanelBottom'
 ];
 
-function resetFixture(kind = 'multiple_detail') {
-  const { context, state } = fixture();
+function resetControls({ context, state }) {
   const form = context.getPanoramaAutofillForm();
-  const owner = { record: 'verified-dose' };
-  const detail = { agent: 'HPV', date: '2026/12/03' };
   const dialog = {
     id: prefix + 'confirmDialog',
     getAttribute: () => 'false',
@@ -23,22 +21,18 @@ function resetFixture(kind = 'multiple_detail') {
     })
   };
   const notices = [];
-  let stopped = 0;
   let timer;
   let now = 0;
   Object.assign(context, {
-    getPanoramaFormContext: () => ({ kind }),
-    readGridDetailIdentity: () => ({ ...detail }),
-    currentDoseRecoveryOwner: () => owner,
     reportConfirmedFormReset: (...args) => notices.push(args),
-    cancelPanoramaAutofill: () => stopped++,
-    endMultipleSession() {},
     performance: { now: () => now },
     setTimeout(callback) {
       timer = callback;
     }
   });
-  context.document.querySelectorAll = () => [dialog];
+  const query = context.document.querySelectorAll;
+  context.document.querySelectorAll = (selector) =>
+    selector.includes('ui-confirm-dialog') ? [dialog] : query(selector);
 
   function replace(...panels) {
     for (const panel of panels) {
@@ -67,14 +61,9 @@ function resetFixture(kind = 'multiple_detail') {
     );
   }
 
-  state.step = '1-of-3';
   replace(...resetPanels);
   return {
-    state,
-    detail,
-    owner,
     notices,
-    stopped: () => stopped,
     reset: (id = '_btnReset') =>
       click({ id: prefix + id, form, textContent: 'Reset' }),
     dialogClick,
@@ -85,6 +74,29 @@ function resetFixture(kind = 'multiple_detail') {
       now += elapsed;
       pending?.();
     }
+  };
+}
+
+function resetFixture(kind = 'multiple_detail') {
+  const chart = fixture();
+  const { context, state } = chart;
+  const owner = { record: 'verified-dose' };
+  const detail = { agent: 'HPV', date: '2026/12/03' };
+  let stopped = 0;
+  Object.assign(context, {
+    getPanoramaFormContext: () => ({ kind }),
+    readGridDetailIdentity: () => ({ ...detail }),
+    currentDoseRecoveryOwner: () => owner,
+    cancelPanoramaAutofill: () => stopped++,
+    endMultipleSession() {}
+  });
+  state.step = '1-of-3';
+  return {
+    ...resetControls(chart),
+    state,
+    detail,
+    owner,
+    stopped: () => stopped
   };
 }
 
@@ -152,4 +164,65 @@ test('an older Reset control releases Multiple work without offering recovery', 
   chart.replace(...resetPanels);
   chart.check();
   assert.deepEqual(chart.notices, []);
+});
+
+test('a completed Reset releases other reservations if the replacement detail changed identity', async () => {
+  const chart = await multipleChart({ agents: ['MMR', 'HPV'] });
+  await chart.fillFirstDetail();
+  assert.equal(chart.saved()[1].dose_reservations.length, 1);
+
+  const reset = resetControls(chart);
+  reset.reset();
+  reset.dialogClick(true);
+  await chart.context.observeMultipleSession();
+  assert.equal(chart.saved()[1].dose_reservations.length, 1);
+
+  chart.detail.agent = 'HPV';
+  reset.replace(...resetPanels);
+  reset.check();
+  await new Promise(setImmediate);
+  assert.equal(chart.saved()[1].dose_reservations, undefined);
+  assert.equal(chart.saved()[1].remaining_doses, 2);
+  assert.equal(chart.fills.length, 1);
+  assert.deepEqual(reset.notices, []);
+});
+
+test('a Reset on a verified later detail keeps carry after staff handled an earlier detail', async () => {
+  const chart = await multipleChart();
+  const { context, detail, state } = chart;
+  await chart.enterDetails();
+  await context.takeOverMultipleDetail('staff_input');
+  assert.equal(chart.clickAction('Next'), true);
+  state.step = '2-of-3';
+  detail.agent = chart.agents[1];
+  detail.offeredLot = 'SAMPLE-1';
+  chart.replaceDetailSelect();
+  await context.observeMultipleSession();
+  assert.deepEqual(
+    chart.fills.map(({ lot }) => lot),
+    ['SAMPLE-1']
+  );
+  await context.finalizeDeferredPanoramaAutofill(chart.fills[0]);
+
+  const reservation = chart.saved()[2].dose_reservations[0].token;
+  const reset = resetControls(chart);
+  reset.reset();
+  reset.dialogClick(true);
+  reset.replace(...resetPanels);
+  chart.replaceDetailSelect();
+  reset.check();
+  await context.observeMultipleSession();
+  assert.equal(chart.saved()[2].dose_reservations[0].token, reservation);
+  assert.equal(chart.fills.length, 1);
+  assert.equal(chart.clickAction('Next'), true);
+  state.step = '3-of-3';
+  detail.agent = chart.agents[2];
+  detail.offeredLot = 'SAMPLE-2';
+  chart.replaceDetailSelect();
+  await context.observeMultipleSession();
+  assert.deepEqual(
+    chart.fills.map(({ lot }) => lot),
+    ['SAMPLE-1', 'SAMPLE-2']
+  );
+  await context.finalizeDeferredPanoramaAutofill(chart.fills[1]);
 });

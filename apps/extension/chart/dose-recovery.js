@@ -91,29 +91,52 @@ async function showDoseRecoveryNotice(
   const observer = new MutationObserver(() => {
     if (!current()) clear();
   });
+  const chart = owner.form.ownerDocument;
   // Next or Finish can submit this detail before Panorama replaces its DOM.
   function beforeFormAction(event) {
+    if (event.type === 'change') {
+      if (
+        event.isTrusted ||
+        event.target === getPanoramaLotWidget(owner.form)?.select ||
+        getPanoramaFundingRadios().includes(event.target)
+      )
+        clear();
+      return;
+    }
     if (!event.isTrusted) return;
     const control = event.target.closest?.(
       'button, a, input[type="submit"], input[type="reset"], [role="button"]'
     );
     if (
-      event.type === 'change' ||
-      (control &&
-        [
-          'next',
-          'finish',
-          'save',
-          'delete',
-          'reset',
-          'cancel',
-          'close'
-        ].includes(getPanoramaMultipleAction(control)))
+      control &&
+      ['next', 'finish', 'save', 'delete', 'reset', 'cancel', 'close'].includes(
+        getPanoramaMultipleAction(control)
+      )
     )
       clear();
   }
+
+  function beforeProductChoice(event) {
+    if (!event.isTrusted) return;
+    const target = event.target;
+    const panel = target
+      .closest?.('.ui-selectonemenu-item, [role="option"]')
+      ?.closest('.ui-selectonemenu-panel');
+    // PrimeFaces can submit from a detached option before changing the form.
+    if (
+      (panel && panel === getPanoramaLotWidget(owner.form)?.panel) ||
+      getPanoramaFundingRadios().some(
+        (radio) =>
+          radio === target || radio.closest('.ui-radiobutton')?.contains(target)
+      )
+    )
+      clear();
+  }
+
   function clear() {
     observer.disconnect();
+    chart.removeEventListener('pointerdown', beforeProductChoice, true);
+    chart.removeEventListener('click', beforeProductChoice, true);
     owner.form.removeEventListener('click', beforeFormAction, true);
     owner.form.removeEventListener('change', beforeFormAction, true);
     owner.form.removeEventListener('submit', clear, true);
@@ -123,11 +146,13 @@ async function showDoseRecoveryNotice(
     clearDoseRecoveryNotice = null;
   }
   clearDoseRecoveryNotice = clear;
+  chart.addEventListener('pointerdown', beforeProductChoice, true);
+  chart.addEventListener('click', beforeProductChoice, true);
   owner.form.addEventListener('click', beforeFormAction, true);
   owner.form.addEventListener('change', beforeFormAction, true);
   owner.form.addEventListener('submit', clear, true);
   window.addEventListener('pagehide', clear);
-  observer.observe(owner.form.ownerDocument.body, {
+  observer.observe(chart.body, {
     childList: true,
     subtree: true
   });
@@ -139,7 +164,12 @@ async function showDoseRecoveryNotice(
   log('offered');
   const button = slot.querySelector('[data-restore-dose]');
   button.onclick = async (event) => {
-    if (!event.isTrusted || button.disabled) return;
+    if (
+      !event.isTrusted ||
+      button.disabled ||
+      clearDoseRecoveryNotice !== clear
+    )
+      return;
     if (!current() || !isPanoramaChartActive()) {
       clear();
       return;

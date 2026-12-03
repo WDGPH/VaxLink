@@ -231,6 +231,32 @@ function commitMultipleNavigation(session, navigation) {
   stopMultipleDetailWork(session);
 }
 
+function pauseMultipleDetailForReset(reset) {
+  const { form, position } = reset;
+  const session = activeMultipleSession;
+  if (!session) return null;
+  const detail = readMultipleDetailSurface(form, session.navigation);
+  if (
+    detail.position !== position ||
+    session.position !== position ||
+    session.attempted !== position ||
+    session.verifiedDetail?.position !== position ||
+    !samePanoramaResetDetail(reset.detail, session.verifiedDetail) ||
+    (session.navigation &&
+      (!session.navigation.resolved ||
+        !matchesGridDetailNavigation(session.navigation, form, position))) ||
+    !isMultipleDetailStillOpen(session, detail)
+  )
+    return null;
+
+  // This detail was previously filled. Keep only the existing assignments
+  // for later details and require staff to handle the reset detail.
+  stopMultipleDetailWork(session);
+  session.verifiedThrough = Math.min(session.verifiedThrough, detail.step - 1);
+  session.resetPending = true;
+  return session;
+}
+
 async function takeOverMultipleDetail(trigger, recordId) {
   const session = activeMultipleSession;
   if (!session) return true;
@@ -375,7 +401,7 @@ function readMultipleNavigationInput(
 
 function observeMultipleSession() {
   const session = activeMultipleSession;
-  if (!session) return;
+  if (!session || session.resetPending) return;
   const navigation = session.navigation;
   const active = isPanoramaChartActive();
   const form = active ? getPanoramaAutofillForm() : null;
@@ -480,6 +506,7 @@ function observeMultipleSession() {
     confirmGridDetailDelete(session, navigation, step, total);
   if (position !== session.position) {
     session.position = position;
+    session.verifiedDetail = null;
     session.defaultLot = null;
     session.clearedLotEntry = null;
     chartActivity?.record(session.trace, 'detail_position', { step, total });
