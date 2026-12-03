@@ -248,6 +248,7 @@ test('Holding Point Location uses the refreshed Lot menu and reports an unavaila
     })
   );
   await prepareScanner(worker, lot, { withGtin: true });
+  await worker.evaluate(() => recentActivity.manage('setRecentActivity', true));
   await page.goto(url);
   await page.bringToFront();
   const { result } = await scan(worker, lot, fictionalPackage);
@@ -288,6 +289,17 @@ test('Holding Point Location uses the refreshed Lot menu and reports an unavaila
     'lot'
   ]);
 
+  await until('both Holding Point Lot reselections verified', async () => {
+    const { rows } = await worker.evaluate(() =>
+      recentActivity.manage('exportRecentActivity')
+    );
+    return (
+      rows.filter(
+        ({ event, result }) =>
+          event === 'holding_point_lot' && result === 'reselected'
+      ).length === 2
+    );
+  });
   const site = page.getByLabel('Site');
   await site.press('ArrowDown');
   assert.equal(await site.inputValue(), 'left');

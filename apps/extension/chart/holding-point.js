@@ -70,7 +70,7 @@ function preserveLotAfterHoldingPoint(owner, form, control, overlay, event) {
     if (!startingInteraction || select.value === pending.oldValue) return true;
     // A second interaction before the first refresh settles can leave two
     // responses in flight. Start again only after the prior lot is verified.
-    if (!pending.confirmSelection(select)) return false;
+    if (!pending.confirmSelection(select, readOnly)) return false;
   }
   if (!startingInteraction) return false;
 
@@ -94,12 +94,12 @@ function preserveLotAfterHoldingPoint(owner, form, control, overlay, event) {
     id: select.id,
     oldValue: select.value,
     until: performance.now() + 4500,
-    confirmSelection(point) {
+    confirmSelection(point, checkReadOnly) {
       if (
         !attempted ||
         point.value !== changedValue ||
         isPrimeFacesAjaxBusy() ||
-        !stillCurrent() ||
+        !stillCurrent(checkReadOnly) ||
         readAgreedNativeLot(getPanoramaLotWidget(form)) !== label
       )
         return false;
@@ -114,10 +114,10 @@ function preserveLotAfterHoldingPoint(owner, form, control, overlay, event) {
   let changedValue;
   let attempted = false;
 
-  function stillCurrent() {
+  function stillCurrent(checkReadOnly = readOnly) {
     return (
       isPanoramaChartActive() &&
-      (readOnly
+      (checkReadOnly
         ? currentDoseRecoveryOwner() === owner
         : isPanoramaAutofillCurrent(data)) &&
       !globalThis.VaxLinkExpiryDate.blocksChartUse(data) &&

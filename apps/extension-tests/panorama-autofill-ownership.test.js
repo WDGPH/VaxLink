@@ -143,6 +143,67 @@ function interaction(
     });
 }
 
+test('a manual edit during Holding Point readback retains the next missing-lot check', () => {
+  const f = fixture();
+  const point = {
+    id: 'factory_holdingPointLocation:selectOneMenu_input',
+    tagName: 'SELECT',
+    form: f.form,
+    value: 'first'
+  };
+  f.form.querySelectorAll = (selector) =>
+    selector === 'select' ? [point] : [];
+  f.context.document.getElementById = (id) => (id === point.id ? point : null);
+  const data = f.beginPanoramaAutofill({ lot: 'SAMPLE-1' });
+  const owner = data._vaxlinkOwner;
+  Object.assign(owner, { lotRecoveryData: data, detailOutcome: 'verified' });
+  f.context.currentDoseRecoveryOwner = () => owner;
+  f.context.getPanoramaCurrentAgentSelectionText = () => 'Sample Agent';
+  f.context.getPanoramaFundedRadioValue = () => 'SHOW_ALL';
+  const outcomes = [];
+  f.context.reportHoldingPointLotOutcome = (_, result) => outcomes.push(result);
+  const option = { value: 'sample', text: 'SAMPLE-1 - Exp. 2099 Dec 31' };
+  const blank = { value: '', text: 'Select' };
+  const makeWidget = (options, selected) => ({
+    id: 'lot',
+    select: {
+      options,
+      value: options[selected].value,
+      selectedIndex: selected
+    },
+    label: { textContent: options[selected].text }
+  });
+  let widget = makeWidget([blank, option], 1);
+  f.context.getPanoramaLotWidget = () => widget;
+  let writes = 0;
+  f.context.fillPanoramaLotFromSelect = (current, _lot, canSelect) => {
+    if (!canSelect(current, option)) return false;
+    writes++;
+    current.select.selectedIndex = 1;
+    current.select.value = option.value;
+    current.label.textContent = option.text;
+    return true;
+  };
+
+  interaction(f, { control: point });
+  point.value = 'second';
+  widget = makeWidget([blank, option], 0);
+  while (!writes) f.runTimer();
+  assert.ok(owner.holdingPointRefresh);
+  assert.deepEqual(outcomes, []);
+
+  interaction(f);
+  assert.ok(owner.cancelled);
+  interaction(f, { control: point });
+  point.value = 'third';
+  widget = makeWidget([blank], 0);
+  while (f.state.timers.length) f.runTimer();
+
+  assert.deepEqual(outcomes, ['reselected', 'missing']);
+  assert.equal(widget.select.value, '');
+  assert.equal(writes, 1);
+});
+
 test('a Lot selected while scan-order carry waits stops the fill', async () => {
   const f = fixture();
   const feedback = [];
