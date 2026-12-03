@@ -22,7 +22,7 @@ function schedulePanoramaLotOrTradeSelection(
   const scheduleStartedAt = performance.now();
   const firstCheckAt =
     scheduleStartedAt + Math.max(0, Number(initialDelayMs) || 0);
-  const deadline = firstCheckAt + 10000;
+  let deadline = firstCheckAt + 10000;
   const minCheckGapMs = 110;
   const fallbackGapMs = 500;
   const stableGapMs = 700;
@@ -96,6 +96,10 @@ function schedulePanoramaLotOrTradeSelection(
       return;
     }
     const owner = data._vaxlinkOwner;
+    if (owner.holdingPointRefresh) {
+      stableSince = null;
+      return;
+    }
     observePanoramaDetail(data);
     if (isPrimeFacesAjaxBusy() || isPanoramaLotListAwaitingRefresh(data)) {
       usableMiss = undefined;
@@ -298,7 +302,8 @@ function schedulePanoramaLotOrTradeSelection(
       !(await checkPanoramaScannerRoute({ scannerRoute: owner.scannerRoute }))
     )
       return report('route_unavailable');
-    if (!isPanoramaAutofillCurrent(data)) return report('detail_changed');
+    if (owner.detailReadOnly || !isPanoramaAutofillCurrent(data))
+      return report('detail_changed');
     if (globalThis.VaxLinkExpiryDate.blocksChartUse(data))
       return report('expired');
     try {
@@ -391,6 +396,12 @@ function schedulePanoramaLotOrTradeSelection(
       }
     }
     const now = performance.now();
+    if (owner.holdingPointRefresh) {
+      deadline = Math.max(
+        deadline,
+        owner.holdingPointRefresh.until + stableGapMs
+      );
+    }
     if (now < scheduledAt) {
       armNextCheck();
       return;

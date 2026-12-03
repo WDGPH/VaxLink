@@ -3,6 +3,33 @@
   const cc = 'innovation@wdgpublichealth.ca';
   const project = 'https://github.com/WDGPH/VaxLink';
 
+  // Saved scans from before VaxLink kept the NVC passive-agent flag still
+  // carry their generic concept. These concepts were marked passive in v1.140.
+  const savedPassiveGenerics = new Set([
+    '108723008',
+    '108725001',
+    '19331000087104',
+    '21911000087100',
+    '19431000087108',
+    '333711001',
+    '416653007',
+    '7941000087100',
+    '86337009',
+    '77048008',
+    '9778000',
+    '62294009',
+    '80834004',
+    '79873000',
+    '9542007',
+    '7991000087107',
+    '86080005',
+    '58321000087103',
+    '58311000087106',
+    '777050007',
+    '61231000087107',
+    '58531000087106'
+  ]);
+
   function isCatalogueMiss(data) {
     if (data?.barcode_lot_missing || !String(data?.lot || '').trim())
       return false;
@@ -12,7 +39,55 @@
   }
 
   function showCatalogueMiss(data) {
-    return isCatalogueMiss(data) && data.catalogue_notice_dismissed !== true;
+    if (!isCatalogueMiss(data) || data.catalogue_notice_dismissed === true)
+      return false;
+    const passive = Object.hasOwn(data, 'nvc_passive_immunizing_agent')
+      ? data.nvc_passive_immunizing_agent === true
+      : savedPassiveGenerics.has(data.nvc_generic_code);
+    return !(identifiedProduct(data) && passive) && !showProductSupport(data);
+  }
+
+  function showProductSupport(data) {
+    return (
+      data?.nvc_product_status === 'unidentified' &&
+      !data.catalogue_notice_dismissed &&
+      ['matched', 'missing'].includes(data.nvc_lot_status) &&
+      /^\d{14}$/.test(data.gtin || '') &&
+      !/^0+$/.test(data.gtin) &&
+      globalThis.VaxLinkGS1Parser.isRetailBarcode(data.gtin)
+    );
+  }
+
+  function makeProductSupportDraft(data, barcode) {
+    if (
+      !showProductSupport(data) ||
+      !barcode?.barcode_input ||
+      barcode.gtin !== data.gtin
+    )
+      return '';
+    const expiry = formatExpiry(barcode.expiry);
+    const fields = [
+      `GTIN on barcode: ${barcode.gtin}`,
+      /^[\x20-\x7e]{1,20}$/.test(barcode.lot || '') &&
+        `Lot on barcode: ${barcode.lot}`,
+      expiry && `Expiry on barcode: ${expiry}`
+    ].filter(Boolean);
+    const body = [
+      'VaxLink could not identify this product. Could you review it for the VaxLink catalogue?',
+      '',
+      ...fields,
+      '',
+      'Please copy these details from the package:',
+      'Product name:',
+      'Strength and presentation (for example, mg per mL, vial or prefilled syringe):',
+      'Canadian DIN (8 digits, if available):',
+      'Packaging level scanned (for example, outer carton or individual syringe):',
+      'Number of units in this package:',
+      'Additional notes (optional):',
+      '',
+      'If possible, attach a clear photo showing the product label and barcode. Exclude patient information.'
+    ].join('\r\n');
+    return `mailto:${cc}?subject=${encodeURIComponent('Unidentified product in VaxLink')}&body=${encodeURIComponent(body)}`;
   }
 
   function catalogueMissLabel(data) {
@@ -28,8 +103,8 @@
     );
   }
 
-  function heldCatalogueMiss(scan, barcode) {
-    if (!barcode?.lot) return null;
+  function heldReportData(scan, barcode) {
+    if (!scan || (!barcode?.lot && !barcode?.gtin)) return null;
     const snapshot = scan.vaccine;
     if (
       !snapshot?.nvc_lot_status &&
@@ -39,7 +114,7 @@
     return {
       ...snapshot,
       lot: barcode.lot,
-      gtin: barcode.gtin,
+      gtin: snapshot?.gtin || barcode.gtin,
       barcode_expiry: barcode.expiry,
       lookup_error_category: snapshot?.nvc_lot_status
         ? snapshot.lookup_error_category || ''
@@ -122,11 +197,16 @@
         `VaxLink version: ${extensionVersion}`,
       channel && `VaxLink channel: ${channel}`,
       ['gtin_correction', 'lot_correction'].includes(data.nvc_product_source) &&
-        `Applied correction: ${data.nvc_product_source.split('_')[0]}`
+        `Applied correction: ${data.nvc_product_source.split('_')[0]}`,
+      data.nvc_product_source === 'gtin_supplement' &&
+        'Product source: reviewed WDGPH supplemental mapping'
     ].filter(Boolean);
     const subject = 'VaxLink Agent mapping request';
     const body = [
-      'The National Vaccine Catalogue identified this vaccine. VaxLink could not find a supported Panorama Agent mapping. Could you review it?',
+      (data.nvc_product_source === 'gtin_supplement'
+        ? 'A reviewed WDGPH mapping identified this vaccine. '
+        : 'VaxLink identified this vaccine using the National Vaccine Catalogue. ') +
+        'VaxLink could not find a supported Panorama Agent mapping. Could you review it?',
       '',
       ...fields
     ].join('\r\n');
@@ -198,7 +278,9 @@
     catalogueMissLabel,
     hasCatalogueMatch,
     showCatalogueMiss,
-    heldCatalogueMiss,
+    heldReportData,
+    showProductSupport,
+    makeProductSupportDraft,
     makeAgentMappingDraft,
     makeDraft
   };

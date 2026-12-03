@@ -254,25 +254,29 @@ async function handleHandsFreeScan(
   };
   logAnalyticsEvent('scan_captured', analytics);
 
-  if (
-    !expired &&
-    parsed.nvc_product_status === 'unidentified' &&
-    Object.hasOwn(catalogueMiss, 'missingCatalogueVersion')
-  ) {
-    showChartCatalogueNotice(parsed, scannerDelivery.captureId, { held: true });
-    return {
-      ...catalogueMiss,
-      vaccine,
-      accepted: false,
-      success: false,
-      status: 'unknown_agent',
-      error: productUseIssue(parsed)
-    };
+  const notice = { held: true };
+  if (!expired && parsed.nvc_product_status === 'unidentified') {
+    notice.barcode = globalThis.VaxLinkGS1Parser.readBarcodeInput(trimmed);
+    const shown = showChartCatalogueNotice(
+      parsed,
+      scannerDelivery.captureId,
+      notice
+    );
+    if (shown || Object.hasOwn(catalogueMiss, 'missingCatalogueVersion')) {
+      return {
+        ...catalogueMiss,
+        vaccine,
+        accepted: false,
+        success: false,
+        status: 'unknown_agent',
+        error: productUseIssue(parsed)
+      };
+    }
   }
   const blocked = blockIneligibleChartUse(parsed);
   if (blocked) return { accepted: true, ...catalogueMiss, ...blocked, vaccine };
 
-  showChartCatalogueNotice(parsed, scannerDelivery.captureId, { held: true });
+  showChartCatalogueNotice(parsed, scannerDelivery.captureId, notice);
 
   if (!getPanoramaAgentCandidates(parsed).length) {
     const warning =

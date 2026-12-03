@@ -5,6 +5,10 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createContext, runInContext } from 'node:vm';
+import {
+  formatOverlayReview,
+  reviewCatalogueOverlay
+} from './nvc-overlay-audit.js';
 
 const statusUrl =
   'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-concept-status';
@@ -17,6 +21,21 @@ const validDate = (date) =>
   new Date(date).toISOString().slice(0, 10) === date;
 export const sha256 = (value) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const readJson = (file) =>
+  JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+
+function readPackagedOverlay() {
+  try {
+    return readJson(
+      new URL(
+        '../apps/extension/worker/catalogue/catalogue-overlay.json',
+        import.meta.url
+      )
+    );
+  } catch {
+    return null;
+  }
+}
 
 // These are classic extension scripts. Run them together without a browser.
 const production = createContext({ console });
@@ -24,6 +43,7 @@ for (const file of [
   'panorama-agent-rules.js',
   'shared/panorama-agent-mapping.js',
   'shared/expiry-date.js',
+  'shared/gs1-parser.js',
   'chart/field-entry.js',
   'chart/vaccine-selection.js',
   ...[
@@ -31,6 +51,8 @@ for (const file of [
     'product-indexes',
     'build-indexes',
     'resolve-product',
+    'overlay',
+    'reconcile-overlay',
     'validate',
     'sync'
   ].map((name) => `worker/catalogue/${name}.js`)
@@ -40,6 +62,7 @@ for (const file of [
 }
 const {
   prepareNVCCatalogue,
+  reconcileCatalogueOverlay,
   valueSetConcepts,
   assembleNvcProduct,
   resolveNvcProductAndLot,
@@ -51,10 +74,6 @@ const {
   VaxLinkPanoramaAgentMapping,
   VaxLinkExpiryDate: { getExpiryStatus, parseDateToLocal }
 } = production;
-const corrections = runInContext(
-  '({ gtin: NVC_GTIN_CORRECTIONS, lot: NVC_LOT_CORRECTIONS })',
-  production
-);
 
 const coverage = (info) => VaxLinkPanoramaAgentMapping.decide(info);
 
@@ -119,73 +138,17 @@ function comparePanoramaAgents(options, agentTargets) {
   };
 }
 
-function correctionSignature(info) {
-  const { agent, reason } = coverage(info);
-  return JSON.stringify([
-    info.nvc_concept_code,
-    info.nvc_candidate_codes,
-    info.nvc_generic_code,
-    info.din,
-    info.tradename,
-    info.generic_name,
-    info.route,
-    info.strength,
-    info.dose_value,
-    info.dose_unit,
-    info.nvc_lot_status,
-    info.lot_expiry,
-    agent,
-    reason
-  ]);
-}
-
-function reviewCorrections(indexes) {
-  return Object.entries(corrections).flatMap(([type, entries]) =>
-    Object.entries(entries)
-      .sort(([a], [b]) => a.localeCompare(b, 'en'))
-      .map(([key, [, target]]) => {
-        const isLot = type === 'lot';
-        const index = isLot ? indexes.lotsByNumber : indexes.gtinsByCode;
-        const row = { type, key, target };
-        if (!index[key]?.length)
-          return { ...row, outcome: 'Absent from snapshot' };
-
-        // Isolate the corrected input. A separate batch or GTIN can mask
-        // the correction under review.
-        const args = isLot ? [key, null, indexes] : [null, key, indexes];
-        const baseline = resolveNvcProductAndLot(...args);
-        const without = resolveNvcProductAndLot(...args, { [type]: key });
-        const assessed = (info) =>
-          info.nvc_product_status === 'resolved' &&
-          (!isLot || info.nvc_lot_status === 'matched');
-        if (
-          baseline.nvc_product_source !== type + '_correction' ||
-          !assessed(baseline) ||
-          !assessed(without)
-        ) {
-          return {
-            ...row,
-            outcome: 'Not assessable',
-            detail: `Product ${baseline.nvc_product_status} → ${without.nvc_product_status}. Batch ${baseline.nvc_lot_status} → ${without.nvc_lot_status}.`
-          };
-        }
-
-        const unchanged =
-          correctionSignature(baseline) === correctionSignature(without);
-        const label = (info) =>
-          `${info.nvc_concept_code || info.nvc_candidate_codes?.join(', ')} (${coverage(info).agent || 'Agent review'})`;
-        return {
-          ...row,
-          outcome: unchanged
-            ? 'Unnecessary on this snapshot'
-            : 'Still changes the result',
-          detail: `${label(baseline)} → ${label(without)}`
-        };
-      })
-  );
-}
-
-export function auditBundle(bundle, { ref, commit, date, panoramaAgents }) {
+export function auditBundle(
+  bundle,
+  {
+    ref,
+    commit,
+    date,
+    panoramaAgents,
+    catalogueOverlay = readPackagedOverlay(),
+    experimentalPresentations
+  }
+) {
   const panoramaOptions =
     panoramaAgents === undefined
       ? undefined
@@ -201,6 +164,8 @@ export function auditBundle(bundle, { ref, commit, date, panoramaAgents }) {
     throw new Error('Expected an audit date in YYYY-MM-DD format');
   }
   const indexes = prepareNVCCatalogue(bundle);
+  const overlay = reconcileCatalogueOverlay(catalogueOverlay, indexes);
+  const effectiveIndexes = { ...indexes, overlay };
   const resources = bundle.entry.map(({ resource }) => resource);
   const tradenames = resources.filter(
     (r) => r.resourceType === 'ValueSet' && r.id === 'Tradename'
@@ -321,9 +286,9 @@ export function auditBundle(bundle, { ref, commit, date, panoramaAgents }) {
     limitations.add('Missing or unreadable lot numbers in the lot CodeSystem.');
   }
   for (const lot of indexedLots) {
-    const info = resolveNvcProductAndLot(lot, null, indexes);
+    const info = resolveNvcProductAndLot(lot, null, effectiveIndexes);
     const unreadable = indexes.lotsByNumber[lot].some((concept) => {
-      const evidence = readLotEvidence(concept, lot, indexes);
+      const evidence = readLotEvidence(concept, indexes);
       return (
         evidence.unverifiedCodes.length ||
         (!evidence.candidates.length &&
@@ -374,12 +339,13 @@ export function auditBundle(bundle, { ref, commit, date, panoramaAgents }) {
     a.code.localeCompare(b.code, 'en')
   );
   for (const finding of findings) finding.presentations.sort();
+  const hash = sha256(bundle);
   return {
     complete: limitations.size === 0,
     ref,
     commit,
     date,
-    catalogue: { releaseVersion, releaseDate, updated, hash: sha256(bundle) },
+    catalogue: { releaseVersion, releaseDate, updated, hash },
     counts: {
       activeProducts,
       products: statuses.size,
@@ -389,7 +355,18 @@ export function auditBundle(bundle, { ref, commit, date, panoramaAgents }) {
     findings,
     limitations: [...limitations].sort(),
     uncertainty: [...uncertainty].sort(),
-    corrections: reviewCorrections(indexes),
+    overlay: reviewCatalogueOverlay(
+      indexes,
+      overlay,
+      experimentalPresentations,
+      hash,
+      {
+        assembleNvcProduct,
+        coverage,
+        normalizeCodeKey,
+        resolveNvcProductAndLot
+      }
+    ),
     ...(panoramaOptions && {
       panorama: comparePanoramaAgents(panoramaOptions, agentTargets)
     })
@@ -432,7 +409,7 @@ export function catalogueLine({ ref, commit, date, catalogue }) {
 }
 
 export function formatReport(report) {
-  const { counts, findings, limitations, uncertainty, corrections, panorama } =
+  const { counts, findings, limitations, uncertainty, overlay, panorama } =
     report;
   const lines = (items) => (items.length ? items : ['None.']);
   return [
@@ -483,14 +460,7 @@ export function formatReport(report) {
     '',
     ...lines(uncertainty.map((item) => `- ${markdownText(item)}`)),
     '',
-    '## Correction review for this snapshot',
-    '',
-    ...corrections.map(
-      ({ type, key, target, outcome, detail }) =>
-        `- ${type === 'gtin' ? 'GTIN' : 'Lot'} ${markdownText(key)} → ${markdownText(target)} · ${outcome}${detail ? ` · ${markdownText(detail)}` : ''}`
-    ),
-    '',
-    'Review older supported catalogue caches before removing a correction.',
+    formatOverlayReview(overlay, markdownText),
     ''
   ].join('\n');
 }
@@ -500,7 +470,8 @@ export function auditFile(
   date = new Date().toISOString().slice(0, 10),
   ref,
   commit,
-  panoramaAgents
+  panoramaAgents,
+  experimentalPresentations
 ) {
   const git = (...args) =>
     execFileSync('git', args, { encoding: 'utf8' }).trim();
@@ -508,7 +479,8 @@ export function auditFile(
     ref: ref || git('rev-parse', '--abbrev-ref', 'HEAD'),
     commit: commit || git('rev-parse', 'HEAD'),
     date,
-    panoramaAgents
+    panoramaAgents,
+    experimentalPresentations
   });
 }
 
@@ -522,17 +494,27 @@ if (
   } = parseArgs({
     options: {
       json: { type: 'boolean' },
-      'panorama-agents': { type: 'string' }
+      'panorama-agents': { type: 'string' },
+      'experimental-presentations': { type: 'string' }
     },
     allowPositionals: true
   });
   const panoramaAgents =
     values['panorama-agents'] === undefined
       ? undefined
-      : JSON.parse(
-          readFileSync(values['panorama-agents'], 'utf8').replace(/^\uFEFF/, '')
-        );
-  const report = auditFile(file, date, ref, commit, panoramaAgents);
+      : readJson(values['panorama-agents']);
+  const experimentalPresentations =
+    values['experimental-presentations'] === undefined
+      ? undefined
+      : readJson(values['experimental-presentations']);
+  const report = auditFile(
+    file,
+    date,
+    ref,
+    commit,
+    panoramaAgents,
+    experimentalPresentations
+  );
   console.log(
     values.json ? JSON.stringify(report, null, 2) : formatReport(report)
   );

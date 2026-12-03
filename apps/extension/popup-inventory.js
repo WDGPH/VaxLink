@@ -3,12 +3,12 @@ import './shared/tray-doses.js';
 import './panorama-agent-rules.js';
 import './shared/panorama-agent-mapping.js';
 import { buildLegacyQueueRecord } from './queue-record.js';
-import {
-  getExpiryStatus,
-  parseDateToLocal,
-  parseInputData
-} from './popup-parser.js';
+import { getExpiryStatus, parseDateToLocal } from './popup-parser.js';
 import { escapeHtml } from './popup-ui.js';
+import {
+  monographProduct,
+  openProductMonograph
+} from './popup/product-monograph.js';
 import {
   downloadTextFile,
   getLocalStorage,
@@ -238,6 +238,24 @@ export class ScanQueueManager {
         );
       });
     });
+    for (const button of this.listEl.querySelectorAll('[data-monograph-id]')) {
+      button.addEventListener('click', async () => {
+        const row = this.getById(button.dataset.monographId);
+        const product = row && monographProduct(row);
+        if (!product || button.disabled) return;
+        button.disabled = true;
+        try {
+          if (!(await openProductMonograph(product)))
+            this.onNotice(
+              'The National Vaccine Catalogue has no matching product monograph link for this vaccine.'
+            );
+        } catch {
+          this.onNotice('Could not open the product monograph. Try again.');
+        } finally {
+          button.disabled = false;
+        }
+      });
+    }
     for (const button of this.listEl.querySelectorAll(
       '[data-dismiss-catalogue-id]'
     )) {
@@ -404,14 +422,6 @@ export function buildQueueRecord(data, rawBarcode, { chartDose = false } = {}) {
   );
 }
 
-function readSavedInput(raw) {
-  try {
-    if (raw) return parseInputData(raw);
-  } catch {
-    // The saved row may predate the current parser.
-  }
-}
-
 function buildQueueItemMarkup(row, index, options) {
   const title = escapeHtml(
     row.tradename ||
@@ -450,14 +460,18 @@ function buildQueueItemMarkup(row, index, options) {
   const {
     showCatalogueMiss,
     makeDraft,
+    makeProductSupportDraft,
     makeAgentMappingDraft,
     catalogueMissLabel
   } = globalThis.VaxLinkNvcLotReport;
   const catalogueMiss = showCatalogueMiss(row);
   const reportUrl = makeDraft(row);
+  const barcode =
+    (options.showUseAction || row.nvc_product_status === 'unidentified') &&
+    globalThis.VaxLinkGS1Parser.readBarcodeInput(row.raw_barcode);
+  const productSupportUrl = makeProductSupportDraft(row, barcode);
   const agentReportUrl =
-    options.showUseAction &&
-    makeAgentMappingDraft(row, readSavedInput(row.raw_barcode));
+    options.showUseAction && makeAgentMappingDraft(row, barcode);
   const issue = globalThis.VaxLinkScanData.productUseIssue(row);
   const lookupMessage = [
     issue || (row.lookup_error_category !== 'not_found' && row.lookup_error),
@@ -492,6 +506,7 @@ function buildQueueItemMarkup(row, index, options) {
       <div class="inventory-item-details" title="${description}">
         <div class="inventory-item-title">${title}</div>
         <div class="inventory-item-meta">Lot ${lot}${expired && extensionNotice ? '<br>' : ' · '}<span class="inventory-item-expiry"${tone === 'expiring_soon' ? ' title="Expiring soon"' : ''}>${escapeHtml(expiryText)}</span></div>
+        ${id && monographProduct(row) ? `<button class="inventory-monograph" type="button" data-monograph-id="${id}" aria-label="Product monograph for ${title}, lot ${lot} (opens in a new tab)">Product monograph</button>` : ''}
       </div>
       <input class="inventory-quantity" type="text" inputmode="numeric" value="${quantity}" placeholder="${pinned ? '∞' : '—'}" data-set-doses-id="${id}" data-dose-fields="${escapeHtml(getTrayDoseFields(row))}" aria-label="Remaining doses for ${title}, lot ${lot}" title="Press Enter to save or Escape to cancel">
       <div class="inventory-item-actions">
@@ -503,6 +518,7 @@ function buildQueueItemMarkup(row, index, options) {
       ${held ? `<div class="inventory-lot-report">${row.dose_reservations.some((dose) => dose.review) ? 'Review in original chart' : 'Reserved on chart'}</div>` : ''}
       ${extensionNotice ? `<details class="tray-expiry-details"><summary>Catalogue expiry extended</summary><div class="dismissible-notice">${escapeHtml(extensionNotice)}<button type="button" class="notice-close" data-close-expiry aria-label="Close expiry details for lot ${lot}">&times;</button></div></details>` : ''}
       ${lookupMessage ? `<div class="inventory-lot-report${catalogueMiss && id ? ' dismissible-notice' : ''}"><span>${escapeHtml(lookupMessage)}</span>${reportUrl ? `<a href="${escapeHtml(reportUrl)}">Draft catalogue report</a>` : ''}${catalogueMiss && id ? `<button type="button" class="notice-close" data-dismiss-catalogue-id="${id}" aria-label="Dismiss catalogue notice for lot ${lot}">&times;</button>` : ''}</div>` : ''}
+      ${productSupportUrl ? `<div class="inventory-lot-report"><a href="${escapeHtml(productSupportUrl)}">Contact VaxLink support</a></div>` : ''}
       ${agentReportUrl ? `<div class="inventory-lot-report"><span>Agent mapping needs review. Verify the Agent in Panorama.</span><a href="${escapeHtml(agentReportUrl)}">Draft email to VaxLink support</a></div>` : ''}
     </div>
   `;

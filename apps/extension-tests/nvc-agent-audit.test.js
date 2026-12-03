@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { auditBundle, formatReport } from '../../scripts/nvc-agent-audit.js';
+import {
+  auditBundle,
+  formatReport,
+  sha256
+} from '../../scripts/nvc-agent-audit.js';
 import {
   prepareReleaseComparison,
   publishCoverage
@@ -195,7 +199,7 @@ test('offline Panorama comparison distinguishes Agent availability from mapping 
   }
 });
 
-test('correction review isolates each input and distinguishes assessed outcomes', () => {
+test('overlay review distinguishes necessary, redundant and missing lot corrections', () => {
   const bundle = fixture('RECOMBIVAX HB Pediatric 5 mcg/0.5 mL');
   first(bundle)[0].code = '6931000087109';
   first(bundle)[0].extension.push(
@@ -205,13 +209,23 @@ test('correction review isolates each input and distinguishes assessed outcomes'
   first(bundle).push({
     code: '6951000087100',
     display: 'RECOMBIVAX HB 10 mcg/mL',
-    extension: [status('active'), generic('8771000087109')]
+    extension: [
+      status('active'),
+      generic('8771000087109'),
+      coded('nvc-din', '02243676')
+    ]
   });
   const [lot] = lots(bundle);
-  lot.code = lot.property[0].valueString = 'Y016312';
+  lot.code = 'Y016312_[3672]';
+  lot.property[0].valueString = 'Y016312';
+  lot.property.push({
+    code: 'drugIdentificationNumber',
+    valueCoding: { code: '02243676' }
+  });
   lot.extension = [linked(lot, '6931000087109'), linked(lot, '6951000087100')];
   const upstream = structuredClone(lot);
-  upstream.code = upstream.property[0].valueString = 'Y020519';
+  upstream.code = 'Y020519_[3725]';
+  upstream.property[0].valueString = 'Y020519';
   upstream.extension = [linked(lot, '6951000087100')];
   lots(bundle).push(upstream);
   bundle.entry.push({
@@ -220,30 +234,102 @@ test('correction review isolates each input and distinguishes assessed outcomes'
       id: 'nvc-gtin',
       concept: [
         {
-          code: '00067055046339',
+          code: '00067055045233',
           property: [
             {
               code: 'drugIdentificationNumber',
               valueCoding: { code: '02243676' }
-            }
+            },
+            ...Object.entries({
+              brand: 'RECOMBIVAX HB',
+              brandFrench: 'RECOMBIVAX HB',
+              packageLevel: 'EA',
+              shortDescriptionEnglish: 'RECOMBIVAX HB 0.5mL pediatric',
+              shortDescriptionFrench: 'RECOMBIVAX HB 0.5mL enfant',
+              rxDosageForm: 'SOLN',
+              size: '1',
+              sizeUOM: 'EA',
+              totalUnits: '1'
+            }).map(([code, valueString]) => ({ code, valueString }))
           ]
         }
       ]
     }
   });
-  const review = auditBundle(bundle, run).corrections;
-  const correction = (key) => review.find((item) => item.key === key);
-  assert.equal(correction('y016312').outcome, 'Not assessable');
-  assert.match(correction('y016312').detail, /resolved → ambiguous/);
-  assert.equal(correction('y018089').outcome, 'Absent from snapshot');
-  assert.equal(correction('y020519').outcome, 'Unnecessary on this snapshot');
-  const changed = correction('00067055046339');
-  assert.equal(changed.outcome, 'Still changes the result');
-  assert.match(
-    changed.detail,
-    /6951000087100 \(HB\).*6931000087109 \(HB-pediatric\)/
+  const report = auditBundle(bundle, run);
+  const entry = (identifier) =>
+    report.overlay.records.find((item) => item.identifier === identifier);
+  const corrected = entry('Y016312_[3672]');
+  assert.equal(corrected.upstreamState, 'still_ambiguous');
+  assert.equal(corrected.official.productStatus, 'ambiguous');
+  assert.equal(corrected.isolatedEntry.agent, 'HB');
+  assert.equal(corrected.isolatedEntry.expiry, corrected.official.expiry);
+  assert.deepEqual(corrected.reviewedOverlay, corrected.isolatedEntry);
+  assert.equal(corrected.necessity, 'Still necessary on this snapshot');
+  assert.match(corrected.experimental.limitation, /lot-only input/);
+  assert.equal(
+    entry('Y018089_[3697]').upstreamState,
+    'reference_missing_or_changed'
   );
-  assert.equal(correction('00067055045233').outcome, 'Absent from snapshot');
+  assert.equal(
+    entry('Y020519_[3725]').necessity,
+    'Unnecessary on this snapshot'
+  );
+
+  const addition = entry('00067055046339');
+  assert.equal(addition.upstreamState, 'still_missing');
+  assert.equal(addition.official.productStatus, 'unidentified');
+  assert.equal(addition.isolatedEntry.agent, 'HB');
+  assert.equal(addition.isolatedEntry.lotStatus, 'missing');
+
+  const experimentalPresentations = {
+    catalogue: { hash: sha256(bundle) },
+    presentations: {
+      algorithmVersion: '1.0',
+      status: 'complete',
+      rows: [
+        {
+          gtin: '00067055045233',
+          valid: true,
+          issues: [],
+          dins: ['02243676'],
+          strategies: {
+            E: {
+              status: 'resolved',
+              code: '6931000087109',
+              agent: 'HB-pediatric',
+              agentReason: null
+            }
+          }
+        }
+      ]
+    }
+  };
+  const experimentalEntry = () => {
+    const assessment = auditBundle(bundle, {
+      ...run,
+      experimentalPresentations
+    });
+    return assessment.overlay.records.find(
+      (item) => item.identifier === '00067055045233'
+    );
+  };
+  assert.equal(experimentalEntry().experimentalCouldReplace, true);
+  experimentalPresentations.presentations.rows[0].strategies.E.agent = 'HB';
+  assert.equal(experimentalEntry().experimentalCouldReplace, null);
+  experimentalPresentations.catalogue.hash = 'different snapshot';
+  assert.match(
+    experimentalEntry().experimental.limitation,
+    /different NVC bundle/
+  );
+  assert.match(
+    formatReport(report),
+    /WDGPH catalogue overlay review[\s\S]*This entry alone/
+  );
+
+  const absent = auditBundle(bundle, { ...run, catalogueOverlay: null });
+  assert.equal(absent.complete, true);
+  assert.match(absent.overlay.issues[0], /missing catalogue overlay/i);
 });
 
 test('publisher paginates, deduplicates and respects manual closure', async () => {
@@ -273,6 +359,8 @@ test('publisher paginates, deduplicates and respects manual closure', async () =
   bundle.meta.lastUpdated = '2026-11-28T14:09:53Z';
   lots(bundle).push({ ...lots(bundle)[0], code: 'second-raw-record' });
   const unchanged = report();
+  unchanged.overlay.version = '2.0.0';
+  unchanged.overlay.issues.push('New overlay review finding');
   await publishCoverage(unchanged, api);
   assert.equal(issue.state, 'closed');
   assert.deepEqual(changes, ['POST']);

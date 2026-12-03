@@ -12,7 +12,9 @@ import {
 } from '../extension/stickers/sheet.js';
 import {
   addTestGtin,
+  buildVialBarcode,
   createBackgroundHarness,
+  makeTestCatalogueOverlay,
   makeTestNvcBundle
 } from './helpers/clinic-sim.js';
 
@@ -228,7 +230,13 @@ test('equivalent concepts both verify and a correction does not imply a source p
     {
       code: '6951000087100',
       display: 'RECOMBIVAX HB',
-      property: [{ code: 'drugIdentificationNumber', valueString: '02243676' }]
+      property: [{ code: 'drugIdentificationNumber', valueString: '02243676' }],
+      extension: [
+        {
+          url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-generic-concept',
+          valueCodeableConcept: { coding: [{ code: '8771000087109' }] }
+        }
+      ]
     }
   );
   const bg = createBackgroundHarness(bundle);
@@ -241,4 +249,65 @@ test('equivalent concepts both verify and a correction does not imply a source p
   } = await search(bg, '00067055046339', true);
   assert.equal(corrected.packages[0].source, 'correction');
   assert.equal(corrected.packages[0].description, null);
+});
+
+test('Inventory and stickers resolve the same reviewed supplemental packages', async () => {
+  const bundle = makeTestNvcBundle();
+  const products = bundle.entry[0].resource.compose.include[0].concept;
+  const din = '09876543';
+  const sharedDin = '09876544';
+  const dinProperty = (valueString) => [
+    { code: 'drugIdentificationNumber', valueString }
+  ];
+  products[0].property = dinProperty(din);
+  products.push(
+    {
+      code: '10000001',
+      display: 'First presentation',
+      property: dinProperty(sharedDin)
+    },
+    {
+      code: '10000002',
+      display: 'Second presentation',
+      property: dinProperty(sharedDin)
+    }
+  );
+  const additions = [
+    { gtin: '00067055051005', din, packageLevel: 'CA' },
+    { gtin: '09504000059118', din, packageLevel: 'EA' },
+    { gtin: '00067055051029', din: sharedDin, target: '10000001' }
+  ];
+  const bg = createBackgroundHarness(bundle, {
+    catalogueOverlay: makeTestCatalogueOverlay(additions),
+    storage: { vaxlink_workflow_mode_v1: 'inventory' }
+  });
+  const {
+    rows: [row]
+  } = await search(bg, din, true);
+  assert.deepEqual(
+    Array.from(row.packages, ({ gtin, packageLevel }) => [gtin, packageLevel]),
+    additions.slice(0, 2).map(({ gtin, packageLevel }) => [gtin, packageLevel])
+  );
+  const {
+    rows: [first]
+  } = await search(bg, additions[2].gtin, true);
+  assert.equal(first.name, 'First presentation');
+  const gtin = additions[0].gtin;
+  const lot = 'OFFLIST';
+  const check = await preflight(bg, row, { lot, gtin });
+  assert.equal(check.identity, 'match');
+  assert.equal(check.lotStatus, 'missing');
+  assert.equal(check.compatibleExpiry, null);
+  await bg.captureScannerScan({
+    rawText: buildVialBarcode({ gtin, lot, expiryIso: '2029-07-31' })
+  });
+  const [scan] = bg.storageData.get('inventory_scan_batch_v1');
+  assert.equal(scan.gtin, gtin);
+  assert.equal(scan.nvc_product_source, 'gtin_supplement');
+  assert.equal(scan.nvc_lot_status, 'missing');
+  assert.equal(scan.nvc_lot_matched, false);
+  assert.equal(scan.nvc_lot_expiry, '');
+  assert.equal(scan.barcode_expiry, '07/31/2029');
+  assert.equal(scan.expiry_source, 'barcode');
+  assert.equal(scan.total_doses, null);
 });

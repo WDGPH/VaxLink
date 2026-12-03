@@ -234,7 +234,7 @@ async function confirmPanoramaLotCleanup(
   return 'review';
 }
 
-function fillPanoramaLotFromSelect(widget, lotValue) {
+function fillPanoramaLotFromSelect(widget, lotValue, canSelect = () => true) {
   const field = widget.select;
   if (!canFillPanoramaControl(field)) return false;
   const fundingChoices = getPanoramaLotFundingChoices(widget, lotValue);
@@ -264,7 +264,8 @@ function fillPanoramaLotFromSelect(widget, lotValue) {
       lotValue,
       funding
     ) !== matched ||
-    matched.disabled
+    matched.disabled ||
+    !canSelect(afterFocus, matched)
   )
     return false;
   if (panoramaWritingData?._vaxlinkOwner)

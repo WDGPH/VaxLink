@@ -61,7 +61,10 @@ async function renderHeldScannerScans() {
       const extensionNotice = expiryExtensionNotice(vaccine);
       const reason =
         {
-          unknown_agent: 'Agent unknown',
+          unknown_agent:
+            vaccine?.nvc_product_status === 'unidentified'
+              ? 'Product unknown'
+              : 'Agent unknown',
           product_review: 'Verify vaccine and lot',
           stale_chart: 'Chart needs refresh',
           inactive_chart: 'Chart unavailable',
@@ -192,18 +195,24 @@ async function renderHeldScannerScans() {
 
 function appendHeldCatalogueNotice(row, scan, parsed) {
   const report = globalThis.VaxLinkNvcLotReport;
-  const data = report.heldCatalogueMiss(scan, parsed);
-  if (!report.showCatalogueMiss(data)) return;
+  const data = report.heldReportData(scan, parsed);
+  const barcode = globalThis.VaxLinkGS1Parser.readBarcodeInput(scan.rawText);
+  const productDraft = report.makeProductSupportDraft(data, barcode);
+  if (!productDraft && !report.showCatalogueMiss(data)) return;
   const notice = document.createElement('div');
   notice.className = 'inventory-lot-report dismissible-notice';
   const title = document.createElement('span');
-  title.textContent = report.catalogueMissLabel(data);
+  title.textContent = productDraft
+    ? 'VaxLink could not identify this product'
+    : report.catalogueMissLabel(data);
   notice.append(title);
-  const draft = report.makeDraft(data);
+  const draft = productDraft || report.makeDraft(data);
   if (draft) {
     const link = document.createElement('a');
     link.href = draft;
-    link.textContent = 'Draft catalogue report';
+    link.textContent = productDraft
+      ? 'Contact VaxLink support'
+      : 'Draft catalogue report';
     notice.append(link);
   }
   const dismiss = document.createElement('button');
@@ -212,7 +221,9 @@ function appendHeldCatalogueNotice(row, scan, parsed) {
   dismiss.textContent = '\u00d7';
   dismiss.setAttribute(
     'aria-label',
-    `Dismiss catalogue notice for lot ${data.lot}`
+    parsed?.lot
+      ? `Dismiss catalogue notice for lot ${parsed.lot}`
+      : 'Dismiss product notice'
   );
   dismiss.addEventListener('click', async () => {
     dismiss.disabled = true;

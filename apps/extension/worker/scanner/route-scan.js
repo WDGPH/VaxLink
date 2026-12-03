@@ -221,7 +221,9 @@ async function routeScannerScan(
     if (
       immunization &&
       queued &&
-      (reviewProduct || globalThis.VaxLinkNvcLotReport.isCatalogueMiss(saved))
+      (reviewProduct ||
+        globalThis.VaxLinkNvcLotReport.showCatalogueMiss(saved) ||
+        globalThis.VaxLinkNvcLotReport.showProductSupport(saved))
     ) {
       void sendScannerBarcodeFeedback(destination, chart, scannerRoute, {
         status: reviewProduct ? 'product_review' : 'catalogue_miss',

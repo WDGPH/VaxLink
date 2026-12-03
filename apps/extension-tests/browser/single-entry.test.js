@@ -65,7 +65,8 @@ function operateChart(wrongLotWidget) {
 function chartPage({
   nonProvider = false,
   delayedConsent = false,
-  missingLot = false
+  missingLot = false,
+  holdingPoint = false
 } = {}) {
   const lotWidget = (option, label) => `
     <div class="ui-selectonemenu" id="${lotField}">
@@ -87,6 +88,20 @@ function chartPage({
       <div id="lot-widget">
         ${missingLot ? '' : lotWidget(`<option value="sample">${lot} - Exp. 2099/12/31</option>`, 'Select')}
       </div>
+      ${
+        holdingPoint
+          ? `<label for="training-holding_focus">Holding Point *</label>
+        <div id="training-holding">
+          <button type="button" id="training-holding_focus">Change holding point</button>
+          <select id="training-holding_input" hidden>
+            <option value="original">Original</option>
+            <option value="refreshed">Refreshed</option>
+            <option value="settled">Settled</option>
+            <option value="different">Different</option>
+          </select>
+        </div>`
+          : ''
+      }
       <label>Date <input id="immsDetailssection_dateAdministedDate:dateInput_input"></label>
       <label>Time <input id="immsDetailssection_dateAdministedDate:timeInput:timeInput" disabled></label>
       ${
@@ -99,7 +114,27 @@ function chartPage({
           : ''
       }
     </form>
-    <script>(${operateChart})(${JSON.stringify(wrongLotWidget)})</script>`;
+    <script>(${operateChart})(${JSON.stringify(wrongLotWidget)})
+      const holding = document.getElementById('training-holding_input');
+      document.getElementById('training-holding_focus')?.addEventListener('click', () => {
+        ++holding.selectedIndex;
+        holding.dispatchEvent(new Event('change', { bubbles: true }));
+        const previous = document.getElementById('${lotField}_input');
+        previous.selectedIndex = 0;
+        previous.nextElementSibling.textContent = 'Select';
+        previous.addEventListener('change', () => { window.usedOldLotList = true; });
+        setTimeout(() => {
+          const updated = previous.cloneNode(true);
+          const different = holding.value === 'different';
+          updated.options[1].value = different ? 'different-lot' : 'sample-at-' + holding.value;
+          if (different) updated.options[1].textContent = 'DIFFERENT - Exp. 2099/12/31';
+          updated.selectedIndex = different ? 1 : 0;
+          previous.replaceWith(updated);
+          updated.nextElementSibling.textContent = updated.options[updated.selectedIndex].text;
+          window.holdingPointRefreshed = holding.value;
+        }, 700);
+      });
+    </script>`;
 }
 
 const fictionalPackage = '00012345600012';
@@ -166,6 +201,76 @@ function waitForRecentChartLot(worker, lot) {
   );
 }
 
+async function chartNotice(session, name) {
+  const { root } = await session.send('DOM.getDocument', {
+    depth: -1,
+    pierce: true
+  });
+  function find(node) {
+    if (node.attributes?.includes(name)) return node;
+    for (const child of [
+      ...(node.children || []),
+      ...(node.shadowRoots || [])
+    ]) {
+      const match = find(child);
+      if (match) return match;
+    }
+  }
+  return find(root);
+}
+
+test('changing Holding Point restores the exact scanned Lot on the refreshed list', async (t) => {
+  const { worker, page } = await openExtensionProfile(t);
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: chartPage({ holdingPoint: true })
+    })
+  );
+  await prepareScanner(worker, lot, { withGtin: true });
+  await page.goto(url);
+  await page.bringToFront();
+  const { result } = await scan(worker, lot, fictionalPackage);
+  assert.equal(result.routed, true, JSON.stringify(result));
+  await page.waitForFunction(() => !!window.refreshLot);
+  await page.evaluate(() => window.refreshLot());
+  await page.waitForFunction(() => !!window.enableAdministrationFields);
+
+  const holding = page.locator('#training-holding_focus');
+  const lotSelect = page.locator('#lot-widget select');
+  async function chooseHoldingPoint(point, expectedLot) {
+    await holding.click();
+    await page.waitForFunction(
+      (point) => window.holdingPointRefreshed === point,
+      point
+    );
+    await until(
+      `Lot at Holding Point ${point}`,
+      async () => (await lotSelect.inputValue()) === expectedLot
+    );
+  }
+
+  await chooseHoldingPoint('refreshed', 'sample-at-refreshed');
+  await page.evaluate(() => window.enableAdministrationFields());
+  await waitForRecentChartLot(worker, lot);
+  const originalDate = await page.getByLabel('Date').inputValue();
+  const originalTime = await page.getByLabel('Time').inputValue();
+  await chooseHoldingPoint('settled', 'sample-at-settled');
+  assert.equal(await page.evaluate(() => !!window.usedOldLotList), false);
+  assert.equal(await page.getByLabel('Date').inputValue(), originalDate);
+  assert.equal(await page.getByLabel('Time').inputValue(), originalTime);
+  assert.deepEqual(await page.evaluate(() => window.fieldChanges), [
+    'agent:mmr',
+    'lot',
+    'lot',
+    'date',
+    'time',
+    'lot'
+  ]);
+
+  await chooseHoldingPoint('different', 'different-lot');
+});
+
 test('expired feedback stays on the chart after blur and clears on a changed chart path', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);
   await page.route(url, (route) =>
@@ -175,18 +280,8 @@ test('expired feedback stays on the chart after blur and clears on a changed cha
   await page.goto(url);
   await page.bringToFront();
   const debuggerSession = await context.newCDPSession(page);
-  async function hasExpiryWarning() {
-    const { root } = await debuggerSession.send('DOM.getDocument', {
-      depth: -1,
-      pierce: true
-    });
-    const containsExpiry = (node) =>
-      node.attributes?.includes('expired') ||
-      [...(node.children || []), ...(node.shadowRoots || [])].some(
-        containsExpiry
-      );
-    return containsExpiry(root);
-  }
+  const hasExpiryWarning = async () =>
+    Boolean(await chartNotice(debuggerSession, 'expired'));
   const { response } = await worker.evaluate(
     (lot) =>
       routePhysicalScannerCapture({
@@ -301,6 +396,51 @@ test(
     );
   }
 );
+
+test('an unidentified GTIN offers VaxLink support without filling the chart', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: chartPage() })
+  );
+  await prepareScanner(worker, 'OTHER-CATALOGUE-BATCH');
+  await page.goto(url);
+  await page.bringToFront();
+  await scan(worker, 'UNKNOWN-PRODUCT', fictionalPackage);
+
+  const heldScans = () => worker.evaluate(() => getHeldScannerScans());
+  const [held] = await heldScans();
+  assert.equal(held.reviewState, 'unknown_agent');
+  assert.equal(held.vaccine.nvc_product_status, 'unidentified');
+  assert.deepEqual(await page.evaluate(() => window.fieldChanges), []);
+  const debuggerSession = await context.newCDPSession(page);
+  const notice = await until('product support on chart', () =>
+    chartNotice(debuggerSession, 'product_support')
+  );
+  const contact = { name: 'Contact VaxLink support' };
+  const attributes = notice.children.find(
+    (child) => child.nodeName === 'A'
+  ).attributes;
+  const draft = new URL(attributes[attributes.indexOf('href') + 1]);
+  assert.equal(draft.pathname, 'innovation@wdgpublichealth.ca');
+  assert.match(draft.searchParams.get('body'), new RegExp(fictionalPackage));
+  assert.equal(await chartNotice(debuggerSession, 'catalogue_miss'), undefined);
+
+  const popup = await context.newPage();
+  popup.setDefaultTimeout(5000);
+  await popup.goto(new URL('popup.html', worker.url()).href);
+  await popup.locator('#recentScansSummary').click();
+  const review = popup.locator('#heldScannerScans');
+  const support = review.getByRole('link', contact);
+  assert.equal(
+    new URL(await support.getAttribute('href')).pathname,
+    draft.pathname
+  );
+  await review
+    .getByRole('button', { name: /Dismiss catalogue notice/ })
+    .click();
+  await support.waitFor({ state: 'detached' });
+  assert.equal((await heldScans())[0].catalogue_notice_dismissed, true);
+});
 
 test('a held Agent gap offers a support draft before chart ownership and after recovery', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);

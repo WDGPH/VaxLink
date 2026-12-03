@@ -429,6 +429,13 @@ a product through its lot. A compatible batch can narrow a shared DIN to one
 presentation. Only a compatible batch supplies a catalogue expiry. The barcode
 expiry stays on the scan and either date can block use.
 
+The worker reads WDGPH's packaged FHIR catalogue overlay when it prepares the
+official indexes. The overlay version, reviewed GTINs and exact lot associations
+stay separate from the NVC bundle, checksum and release metadata. A new
+extension version can apply a revised overlay to the existing cache. Conflicting
+evidence leaves the affected lookup for review. Inventory, stickers, chart
+lookups and the offline audit use the same reconciliation and resolver.
+
 Saved scans carry separate `nvc_product_status` and `nvc_lot_status` fields,
 with the resolution source, catalogue version and applicable concept and DIN.
 A resolved product can enter the existing Panorama workflow with an unlisted
@@ -438,6 +445,12 @@ and unresolved duplicate lots require review before chart use. Tray and recent
 lot records retain this evidence. Inventory CSV keeps its existing columns.
 Debug lookup events can include the source, product and lot outcomes and bounded
 candidate identifiers alongside the existing chart verification events.
+
+The missing-lot notification policy in `shared/nvc-lot-report.js` suppresses
+routine lot reports for resolved products marked as passive immunizing agents by
+the NVC. Older saved scans use the generic concept recorded at lookup. The
+underlying lot status still controls verification. An unidentified package with
+a scanned GTIN can open a draft to VaxLink support for a packaging review.
 
 Without a usable catalogue, a lookup waits up to five seconds for the existing
 initialization attempt. Downloads stop after fifteen seconds. Lookup errors use
@@ -582,6 +595,10 @@ Agent permanently stops the fill even if the original Agent returns. A delayed
 first write must meet the
 worker's deadline. An explicit tray choice can continue when the toolbar popup
 takes focus while the chart remains visible.
+
+Changing Holding Point can clear a filled Lot. VaxLink waits for Panorama's
+refreshed Lot list, then restores a blank selection only if the same scanned
+Lot is still uniquely available under the same Agent and funding category.
 
 Using a saved dose on the Multiple grid reserves it before assigning one
 empty row. VaxLink checks the same row after the Agent event. A verified grid

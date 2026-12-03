@@ -46,14 +46,16 @@ async function dismissHeldCatalogueNotice(id) {
     if (matches.length > 1)
       throw new Error('The scan changed. Check Recent Scans and try again.');
     const [row] = matches;
+    const report = globalThis.VaxLinkNvcLotReport;
+    const data = report.heldReportData(
+      row,
+      globalThis.VaxLinkGS1Parser.readBarcodeInput(row?.rawText)
+    );
     if (
       !row ||
       row.catalogue_notice_dismissed ||
-      (!Object.hasOwn(row, 'missing_catalogue_version') &&
-        !globalThis.VaxLinkNvcLotReport?.isCatalogueMiss?.({
-          ...row.vaccine,
-          lot: row.rawText
-        }) &&
+      (!report.showCatalogueMiss(data) &&
+        !report.showProductSupport(data) &&
         row.reviewState !== 'checking_chart')
     )
       return;
@@ -142,8 +144,8 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
           if (immunization && record.barcode_lot_missing) continue;
           if (
             current.catalogue_notice_dismissed &&
-            (globalThis.VaxLinkNvcLotReport?.isCatalogueMiss?.(record) ??
-              record.lookup_error_category === 'not_found')
+            (globalThis.VaxLinkNvcLotReport.showCatalogueMiss(record) ||
+              globalThis.VaxLinkNvcLotReport.showProductSupport(record))
           )
             record.catalogue_notice_dismissed = true;
           if (

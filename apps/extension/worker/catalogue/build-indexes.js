@@ -226,6 +226,7 @@ function getLotTradenameReferences(concept) {
     for (const coding of cc?.coding?.length ? cc.coding : [null]) {
       refs.push({
         code: coding?.code || '',
+        system: coding?.system || '',
         display: coding?.display || cc?.text || '',
         raw: cc?.text || ''
       });
@@ -245,6 +246,7 @@ function getLotTradenameReferences(concept) {
     for (const coding of codings?.length ? codings : [prop.valueCoding]) {
       refs.push({
         code: coding?.code || '',
+        system: coding?.system || '',
         display: coding?.display || prop.valueCodeableConcept?.text || '',
         raw: prop.valueString || ''
       });
@@ -255,10 +257,11 @@ function getLotTradenameReferences(concept) {
   return refs.filter((ref) => {
     const key = [
       normalizeCodeKey(ref.code),
+      ref.system,
       normalizeNameKey(ref.display),
       normalizeNameKey(ref.raw)
     ].join('|');
-    if (key === '||' || seen.has(key)) return false;
+    if (key === '|||' || seen.has(key)) return false;
     seen.add(key);
     return true;
   });

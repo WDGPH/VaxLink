@@ -11,11 +11,21 @@ const extension = (name, value) => ({
   url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-' + name,
   ...(typeof value === 'string'
     ? { valueString: value }
-    : { valueCodeableConcept: { coding: value.map((code) => ({ code })) } })
+    : {
+        valueCodeableConcept: {
+          coding: value.map((code) => ({
+            code,
+            system:
+              name === 'din'
+                ? 'http://hl7.org/fhir/NamingSystem/ca-hc-din'
+                : 'http://snomed.info/sct/20611000087101'
+          }))
+        }
+      })
 });
 const dinProperty = (code) => ({
   code: 'drugIdentificationNumber',
-  valueCoding: { code }
+  valueCoding: { code, system: 'http://hl7.org/fhir/NamingSystem/ca-hc-din' }
 });
 const product = (code, display, generic, dins, extra = []) => ({
   code,
@@ -35,7 +45,28 @@ const batch = (lot, code, din, refs, expiry = '2027-08-01') => ({
   ],
   extension: [extension('linked-tradename-concept', refs)]
 });
-const mapping = (code, din) => ({ code, property: [dinProperty(din)] });
+const mapping = (code, din, properties = {}) => ({
+  code,
+  property: [
+    dinProperty(din),
+    ...Object.entries(properties).map(([code, valueString]) => ({
+      code,
+      valueString
+    }))
+  ]
+});
+const reviewedPackage = (code, din, brand, english, french, form) =>
+  mapping(code, din, {
+    brand,
+    brandFrench: brand,
+    shortDescriptionEnglish: brand + ' ' + english,
+    shortDescriptionFrench: brand + ' ' + french,
+    packageLevel: 'EA',
+    rxDosageForm: form,
+    size: '1',
+    sizeUOM: 'EA',
+    totalUnits: '1'
+  });
 const lookup = (bundle) => {
   const worker = createBackgroundHarness(bundle);
   return (lot, gtin) =>
@@ -93,6 +124,11 @@ function catalogue() {
   lots.concept.push(
     batch('A003114', 'A003114_[4108]', '02561484', [adultHb]),
     batch('Y020519', 'Y020519_[3725]', '02243676', [pediatricHb, adultHb]),
+    batch('Y016312', 'Y016312_[3672]', '02243676', [pediatricHb, adultHb]),
+    batch('Y018089', 'Y018089_[3697]', '02229702', [
+      pediatricVaqta,
+      adultVaqta
+    ]),
     batch('020G23A', '020G23A_[24]', '02541270', [firstSpikevax]),
     batch('AW3191B', 'AW3191B_[3616]', '02541270', [secondSpikevax]),
     batch('D05397C', 'D05397C_[3942]', '02557770', [secondSpikevax]),
@@ -108,9 +144,30 @@ function catalogue() {
         mapping('00067055051005', '02561484'),
         mapping('00067055051029', '02561484'),
         mapping('00067055051012', '02561476'),
-        mapping('00067055042966', '02229702'),
-        mapping('00067055042997', '02229702'),
-        mapping('00067055045233', '02243676'),
+        reviewedPackage(
+          '00067055042966',
+          '02229702',
+          'VAQTA',
+          '1.0mL Adult',
+          '1.0mL Adulte',
+          'SUSP'
+        ),
+        reviewedPackage(
+          '00067055042997',
+          '02229702',
+          'VAQTA',
+          '0.5mL pediatric/adolesc',
+          '0.5mL enfant/adolescent',
+          'SUSP'
+        ),
+        reviewedPackage(
+          '00067055045233',
+          '02243676',
+          'RECOMBIVAX HB',
+          '0.5mL pediatric',
+          '0.5mL enfant',
+          'SOLN'
+        ),
         mapping('00067055045608', '02245977'),
         mapping('00380777713243', '02541270'),
         mapping('00062021255500', '02402904')
@@ -155,6 +212,34 @@ test('exact GTINs identify product presentations independently of a missing lot'
   const vial = await send('SYNTHETIC-ABSENT', '00067055045233');
   assert.equal(vial.strength, '10');
   assert.equal(vial.dose_value, null);
+});
+
+test('the reviewed lot corrections verify only the exact matching NVC lot concept', async () => {
+  const bundle = catalogue();
+  const send = lookup(bundle);
+  for (const [lot, code] of [
+    ['Y020519', adultHb],
+    ['Y016312', adultHb],
+    ['Y018089', adultVaqta]
+  ]) {
+    const info = await send(lot);
+    assert.equal(info.nvc_concept_code, code);
+    assert.equal(info.nvc_lot_status, 'matched');
+    assert.equal(info.nvc_lot_source, 'lot_correction');
+    assert.equal(info.lot_expiry, '2027-08-01');
+    assert.equal(info.nvc_extension_approved, undefined);
+  }
+  const corrected = bundle.entry[1].resource.concept.find(
+    ({ code }) => code === 'Y020519_[3725]'
+  );
+  bundle.entry[1].resource.concept.push({
+    ...corrected,
+    code: 'Y020519_other'
+  });
+  const duplicate = await lookup(bundle)('Y020519', '00067055046339');
+  assert.equal(duplicate.nvc_lot_status, 'ambiguous');
+  assert.equal(duplicate.lot_expiry, undefined);
+  assert.equal(duplicate.nvc_lot_source, undefined);
 });
 
 test('matched lots use the current NVC expiry and distinguish an approved extension from a revised date', async () => {
