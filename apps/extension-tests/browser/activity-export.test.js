@@ -299,10 +299,11 @@ test('Settings resets local activity, scanner setup and preferences only after c
       !document.getElementById('drainImmunizationTrayToggle').checked
   );
   const clear = page.getByRole('button', {
-    name: 'Reset all data and settings'
+    name: 'Reset',
+    exact: true
   });
   const dialog = page.getByRole('dialog', {
-    name: 'Reset all data and settings?'
+    name: 'Reset VaxLink'
   });
   await clear.click();
   assert.equal(
@@ -318,7 +319,16 @@ test('Settings resets local activity, scanner setup and preferences only after c
   );
   assert.equal(await isHudMinimized(), true);
   await clear.click();
-  await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
+  const confirm = dialog.getByRole('button', { name: 'Reset', exact: true });
+  assert.equal(await confirm.isEnabled(), false);
+  const hud = dialog.getByLabel('HUD position');
+  const all = dialog.getByLabel('All data and settings');
+  await all.check();
+  await hud.check();
+  assert.equal(await all.isChecked(), false);
+  await all.check();
+  assert.equal(await hud.isChecked(), false);
+  await confirm.click();
   await page
     .locator('#clearActivityStatus')
     .filter({ hasText: 'Data and settings reset.' })
@@ -397,9 +407,13 @@ test('Settings resets local activity, scanner setup and preferences only after c
   );
 });
 
-test('Settings resets the tray position independently of activity and preferences', async (t) => {
+test('Settings resets selected items together and preserves drafts, trays and preferences', async (t) => {
   const { worker, page } = await openExtensionProfile(t);
   await worker.evaluate(async () => {
+    await accessAnalyticsStore((store) => {
+      ensureAnalyticsDay(store, analyticsDayKey()).workflows.single.liveScans =
+        7;
+    });
     await chrome.storage.local.set({
       [VaxLinkWorkflow.HUD_POSITION_KEY]: { left: 1200, top: 900 },
       vaxlink_hud_hidden_v1: true,
@@ -408,18 +422,34 @@ test('Settings resets the tray position independently of activity and preference
     });
   });
   await page.goto(new URL('popup.html', worker.url()).href);
+  await page.locator('#continueWithoutScannerBtn').click();
+  await page.locator('#immunizationTrayMenu summary').click();
+  await page.locator('#queueEntryToggleBtn').click();
+  await page.locator('#queueBarcodeInput').fill('DRAFT');
   await page.locator('#settingsToggleBtn').click();
-  const reset = page.getByRole('button', { name: 'Reset HUD position' });
+  const reset = page.getByRole('button', { name: 'Reset', exact: true });
   await reset.click();
+  const dialog = page.getByRole('dialog', { name: 'Reset VaxLink' });
+  await dialog.getByLabel('HUD position').check();
+  await dialog.getByLabel('Local Activity counts').check();
+  await page.keyboard.press('Escape');
+  await reset.click();
+  assert.equal(await dialog.locator(':checked').count(), 0);
+  await dialog.getByLabel('HUD position').check();
+  await dialog.getByLabel('Local Activity counts').check();
+  await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
   await page
-    .locator('#resetHudPositionStatus')
-    .filter({ hasText: 'HUD position reset.' })
+    .locator('#clearActivityStatus')
+    .filter({ hasText: 'Selected items reset.' })
     .waitFor();
   assert.ok(await reset.isEnabled());
+  await page.locator('#closePanelBtn').click();
+  assert.equal(await page.locator('#queueBarcodeInput').inputValue(), 'DRAFT');
   const retained = await worker.evaluate(async () => {
     const local = await chrome.storage.local.get(null);
     return {
       savedPosition: VaxLinkWorkflow.HUD_POSITION_KEY in local,
+      counts: local[ANALYTICS_STORAGE_KEY].days,
       hidden: local.vaxlink_hud_hidden_v1,
       gridAutofill: local[GRID_SCAN_AUTOFILL_KEY],
       inventoryLot: local[INVENTORY_BATCH_KEY][0].lot
@@ -427,6 +457,7 @@ test('Settings resets the tray position independently of activity and preference
   });
   assert.deepEqual(retained, {
     savedPosition: false,
+    counts: {},
     hidden: true,
     gridAutofill: false,
     inventoryLot: 'SAMPLE'

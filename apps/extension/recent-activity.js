@@ -1,5 +1,6 @@
 (() => {
   const preferenceKey = 'vaxlink_recent_activity_enabled';
+  const resetKey = 'vaxlink_debug_reset_v1';
   const isPackagedAlpha = () =>
     chrome.runtime.getManifest().name === 'VaxLink Alpha';
   const debugEnabled = (value) => value ?? isPackagedAlpha();
@@ -226,10 +227,17 @@
       recordWorker,
       observeSessionStart,
       manage,
+      clearDetails: () =>
+        afterTrayCapture(async () => {
+          await remove();
+          // Open charts cannot read production session storage. Signal them to
+          // discard buffered events and obtain a fresh ticket for the next scan.
+          await setLocal({ [resetKey]: crypto.randomUUID() });
+        }),
       clear: () =>
         afterTrayCapture(async () => {
           await remove();
-          await chrome.storage.local.remove(preferenceKey);
+          await chrome.storage.local.remove([preferenceKey, resetKey]);
         })
     };
   }
@@ -289,7 +297,7 @@
       if (area === 'local' && Object.hasOwn(changes, preferenceKey)) {
         preferenceObserved = true;
         reset(debugEnabled(changes[preferenceKey].newValue) === true);
-      }
+      } else if (area === 'local' && changes[resetKey]?.newValue) reset();
     });
     void Promise.resolve()
       .then(() => chrome.storage.local.get(preferenceKey))

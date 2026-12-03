@@ -135,8 +135,7 @@ The header shows the installed version below VaxLink and provides separate
 Settings and Local Activity controls. Each view uses the top bar for its title
 and a close button that returns to the workflow.
 Settings groups Scanner, National Vaccine Catalogue, **Record troubleshooting
-details**, **Reset HUD position** and **Reset all data and settings** under
-Workstation. Autofill keeps its own controls.
+details** and **Reset** under Workstation. Autofill keeps its own controls.
 
 **Create barcode stickers** beside the Inventory Tray heading opens
 `stickers/index.html`. The editor searches the active catalogue by product name,
@@ -239,16 +238,19 @@ from the same observation, including product identifiers where its schema permit
 Local Activity uses local storage for daily totals. Packaged Alpha also uses local
 storage for Debug rows. Production and development keep Debug in session storage.
 
-**Reset all data and settings** under Workstation asks for confirmation.
-The worker finishes pending scanner captures and clears both trays, Recent
-Scans, scanner history, Debug and daily totals. A reserved dose must be
-reviewed first. The next activity uses a fresh device identifier. The worker
-stops the scanner, clears its saved configuration, removes the serial grants
-it can access and restores default preferences. All autofill options turn on
-and troubleshooting recording returns to its build default. The cached
-catalogue is kept.
-**Reset HUD position** restores the chart tray's default placement and keeps
-its visibility preference.
+The **Reset** dialog lets staff choose Local Activity counts, the Debug log,
+HUD position, Recent Scans or both trays. Clearing counts keeps the existing
+workstation identifier and label. Recent Scans includes held scans, reusable lots
+and removed-dose history. Clearing both trays removes their rows and the
+receipts used to restore a deducted dose. Staff must resolve any reserved
+dose on its original chart before clearing the trays. Staff can clear the Debug log while
+keeping their recording preference, or restore the chart tray's default
+position while keeping its visibility preference.
+
+Choosing all data and settings also clears scanner history, stops the scanner,
+forgets its saved configuration, removes accessible serial grants and restores
+default preferences. The next activity uses a fresh device identifier. The
+cached catalogue stays available.
 
 Starting with 2.0.0-rc6, a packaged update from 1.x discards the previous
 installation’s data, settings and saved scanners. Staff pair their scanner again.

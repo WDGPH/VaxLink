@@ -7,12 +7,8 @@ import {
   writeOutput
 } from './browser.js';
 
-const {
-  AUTOFILL_PREFERENCES,
-  AUTOFILL_STORAGE_KEYS,
-  HUD_POSITION_KEY,
-  readAutofillPreferences
-} = globalThis.VaxLinkWorkflow;
+const { AUTOFILL_PREFERENCES, AUTOFILL_STORAGE_KEYS, readAutofillPreferences } =
+  globalThis.VaxLinkWorkflow;
 const toggleIds = {
   singleImmunization: 'singleScanAutofillToggle',
   multipleImmunizationsGrid: 'gridScanAutofillToggle',
@@ -45,19 +41,6 @@ async function setAutofillSetting(key, enabled) {
 }
 
 function bindAutofillSettings() {
-  const resetHud = document.getElementById('resetHudPositionBtn');
-  resetHud?.addEventListener('click', async () => {
-    const status = document.getElementById('resetHudPositionStatus');
-    try {
-      await globalThis.withVaxLinkStorage(() =>
-        chrome.storage.local.remove(HUD_POSITION_KEY)
-      );
-      status.textContent = 'HUD position reset.';
-    } catch {
-      status.textContent = 'Could not reset the HUD position. Try again.';
-    }
-  });
-
   for (const [name, id] of Object.entries(toggleIds)) {
     const field = document.getElementById(id);
     const [key] = AUTOFILL_PREFERENCES[name];
@@ -70,23 +53,43 @@ function bindAutofillSettings() {
 
 function bindResetSettings(finishTrayEntries, refresh) {
   const reset = document.getElementById('clearActivityBtn');
-  reset?.addEventListener('click', async () => {
-    const status = document.getElementById('clearActivityStatus');
-    const dialog = document.getElementById('clearActivityDialog');
+  const dialog = document.getElementById('clearActivityDialog');
+  const form = dialog.querySelector('form');
+  const all = form.elements.namedItem('all');
+  const sections = [...form.querySelectorAll('input[name="section"]')];
+  const confirm = document.getElementById('confirmClearActivityBtn');
+  const status = document.getElementById('clearActivityStatus');
+  form.addEventListener('change', ({ target }) => {
+    if (target.checked && target === all) {
+      for (const field of sections) field.checked = false;
+    } else if (target.checked) all.checked = false;
+    confirm.disabled = !all.checked && !sections.some((field) => field.checked);
+  });
+  reset.addEventListener('click', async () => {
+    form.reset();
+    confirm.disabled = true;
     if ((await readDialogChoice(dialog)) !== 'clear') return;
+    const selected = sections
+      .filter((field) => field.checked)
+      .map((field) => field.value);
+    if (!all.checked && !selected.length) return;
     reset.disabled = true;
     status.textContent = 'Resetting…';
     try {
-      await finishTrayEntries();
-      const result = await sendRuntimeMessage({
-        action: 'clearLocalActivity',
-        confirmed: true
-      });
+      if (all.checked || selected.includes('trays')) await finishTrayEntries();
+      const result = await sendRuntimeMessage(
+        all.checked
+          ? { action: 'clearLocalActivity', confirmed: true }
+          : { action: 'resetSelectedData', confirmed: true, sections: selected }
+      );
       if (!result?.success) throw new Error(result?.error);
-      await refresh();
+      if (all.checked) await refresh();
+      const message = all.checked
+        ? 'Data and settings reset.'
+        : 'Selected items reset.';
       status.textContent = result.warning
-        ? `Data and settings reset. ${result.warning}`
-        : 'Data and settings reset.';
+        ? `${message} ${result.warning}`
+        : message;
     } catch (error) {
       status.textContent =
         error.message || 'Reset could not finish. Try again.';

@@ -338,7 +338,7 @@ async function logAnalyticsEvent(eventType, payload = {}) {
     const startedAt = Number.isFinite(payload.startedAt)
       ? payload.startedAt
       : Date.parse(event.ts);
-    if (startedAt < store.resetAt) return;
+    if (startedAt < store.resetAt || startedAt < store.countsResetAt) return;
     const day = ensureAnalyticsDay(store, event.day);
     applyAnalyticsEvent(day, event);
     // A chart can deliver an older observation after the popup records a newer one.

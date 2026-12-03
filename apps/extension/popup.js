@@ -390,6 +390,10 @@ function handlePopupStorageChanged(changes, area) {
   const resetAt = activity?.newValue?.resetAt;
   if (resetAt && resetAt !== activity.oldValue?.resetAt)
     void refreshPopupAfterReset();
+  else if (
+    activity?.newValue?.countsResetAt !== activity?.oldValue?.countsResetAt
+  )
+    void loadAnalyticsSummary();
 }
 
 async function refreshPopupAfterReset() {

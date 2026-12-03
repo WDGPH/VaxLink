@@ -3,19 +3,22 @@ let longRangeScanWrites = Promise.resolve();
 let liveScannerFeedbackWrites = Promise.resolve();
 let scannerFeedbackGeneration = 0;
 const scannerCaptureOperations = new Set();
+let scannerCapturePause;
 let scannerActivityReset;
 
-function withScannerActivityPaused(clear) {
+function withScannerActivityPaused(clear, fullReset = false) {
   // Finish scans already received; later ones wait and keep their receipt order.
   const reset = Promise.allSettled([
-    scannerActivityReset,
+    scannerCapturePause,
     ...scannerCaptureOperations
   ])
     .then(clear)
     .finally(() => {
+      if (scannerCapturePause === reset) scannerCapturePause = undefined;
       if (scannerActivityReset === reset) scannerActivityReset = undefined;
     });
-  scannerActivityReset = reset;
+  scannerCapturePause = reset;
+  if (fullReset) scannerActivityReset = reset;
   return reset;
 }
 
@@ -212,7 +215,7 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
       });
       return false;
     }
-    const afterReset = scannerActivityReset?.catch(() => {});
+    const afterReset = scannerCapturePause?.catch(() => {});
     const started = performance.now();
     const openTrace = () => recentActivity.open().catch(() => null);
     const traceTicket = afterReset ? afterReset.then(openTrace) : openTrace();

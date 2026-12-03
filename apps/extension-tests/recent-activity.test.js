@@ -1506,3 +1506,42 @@ test('an expired scan on the Multiple grid is traced before chart entry', async 
   assert.equal(stop.mode, 'multiple');
   assert.equal(stop.stage, 'none');
 });
+
+test('resetting Debug discards buffered chart events and keeps recording in the open production chart', async () => {
+  const worker = productionFixture({});
+  const { context, storageListeners } = createContentHarness({
+    setTimeout: () => 1,
+    clearTimeout() {}
+  });
+  const sent = [];
+  context.chrome.runtime.sendMessage = (message) => {
+    const reply = worker.sendMessage(message, chart);
+    sent.push(reply);
+    return reply;
+  };
+  for (const listener of storageListeners) {
+    worker.context.chrome.storage.onChanged.addListener(listener);
+    listener({ [preference]: { newValue: true } }, 'local');
+  }
+  await Promise.all(sent);
+  const recorder = vm.runInContext('chartActivity', context);
+  const prior = recorder.begin('single', 'none');
+  recorder.record(prior, 'scan', { decision: 'accepted' });
+  const result = await worker.manage('resetSelectedData', {
+    sections: ['debug'],
+    confirmed: true
+  });
+  assert.equal(result.success, true);
+  await Promise.all(sent);
+  assert.equal(recorder.isCurrent(prior), false);
+  assert.equal(worker.storageData.get(preference), true);
+  const next = recorder.begin('multiple', 'none');
+  recorder.record(next, 'scan', { decision: 'accepted' });
+  recorder.flush();
+  await Promise.all(sent);
+  const { rows } = await worker.manage('exportRecentActivity');
+  assert.deepEqual(
+    Array.from(rows, (row) => row.mode),
+    ['multiple']
+  );
+});

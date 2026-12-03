@@ -333,7 +333,6 @@
       }
 
       #refreshNvcBtn,
-      #resetHudPositionBtn,
       #clearActivityBtn {
         width: auto;
         padding: 7px 10px;
@@ -817,11 +816,33 @@
       .settings-row .settings-check {
         margin: 0;
       }
-      #troubleshootingActions {
-        margin-top: 6px;
+      .troubleshooting-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 12px;
       }
       .settings-reset {
         padding-block: 9px;
+      }
+      .reset-choices {
+        display: grid;
+        gap: 8px;
+        margin: 12px 0;
+      }
+      .reset-choices .settings-check {
+        margin: 0;
+      }
+      .reset-all {
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+      }
+      .reset-choices small {
+        display: block;
+        margin-left: 21px;
+        color: var(--subtle);
+        font-size: 11px;
       }
       #autofillSettingsSection[open] {
         padding-bottom: 6px;
@@ -1400,26 +1421,28 @@
                 ></div>
               </section>
               <div id="recentActivitySettings" class="settings-row" hidden>
-                <label class="settings-check" for="recentActivityToggle">
-                  <input id="recentActivityToggle" type="checkbox" disabled />
-                  Record troubleshooting details
-                </label>
-                <div
-                  id="troubleshootingActions"
-                  class="settings-controls"
-                  hidden
-                >
-                  <button
-                    id="exportRecentActivityBtn"
-                    type="button"
-                    aria-label="Download troubleshooting details"
-                    disabled
+                <div class="troubleshooting-row">
+                  <label class="settings-check" for="recentActivityToggle">
+                    <input id="recentActivityToggle" type="checkbox" disabled />
+                    Record troubleshooting details
+                  </label>
+                  <div
+                    id="troubleshootingActions"
+                    class="settings-controls"
+                    hidden
                   >
-                    Download details
-                  </button>
-                  <button id="emailRecentActivityBtn" type="button" disabled>
-                    Draft support email
-                  </button>
+                    <button
+                      id="exportRecentActivityBtn"
+                      type="button"
+                      aria-label="Download troubleshooting details"
+                      disabled
+                    >
+                      Download
+                    </button>
+                    <button id="emailRecentActivityBtn" type="button" disabled>
+                      Request Support
+                    </button>
+                  </div>
                 </div>
                 <p
                   id="recentActivityNotice"
@@ -1433,19 +1456,8 @@
               </div>
               <div class="settings-row settings-reset">
                 <div class="settings-controls">
-                  <button id="resetHudPositionBtn" type="button">
-                    Reset HUD position
-                  </button>
-                  <button id="clearActivityBtn" type="button">
-                    Reset all data and settings
-                  </button>
+                  <button id="clearActivityBtn" type="button">Reset</button>
                 </div>
-                <p
-                  id="resetHudPositionStatus"
-                  data-popup-notice="event"
-                  class="settings-hint"
-                  role="status"
-                ></p>
                 <p
                   id="clearActivityStatus"
                   data-popup-notice="event"
@@ -1811,15 +1823,72 @@
         >
           &times;
         </button>
-        <h2 id="clearActivityTitle">Reset all data and settings?</h2>
+        <h2 id="clearActivityTitle">Reset VaxLink</h2>
         <p id="clearActivityMessage">
-          Clears both trays, Recent Scans and activity. Restores default
-          settings, including turning all autofill options on. The vaccine
-          catalogue is kept. Saved scanners are forgotten. Connect them first to
-          remove their Chrome permissions.
+          Choose what to reset on this workstation.
         </p>
+        <div class="reset-choices">
+          <label class="settings-check"
+            ><input type="checkbox" name="section" value="analytics" /> Local
+            Activity counts</label
+          >
+          <label class="settings-check"
+            ><input type="checkbox" name="section" value="debug" /> Debug
+            log</label
+          >
+          <label class="settings-check"
+            ><input type="checkbox" name="section" value="hud" /> HUD
+            position</label
+          >
+          <div>
+            <label class="settings-check"
+              ><input
+                type="checkbox"
+                name="section"
+                value="recent"
+                aria-describedby="resetRecentHint"
+              />
+              Recent Scans</label
+            >
+            <small id="resetRecentHint"
+              >Clears held scans, reusable lots and removed-dose history.</small
+            >
+          </div>
+          <div>
+            <label class="settings-check"
+              ><input
+                type="checkbox"
+                name="section"
+                value="trays"
+                aria-describedby="resetTraysHint"
+              />
+              Empty both trays</label
+            >
+            <small id="resetTraysHint"
+              >Removes Immunization and Inventory rows and their add-back
+              actions.</small
+            >
+          </div>
+          <div class="reset-all">
+            <label class="settings-check"
+              ><input
+                type="checkbox"
+                name="all"
+                aria-describedby="resetAllHint"
+              />
+              All data and settings</label
+            >
+            <small id="resetAllHint"
+              >Clears all items above, forgets saved scanners and restores
+              default settings. Connect saved scanners first to remove their
+              Chrome permissions. The vaccine catalogue is kept.</small
+            >
+          </div>
+        </div>
         <div class="queue-entry-actions">
-          <button id="confirmClearActivityBtn" value="clear">Reset</button>
+          <button id="confirmClearActivityBtn" value="clear" disabled>
+            Reset
+          </button>
         </div>
       </form>
     </dialog>

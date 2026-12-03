@@ -1,3 +1,12 @@
+async function checkTrayResetAllowed() {
+  const stored = await getStorage([MULTIPLE_INJECT_QUEUE_KEY]);
+  const tray = stored[MULTIPLE_INJECT_QUEUE_KEY];
+  if (Array.isArray(tray) && tray.some((row) => doseReservations(row).length))
+    throw new Error(
+      'Review the reserved dose on the original chart before clearing activity.'
+    );
+}
+
 function clearLocalActivity() {
   const {
     AUTOFILL_STORAGE_KEYS,
@@ -12,20 +21,12 @@ function clearLocalActivity() {
     // as that move so it cannot restore a row after the reset.
     await queueTrayWrite(() =>
       mutatePendingInbox(async () => {
-        const stored = await getStorage([MULTIPLE_INJECT_QUEUE_KEY]);
-        if (
-          Array.isArray(stored[MULTIPLE_INJECT_QUEUE_KEY]) &&
-          stored[MULTIPLE_INJECT_QUEUE_KEY].some(
-            (row) => doseReservations(row).length
-          )
-        )
-          throw new Error(
-            'Review the reserved dose on the original chart before clearing activity.'
-          );
+        await checkTrayResetAllowed();
         await deleteLegacyInventoryDatabase();
         await chrome.storage.local.remove([
           MULTIPLE_INJECT_QUEUE_KEY,
           VERIFIED_TRAY_DEDUCTIONS_KEY,
+          TRAY_RESET_AT_KEY,
           INVENTORY_BATCH_KEY,
           PENDING_SCAN_INBOX_KEY,
           SKIPPED_DOSE_HISTORY_KEY,
@@ -55,22 +56,70 @@ function clearLocalActivity() {
     if (debug.status === 'rejected')
       throw new Error('Troubleshooting data could not be reset. Try again.');
     return { success: true, ...(scanner.value && { warning: scanner.value }) };
-  });
+  }, true);
+}
+
+async function resetSelectedData(sections) {
+  const trays = sections.includes('trays');
+  const recent = sections.includes('recent');
+  // Check the reservation inside the tray writer before clearing any section.
+  // A held scan can move into either tray and uses these writers in this order.
+  if (trays || recent)
+    await withScannerActivityPaused(() =>
+      queueTrayWrite(() =>
+        mutatePendingInbox(async () => {
+          if (trays) {
+            await checkTrayResetAllowed();
+            await setStorage({
+              [MULTIPLE_INJECT_QUEUE_KEY]: [],
+              [INVENTORY_BATCH_KEY]: [],
+              [VERIFIED_TRAY_DEDUCTIONS_KEY]: [],
+              [TRAY_RESET_AT_KEY]: Date.now()
+            });
+          }
+          if (recent) {
+            await chrome.storage.local.remove([
+              PENDING_SCAN_INBOX_KEY,
+              SKIPPED_DOSE_HISTORY_KEY
+            ]);
+            activeScannerDeliveries.clear();
+            await chrome.storage.session.remove(RECENT_CHART_LOTS_KEY);
+          }
+        })
+      )
+    );
+  if (sections.includes('hud'))
+    await chrome.storage.local.remove(
+      globalThis.VaxLinkWorkflow.HUD_POSITION_KEY
+    );
+  if (sections.includes('debug')) await recentActivity.clearDetails();
+  if (sections.includes('analytics')) await resetAnalyticsCounts();
+  return { success: true };
 }
 
 function handleClearActivityMessage(request, sender, sendResponse) {
-  if (request.action !== 'clearLocalActivity') return;
+  const selective = request.action === 'resetSelectedData';
+  if (!selective && request.action !== 'clearLocalActivity') return;
+  const sections = request.sections;
   if (
     !isPopupMessageSender(sender) ||
     request.confirmed !== true ||
-    Object.keys(request).length !== 2
+    Object.keys(request).length !== (selective ? 3 : 2) ||
+    (selective &&
+      (!Array.isArray(sections) ||
+        !sections.length ||
+        sections.length > 5 ||
+        new Set(sections).size !== sections.length ||
+        ![...sections].every((key) =>
+          ['analytics', 'debug', 'hud', 'recent', 'trays'].includes(key)
+        )))
   ) {
     sendResponse({ success: false });
     return false;
   }
   return sendAsyncReply(
     sendResponse,
-    clearLocalActivity(),
+    selective ? resetSelectedData(sections) : clearLocalActivity(),
     'Reset could not finish. Try again.'
   );
 }

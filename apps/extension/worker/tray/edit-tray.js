@@ -1,4 +1,5 @@
 let trayWrites = Promise.resolve();
+const TRAY_RESET_AT_KEY = 'vaxlink_tray_reset_at_v1';
 
 const { getTrayDoseFields, canPinTrayDose, defaultChartDose } =
   globalThis.VaxLinkTrayDoses;
@@ -112,8 +113,15 @@ function mutateQueue(
       if (popup && payload.startedAt !== undefined) {
         if (!Number.isFinite(payload.startedAt))
           throw new Error('Invalid tray entry time.');
-        const activity = await analyticsStore.load();
-        if (scannerActivityReset || payload.startedAt <= activity?.resetAt)
+        const resets = await getStorage([
+          ANALYTICS_STORAGE_KEY,
+          TRAY_RESET_AT_KEY
+        ]);
+        if (
+          scannerActivityReset ||
+          payload.startedAt <= resets[ANALYTICS_STORAGE_KEY]?.resetAt ||
+          payload.startedAt <= resets[TRAY_RESET_AT_KEY]
+        )
           throw new Error('Local data was cleared. Enter the barcodes again.');
       }
       const records =

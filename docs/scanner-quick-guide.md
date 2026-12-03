@@ -144,7 +144,7 @@ A reserved dose shows **Reserved on chart** in the popup and **In progress** on 
 
 Under **Settings → Workstation**, turn on **Record troubleshooting details**.
 The download and support controls appear while recording is on. Choose
-**Download details** before turning recording off. In production and development,
+**Download** before turning recording off. In production and development,
 download before closing the browser. Packaged Alpha keeps the log across
 restarts. If it contains earlier events, `debug_session_started` marks when
 VaxLink first observed a new session. The browser could have closed earlier,
@@ -160,11 +160,11 @@ Share it only through your clinic’s approved support process. Local Activity
 shows all 18 usage metrics in one grouped table and remains available after
 Debug is cleared.
 
-Choose **Draft support email** to download the current Debug log and open a message
+Choose **Request Support** to download the current Debug log and open a message
 to `innovation@wdgpublichealth.ca`. Review the JSON file and attach it from
 Downloads before sending. Select **Open email again** if the mail app stays
 closed. **Report an autofill issue** opens the support page in another tab.
-Choose **Draft support email** there for a message about the issue.
+Choose **Request Support** there for a message about the issue.
 
 For support, start with the software version, scanner model, training or production environment, package type, printed lot, catalogue status and exact message. Use a sample record for screenshots. Review any barcode, email recipients and Debug download before sharing through an approved private channel. [Privacy assessment guide](privacy-assessment.md)
 
@@ -172,19 +172,22 @@ For support, start with the software version, scanner model, training or product
 
 ## Reset data and settings
 
-Choose **Reset all data and settings** under **Settings → Workstation**.
-Review any reserved dose on its original chart, then choose **Reset**.
-This clears both trays, Recent Scans, activity counts and troubleshooting
-details. It restores default settings, turns all autofill options on and
-forgets saved scanners. Connect the scanners before resetting so Chrome can
+Open **Settings → Workstation → Reset**. Choose what to reset, then
+choose **Reset** to confirm. **Local Activity counts** clears usage totals.
+**Debug log** clears recorded events and keeps your recording preference.
+**HUD position** returns the chart tray to its default position.
+**Recent Scans** clears held scans, reusable lots and the history of removed
+doses. **Empty both trays** clears Immunization and Inventory rows and their
+add-back actions. If a dose is reserved, review it on the
+original chart before clearing the trays.
+
+Choose **All data and settings** to clear all these items, restore default
+settings and forget saved scanners. Connect the scanners before resetting so Chrome can
 remove their permissions. If VaxLink reports that permissions remain, check
 Chrome’s **Serial ports** settings. The vaccine catalogue stays available.
 Pair the scanner again under **Scanner → Set up** and check the workstation’s
 autofill choices before scanning. Previously downloaded files and Panorama
 entries stay at their destinations.
-
-Use **Reset HUD position** under Workstation to return the chart tray to its
-default position.
 
 ## Move, test or replace the scanner
 
