@@ -36,6 +36,7 @@ importScripts(
   'worker/catalogue/sync.js',
   'worker/analytics/record-events.js',
   'worker/analytics/reports.js',
+  'worker/tray/verified-deductions.js',
   'worker/tray/dose-reservations.js',
   'worker/tray/edit-tray.js',
   'worker/tray/append-scan.js',
@@ -83,6 +84,9 @@ chrome.runtime.onInstalled.addListener((details) => {
   );
 });
 chrome.runtime.onStartup.addListener(() => {
+  void queueTrayWrite(() =>
+    chrome.storage.local.remove(VERIFIED_TRAY_DEDUCTIONS_KEY)
+  ).catch(() => {});
   clearLegacyScannerGrants();
   startForBrowserEvent('startup');
 });

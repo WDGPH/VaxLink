@@ -71,6 +71,8 @@ function mutateQueue(
     }
     const stored = await getStorage([storageKey]);
     let rows = Array.isArray(stored[storageKey]) ? stored[storageKey] : [];
+    if (operation === 'restore_verified_dose')
+      return restoreVerifiedTrayDeduction(storageKey, rows, payload, chart);
     if (doseOperation)
       return changeTrayDose(
         storageKey,
@@ -228,7 +230,19 @@ function mutateQueue(
     } else {
       throw new Error('Invalid queue operation');
     }
-    await setStorage({ [storageKey]: rows });
+    let invalidated = {};
+    if (operation === 'clear')
+      invalidated = await invalidateVerifiedTrayDeductions(storageKey);
+    else if (operation === 'add')
+      invalidated = await invalidateVerifiedTrayDeductions(
+        storageKey,
+        payload.records.map(({ id }) => id)
+      );
+    else if (['remove', 'setDoseCount', 'setDosePinned'].includes(operation))
+      invalidated = await invalidateVerifiedTrayDeductions(storageKey, [
+        payload.id
+      ]);
+    await setStorage({ [storageKey]: rows, ...invalidated });
     if (addedScans) await rememberTrayScans(addedScans).catch(() => undefined);
     const source = popup ? 'popup' : 'hud';
     if (operation === 'clear' && originalCount)
@@ -292,7 +306,8 @@ async function transferTrayScans(storageKey, rows, payload) {
   // Write both trays together while the scan writer is still held.
   await setStorage({
     [storageKey]: remaining,
-    [destination]: [...destinationRows, ...transferred]
+    [destination]: [...destinationRows, ...transferred],
+    ...(await invalidateVerifiedTrayDeductions(storageKey, payload.ids))
   });
   return { rows: remaining, moved: transferred.length };
 }

@@ -194,6 +194,12 @@ async function addRecentLotToTray(storageKey, rows, payload) {
     }
   );
   const updated = [...rows, record];
-  await setStorage({ [storageKey]: updated });
+  await setStorage({
+    [storageKey]: updated,
+    ...(vaccine.sourceRecordId &&
+      (await invalidateVerifiedTrayDeductions(MULTIPLE_INJECT_QUEUE_KEY, [
+        vaccine.sourceRecordId
+      ])))
+  });
   return { rows: updated, record };
 }

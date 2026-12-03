@@ -109,7 +109,10 @@ async function changeSkippedDose(
   try {
     await setStorage({
       [storageKey]: nextRows,
-      [SKIPPED_DOSE_HISTORY_KEY]: nextHistory
+      [SKIPPED_DOSE_HISTORY_KEY]: nextHistory,
+      ...(await invalidateVerifiedTrayDeductions(MULTIPLE_INJECT_QUEUE_KEY, [
+        payload.id
+      ]))
     });
   } catch (error) {
     report('error');

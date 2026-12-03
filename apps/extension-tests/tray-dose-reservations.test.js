@@ -289,9 +289,14 @@ test('disabling tray draining preserves quantities and releases only the verifie
 
   const result = await change(chart(1), 'consume', 'one', last);
   assert.equal(result.success, true);
+  assert.equal(result.deducted, false);
   assert.equal(result.consumed.id, 'one');
   assert.equal(get('one').remaining_doses, 1);
   assert.equal(get('one').dose_reservations, undefined);
+  assert.equal(
+    (await change(chart(1), 'restore_verified_dose', 'one', last)).restored,
+    false
+  );
   assert.equal((await change(chart(1), 'consume', 'two', first)).success, true);
   assert.equal(get('two').remaining_doses, 2);
   assert.equal(get('two').dose_reservations.length, 1);
@@ -308,6 +313,187 @@ test('disabling tray draining preserves quantities and releases only the verifie
   );
   assert.equal(get('two').remaining_doses, 1);
   assert.equal(get('two').dose_reservations, undefined);
+});
+
+test('verified deductions restore exactly once, including while another chart holds a dose', async () => {
+  const { change, get } = tray([
+    { id: 'two', lot: 'LOT2', total_doses: 2, remaining_doses: 2 }
+  ]);
+  const first = randomUUID();
+  const other = randomUUID();
+  assert.equal(
+    (await change(chart(1), 'reserve_dose', 'two', first)).reserved,
+    true
+  );
+  assert.equal(
+    (await change(chart(2), 'reserve_dose', 'two', other)).reserved,
+    true
+  );
+  assert.equal(
+    (await change(chart(1), 'consume', 'two', first)).deducted,
+    true
+  );
+  assert.equal(get('two').remaining_doses, 1);
+
+  for (const [sender, id] of [
+    [popup, 'two'],
+    [chart(2), 'two'],
+    [chart(1, 'replacement-form'), 'two'],
+    [chart(1), 'another-dose']
+  ])
+    assert.equal(
+      (await change(sender, 'restore_verified_dose', id, first)).success,
+      false
+    );
+
+  const restored = await Promise.all([
+    change(chart(1), 'restore_verified_dose', 'two', first),
+    change(chart(1), 'restore_verified_dose', 'two', first)
+  ]);
+  assert.ok(restored.every((reply) => reply.restored));
+  assert.equal(get('two').remaining_doses, 2);
+  assert.equal(get('two').dose_reservations.length, 1);
+  assert.equal(get('two').dose_reservations[0].token, other);
+
+  const later = randomUUID();
+  assert.equal(
+    (await change(chart(1), 'reserve_dose', 'two', later)).reserved,
+    true
+  );
+  assert.equal(
+    (await change(chart(2), 'consume', 'two', other)).deducted,
+    true
+  );
+  assert.equal(
+    (await change(chart(1), 'consume', 'two', later)).deducted,
+    true
+  );
+  assert.equal(get('two'), undefined);
+  assert.equal(
+    (await change(chart(1), 'restore_verified_dose', 'two', first)).restored,
+    false
+  );
+
+  assert.equal(
+    (await change(chart(2), 'restore_verified_dose', 'two', other)).restored,
+    true
+  );
+  assert.equal(get('two').remaining_doses, 1);
+  assert.equal(get('two').total_doses, 2);
+  assert.equal(get('two').dose_reservations, undefined);
+  assert.equal(
+    (await change(chart(1), 'restore_verified_dose', 'two', later)).restored,
+    true
+  );
+  assert.equal(get('two').remaining_doses, 2);
+});
+
+test('explicit tray changes supersede verified dose restoration', async () => {
+  const { change, get } = tray([
+    { id: 'one', lot: 'LOT1', dose_tracking: 'single_use' },
+    { id: 'two', lot: 'LOT2', total_doses: 2, remaining_doses: 2 }
+  ]);
+  const first = randomUUID();
+  const second = randomUUID();
+  assert.equal(
+    (await change(chart(1), 'reserve_dose', 'one', first)).reserved,
+    true
+  );
+  assert.equal(
+    (await change(chart(1), 'consume', 'one', first)).deducted,
+    true
+  );
+  assert.equal(get('one'), undefined);
+  assert.equal(
+    (await change(chart(1), 'restore_verified_dose', 'one', first)).restored,
+    true
+  );
+  assert.equal(get('one').dose_tracking, 'single_use');
+  assert.equal(get('one').dose_reservations, undefined);
+
+  const rescan = randomUUID();
+  assert.equal(
+    (await change(chart(1), 'reserve_dose', 'one', rescan)).reserved,
+    true
+  );
+  assert.equal(
+    (await change(chart(1), 'consume', 'one', rescan)).deducted,
+    true
+  );
+  assert.equal(
+    (await change(chart(1), 'restore_verified_dose', 'one', first)).restored,
+    false
+  );
+
+  assert.equal(
+    (await change(chart(2), 'reserve_dose', 'two', second)).reserved,
+    true
+  );
+  assert.equal(
+    (await change(chart(2), 'consume', 'two', second)).deducted,
+    true
+  );
+  assert.equal(
+    (
+      await change(popup, 'setDoseCount', 'two', undefined, {
+        expected: JSON.stringify([null, 2, 1]),
+        quantity: 3
+      })
+    ).success,
+    true
+  );
+  assert.equal(
+    (await change(chart(2), 'restore_verified_dose', 'two', second)).restored,
+    false
+  );
+  assert.equal(get('two').remaining_doses, 3);
+
+  assert.equal((await change(popup, 'clear')).success, true);
+  assert.equal(
+    (await change(chart(1), 'restore_verified_dose', 'one', rescan)).restored,
+    false
+  );
+  assert.equal(get('one'), undefined);
+});
+
+test('a failed tray write leaves both the dose and its recovery token available to retry', async () => {
+  let refuseWrite = false;
+  const { change, get } = tray(
+    [{ id: 'one', lot: 'LOT1', dose_tracking: 'single_use' }],
+    { failStorageSet: (values) => refuseWrite && key in values }
+  );
+  const original = chart(1);
+  const token = randomUUID();
+  await change(original, 'reserve_dose', 'one', token);
+  refuseWrite = true;
+  assert.equal(
+    (await change(original, 'consume', 'one', token)).success,
+    false
+  );
+  assert.equal(get('one').dose_reservations[0].token, token);
+  assert.equal(
+    (await change(original, 'restore_verified_dose', 'one', token)).restored,
+    false
+  );
+
+  refuseWrite = false;
+  assert.equal(
+    (await change(original, 'consume', 'one', token)).deducted,
+    true
+  );
+  refuseWrite = true;
+  assert.equal(
+    (await change(original, 'restore_verified_dose', 'one', token)).success,
+    false
+  );
+  assert.equal(get('one'), undefined);
+
+  refuseWrite = false;
+  assert.equal(
+    (await change(original, 'restore_verified_dose', 'one', token)).restored,
+    true
+  );
+  assert.equal(get('one').dose_reservations, undefined);
 });
 
 test('pinned and uncounted rows bypass counting only when the lot is eligible', async () => {
@@ -413,6 +599,23 @@ test('only the verified last tray use renews one bounded session history entry',
   assert.equal(history.length, 20);
   assert.equal(history[0].lot, 'LOT');
   assert.equal('remaining_doses' in history[0], false);
+
+  const added = await change(
+    popup,
+    'add_from_history',
+    history[0].id,
+    undefined,
+    {
+      confirmed: true
+    }
+  );
+  assert.equal(added.rows.length, 1);
+  assert.equal(added.record.lot, original.lot);
+  assert.equal(
+    (await change(chart(2), 'restore_verified_dose', 'two', final)).restored,
+    false
+  );
+  assert.equal(get('two'), undefined);
 });
 
 test('recent lots preserve legacy expiry and lookup confirmation for named vaccines', async () => {

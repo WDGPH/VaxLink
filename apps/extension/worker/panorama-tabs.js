@@ -75,6 +75,7 @@ async function refreshSupportedPanoramaTab(ids, id) {
 
 function monitorPanoramaTabs() {
   chrome.tabs.onRemoved.addListener((id) => {
+    discardVerifiedTrayDeductionsForTab(id);
     void updatePanoramaTabs((ids) => ids.delete(id));
   });
   chrome.tabs.onUpdated?.addListener((id, change, tab) => {
@@ -86,6 +87,7 @@ function monitorPanoramaTabs() {
     });
   });
   chrome.tabs.onReplaced?.addListener((addedId, removedId) => {
+    discardVerifiedTrayDeductionsForTab(removedId);
     void updatePanoramaTabs(async (ids) => {
       if (!ids.delete(removedId)) return;
       // Discarding swaps the tab ID without changing the page it points to.
