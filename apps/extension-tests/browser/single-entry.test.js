@@ -65,7 +65,8 @@ function operateChart(wrongLotWidget) {
 function chartPage({
   nonProvider = false,
   delayedConsent = false,
-  missingLot = false
+  missingLot = false,
+  holdingPoint = false
 } = {}) {
   const lotWidget = (option, label) => `
     <div class="ui-selectonemenu" id="${lotField}">
@@ -87,6 +88,20 @@ function chartPage({
       <div id="lot-widget">
         ${missingLot ? '' : lotWidget(`<option value="sample">${lot} - Exp. 2099/12/31</option>`, 'Select')}
       </div>
+      ${
+        holdingPoint
+          ? `<label for="training-holding_focus">Holding Point *</label>
+        <div id="training-holding">
+          <button type="button" id="training-holding_focus">Change holding point</button>
+          <select id="training-holding_input" hidden>
+            <option value="original">Original</option>
+            <option value="refreshed">Refreshed</option>
+            <option value="settled">Settled</option>
+            <option value="different">Different</option>
+          </select>
+        </div>`
+          : ''
+      }
       <label>Date <input id="immsDetailssection_dateAdministedDate:dateInput_input"></label>
       <label>Time <input id="immsDetailssection_dateAdministedDate:timeInput:timeInput" disabled></label>
       ${
@@ -99,7 +114,27 @@ function chartPage({
           : ''
       }
     </form>
-    <script>(${operateChart})(${JSON.stringify(wrongLotWidget)})</script>`;
+    <script>(${operateChart})(${JSON.stringify(wrongLotWidget)})
+      const holding = document.getElementById('training-holding_input');
+      document.getElementById('training-holding_focus')?.addEventListener('click', () => {
+        ++holding.selectedIndex;
+        holding.dispatchEvent(new Event('change', { bubbles: true }));
+        const previous = document.getElementById('${lotField}_input');
+        previous.selectedIndex = 0;
+        previous.nextElementSibling.textContent = 'Select';
+        previous.addEventListener('change', () => { window.usedOldLotList = true; });
+        setTimeout(() => {
+          const updated = previous.cloneNode(true);
+          const different = holding.value === 'different';
+          updated.options[1].value = different ? 'different-lot' : 'sample-at-' + holding.value;
+          if (different) updated.options[1].textContent = 'DIFFERENT - Exp. 2099/12/31';
+          updated.selectedIndex = different ? 1 : 0;
+          previous.replaceWith(updated);
+          updated.nextElementSibling.textContent = updated.options[updated.selectedIndex].text;
+          window.holdingPointRefreshed = holding.value;
+        }, 700);
+      });
+    </script>`;
 }
 
 const fictionalPackage = '00012345600012';
@@ -165,6 +200,58 @@ function waitForRecentChartLot(worker, lot) {
     6000
   );
 }
+
+test('changing Holding Point restores the exact scanned Lot on the refreshed list', async (t) => {
+  const { worker, page } = await openExtensionProfile(t);
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: chartPage({ holdingPoint: true })
+    })
+  );
+  await prepareScanner(worker, lot, { withGtin: true });
+  await page.goto(url);
+  await page.bringToFront();
+  const { result } = await scan(worker, lot, fictionalPackage);
+  assert.equal(result.routed, true, JSON.stringify(result));
+  await page.waitForFunction(() => !!window.refreshLot);
+  await page.evaluate(() => window.refreshLot());
+  await page.waitForFunction(() => !!window.enableAdministrationFields);
+
+  const holding = page.locator('#training-holding_focus');
+  const lotSelect = page.locator('#lot-widget select');
+  async function chooseHoldingPoint(point, expectedLot) {
+    await holding.click();
+    await page.waitForFunction(
+      (point) => window.holdingPointRefreshed === point,
+      point
+    );
+    await until(
+      `Lot at Holding Point ${point}`,
+      async () => (await lotSelect.inputValue()) === expectedLot
+    );
+  }
+
+  await chooseHoldingPoint('refreshed', 'sample-at-refreshed');
+  await page.evaluate(() => window.enableAdministrationFields());
+  await waitForRecentChartLot(worker, lot);
+  const originalDate = await page.getByLabel('Date').inputValue();
+  const originalTime = await page.getByLabel('Time').inputValue();
+  await chooseHoldingPoint('settled', 'sample-at-settled');
+  assert.equal(await page.evaluate(() => !!window.usedOldLotList), false);
+  assert.equal(await page.getByLabel('Date').inputValue(), originalDate);
+  assert.equal(await page.getByLabel('Time').inputValue(), originalTime);
+  assert.deepEqual(await page.evaluate(() => window.fieldChanges), [
+    'agent:mmr',
+    'lot',
+    'lot',
+    'date',
+    'time',
+    'lot'
+  ]);
+
+  await chooseHoldingPoint('different', 'different-lot');
+});
 
 test('expired feedback stays on the chart after blur and clears on a changed chart path', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);

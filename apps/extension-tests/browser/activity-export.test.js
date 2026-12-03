@@ -204,7 +204,7 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
 
 test('Settings resets local activity, scanner setup and preferences only after confirmation', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);
-  await worker.evaluate(async (catalogue) => {
+  const originalDebugToken = await worker.evaluate(async (catalogue) => {
     await chrome.storage.local.set({
       [MULTIPLE_INJECT_QUEUE_KEY]: [{ id: 'dose', lot: 'SAMPLE' }],
       [INVENTORY_BATCH_KEY]: [{ id: 'inventory', lot: 'SAMPLE' }],
@@ -237,6 +237,8 @@ test('Settings resets local activity, scanner setup and preferences only after c
       reservations: 0,
       review: 0
     });
+    const key = VaxLinkRecentActivity.sessionKey;
+    return (await chrome.storage.session.get(key))[key].token;
   }, makeTestNvcBundle('RESET-FIXTURE'));
   const chart = await context.newPage();
   const chartUrl =
@@ -325,7 +327,7 @@ test('Settings resets local activity, scanner setup and preferences only after c
         ?.getAttribute('aria-selected') === 'true' &&
       document.getElementById('gridScanAutofillToggle').checked
   );
-  const result = await worker.evaluate(async () => {
+  const result = await worker.evaluate(async (originalDebugToken) => {
     const local = await chrome.storage.local.get(null);
     const session = await chrome.storage.session.get(null);
     return {
@@ -336,7 +338,9 @@ test('Settings resets local activity, scanner setup and preferences only after c
         SKIPPED_DOSE_HISTORY_KEY
       ].filter((key) => key in local),
       recent: RECENT_CHART_LOTS_KEY in session,
-      debug: VaxLinkRecentActivity.sessionKey in session,
+      // Alpha defaults Debug back on, so an open chart may start a new recording.
+      debug:
+        session[VaxLinkRecentActivity.sessionKey]?.token === originalDebugToken,
       configured:
         !!local[SCANNER_PROFILE_STORAGE_KEY] ||
         !!local[SCANNER_PORT_INFO_STORAGE_KEY] ||
@@ -353,7 +357,7 @@ test('Settings resets local activity, scanner setup and preferences only after c
       catalogueVersion: local.nvc_bundle_override?.entry[1].resource.version,
       days: local[ANALYTICS_STORAGE_KEY].days
     };
-  });
+  }, originalDebugToken);
   assert.deepEqual(result, {
     retained: [],
     recent: false,

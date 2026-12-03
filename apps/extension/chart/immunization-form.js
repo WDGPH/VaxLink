@@ -152,6 +152,7 @@ function fillPanoramaImmunizationFields(data) {
     observePanoramaDetail(data);
   }
   if (data.lot) {
+    owner.lotRecoveryData = data;
     if (!Object.hasOwn(owner, 'initialLot')) {
       const widget = getPanoramaLotWidget();
       owner.initialLot = widget ? getPanoramaDisplayedLot(widget) : null;

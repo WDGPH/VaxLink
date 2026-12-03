@@ -182,14 +182,17 @@ function handlePanoramaAutofillUserInteraction(event) {
           .includes(overlay.id)
       ));
   if (form.contains(control) || linked) {
+    const owner = panoramaAutofillOwner;
     if (
       lockedScanChart?.form === form &&
       lockedScanChart.kind !== 'multiple_grid'
     )
       lockedScanChart = null;
-    const owner = panoramaAutofillOwner;
+    if (preserveLotAfterHoldingPoint(owner, form, control, overlay, event))
+      return;
     if (
       owner?.gridDetail &&
+      !owner.holdingPointRefresh &&
       owner.detailFieldsObserved &&
       !owner.detailOutcome &&
       isPanoramaAutofillCurrent({ _vaxlinkOwner: owner })
