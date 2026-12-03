@@ -51,45 +51,45 @@ function bindAutofillSettings() {
   }
 }
 
-function bindResetSettings(finishTrayEntries, refresh) {
+function bindResetSettings(finishTrayEntries) {
   const reset = document.getElementById('clearActivityBtn');
   const dialog = document.getElementById('clearActivityDialog');
+  if (!reset || !dialog) return;
   const form = dialog.querySelector('form');
   const all = form.elements.namedItem('all');
   const sections = [...form.querySelectorAll('input[name="section"]')];
   const confirm = document.getElementById('confirmClearActivityBtn');
   const status = document.getElementById('clearActivityStatus');
+  function syncSelection() {
+    const checked = sections.filter((field) => field.checked).length;
+    all.checked = checked === sections.length;
+    all.indeterminate = checked > 0 && !all.checked;
+    confirm.disabled = checked === 0;
+  }
   form.addEventListener('change', ({ target }) => {
-    if (target.checked && target === all) {
-      for (const field of sections) field.checked = false;
-    } else if (target.checked) all.checked = false;
-    confirm.disabled = !all.checked && !sections.some((field) => field.checked);
+    if (target === all)
+      for (const field of sections) field.checked = all.checked;
+    syncSelection();
   });
   reset.addEventListener('click', async () => {
     form.reset();
-    confirm.disabled = true;
+    syncSelection();
     if ((await readDialogChoice(dialog)) !== 'clear') return;
     const selected = sections
       .filter((field) => field.checked)
       .map((field) => field.value);
-    if (!all.checked && !selected.length) return;
+    if (!selected.length) return;
     reset.disabled = true;
     status.textContent = 'Resetting…';
     try {
-      if (all.checked || selected.includes('trays')) await finishTrayEntries();
-      const result = await sendRuntimeMessage(
-        all.checked
-          ? { action: 'clearLocalActivity', confirmed: true }
-          : { action: 'resetSelectedData', confirmed: true, sections: selected }
-      );
+      if (selected.includes('trays')) await finishTrayEntries();
+      const result = await sendRuntimeMessage({
+        action: 'resetSelectedData',
+        confirmed: true,
+        sections: selected
+      });
       if (!result?.success) throw new Error(result?.error);
-      if (all.checked) await refresh();
-      const message = all.checked
-        ? 'Data and settings reset.'
-        : 'Selected items reset.';
-      status.textContent = result.warning
-        ? `${message} ${result.warning}`
-        : message;
+      status.textContent = 'Selected items reset.';
     } catch (error) {
       status.textContent =
         error.message || 'Reset could not finish. Try again.';

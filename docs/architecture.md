@@ -209,8 +209,10 @@ selection once. Staff selections and persistent mismatches need review. When the
 product matches but another field does not settle, the chart names the fields
 staff need to check.
 
-A confirmed catalogue miss can open an email draft from a saved row or the
-chart. If the catalogue matched and Panorama could not find the lot, the
+VaxLink shows product and catalogue issues at scan time. The tray menu lists
+the applicable draft actions by product and lot so staff can revisit a saved
+scan. A confirmed catalogue miss can also open an email draft from the chart.
+If the catalogue matched and Panorama could not find the lot, the
 chart offers a draft for the Panorama support contact. Staff choose that
 recipient, review the vaccine details, and decide whether to send.
 
@@ -239,18 +241,14 @@ Local Activity uses local storage for daily totals. Packaged Alpha also uses loc
 storage for Debug rows. Production and development keep Debug in session storage.
 
 The **Reset** dialog lets staff choose Local Activity counts, the Debug log,
-HUD position, Recent Scans or both trays. Clearing counts keeps the existing
+HUD position, Recent Scans or both trays. **Select all** checks these five
+options. Clearing counts keeps the existing
 workstation identifier and label. Recent Scans includes held scans, reusable lots
 and removed-dose history. Clearing both trays removes their rows and the
 receipts used to restore a deducted dose. Staff must resolve any reserved
 dose on its original chart before clearing the trays. Staff can clear the Debug log while
 keeping their recording preference, or restore the chart tray's default
 position while keeping its visibility preference.
-
-Choosing all data and settings also clears scanner history, stops the scanner,
-forgets its saved configuration, removes accessible serial grants and restores
-default preferences. The next activity uses a fresh device identifier. The
-cached catalogue stays available.
 
 Starting with 2.0.0-rc6, a packaged update from 1.x discards the previous
 installation’s data, settings and saved scanners. Staff pair their scanner again.

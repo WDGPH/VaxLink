@@ -280,7 +280,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     .getElementById('exportAllAnalyticsBtn')
     ?.addEventListener('click', exportAnalyticsJson);
 
-  bindResetSettings(finishTrayEntries, refreshPopupAfterReset);
+  bindResetSettings(finishTrayEntries);
 
   if (exportCsvBtn) {
     exportCsvBtn.addEventListener('click', () => {

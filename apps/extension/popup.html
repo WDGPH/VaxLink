@@ -838,12 +838,6 @@
         padding-top: 10px;
         border-top: 1px solid var(--line);
       }
-      .reset-choices small {
-        display: block;
-        margin-left: 21px;
-        color: var(--subtle);
-        font-size: 11px;
-      }
       #autofillSettingsSection[open] {
         padding-bottom: 6px;
       }
@@ -1840,50 +1834,17 @@
             ><input type="checkbox" name="section" value="hud" /> HUD
             position</label
           >
-          <div>
-            <label class="settings-check"
-              ><input
-                type="checkbox"
-                name="section"
-                value="recent"
-                aria-describedby="resetRecentHint"
-              />
-              Recent Scans</label
-            >
-            <small id="resetRecentHint"
-              >Clears held scans, reusable lots and removed-dose history.</small
-            >
-          </div>
-          <div>
-            <label class="settings-check"
-              ><input
-                type="checkbox"
-                name="section"
-                value="trays"
-                aria-describedby="resetTraysHint"
-              />
-              Empty both trays</label
-            >
-            <small id="resetTraysHint"
-              >Removes Immunization and Inventory rows and their add-back
-              actions.</small
-            >
-          </div>
-          <div class="reset-all">
-            <label class="settings-check"
-              ><input
-                type="checkbox"
-                name="all"
-                aria-describedby="resetAllHint"
-              />
-              All data and settings</label
-            >
-            <small id="resetAllHint"
-              >Clears all items above, forgets saved scanners and restores
-              default settings. Connect saved scanners first to remove their
-              Chrome permissions. The vaccine catalogue is kept.</small
-            >
-          </div>
+          <label class="settings-check"
+            ><input type="checkbox" name="section" value="recent" /> Recent
+            Scans</label
+          >
+          <label class="settings-check"
+            ><input type="checkbox" name="section" value="trays" /> Empty both
+            trays</label
+          >
+          <label class="settings-check reset-all"
+            ><input type="checkbox" name="all" /> Select all</label
+          >
         </div>
         <div class="queue-entry-actions">
           <button id="confirmClearActivityBtn" value="clear" disabled>
