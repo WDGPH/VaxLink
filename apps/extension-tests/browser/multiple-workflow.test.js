@@ -183,33 +183,38 @@ test('a confirmed native Reset can restore the verified dose to the tray', async
       </script>`;
       return route.fulfill({
         contentType: 'text/html',
-        body: addReset(chartPage(false)) + script
+        body: addReset(chartPage(true)) + script
       });
     }
     if (route.request().url() !== new URL('details', url).href)
       return route.abort();
-    const { date } = JSON.parse(route.request().postData());
+    const { action, date } = JSON.parse(route.request().postData());
+    const detail = detailForm(action, date, false, { blankLot: true }).replace(
+      'of 3 Immunizations',
+      'of 2 Immunizations'
+    );
     return route.fulfill({
       contentType: 'text/html',
       body: addReset(
-        detailForm('Enter Details', date, false).replace(
-          '1 of 3 Immunizations',
-          '1 of 1 Immunizations'
-        )
+        action === 'Next' ? detail.replaceAll('OTHER', lots[1]) : detail
       )
     });
   });
   await page.goto(url);
   await page.bringToFront();
   const debuggerSession = await context.newCDPSession(page);
-  const result = await worker.evaluate(
-    (rawText) => routePhysicalScannerCapture({ rawText, source: 'web-serial' }),
-    '10' + lots[0]
-  );
-  assert.ok(result.routed, JSON.stringify(result));
-  await page.waitForFunction(
-    () => !!document.querySelector('select[id*=":0:immsAgentMenu"]').value
-  );
+  for (const [row, lot] of lots.slice(0, 2).entries()) {
+    const result = await worker.evaluate(
+      (rawText) =>
+        routePhysicalScannerCapture({ rawText, source: 'web-serial' }),
+      '10' + lot
+    );
+    assert.ok(result.routed, JSON.stringify(result));
+    await page.waitForFunction(
+      (selector) => !!document.querySelector(selector).value,
+      `select[id*=":${row}:immsAgentMenu"]`
+    );
+  }
   const queue = () =>
     worker.evaluate(async () => {
       const stored = await chrome.storage.local.get('multiple_inject_queue_v1');
@@ -233,12 +238,18 @@ test('a confirmed native Reset can restore the verified dose to the tray', async
   const rows = async () =>
     (await worker.evaluate(() => recentActivity.manage('exportRecentActivity')))
       .rows;
-  await until('verified fill', async () =>
-    (await rows()).some(
-      ({ event, reason }) => event === 'stop' && reason === 'settled'
-    )
-  );
-  assert.deepEqual(await queue(), []);
+  const settled = (count) =>
+    until(
+      `verified fill ${count}`,
+      async () =>
+        (await rows()).filter(
+          ({ event, reason }) => event === 'stop' && reason === 'settled'
+        ).length === count
+    );
+  await settled(1);
+  const [later] = await queue();
+  assert.equal(later.lot, lots[1]);
+  const laterReservation = later.dose_reservations[0].token;
 
   await reset.click();
   await cancel.click();
@@ -259,8 +270,16 @@ test('a confirmed native Reset can restore the verified dose to the tray', async
   );
   await page.evaluate(() => window.completeReset());
   await clickNotice(page, debuggerSession, 'data-restore-dose');
-  const restored = await until('dose restored', async () => (await queue())[0]);
-  assert.equal(restored.lot, lots[0]);
+  await until('dose restored', async () =>
+    (await queue()).some(({ lot }) => lot === lots[0])
+  );
+  const lotSelect = page.locator(`[id="${lotField}_input"]`);
+  assert.equal(await lotSelect.inputValue(), '');
+  assert.equal(
+    (await queue()).find(({ lot }) => lot === lots[1]).dose_reservations[0]
+      .token,
+    laterReservation
+  );
   await until('recovery debug events', async () => {
     const debugRows = await rows();
     const reset = debugRows.some(
@@ -276,6 +295,25 @@ test('a confirmed native Reset can restore the verified dose to the tray', async
       .map(({ result }) => result);
     return reset && recovery.join(',') === 'offered,requested,restored';
   });
+
+  await clickNotice(
+    page,
+    debuggerSession,
+    'aria-label',
+    `Use ${agents[0]} · ${lots[0]}`
+  );
+  await settled(2);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.waitForFunction(() => !!window.installNextDetail);
+  await page.evaluate(() => window.installNextDetail());
+  await page.waitForFunction(() => !!window.installNextAnchor);
+  await page.evaluate(() => window.installNextAnchor());
+  await settled(3);
+  assert.equal(
+    await lotSelect.evaluate((select) => select.selectedOptions[0].text),
+    lotText(lots[1])
+  );
+  assert.deepEqual(await queue(), []);
 });
 
 function replayVisit(debug, verifiedCount) {

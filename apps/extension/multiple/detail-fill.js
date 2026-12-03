@@ -26,10 +26,8 @@ async function fillMultipleDetail(session, detail, row) {
       session.attempted === position
     )
       return;
-    const confirmed = matchMultipleDetail(
-      session,
-      readMultipleDetailEvidence(form, step, total)
-    );
+    const evidence = readMultipleDetailEvidence(form, step, total);
+    const confirmed = matchMultipleDetail(session, evidence);
     const { decision, input, skippedLots } = confirmed;
     if (decision.action !== 'fill' || confirmed.row !== row) return;
     if (!active) {
@@ -90,13 +88,17 @@ async function fillMultipleDetail(session, detail, row) {
       },
       onVerified() {
         recordMultipleDetailAction(session, input, decision, 'verified');
+        if (activeMultipleSession !== session) return;
         // The write was verified before the worker recorded the outcome.
         // Staff can already be moving to the next detail when it replies.
-        if (
-          activeMultipleSession === session &&
-          step === session.verifiedThrough + 1
-        )
+        if (step === session.verifiedThrough + 1)
           session.verifiedThrough = step;
+        if (session.position === position)
+          session.verifiedDetail = {
+            position,
+            agent: evidence.agent,
+            date: evidence.date
+          };
       }
     };
     entry.log('detail_matched', step);

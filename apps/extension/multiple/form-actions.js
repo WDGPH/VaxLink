@@ -54,6 +54,22 @@ function stopPanoramaResetWork() {
   endMultipleSession('grid_reset');
 }
 
+function settlePanoramaReset(reset, sameEntry) {
+  pendingPanoramaReset = null;
+  const session = reset.carry;
+  if (!session || activeMultipleSession !== session) return;
+  if (!sameEntry) endMultipleSession('grid_reset');
+  else session.resetPending = false;
+}
+
+function samePanoramaResetDetail(before, after) {
+  return (
+    panoramaAgentIdentity(before.agent) ===
+      panoramaAgentIdentity(after.agent) &&
+    (before.date === after.date || sameGridDate(before.date, after.date))
+  );
+}
+
 function observeConfirmedPanoramaReset(reset) {
   const { form, prefix, kind, panels, url, entry, position, detail } = reset;
   const sameChart = () =>
@@ -71,9 +87,7 @@ function observeConfirmedPanoramaReset(reset) {
     const current = readGridDetailIdentity(form);
     return (
       getPanoramaMultiStepIndicatorKey({ visibleOnly: true }) === position &&
-      panoramaAgentIdentity(current.agent) ===
-        panoramaAgentIdentity(detail.agent) &&
-      (current.date === detail.date || sameGridDate(current.date, detail.date))
+      samePanoramaResetDetail(current, detail)
     );
   };
 
@@ -81,7 +95,7 @@ function observeConfirmedPanoramaReset(reset) {
   function check() {
     if (pendingPanoramaReset !== reset) return;
     if (!sameChart() || performance.now() >= until) {
-      pendingPanoramaReset = null;
+      settlePanoramaReset(reset, false);
       return;
     }
     const replacement = getPanoramaResetPanels(prefix);
@@ -92,8 +106,9 @@ function observeConfirmedPanoramaReset(reset) {
       panels.every((panel) => !panel.isConnected) &&
       replacement.every((panel) => panel?.isConnected && form.contains(panel))
     ) {
-      pendingPanoramaReset = null;
-      if (!sameEntry()) return;
+      const confirmed = sameEntry();
+      settlePanoramaReset(reset, confirmed);
+      if (!confirmed) return;
       reset.report('confirmed');
       if (kind !== 'multiple_grid')
         void reportConfirmedFormReset(
@@ -114,7 +129,8 @@ function observeConfirmedPanoramaReset(reset) {
 
 function handlePanoramaResetClick(button, label) {
   const pending = pendingPanoramaReset;
-  pendingPanoramaReset = null;
+  if (pending?.confirming) settlePanoramaReset(pending, false);
+  else pendingPanoramaReset = null;
   if (pending && !pending.confirming) {
     const dialog = getPanoramaResetDialog(button, pending.prefix);
     if (dialog) {
@@ -126,12 +142,16 @@ function handlePanoramaResetClick(button, label) {
         pending.panels.every((panel) => panel.isConnected) &&
         isPanoramaChartActive()
       ) {
-        stopPanoramaResetWork();
         if (isPanoramaResetConfirmation(dialog)) {
+          cancelPanoramaAutofill();
+          pending.carry =
+            pending.kind === 'multiple_detail' &&
+            pauseMultipleDetailForReset(pending);
+          if (!pending.carry) endMultipleSession('grid_reset');
           pending.confirming = true;
           pendingPanoramaReset = pending;
           observeConfirmedPanoramaReset(pending);
-        }
+        } else stopPanoramaResetWork();
       }
       return true;
     }
