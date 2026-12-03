@@ -592,6 +592,10 @@ first write must meet the
 worker's deadline. An explicit tray choice can continue when the toolbar popup
 takes focus while the chart remains visible.
 
+Changing Holding Point can clear a filled Lot. VaxLink waits for Panorama's
+refreshed Lot list, then restores a blank selection only if the same scanned
+Lot is still uniquely available under the same Agent and funding category.
+
 Using a saved dose on the Multiple grid reserves it before assigning one
 empty row. VaxLink checks the same row after the Agent event. A verified grid
 assignment leaves the dose in the tray for Details. If the row changes

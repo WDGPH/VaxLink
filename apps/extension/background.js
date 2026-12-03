@@ -5,6 +5,7 @@ importScripts(
   'shared/gs1-parser.js',
   'shared/expiry-date.js',
   'shared/scan-data.js',
+  'shared/monograph-product.js',
   'shared/panorama-page.js',
   'shared/workflow.js',
   'shared/activity-events.js',

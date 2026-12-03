@@ -118,6 +118,23 @@ function initHud() {
       white-space: nowrap;
     }
     .vl-hud-item-label.expired { color: #fca5a5; font-weight: 700; }
+    .vl-hud-monograph {
+      display: grid;
+      place-items: center;
+      flex: 0 0 24px;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 1px solid rgba(173, 216, 230, .28);
+      border-radius: 6px;
+      background: transparent;
+      color: #dffaff;
+      font: 700 14px/1 "Segoe UI", sans-serif;
+      cursor: pointer;
+    }
+    .vl-hud-monograph:hover { background: rgba(232, 249, 253, .12); }
+    .vl-hud-monograph:focus-visible { outline: 2px solid #9fe9ed; }
+    .vl-hud-monograph:disabled { cursor: wait; opacity: .5; }
     .vl-hud-item-remove {
       background: transparent;
       border: none;

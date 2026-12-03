@@ -29,6 +29,38 @@ function handleCarrySupportMessage(request, sender, sendResponse) {
   }
 }
 
+function handleHudMonographMessage(request, sender, sendResponse) {
+  if (request.action !== 'openHudMonograph') return;
+  if (
+    !isChartMessageSender(sender) ||
+    Object.keys(request).length !== 2 ||
+    typeof request.id !== 'string' ||
+    !request.id.trim() ||
+    request.id.length > 120
+  ) {
+    sendResponse({ success: false });
+    return false;
+  }
+  return sendAsyncReply(
+    sendResponse,
+    (async () => {
+      const stored = await getStorage([MULTIPLE_INJECT_QUEUE_KEY]);
+      const rows = stored[MULTIPLE_INJECT_QUEUE_KEY];
+      const row =
+        Array.isArray(rows) && rows.find((row) => row?.id === request.id);
+      const product = globalThis.VaxLinkMonographProduct.monographProduct(row);
+      if (!product) return { success: false };
+      const url = new URL(chrome.runtime.getURL('monograph.html'));
+      url.searchParams.set('din', product.din);
+      for (const code of product.codes) url.searchParams.append('code', code);
+      // Switching tabs would interrupt foreground scanner entry.
+      await chrome.tabs.create({ url: url.href, active: false });
+      return { success: true };
+    })(),
+    'Could not open the product monograph.'
+  );
+}
+
 function handleBackgroundMessage(request, sender, sendResponse) {
   if (
     request?.action === 'waitForVaxLinkStorage' &&
@@ -81,6 +113,7 @@ const backgroundMessageHandlers = [
   handleScannerConnectionMessage,
   handleCatalogueMessage,
   handleAnalyticsMessage,
+  handleHudMonographMessage,
   handleTrayMessage,
   handleChartDeliveryMessage,
   handleScannerResumeMessage,
