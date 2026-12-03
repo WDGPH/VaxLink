@@ -9,7 +9,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-gtin",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-gtin",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "name": "VaxLinkGtin",
         "title": "VaxLink GTIN associations",
         "status": "active",
@@ -532,6 +532,214 @@
                 "valueString": "1.140"
               }
             ]
+          },
+          {
+            "code": "03664798076585",
+            "display": "Beyfortus 50 mg/0.5 mL, outer carton",
+            "definition": "WDGPH confirmed the 50 mg/0.5 mL strength and DIN on the carton. The barcode matches the tracker. The number of syringes in the carton was not recorded.",
+            "property": [
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02537206"
+                }
+              },
+              {
+                "code": "brand",
+                "valueString": "BEYFORTUS"
+              },
+              {
+                "code": "shortDescriptionEnglish",
+                "valueString": "Beyfortus 50 mg/0.5 mL, outer carton"
+              },
+              {
+                "code": "intent",
+                "valueCode": "addition"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "WDGPH package collection tracker and embedded GS1 Data Matrix"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "VaxLink_GTIN_collection_tracker.xlsx, Barcode tracker row 3, image I3"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://health-products.canada.ca/dpd-bdpp/info?code=102594&lang=eng"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.140"
+              }
+            ]
+          },
+          {
+            "code": "00349281574153",
+            "display": "Beyfortus 100 mg/1 mL, U.S. carton of five prefilled syringes",
+            "definition": "WDGPH recorded this five-syringe carton as U.S.-labelled stock. The package barcode agrees with the tracker. Health Canada listed the matching 100 mg/1 mL U.S. carton under NDC 49281-574-15.",
+            "property": [
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02537214"
+                }
+              },
+              {
+                "code": "brand",
+                "valueString": "BEYFORTUS"
+              },
+              {
+                "code": "shortDescriptionEnglish",
+                "valueString": "Beyfortus 100 mg/1 mL, U.S. carton of five prefilled syringes"
+              },
+              {
+                "code": "totalUnits",
+                "valueString": "5"
+              },
+              {
+                "code": "intent",
+                "valueCode": "addition"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "WDGPH package collection tracker and embedded GS1 Data Matrix"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "VaxLink_GTIN_collection_tracker.xlsx, Barcode tracker row 4, image I4"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://health-products.canada.ca/dpd-bdpp/info?code=102595&lang=eng"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2f08fa60-f674-432d-801b-1f9514bd9b39"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/drug-shortages/list/archive142.html"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.140"
+              }
+            ]
+          },
+          {
+            "code": "00349281574887",
+            "display": "Beyfortus 100 mg/1 mL, U.S. single-syringe package",
+            "definition": "The tracker records one syringe from the U.S.-labelled supply. Its barcode and the five-syringe carton carry the same lot and expiry. The U.S. label associates NDC 49281-574-88 with the single-syringe presentation.",
+            "property": [
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02537214"
+                }
+              },
+              {
+                "code": "brand",
+                "valueString": "BEYFORTUS"
+              },
+              {
+                "code": "shortDescriptionEnglish",
+                "valueString": "Beyfortus 100 mg/1 mL, U.S. single-syringe package"
+              },
+              {
+                "code": "totalUnits",
+                "valueString": "1"
+              },
+              {
+                "code": "intent",
+                "valueCode": "addition"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "WDGPH package collection tracker and embedded GS1 Data Matrix"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "VaxLink_GTIN_collection_tracker.xlsx, Barcode tracker row 5, image I5"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://health-products.canada.ca/dpd-bdpp/info?code=102595&lang=eng"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2f08fa60-f674-432d-801b-1f9514bd9b39"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.140"
+              }
+            ]
+          },
+          {
+            "code": "03664798076592",
+            "display": "Beyfortus 100 mg/1 mL, carton of one prefilled syringe",
+            "definition": "The tracker records one 100 mg/1 mL syringe in this carton. Its barcode and printed GTIN agree with the tracker and the DIN identifies one NVC presentation.",
+            "property": [
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02537214"
+                }
+              },
+              {
+                "code": "brand",
+                "valueString": "BEYFORTUS"
+              },
+              {
+                "code": "shortDescriptionEnglish",
+                "valueString": "Beyfortus 100 mg/1 mL, carton of one prefilled syringe"
+              },
+              {
+                "code": "totalUnits",
+                "valueString": "1"
+              },
+              {
+                "code": "intent",
+                "valueCode": "addition"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "WDGPH package collection tracker and embedded GS1 Data Matrix"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "VaxLink_GTIN_collection_tracker.xlsx, Barcode tracker row 6, image I6"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://health-products.canada.ca/dpd-bdpp/info?code=102595&lang=eng"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.140"
+              }
+            ]
           }
         ]
       }
@@ -542,7 +750,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-lot-associations",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-lot-associations",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "name": "VaxLinkLotAssociations",
         "title": "VaxLink lot association corrections",
         "status": "active",
