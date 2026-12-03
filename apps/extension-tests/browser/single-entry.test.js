@@ -70,7 +70,8 @@ function chartPage({
   nonProvider = false,
   delayedConsent = false,
   missingLot = false,
-  holdingPoint = false
+  holdingPoint = false,
+  holdingPointAlternative = false
 } = {}) {
   const lotWidget = (option, label) => `
     <div class="ui-selectonemenu" id="${lotField}">
@@ -92,6 +93,7 @@ function chartPage({
       <div id="lot-widget">
         ${missingLot ? '' : lotWidget(`<option value="sample">${lot} - Exp. 2099/12/31</option>`, 'Select')}
       </div>
+      ${holdingPointAlternative ? `<input type="radio" id="${lotField}:fundedRadio:selectOneRadio:0" value="PUBLICLY_FUNDED">` : ''}
       ${
         holdingPoint
           ? `<span>Holding Point Name</span>
@@ -100,6 +102,8 @@ function chartPage({
         </div>
         <span>Holding Point Location</span>
         <div class="ui-selectonemenu" id="${holdingPointLocation}">
+          <input id="${holdingPointLocation}_focus" type="text" role="combobox"
+            aria-label="Holding Point Location" aria-owns="${holdingPointLocation}_items" readonly>
           <select id="${holdingPointLocation}_input" hidden>
             <option value="original">Original</option>
             <option value="refreshed">Refreshed</option>
@@ -130,15 +134,36 @@ function chartPage({
     </form>
     ${
       holdingPoint
-        ? `<ul role="listbox" class="ui-selectonemenu-panel" id="${holdingPointLocation}_panel">
-      <li role="option" class="ui-selectonemenu-item">Change location</li>
-    </ul>`
+        ? `<div class="ui-selectonemenu-panel" id="${holdingPointLocation}_panel" hidden>
+      <ul id="${holdingPointLocation}_items" role="listbox">
+        <li role="option" class="ui-selectonemenu-item">Change location</li>
+      </ul>
+    </div>`
+        : ''
+    }
+    ${
+      holdingPointAlternative
+        ? `<div class="ui-selectonemenu-panel" id="${lotField}_panel" hidden>
+      <ul role="listbox" id="${lotField}_items">
+        <li class="ui-selectonemenu-item" role="option">Another Lot</li>
+      </ul>
+    </div>`
         : ''
     }
     <script>(${operateChart})(${JSON.stringify(wrongLotWidget)})
       const holding = document.getElementById('${holdingPointLocation}_input');
-      document.getElementById('${holdingPointLocation}_panel')?.addEventListener('click', () => {
-        ++holding.selectedIndex;
+      const holdingPanel = document.getElementById('${holdingPointLocation}_panel');
+      const lotPanel = document.getElementById('${lotField}_panel');
+      lotPanel?.addEventListener('click', () => {
+        window.manualProductRefreshStarted = true;
+      });
+      document.getElementById('${holdingPointLocation}_focus')?.addEventListener('click', () => {
+        holdingPanel.hidden = false;
+      });
+      holdingPanel?.addEventListener('click', () => {
+        holdingPanel.hidden = true;
+        if (lotPanel) holding.value = 'empty';
+        else ++holding.selectedIndex;
         holding.dispatchEvent(new Event('change', { bubbles: true }));
         const previous = document.getElementById('${lotField}_input');
         previous.selectedIndex = 0;
@@ -146,7 +171,11 @@ function chartPage({
         previous.addEventListener('change', () => { window.usedOldLotList = true; });
         setTimeout(() => {
           const updated = previous.cloneNode(true);
-          if (holding.value === 'empty') updated.options[1].remove();
+          if (lotPanel) {
+            updated.options[1].value = 'other';
+            updated.options[1].text = 'Another Lot';
+            lotPanel.hidden = false;
+          } else if (holding.value === 'empty') updated.options[1].remove();
           else updated.options[1].value = 'sample-at-' + holding.value;
           updated.selectedIndex = 0;
           previous.replaceWith(updated);
@@ -239,12 +268,12 @@ async function chartNotice(session, name) {
   return find(root);
 }
 
-test('Holding Point Location uses the refreshed Lot menu and reports an unavailable scanned Lot', async (t) => {
+async function openHoldingPointChart(t, holdingPointAlternative = false) {
   const { context, worker, page } = await openExtensionProfile(t);
   await page.route(url, (route) =>
     route.fulfill({
       contentType: 'text/html',
-      body: chartPage({ holdingPoint: true })
+      body: chartPage({ holdingPoint: true, holdingPointAlternative })
     })
   );
   await prepareScanner(worker, lot, { withGtin: true });
@@ -256,18 +285,26 @@ test('Holding Point Location uses the refreshed Lot menu and reports an unavaila
   await page.waitForFunction(() => !!window.refreshLot);
   await page.evaluate(() => window.refreshLot());
   await page.waitForFunction(() => !!window.enableAdministrationFields);
+  return { context, worker, page };
+}
 
-  const holding = page.getByRole('option', { name: 'Change location' });
+test('Holding Point Location uses the refreshed Lot menu and reports an unavailable scanned Lot', async (t) => {
+  const { context, worker, page } = await openHoldingPointChart(t);
+  const holding = page.getByRole('combobox', {
+    name: 'Holding Point Location'
+  });
   const lotSelect = page.locator('#lot-widget select');
   async function chooseHoldingPoint(point, expectedLot) {
     await holding.click();
+    await page.getByRole('option', { name: 'Change location' }).click();
     await page.waitForFunction(
       (point) => window.holdingPointRefreshed === point,
       point
     );
     await until(
       `Lot at Holding Point ${point}`,
-      async () => (await lotSelect.inputValue()) === expectedLot
+      async () => (await lotSelect.inputValue()) === expectedLot,
+      6000
     );
   }
 
@@ -311,6 +348,38 @@ test('Holding Point Location uses the refreshed Lot menu and reports an unavaila
   assert.equal(await lotSelect.inputValue(), '');
   assert.equal(await site.inputValue(), 'left');
 });
+
+for (const change of ['detached Lot option', 'synthetic Funding change']) {
+  test(`a ${change} clears the prior recovery notice before Panorama responds`, async (t) => {
+    const { context, worker, page } = await openHoldingPointChart(t, true);
+    await page.evaluate(() => window.enableAdministrationFields());
+    await waitForRecentChartLot(worker, lot);
+    await page
+      .getByRole('combobox', { name: 'Holding Point Location' })
+      .click();
+    await page.getByRole('option', { name: 'Change location' }).click();
+    const debuggerSession = await context.newCDPSession(page);
+    const notice = () =>
+      chartNotice(debuggerSession, 'data-vl-holding-point-lot-miss');
+    await until('Holding Point Lot notice', notice);
+    if (change === 'detached Lot option') {
+      await page
+        .locator('[id$="lotNumberSelect:selectOneMenu_items"]')
+        .getByRole('option', { name: 'Another Lot' })
+        .click();
+      assert.ok(await page.evaluate(() => window.manualProductRefreshStarted));
+    } else {
+      await page
+        .locator('input[id*="fundedRadio:selectOneRadio"]')
+        .evaluate((radio) => {
+          radio.checked = true;
+          radio.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    }
+    assert.equal(await notice(), undefined);
+    assert.equal(await page.locator('#lot-widget select').inputValue(), '');
+  });
+}
 
 test('expired feedback stays on the chart after blur and clears on a changed chart path', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);

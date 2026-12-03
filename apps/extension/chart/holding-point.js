@@ -1,4 +1,6 @@
 function getHoldingPointSelect(form, control, overlay) {
+  // The closest overlay can be the listbox inside the detached panel.
+  const panel = overlay?.closest('.ui-selectonemenu-panel') || overlay;
   return [...form.querySelectorAll('select')].find((select) => {
     if (!select.id) return false;
     const id = select.id.replace(/_input$/, '');
@@ -6,7 +8,7 @@ function getHoldingPointSelect(form, control, overlay) {
     if (
       select !== control &&
       !(form.contains(widget) && widget.contains(control)) &&
-      overlay?.id !== id + '_panel'
+      panel?.id !== id + '_panel'
     )
       return false;
 
