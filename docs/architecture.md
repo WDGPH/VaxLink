@@ -284,8 +284,8 @@ the visible step and total, the matching row when known, the Lot evidence,
 and why VaxLink stopped carrying an assignment. Next and Delete record whether
 VaxLink expected the transition and how it handled the history event. A counted
 assignment records whether the worker confirmed its release. A tray choice and
-other staff interaction have separate events. Debug records HUD and popup **Use** selections and
-outcomes, lock and unlock, and why the worker offers or declines a batch.
+other staff interaction have separate events. Debug records lock and unlock
+and why the worker offers or declines a batch.
 The two scheduled late checks record their outcomes if
 the page is still running. A completed request has a source label when the page
 exposes its JSF callback and the source belongs to the observed form. Otherwise
@@ -297,12 +297,17 @@ results to the saved scans. Legacy rows without a recognized scan ID have a
 null reference. The snapshot gives the full tray count and details for up to
 250 rows. The timeline records storage counts, rendered HUD counts, repeat-row
 choices, missing-Lot button actions and field categories that Panorama marks
-invalid. Tray mutation events identify the action and its source, including
-manual removal, tray clear, verified dose use, and skipped-scan archiving.
-Notification changes record categories as notices appear, disappear or replace
-one another. New events carry a worker receipt time and, when recorded at the
-source, an observation time. Field values, reservation tokens and patient
-identifiers are excluded from these additions.
+invalid. The `tray_use` and `tray_clear` events record popup or HUD actions.
+A `confirm_requested` result means the clear prompt opened. A
+`tray_mutation` result of `cleared` confirms that the worker saved an empty
+tray. That event also records dose deductions, removals and rejected clears.
+For a physical scan, the `scan` outcome can distinguish a saved tray row, a
+grid assignment, a missing lot or a fill awaiting verification. Read the
+outcome alongside the `decision` field to trace the scan. Notification events
+record category changes as notices appear, disappear or replace one another.
+New events carry a worker receipt time and, when recorded at the source, an
+observation time. Field values, reservation tokens and patient identifiers are
+excluded from these additions.
 
 Immunization and Inventory show **Set up scanner** when no scanner is
 configured or permission needs to be granted again. It opens Settings,
@@ -558,18 +563,22 @@ reflects what the browser observed. Staff still verify and save the record in
 Panorama.
 
 While the workstation is locked, valid captures go straight to the selected
-workflow tray. Repeated physical scans are kept. Captures retain their
-original lock session even if a write finishes after unlock. At lock, the worker checks
-the previously verified document and form in the selected Chrome tab. A recent
-focus loss or a still-focused chart can supply evidence when Chrome already
-reports the window as unfocused. At unlock, the worker checks the foreground
-document and form again before reserving eligible doses in capture order. If
-Chrome is slow to report window focus, the Multiple grid briefly rechecks the
-same lock session while the original empty row and chart are still current. With
-the form's automatic entry setting on, VaxLink fills available rows on the original
-Multiple grid or fills the original Single form when exactly one eligible dose
-was captured during the lock. Choosing **Use** takes the dose out of automatic
-resume. Long-range arrivals stay in the tray for deliberate
+workflow tray. Repeated physical scans are kept, and captures retain their
+original lock session even if a write finishes after unlock. At lock, the
+worker checks the previously verified document and form in the selected
+Chrome tab. A ready Multiple grid can remain eligible while Chrome lacks
+window focus. Selecting another tab in that window or another Chrome window
+retires the grid target. Single Immunization requires focus evidence at lock
+and exactly one capture, which must be eligible.
+
+After unlock, the worker verifies the foreground document and form again
+before reserving doses in capture order. The chart checks the empty row before
+each write. If Chrome is slow to report focus, the grid briefly rechecks while
+the same chart and empty row remain available. The grid autofill setting
+controls row assignment. The detail autofill setting controls the carry into
+**Enter Details**. Scans stay in the tray when automatic entry cannot proceed.
+Staff can choose **Use** on the intended form. Using a dose takes it out of
+automatic resume. Long-range arrivals stay in the tray for deliberate
 selection. Rejected captures and scans with uncertain delivery stay available
 as pending scans in **Recent Scans**.
 

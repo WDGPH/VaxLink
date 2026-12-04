@@ -49,11 +49,14 @@ On a Panorama chart, look in the upper right for VaxLink notifications, even whe
 
 With automatic entry off or no ready form, check the Immunization Tray. If a scan was held after a focus change, delayed response or extension update, open **Recent Scans** and check the pending scans. Check the original chart before using a scan that may have filled fields.
 
-With automatic entry on, VaxLink can fill the original chart after unlock if
-the same form is still ready. Single Immunization fills when exactly one eligible
-scan arrived during the lock. On Multiple Immunizations, VaxLink fills available
-rows. Select **Enter Details**, then **Next** as you check each dose. If a scan
-stays in the tray, open the correct chart and choose **Use**.
+With **Add a scan to the Multiple grid** on, VaxLink can add eligible scans to
+empty rows in scan order when you unlock and return to the original grid. Keep
+that grid selected in Chrome when you lock the workstation. You can leave
+**Autofill vaccine details after Enter Details** off if you prefer to enter the
+details yourself. If scans stay in the tray, open the intended form with space
+for them and choose **Use**. With **Fill an open single form from a scan** on,
+Single Immunization can fill after unlock when you scanned once, the scan is
+eligible and the original form is ready.
 
 On a single form, a scan may stay pending while Panorama updates. If VaxLink
 cannot confirm the fields, follow the message and check the original chart
@@ -77,12 +80,16 @@ The Inventory tray shows captured lots and recent scans.
 
 Look beside the printed lot and expiry for the product barcode, often a small square GS1 DataMatrix. Another square code on the package may open a website. Scan only product labels. Check the product, formulation, lot and expiry shown in Inventory against the unit you will use.
 
+A packaging component can have its own barcode. If VaxLink reports that it
+read a packaging code without a lot, scan the vaccine label with the printed
+lot.
+
 If the unit label is hard to scan and your clinic allows a carton scan, keep the carton with its contents and compare the printed details on both. Enter the quantity separately. Scanning one carton cannot tell you how many doses remain.
 
 ## The scanner beeped but nothing appeared
 
 1. Open VaxLink on the workstation where you scanned. Check the tray for the selected workflow and look in **Recent Scans** for pending scans.
-2. If a scan may have filled a chart, check its fields and saved record in Panorama first. Choose **Immunization** or **Inventory**, then choose **Add** on the pending scan and confirm **Add to tray**. When several scans are pending, you can select and add them together. Immunization requires a readable lot. Inventory accepts a readable lot or product GTIN. Expired vaccines added to Immunization are for reference only.
+2. If a scan may have filled a chart, check its fields and saved record in Panorama first. Choose **Immunization** or **Inventory**, then choose **Add** on the pending scan and confirm **Add to tray**. When several scans are pending, you can select and add them together. Immunization requires a readable lot. Inventory accepts a readable lot or a barcode containing only a valid GS1 product identifier (GTIN). Expired vaccines added to Immunization are for reference only.
 3. Choose **Export CSV** from a scan’s **⋯** menu or select several pending scans and export them together. The CSV includes the raw barcode. The row’s menu also lets you view the full barcode or discard that scan. Use **Clear pending** when several scans are pending and you want to remove all of them.
 4. Open **Settings → Workstation → Scanner**. Check the connection message and any last known capture time. A beep alone cannot confirm the workstation received the barcode. If the connection was interrupted, compare the expected doses with the scans you can account for.
 5. If the chart shows **Scan unconfirmed** or a save failed, check the chart and **Recent Scans** before rescanning. Use **×** on the warning after accounting for the scan. If a chart needs refreshing after a VaxLink update, check unsaved work first.
@@ -118,6 +125,13 @@ exact single-use scan was unused, it removes that scan from the tray. Choose
 If VaxLink needs staff to check the dose, it stays in the tray.
 
 The chart tray also has a **Use** button beside each available vaccine.
+An assigned dose stays reserved while the chart is using it. A vial with
+additional available doses can still be used. To empty a tray, choose
+**Clear tray**, then **Confirm clear**. This removes the scans from VaxLink.
+Any fields already filled in Panorama stay as they are. If VaxLink reports
+reserved doses, return to the original chart to finish or review those entries.
+If the tray changes while the prompt is open, review the updated tray before
+clearing it again.
 
 If you confirm **Reset Form** after VaxLink deducted a dose from that entry,
 choose **Add back to tray** to return one dose to the Immunization tray.
@@ -142,7 +156,11 @@ checks whether the selected tray already contains that lot.
 
 ## A tray dose is already in use
 
-A reserved dose shows **Reserved on chart** in the popup and **In progress** on the chart. If the popup says **Review in original chart**, check the vaccine and lot in the original chart. Use **Check original chart** in the chart tray to open the review controls. Choose **Remove one from tray** if the chart accounts for that dose, or **Keep in tray** if the dose is still available. Use **×** if you still need to check.
+A reserved dose shows **Reserved on chart**. If VaxLink asks you to check the
+original chart, compare the vaccine and lot there. Choose **Check original
+chart** in the chart tray to open the review controls. Choose **Remove one
+from tray** if the chart accounts for that dose, or **Keep in tray** if the
+dose is still available. Use **×** if you still need to check.
 
 ![Immunization tray showing Reserved on chart for one sample lot and Check original chart for another](images/immunization-tray.png)
 
@@ -155,13 +173,21 @@ download before closing the browser. Packaged Alpha keeps the log across
 restarts. If it contains earlier events, `debug_session_started` marks when
 VaxLink first observed a new session. The browser could have closed earlier,
 or VaxLink could have reloaded or updated.
-For a Multiple Immunizations issue, leave the tray
-as you found it until you download the file. It includes the saved tray at
-download, recent removals, HUD counts and which grid row you chose to keep.
-It also records what changed the tray and which kinds of notification appeared together or replaced each other.
-For scanner problems, check the barcode result and any catalogue lookup in the same
-operation. The lookup can show which product the GTIN identified, whether the batch matched and which catalogue version supplied the evidence. The download can include a vaccine barcode, GTIN, lot and barcode expiry. An unreadable scan can show where parsing failed and how
-much text the scanner sent.
+
+For a Multiple Immunizations issue, leave the tray as you found it until you
+download the file. It includes the saved tray at download, recent removals, HUD
+counts and which grid row you chose to keep. A clear prompt records that
+someone asked to clear the tray. The tray change records whether VaxLink
+actually removed the scans.
+
+For scanner problems, check the scan outcome, barcode result and any
+catalogue lookup in the same operation. The outcome can show whether VaxLink
+saved the scan to the tray, added it to the grid or is waiting to verify a fill.
+The lookup can show which product the GTIN identified, whether the batch
+matched and which catalogue version supplied the evidence. The download can
+include a vaccine barcode, GTIN, lot and barcode expiry. An unreadable scan
+can show where parsing failed and how much text the scanner sent.
+
 Share it only through your clinic’s approved support process. Local Activity
 shows all 18 usage metrics in one grouped table and remains available after
 Debug is cleared.
