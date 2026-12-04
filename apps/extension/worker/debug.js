@@ -1,7 +1,13 @@
 const recentActivity = globalThis.VaxLinkRecentActivity.createRecorder(
   createEventStore(
     globalThis.VaxLinkRecentActivity.sessionKey,
-    chrome.storage.session
+    globalThis.VaxLinkRecentActivity.isPackagedAlpha()
+      ? {
+          get: getStorage,
+          set: setStorage,
+          remove: (key) => chrome.storage.local.remove(key)
+        }
+      : chrome.storage.session
   ),
   getStorage,
   setStorage,

@@ -78,7 +78,7 @@ before refreshing again.
 
 ## Collect the results together
 
-Download troubleshooting details before turning collection off, reloading VaxLink, or restarting the browser. Those actions clear the log. If a scenario requires a reload or an installation change, download that part first. Keep the files and send them together with the workstation observations after the last check. Each installation has its own log.
+Download troubleshooting details before turning collection off or switching installations. For production and development builds, also download before reloading VaxLink or restarting the browser. Packaged Alpha retains the log through a reload or restart. Keep the files and send them together with the workstation observations after the last check. Each installation has its own log.
 
 ## Evidence to record
 

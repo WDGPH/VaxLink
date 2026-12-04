@@ -1,11 +1,10 @@
-import './shared/nvc-lot-report.js';
+import { trayIssueMarkup } from './popup/tray-issues.js';
 import './shared/tray-doses.js';
-import './panorama-agent-rules.js';
-import './shared/panorama-agent-mapping.js';
 import { buildLegacyQueueRecord } from './queue-record.js';
 import { getExpiryStatus, parseDateToLocal } from './popup-parser.js';
 import { escapeHtml } from './popup-ui.js';
 import {
+  bookIcon,
   monographProduct,
   openProductMonograph
 } from './popup/product-monograph.js';
@@ -62,6 +61,7 @@ export class ScanQueueManager {
     storageKey,
     summaryEl,
     listEl,
+    reportMenuEl,
     clearButton,
     transferButton = null,
     onCount = () => {},
@@ -73,6 +73,7 @@ export class ScanQueueManager {
     this.storageKey = storageKey;
     this.summaryEl = summaryEl;
     this.listEl = listEl;
+    this.reportMenuEl = reportMenuEl;
     this.clearButton = clearButton;
     this.transferButton = transferButton;
     this.onCount = onCount;
@@ -212,6 +213,7 @@ export class ScanQueueManager {
     if (!this.rows.length) {
       this.summaryEl.textContent = 'Empty tray';
       this.listEl.innerHTML = '';
+      if (this.reportMenuEl) this.reportMenuEl.innerHTML = '';
       this.updateControls();
       return;
     }
@@ -219,17 +221,20 @@ export class ScanQueueManager {
     this.summaryEl.textContent = 'Tray';
 
     const headings = `<div class="inventory-list-heading" aria-hidden="true"><span>Vaccine</span><span>Qty</span></div>`;
+    const reportLinks = [];
     this.listEl.innerHTML =
       headings +
       this.rows
         .map((row, index) =>
           buildQueueItemMarkup(row, index, {
+            reportLinks,
             isActive: row.id && row.id === this.activeUseId,
             selected: this.selectedIds.has(row.id),
             showUseAction: Boolean(this.onUseRecord)
           })
         )
         .join('');
+    if (this.reportMenuEl) this.reportMenuEl.innerHTML = reportLinks.join('');
 
     this.listEl.querySelectorAll('[data-remove-id]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -256,19 +261,14 @@ export class ScanQueueManager {
         }
       });
     }
-    for (const button of this.listEl.querySelectorAll(
-      '[data-dismiss-catalogue-id]'
-    )) {
-      button.addEventListener('click', async () => {
-        button.disabled = true;
-        try {
-          await this.mutateRows('dismiss_catalogue_notice', {
-            id: button.dataset.dismissCatalogueId
-          });
-        } catch (error) {
-          button.disabled = false;
-          this.onNotice(error.message);
-        }
+    for (const button of this.listEl.querySelectorAll('[data-tray-issue]')) {
+      button.addEventListener('click', () => {
+        const link = this.reportMenuEl?.querySelector(
+          `[data-tray-report="${button.dataset.trayIssue}"]`
+        );
+        if (!link) return;
+        link.closest('details').open = true;
+        link.focus();
       });
     }
 
@@ -457,28 +457,13 @@ function buildQueueItemMarkup(row, index, options) {
       .join(' · ')
   );
   const id = escapeHtml(row.id || '');
-  const {
-    showCatalogueMiss,
-    makeDraft,
-    makeProductSupportDraft,
-    makeAgentMappingDraft,
-    catalogueMissLabel
-  } = globalThis.VaxLinkNvcLotReport;
-  const catalogueMiss = showCatalogueMiss(row);
-  const reportUrl = makeDraft(row);
-  const barcode =
-    (options.showUseAction || row.nvc_product_status === 'unidentified') &&
-    globalThis.VaxLinkGS1Parser.readBarcodeInput(row.raw_barcode);
-  const productSupportUrl = makeProductSupportDraft(row, barcode);
-  const agentReportUrl =
-    options.showUseAction && makeAgentMappingDraft(row, barcode);
   const issue = globalThis.VaxLinkScanData.productUseIssue(row);
-  const lookupMessage = [
-    issue || (row.lookup_error_category !== 'not_found' && row.lookup_error),
-    catalogueMiss && catalogueMissLabel(row)
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const attention = trayIssueMarkup(
+    row,
+    index,
+    options.showUseAction,
+    options.reportLinks
+  );
   const held =
     Array.isArray(row.dose_reservations) && row.dose_reservations.length > 0;
   const useActionMarkup =
@@ -490,6 +475,10 @@ function buildQueueItemMarkup(row, index, options) {
       : '';
   const pinned = row.dose_tracking === 'retained';
   const quantity = getTrayRemainingDoses(row) ?? '';
+  const monographMarkup =
+    id && monographProduct(row)
+      ? `<button class="tray-tool inventory-monograph" type="button" data-monograph-id="${id}" title="Product monograph (opens in a new tab)" aria-label="Product monograph for ${title}, lot ${lot} (opens in a new tab)">${bookIcon}</button>`
+      : '';
   const pinMarkup =
     useActionMarkup && canPinTrayDose(row)
       ? `<button class="tray-tool tray-pin" type="button" data-pin-dose-id="${id}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${title}, lot ${lot}" title="${pinned ? 'Unpin' : 'Pin for reuse'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m16 3 5 5-3 1-3 4v4l-3 1-6-6 1-3h4l4-3 1-3ZM9 15l-6 6"/></svg></button>`
@@ -504,9 +493,8 @@ function buildQueueItemMarkup(row, index, options) {
           : '<span></span><span></span>'
       }
       <div class="inventory-item-details" title="${description}">
-        <div class="inventory-item-title">${title}</div>
+        <div class="inventory-item-title">${title} ${attention}${monographMarkup}</div>
         <div class="inventory-item-meta">Lot ${lot}${expired && extensionNotice ? '<br>' : ' · '}<span class="inventory-item-expiry"${tone === 'expiring_soon' ? ' title="Expiring soon"' : ''}>${escapeHtml(expiryText)}</span></div>
-        ${id && monographProduct(row) ? `<button class="inventory-monograph" type="button" data-monograph-id="${id}" aria-label="Product monograph for ${title}, lot ${lot} (opens in a new tab)">Product monograph</button>` : ''}
       </div>
       <input class="inventory-quantity" type="text" inputmode="numeric" value="${quantity}" placeholder="${pinned ? '∞' : '—'}" data-set-doses-id="${id}" data-dose-fields="${escapeHtml(getTrayDoseFields(row))}" aria-label="Remaining doses for ${title}, lot ${lot}" title="Press Enter to save or Escape to cancel">
       <div class="inventory-item-actions">
@@ -517,9 +505,6 @@ function buildQueueItemMarkup(row, index, options) {
       ${row.reference_only ? '<div class="inventory-lot-report">Reference only</div>' : ''}
       ${held ? `<div class="inventory-lot-report">${row.dose_reservations.some((dose) => dose.review) ? 'Review in original chart' : 'Reserved on chart'}</div>` : ''}
       ${extensionNotice ? `<details class="tray-expiry-details"><summary>Catalogue expiry extended</summary><div class="dismissible-notice">${escapeHtml(extensionNotice)}<button type="button" class="notice-close" data-close-expiry aria-label="Close expiry details for lot ${lot}">&times;</button></div></details>` : ''}
-      ${lookupMessage ? `<div class="inventory-lot-report${catalogueMiss && id ? ' dismissible-notice' : ''}"><span>${escapeHtml(lookupMessage)}</span>${reportUrl ? `<a href="${escapeHtml(reportUrl)}">Draft catalogue report</a>` : ''}${catalogueMiss && id ? `<button type="button" class="notice-close" data-dismiss-catalogue-id="${id}" aria-label="Dismiss catalogue notice for lot ${lot}">&times;</button>` : ''}</div>` : ''}
-      ${productSupportUrl ? `<div class="inventory-lot-report"><a href="${escapeHtml(productSupportUrl)}">Contact VaxLink support</a></div>` : ''}
-      ${agentReportUrl ? `<div class="inventory-lot-report"><span>Agent mapping needs review. Verify the Agent in Panorama.</span><a href="${escapeHtml(agentReportUrl)}">Draft email to VaxLink support</a></div>` : ''}
     </div>
   `;
 }

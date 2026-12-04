@@ -496,9 +496,19 @@ test(
     });
     if (await continueWithoutScanner.isVisible())
       await continueWithoutScanner.click();
-    const trayReport = popup
-      .locator('#multipleModeSection')
-      .getByRole('link', { name: 'Draft catalogue report' });
+    const tray = popup.locator('#multipleModeSection');
+    await tray
+      .getByRole('button', {
+        name: /Show reporting options for .*OTHERTRAINING/
+      })
+      .click();
+    const trayReport = tray.getByRole('link', {
+      name: /Report lot .*OTHERTRAINING/
+    });
+    assert.equal(
+      await trayReport.evaluate((link) => document.activeElement === link),
+      true
+    );
     const otherDraft = new URL(await trayReport.getAttribute('href'));
     assert.match(
       otherDraft.searchParams.get('body'),
@@ -604,8 +614,9 @@ test('a held Agent gap offers a support draft before chart ownership and after r
   });
   if (await continueWithoutScanner.isVisible())
     await continueWithoutScanner.click();
-  const trayLink = popup.locator('#multipleModeSection').getByRole('link', {
-    name: linkName
+  await popup.locator('#immunizationTrayMenu summary').click();
+  const trayLink = popup.locator('#immunizationTrayMenu').getByRole('link', {
+    name: /Report Agent mapping/
   });
   assert.equal(await trayLink.getAttribute('href'), urlDraft.href);
 });

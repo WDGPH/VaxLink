@@ -1,3 +1,11 @@
+export function unidentifiedProductNotice(count = 1, total = 1) {
+  const message =
+    total === 1
+      ? 'Product not identified. Check the package.'
+      : `Product not identified for ${count} of ${total} saved scans. Check the packaging.`;
+  return `<span data-product-scan-notice>${message}</span>`;
+}
+
 // A refreshed connection or tab count can report the same condition several
 // times. Keep it quiet after dismissal until the condition actually changes.
 export function bindPopupNotices() {
@@ -42,5 +50,9 @@ export function bindPopupNotices() {
 
 export function clearPopupReceipt() {
   const output = document.getElementById('output');
-  if (output?.matches('.info, .success')) output.replaceChildren();
+  if (
+    output?.matches('.info, .success') ||
+    output?.querySelector('[data-product-scan-notice]')
+  )
+    output.replaceChildren();
 }

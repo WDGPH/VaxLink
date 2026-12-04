@@ -39,7 +39,7 @@ function renderHudQueueList(rows, visible) {
       const monograph = document.createElement('button');
       monograph.type = 'button';
       monograph.className = 'vl-hud-monograph';
-      monograph.textContent = '↗';
+      monograph.innerHTML = globalThis.VaxLinkMonographProduct.bookIcon;
       monograph.title = 'Product monograph (opens in a background tab)';
       monograph.setAttribute(
         'aria-label',

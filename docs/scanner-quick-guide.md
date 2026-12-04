@@ -20,7 +20,13 @@ If the National Vaccine Catalogue lists a later expiry for the scanned lot, VaxL
 
 The barcode’s product identifier (GTIN) can identify the product even when the National Vaccine Catalogue lacks the scanned batch. Compare the package with the identified presentation and check the exact lot under the correct Agent and funding category in Panorama. For a recognized passive immunizing agent such as Beyfortus, an unlisted lot is expected. Continue with the usual expiry and Panorama checks. For other identified vaccines, **Draft catalogue report** lets you report a missing batch.
 
-If VaxLink cannot identify a scanned package, choose **Contact VaxLink support**. The email draft includes the scanned GTIN and any lot and expiry on the barcode. Copy the product name, strength and presentation, Canadian DIN if available, packaging level and unit count from the label. Attach a clear photo of the label and barcode if possible. Review the email before sending. If the package and lot point to different products, or several presentations remain possible, verify the package before chart entry.
+If VaxLink cannot identify a product, it warns you when you scan. Hover over
+the amber triangle beside a saved tray item to read its warning. When a draft
+is available, select the triangle to open the tray menu at that item's action.
+You can also open **⋯** beside the tray heading and find **Report product**,
+**Report lot** or **Report Agent mapping** for the affected lot.
+
+If VaxLink cannot identify a scanned package, choose **Contact VaxLink support** on the scan notice or **Report product** in the tray menu. The email draft includes the scanned GTIN and any lot and expiry on the barcode. Copy the product name, strength and presentation, Canadian DIN if available, packaging level and unit count from the label. Attach a clear photo of the label and barcode if possible. Review the email before sending. If the package and lot point to different products, or several presentations remain possible, verify the package before chart entry.
 
 If the catalogue is unavailable, the original barcode stays with the saved scan. Use **Recheck** under **Settings → Workstation → National Vaccine Catalogue**. Check the tray and pending scans in **Recent Scans** before scanning again or pasting the original barcode from **⋯ → Add barcode**. If the expiry is unknown, verify it on the package.
 
@@ -90,7 +96,7 @@ If the unit label is hard to scan and your clinic allows a carton scan, keep the
 | The catalogue finds the lot, but Panorama does not        | Check Agent, formulation and funding. Training can have a limited lot list. For a production miss, contact the local Panorama Resolution Coordinator. In Multiple Immunizations, staff may need to delete the unfinished entry to complete the other entries. Check which entry is open first. |
 | Only some chart fields filled                             | Read the message, check the original chart and complete the missing fields under local procedure. Confirm the correct client, product, lot, funding, administration details and consent before saving.                                                                                         |
 
-If VaxLink identifies the vaccine but has no supported Agent mapping, verify the vaccine and formulation in Panorama. Choose **Draft email to VaxLink support** under **Recent Scans** or in the Immunization tray to review a message to `innovation@wdgpublichealth.ca`.
+If VaxLink identifies the vaccine but has no supported Agent mapping, verify the vaccine and formulation in Panorama. Choose **Draft email to VaxLink support** under **Recent Scans** or choose **Report Agent mapping** for the affected lot in the Immunization tray menu to review a message to `innovation@wdgpublichealth.ca`.
 
 When a lot appears in both funding categories, staff choose the category. A match in one category can guide the search. Staff still determine eligibility under the program’s rules.
 
@@ -144,7 +150,11 @@ A reserved dose shows **Reserved on chart** in the popup and **In progress** on 
 
 Under **Settings → Workstation**, turn on **Record troubleshooting details**.
 The download and support controls appear while recording is on. Choose
-**Download details** before closing the browser or turning recording off.
+**Download** before turning recording off. In production and development,
+download before closing the browser. Packaged Alpha keeps the log across
+restarts. If it contains earlier events, `debug_session_started` marks when
+VaxLink first observed a new session. The browser could have closed earlier,
+or VaxLink could have reloaded or updated.
 For a Multiple Immunizations issue, leave the tray
 as you found it until you download the file. It includes the saved tray at
 download, recent removals, HUD counts and which grid row you chose to keep.
@@ -156,31 +166,27 @@ Share it only through your clinic’s approved support process. Local Activity
 shows all 18 usage metrics in one grouped table and remains available after
 Debug is cleared.
 
-Choose **Draft support email** to download the current Debug log and open a message
+Choose **Request Support** to download the current Debug log and open a message
 to `innovation@wdgpublichealth.ca`. Review the JSON file and attach it from
 Downloads before sending. Select **Open email again** if the mail app stays
 closed. **Report an autofill issue** opens the support page in another tab.
-Choose **Draft support email** there for a message about the issue.
+Choose **Request Support** there for a message about the issue.
 
 For support, start with the software version, scanner model, training or production environment, package type, printed lot, catalogue status and exact message. Use a sample record for screenshots. Review any barcode, email recipients and Debug download before sharing through an approved private channel. [Privacy assessment guide](privacy-assessment.md)
 
 ![Local Activity showing today’s and all-time counts for scanning, charting, funding and tray use](images/local-activity.png)
 
-## Reset data and settings
+## Reset workstation activity and HUD position
 
-Choose **Reset all data and settings** under **Settings → Workstation**.
-Review any reserved dose on its original chart, then choose **Reset**.
-This clears both trays, Recent Scans, activity counts and troubleshooting
-details. It restores default settings, turns all autofill options on and
-forgets saved scanners. Connect the scanners before resetting so Chrome can
-remove their permissions. If VaxLink reports that permissions remain, check
-Chrome’s **Serial ports** settings. The vaccine catalogue stays available.
-Pair the scanner again under **Scanner → Set up** and check the workstation’s
-autofill choices before scanning. Previously downloaded files and Panorama
-entries stay at their destinations.
-
-Use **Reset HUD position** under Workstation to return the chart tray to its
-default position.
+Open **Settings → Workstation → Reset**. Check the items to reset or use
+**Select all** to check all five, then choose **Reset** to confirm.
+**Local Activity counts** clears usage totals.
+**Debug log** clears recorded events and keeps your recording preference.
+**HUD position** returns the chart tray to its default position.
+**Recent Scans** clears held scans, reusable lots and the history of removed
+doses. **Empty both trays** clears Immunization and Inventory rows and their
+add-back actions. If a dose is reserved, review it on the
+original chart before clearing the trays.
 
 ## Move, test or replace the scanner
 

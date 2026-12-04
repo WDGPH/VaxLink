@@ -333,7 +333,6 @@
       }
 
       #refreshNvcBtn,
-      #resetHudPositionBtn,
       #clearActivityBtn {
         width: auto;
         padding: 7px 10px;
@@ -587,14 +586,32 @@
         color: var(--subtle);
       }
 
-      button.inventory-monograph {
-        width: auto;
-        padding: 2px 0;
-        background: transparent;
+      .inventory-monograph {
+        vertical-align: middle;
         color: var(--tray-accent);
-        font-size: 12px;
-        text-align: left;
-        text-decoration: underline;
+      }
+      .inventory-monograph:hover,
+      .inventory-monograph:focus-visible {
+        background: #e2f1f4;
+      }
+      .tray-attention {
+        display: inline-flex;
+        vertical-align: middle;
+        align-items: center;
+        justify-content: center;
+        color: #976000;
+      }
+      .tray-attention:focus-visible {
+        outline: 2px solid var(--accent);
+      }
+      .tray-menu-options:has([data-tray-report]) {
+        max-height: min(220px, 45vh);
+        overflow-y: auto;
+      }
+      .tray-menu-options a[data-tray-report] {
+        max-width: min(270px, 75vw);
+        white-space: normal;
+        overflow-wrap: anywhere;
       }
 
       .inventory-lot-report {
@@ -818,11 +835,27 @@
       .settings-row .settings-check {
         margin: 0;
       }
-      #troubleshootingActions {
-        margin-top: 6px;
+      .troubleshooting-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 12px;
       }
       .settings-reset {
         padding-block: 9px;
+      }
+      .reset-choices {
+        display: grid;
+        gap: 8px;
+        margin: 12px 0;
+      }
+      .reset-choices .settings-check {
+        margin: 0;
+      }
+      .reset-all {
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
       }
       #autofillSettingsSection[open] {
         padding-bottom: 6px;
@@ -1401,26 +1434,28 @@
                 ></div>
               </section>
               <div id="recentActivitySettings" class="settings-row" hidden>
-                <label class="settings-check" for="recentActivityToggle">
-                  <input id="recentActivityToggle" type="checkbox" disabled />
-                  Record troubleshooting details
-                </label>
-                <div
-                  id="troubleshootingActions"
-                  class="settings-controls"
-                  hidden
-                >
-                  <button
-                    id="exportRecentActivityBtn"
-                    type="button"
-                    aria-label="Download troubleshooting details"
-                    disabled
+                <div class="troubleshooting-row">
+                  <label class="settings-check" for="recentActivityToggle">
+                    <input id="recentActivityToggle" type="checkbox" disabled />
+                    Record troubleshooting details
+                  </label>
+                  <div
+                    id="troubleshootingActions"
+                    class="settings-controls"
+                    hidden
                   >
-                    Download details
-                  </button>
-                  <button id="emailRecentActivityBtn" type="button" disabled>
-                    Draft support email
-                  </button>
+                    <button
+                      id="exportRecentActivityBtn"
+                      type="button"
+                      aria-label="Download troubleshooting details"
+                      disabled
+                    >
+                      Download
+                    </button>
+                    <button id="emailRecentActivityBtn" type="button" disabled>
+                      Request Support
+                    </button>
+                  </div>
                 </div>
                 <p
                   id="recentActivityNotice"
@@ -1434,19 +1469,8 @@
               </div>
               <div class="settings-row settings-reset">
                 <div class="settings-controls">
-                  <button id="resetHudPositionBtn" type="button">
-                    Reset HUD position
-                  </button>
-                  <button id="clearActivityBtn" type="button">
-                    Reset all data and settings
-                  </button>
+                  <button id="clearActivityBtn" type="button">Reset</button>
                 </div>
-                <p
-                  id="resetHudPositionStatus"
-                  data-popup-notice="event"
-                  class="settings-hint"
-                  role="status"
-                ></p>
                 <p
                   id="clearActivityStatus"
                   data-popup-notice="event"
@@ -1603,6 +1627,7 @@
                         <button id="moveToInventoryBtn" type="button" disabled>
                           Move selected to Inventory
                         </button>
+                        <div id="immunizationTrayReports"></div>
                         <button
                           id="clearMultipleBtn"
                           type="button"
@@ -1688,6 +1713,7 @@
                         <button id="exportCsvBtn" type="button" disabled>
                           Export CSV
                         </button>
+                        <div id="inventoryTrayReports"></div>
                         <button
                           id="clearInventoryBtn"
                           type="button"
@@ -1812,15 +1838,39 @@
         >
           &times;
         </button>
-        <h2 id="clearActivityTitle">Reset all data and settings?</h2>
+        <h2 id="clearActivityTitle">Reset VaxLink</h2>
         <p id="clearActivityMessage">
-          Clears both trays, Recent Scans and activity. Restores default
-          settings, including turning all autofill options on. The vaccine
-          catalogue is kept. Saved scanners are forgotten. Connect them first to
-          remove their Chrome permissions.
+          Choose what to reset on this workstation.
         </p>
+        <div class="reset-choices">
+          <label class="settings-check"
+            ><input type="checkbox" name="section" value="analytics" /> Local
+            Activity counts</label
+          >
+          <label class="settings-check"
+            ><input type="checkbox" name="section" value="debug" /> Debug
+            log</label
+          >
+          <label class="settings-check"
+            ><input type="checkbox" name="section" value="hud" /> HUD
+            position</label
+          >
+          <label class="settings-check"
+            ><input type="checkbox" name="section" value="recent" /> Recent
+            Scans</label
+          >
+          <label class="settings-check"
+            ><input type="checkbox" name="section" value="trays" /> Empty both
+            trays</label
+          >
+          <label class="settings-check reset-all"
+            ><input type="checkbox" name="all" /> Select all</label
+          >
+        </div>
         <div class="queue-entry-actions">
-          <button id="confirmClearActivityBtn" value="clear">Reset</button>
+          <button id="confirmClearActivityBtn" value="clear" disabled>
+            Reset
+          </button>
         </div>
       </form>
     </dialog>

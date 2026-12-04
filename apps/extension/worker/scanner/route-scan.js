@@ -90,6 +90,9 @@ async function saveScannerScanForReview(
   return {
     ...review,
     queuedToWorkflow: true,
+    ...(saved.record?.nvc_product_status === 'unidentified' && {
+      unidentifiedProduct: true
+    }),
     storageKey: saved.storageKey,
     queueSizeAfter: saved.record?.queueSizeAfter || 0
   };
@@ -253,6 +256,9 @@ async function routeScannerScan(
       queuedToWorkflow: queued,
       duplicate_ignored: saved?.duplicate_ignored === true,
       workflow: workflowMode,
+      ...(saved?.nvc_product_status === 'unidentified' && {
+        unidentifiedProduct: true
+      }),
       storageKey: workflowQueueResult.storageKey,
       queueSizeAfter: saved?.queueSizeAfter || 0,
       response
@@ -267,6 +273,7 @@ async function routeScannerScan(
     reviewState
   };
   const pendingCount = await enqueuePendingScan(held);
+  let unidentifiedProduct = false;
   if (reviewState === 'checking_chart') {
     const active = await getActiveScannerChartRoute(
       destination.id,
@@ -359,6 +366,8 @@ async function routeScannerScan(
           response?.missingCatalogueVersion,
           response?.vaccine
         );
+        unidentifiedProduct =
+          response?.vaccine?.nvc_product_status === 'unidentified';
       } catch (_) {
         activeScannerDeliveries.delete(held.captureId);
         await updateScannerDelivery(held, 'check_chart').catch(() => {});
@@ -370,6 +379,7 @@ async function routeScannerScan(
     queued: true,
     queuedToWorkflow: false,
     workflow: workflowMode,
+    ...(unidentifiedProduct && { unidentifiedProduct }),
     pendingCount
   };
 }

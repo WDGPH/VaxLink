@@ -106,6 +106,16 @@ async function getAnalyticsExport(scope = 'pilot') {
   };
 }
 
+function resetAnalyticsCounts() {
+  return accessAnalyticsStore((store) => ({
+    ...store,
+    countsResetAt: Date.now(),
+    lastEventAt: null,
+    lastExportAt: null,
+    days: {}
+  }));
+}
+
 async function resetAnalyticsStore() {
   return accessAnalyticsStore(() => ({
     ...createAnalyticsStore(),

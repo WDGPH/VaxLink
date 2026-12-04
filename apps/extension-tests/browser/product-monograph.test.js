@@ -63,6 +63,12 @@ test('tray monographs use the NVC link for the exact resolved DIN', async (t) =>
       .locator(`[data-tray-row-id="${id}"]`)
       .getByRole('button', { name: /Product monograph/ });
   await action('sample').waitFor();
+  assert.match(
+    await action('sample').getAttribute('title'),
+    /Product monograph/
+  );
+  assert.equal(await action('sample').innerText(), '');
+  const bookPath = await action('sample').locator('svg path').getAttribute('d');
   assert.equal(await action('conflict').count(), 0);
   assert.equal(await action('legacy').count(), 0);
   await action('without-link').click();
@@ -109,6 +115,11 @@ test('tray monographs use the NVC link for the exact resolved DIN', async (t) =>
     );
     if (!buttons.length) return;
     assert.equal(buttons.length, 1);
+    const { outerHTML } = await cdp.send('DOM.getOuterHTML', {
+      backendNodeId: buttons[0].backendDOMNodeId
+    });
+    assert.ok(outerHTML.includes(`d="${bookPath}"`));
+    assert.ok(outerHTML.includes('title="Product monograph'));
     const { model } = await cdp.send('DOM.getBoxModel', {
       backendNodeId: buttons[0].backendDOMNodeId
     });

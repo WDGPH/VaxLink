@@ -135,8 +135,7 @@ The header shows the installed version below VaxLink and provides separate
 Settings and Local Activity controls. Each view uses the top bar for its title
 and a close button that returns to the workflow.
 Settings groups Scanner, National Vaccine Catalogue, **Record troubleshooting
-details**, **Reset HUD position** and **Reset all data and settings** under
-Workstation. Autofill keeps its own controls.
+details** and **Reset** under Workstation. Autofill keeps its own controls.
 
 **Create barcode stickers** beside the Inventory Tray heading opens
 `stickers/index.html`. The editor searches the active catalogue by product name,
@@ -210,8 +209,12 @@ selection once. Staff selections and persistent mismatches need review. When the
 product matches but another field does not settle, the chart names the fields
 staff need to check.
 
-A confirmed catalogue miss can open an email draft from a saved row or the
-chart. If the catalogue matched and Panorama could not find the lot, the
+An unidentified product raises a warning at scan time. On a saved tray row,
+an amber triangle shows the issue on hover. When the scan supports a
+draft, clicking the triangle opens the tray menu and focuses that row's
+report action. Dismissing a scan notice keeps the draft available in the
+menu. A confirmed catalogue miss can also open an email draft from the chart.
+If the catalogue matched and Panorama could not find the lot, the
 chart offers a draft for the Panorama support contact. Staff choose that
 recipient, review the vaccine details, and decide whether to send.
 
@@ -236,19 +239,18 @@ locked-batch resume observations into usage counts when the workflow tracks them
 It submits the count as soon as the event occurs. Debug can then record details
 from the same observation, including product identifiers where its schema permits.
 `worker/event-store.js` orders reads and writes separately for each history.
-Local Activity uses persistent local storage for daily totals. Debug uses session
-storage for detailed rows.
+Local Activity uses local storage for daily totals. Packaged Alpha also uses local
+storage for Debug rows. Production and development keep Debug in session storage.
 
-**Reset all data and settings** under Workstation asks for confirmation.
-The worker finishes pending scanner captures and clears both trays, Recent
-Scans, scanner history, Debug and daily totals. A reserved dose must be
-reviewed first. The next activity uses a fresh device identifier. The worker
-stops the scanner, clears its saved configuration, removes the serial grants
-it can access and restores default preferences. All autofill options turn on
-and troubleshooting recording returns to its build default. The cached
-catalogue is kept.
-**Reset HUD position** restores the chart tray's default placement and keeps
-its visibility preference.
+The **Reset** dialog lets staff choose Local Activity counts, the Debug log,
+HUD position, Recent Scans or both trays. **Select all** checks these five
+options. Clearing counts keeps the existing
+workstation identifier and label. Recent Scans includes held scans, reusable lots
+and removed-dose history. Clearing both trays removes their rows and the
+receipts used to restore a deducted dose. Staff must resolve any reserved
+dose on its original chart before clearing the trays. Staff can clear the Debug log while
+keeping their recording preference, or restore the chart tray's default
+position while keeping its visibility preference.
 
 Starting with 2.0.0-rc6, a packaged update from 1.x discards the previous
 installation’s data, settings and saved scanners. Staff pair their scanner again.
@@ -256,12 +258,14 @@ Updates between 2.0 candidates keep their own activity. If an older candidate
 added counts to a 1.x analytics store, RC6 discards the entire mixed history
 because the daily totals cannot be separated by release.
 
-Troubleshooting keeps a separate session history. Packaged
-Alpha starts with Debug on. Production and development start with Debug off.
+Packaged Alpha starts with Debug on. When the log already contains events, the worker adds
+`debug_session_started` the first time it observes a new extension session.
+A browser restart, extension reload or extension update can start a new
+session. The timestamp records when the worker observed the change. Production and development start with Debug off.
 A saved preference overrides the starting value. The **Record troubleshooting
 details** checkbox is directly in Workstation. The download and support
 controls appear while recording is on or on the dedicated support page.
-Turning Debug off clears the session details without changing Local Activity. The export
+Turning Debug off clears the retained details. The export
 includes the build, autofill settings at download, and the observed route and
 chart checks. The export groups related events by operation. For a physical
 scan, barcode and lookup events can identify the scanned product fields and

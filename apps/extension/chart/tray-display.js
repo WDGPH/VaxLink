@@ -125,11 +125,10 @@ function initHud() {
       width: 24px;
       height: 24px;
       padding: 0;
-      border: 1px solid rgba(173, 216, 230, .28);
+      border: 0;
       border-radius: 6px;
       background: transparent;
       color: #dffaff;
-      font: 700 14px/1 "Segoe UI", sans-serif;
       cursor: pointer;
     }
     .vl-hud-monograph:hover { background: rgba(232, 249, 253, .12); }
