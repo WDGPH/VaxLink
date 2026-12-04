@@ -60,7 +60,8 @@ Return to the same grid and check the open chart. When VaxLink says scans are
 waiting for this grid, choose **Resume** to fill them in scan order. If only two
 rows fit, **Resume 2 of 3** leaves one scan in the tray. Choose **Review tray**
 to see the saved doses. After Back, Forward or Refresh, or if the form or row
-changes, check the chart and choose **Use** on the intended form.
+changes, check the original chart and the tray. Choose **Use** for a dose whose
+fields still need to be filled.
 
 An eligible lock batch can fill automatically when you unlock to the original
 grid. Keep that grid selected when you lock the workstation. If scans were

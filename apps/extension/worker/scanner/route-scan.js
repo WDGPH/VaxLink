@@ -44,7 +44,13 @@ async function saveScannerScanForReview(
       }
     : {};
   const context = lockSession ? buildLockedScanQueueContext(lockSession) : {};
-  const review = { routed: false, queued: true, workflow, ...locked };
+  const review = {
+    routed: false,
+    queued: true,
+    workflow,
+    scanKey: scan.captureId,
+    ...locked
+  };
   if ((lockSession || waiting) && workflow === 'immunization') {
     Object.assign(context, {
       id: scan.captureId,
@@ -274,6 +280,7 @@ async function routeScannerScan(
       }).catch(() => {});
     }
     let response;
+    let routeFailure;
     if (sendToGrid && queued && saved?.id && !issue) {
       await earlierGridScans;
       const heldBehindEarlier =
@@ -295,12 +302,14 @@ async function routeScannerScan(
             startBy: Date.now() + SCANNER_CHART_RESPONSE_MS
           }
         }).catch(() => null);
+        if (!response) routeFailure = 'no_response';
       } else if (
         !heldBehindEarlier &&
         diverted?.grid &&
         ['route_changed', 'inactive_chart'].includes(active.reason)
       )
         await holdUndispatchedScan(saved.id, diverted.grid);
+      if (!active.success) routeFailure = active.reason;
     }
     return {
       routed: response?.status === 'grid_added',
@@ -312,6 +321,8 @@ async function routeScannerScan(
         unidentifiedProduct: true
       }),
       storageKey: workflowQueueResult.storageKey,
+      scanKey: saved?.id,
+      routeFailure,
       queueSizeAfter: saved?.queueSizeAfter || 0,
       response
     };
@@ -431,6 +442,7 @@ async function routeScannerScan(
     queued: true,
     queuedToWorkflow: false,
     workflow: workflowMode,
+    scanKey: scan.captureId,
     ...(unidentifiedProduct && { unidentifiedProduct }),
     pendingCount
   };

@@ -342,6 +342,39 @@ test('scans from an ordinary pause and a later lock wait together for one confir
   focused = false;
   const first = await fixture.capture();
   assert.equal(first.queued, true);
+  const delayedFocus = await fixture.offer();
+  assert.ok(delayedFocus.retrySessionId);
+  assert.equal(delayedFocus.count, 0);
+  focused = true;
+  fixture.reply.ready = false;
+  assert.equal((await fixture.offer()).count, 0);
+  fixture.reply.ready = true;
+  assert.equal(
+    (await fixture.offer(2, fixture.sender, delayedFocus.retrySessionId))
+      .manual,
+    true
+  );
+  const debug = await fixture.worker.sendMessage(
+    { action: 'exportRecentActivity' },
+    popupSender
+  );
+  const scanRef = debug.trayAtExport.scans[0].scanRef;
+  assert.match(scanRef, /^[0-9a-f]{16}$/);
+  for (const [event, result] of [
+    ['scan', undefined],
+    ['tray_mutation', 'waiting_grid'],
+    ['locked_resume_offer', 'anchor_busy']
+  ])
+    assert.ok(
+      debug.rows.some(
+        (row) =>
+          row.event === event &&
+          row.result === result &&
+          row.scanRef === scanRef
+      ),
+      event
+    );
+  focused = false;
   assert.equal((await fixture.capture()).duplicate_ignored, true);
   fixture.worker.setIdleState('locked');
   await Promise.all([fixture.capture(), fixture.capture()]);

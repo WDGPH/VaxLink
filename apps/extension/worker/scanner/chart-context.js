@@ -183,10 +183,6 @@ async function readLockedScanAnchor(target) {
   return (await probeLockedScanAnchor(target)).anchor ?? null;
 }
 
-async function matchesLockedScanAnchor(target) {
-  return (await readLockedScanAnchor(target))?.ready === true;
-}
-
 function sendScanToTab(tabId, message) {
   return new Promise((resolve) => {
     // Resolve once. A late reply cannot replace an uncertain outcome.

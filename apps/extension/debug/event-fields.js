@@ -190,6 +190,10 @@
     },
     locked_resume_claim: {
       result: choices(
+        ...panoramaIssues,
+        ...'inactive_chart route_changed lock_unknown lock_unavailable'.split(
+          ' '
+        ),
         'reserved',
         ...resumeBlocks,
         'capture_changed',
@@ -486,6 +490,7 @@
     if (
       [
         'grid_handoff',
+        'scan',
         'skipped_dose',
         'tray_mutation',
         'locked_resume_claim',
@@ -543,20 +548,15 @@
     if (row.event === 'stop' && Object.hasOwn(row, 'repeatedChecks'))
       fields.repeatedChecks = integer(1, 100000);
     if (
-      row.event === 'stop' &&
-      row.reason === 'route_unavailable' &&
+      ((row.event === 'stop' && row.reason === 'route_unavailable') ||
+        (worker && row.event === 'scan')) &&
       Object.hasOwn(row, 'routeFailure')
     )
       fields.routeFailure = choices(
-        'inactive_chart',
-        'route_unavailable',
-        'route_changed',
-        'lock_unknown',
-        'lock_unavailable',
-        'delivery_unavailable',
-        'document_changed',
-        'rejected',
-        'no_response'
+        ...panoramaIssues,
+        ...'inactive_chart route_unavailable route_changed'.split(' '),
+        ...'lock_unknown lock_unavailable delivery_unavailable'.split(' '),
+        ...'document_changed rejected no_response'.split(' ')
       );
     if (
       row.event === 'stop' &&

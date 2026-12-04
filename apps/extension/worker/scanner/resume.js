@@ -143,9 +143,10 @@ async function getLockedScanResume(
   const foreground = scannerForegroundChanges;
   const observed = observeScannerChartRoute();
   await waitForLockedScannerWrites();
-  const [route, probe, settings] = await Promise.all([
+  const [route, probe, previousGrid, settings] = await Promise.all([
     getActiveScannerChartRoute(target.tabId, undefined, target.windowId),
     probeLockedScanAnchor(target),
+    readWaitingGrid(),
     getStorage([
       SCANNER_LOCK_SESSION_KEY,
       MULTIPLE_INJECT_QUEUE_KEY,
@@ -154,19 +155,50 @@ async function getLockedScanResume(
   ]);
   const anchor = probe.success && probe.anchor.ready === true;
   const session = settings[SCANNER_LOCK_SESSION_KEY];
+  const rows = settings[MULTIPLE_INJECT_QUEUE_KEY];
+  const previousDose =
+    sameResumeTarget(target, previousGrid) &&
+    eligibleResumeScans(rows, previousGrid.id, true)[0];
   const report = (result, eligible = 0, count = 0) => {
-    recordResumeDecision(session?.id, target, 'locked_resume_offer', result, {
-      eligible: Math.min(eligible, 250),
-      count: Math.min(count, 250)
-    });
+    recordResumeDecision(
+      previousDose ? previousGrid.id : session?.id,
+      target,
+      'locked_resume_offer',
+      result,
+      {
+        ...(previousDose && { scanKey: previousDose.id }),
+        eligible: Math.min(eligible, 250),
+        count: Math.min(count, 250)
+      }
+    );
     return empty;
   };
-  if (foreground !== scannerForegroundChanges)
-    return report('foreground_changed');
-  if (retrySessionId && retrySessionId !== session?.id)
+  const reportFocusLoss = async (reason) => {
+    const result = report(reason);
+    if (
+      previousDose &&
+      previousGrid.pauseAnchor === pauseAnchor &&
+      anchor &&
+      lockedScanEnabled(target, settings) &&
+      (await getExclusivePanoramaTab(target.tabId, previousGrid.panoramaRoute))
+        .success
+    )
+      return { ...result, retrySessionId: previousGrid.id };
+    return result;
+  };
+  if (
+    retrySessionId &&
+    retrySessionId !== session?.id &&
+    retrySessionId !== previousGrid?.id
+  )
     return report('lock_session_changed');
+  if (foreground !== scannerForegroundChanges)
+    return reportFocusLoss('foreground_changed');
   if (!route.success) {
-    const result = report(route.reason);
+    const result = ['inactive_chart', 'route_changed'].includes(route.reason)
+      ? await reportFocusLoss(route.reason)
+      : report(route.reason);
+    if (result.retrySessionId) return result;
     if (
       (!retrySessionId || target.kind === 'multiple_grid') &&
       ['inactive_chart', 'route_changed'].includes(route.reason) &&
@@ -189,7 +221,7 @@ async function getLockedScanResume(
   const current = () =>
     foreground === scannerForegroundChanges && observed === scannerChartRoute;
   if (!current() || probe.anchor.focused === false)
-    return report('foreground_changed');
+    return reportFocusLoss('foreground_changed');
   await saveScannerResumeWitness(
     { ...target, panoramaRoute: route.panoramaRoute },
     undefined,
@@ -206,8 +238,7 @@ async function getLockedScanResume(
     current
   );
 
-  if (!current()) return report('foreground_changed');
-  const rows = settings[MULTIPLE_INJECT_QUEUE_KEY];
+  if (!current()) return reportFocusLoss('foreground_changed');
   const waiting = grid && eligibleResumeScans(rows, grid.id, true);
   if (waiting?.length) {
     const count = Math.min(waiting.length, capacity);
@@ -232,7 +263,8 @@ async function getLockedScanResume(
       count
     };
   }
-  if (!session) return empty;
+  if (!session || (retrySessionId && retrySessionId !== session.id))
+    return empty;
   const blocked = lockedScanSessionBlock(target, session, route.panoramaRoute);
   if (blocked) return report(blocked);
   const eligible = eligibleResumeScans(rows, session.id, false);
@@ -307,8 +339,8 @@ async function resumeLockedScan(
         });
         return unavailable;
       };
-      if (!active.success || snapshot !== scannerChartRoute)
-        return report('route_unavailable');
+      if (!active.success) return report(active.reason);
+      if (snapshot !== scannerChartRoute) return report('route_unavailable');
       if (
         !probe.success ||
         !probe.anchor.ready ||

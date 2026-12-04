@@ -227,7 +227,7 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
       afterReset,
       request.feedbackToken
     )
-      .then((result) => {
+      .then(({ scanKey, routeFailure, ...result }) => {
         sendResponse({ success: true, ...result });
         if (
           result.commandHandled ||
@@ -280,6 +280,10 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
               {
                 ...operation,
                 event: 'scan',
+                ...(globalThis.VaxLinkRecentActivity.validScanKey(scanKey) && {
+                  scanKey
+                }),
+                ...(routeFailure && { routeFailure }),
                 ...(routing ? { routing } : {}),
                 decision: accepted ? 'accepted' : 'held',
                 ...(outcome && { outcome })
