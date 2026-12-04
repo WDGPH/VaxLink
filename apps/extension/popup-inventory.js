@@ -88,6 +88,7 @@ export class ScanQueueManager {
     this.draggedId = '';
     this.rowRevision = 0;
     this.activeUseId = '';
+    this.trayTakeoverIds = new Set();
     this.handleStorageChanged = this.handleStorageChanged.bind(this);
     chrome.storage.onChanged.addListener(this.handleStorageChanged);
   }
@@ -107,7 +108,9 @@ export class ScanQueueManager {
       if (!this.getById(id)) this.selectedIds.delete(id);
     if (this.activeUseId && !this.getById(this.activeUseId))
       this.activeUseId = '';
+    this.trayTakeoverIds.clear();
     this.render();
+    this.onRowsChanged?.();
   }
 
   async mutate(operation, payload = {}) {
@@ -251,7 +254,7 @@ export class ScanQueueManager {
             isActive: row.id && row.id === this.activeUseId,
             selected: this.selectedIds.has(row.id),
             showUseAction: Boolean(this.onUseRecord),
-            canTakeOver: this.trayTakeoverIds?.has(row.id)
+            canTakeOver: this.trayTakeoverIds.has(row.id)
           })
         )
         .join('');
@@ -421,8 +424,13 @@ export class ScanQueueManager {
   }
 
   setTrayTakeovers(ids) {
-    if (!ids.length) return;
-    this.trayTakeoverIds = new Set(ids);
+    const next = new Set(ids);
+    if (
+      next.size === this.trayTakeoverIds.size &&
+      ids.every((id) => this.trayTakeoverIds.has(id))
+    )
+      return;
+    this.trayTakeoverIds = next;
     this.render();
   }
 

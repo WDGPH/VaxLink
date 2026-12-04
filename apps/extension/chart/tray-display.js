@@ -509,6 +509,10 @@ function updateHudTrayAvailability(doses) {
   )
     return;
   hudTrayReservationTokens = tokens;
+  // The open popup can re-read availability when Details changes on this tab.
+  void chrome.runtime
+    .sendMessage({ action: 'trayAvailabilityChanged' })
+    ?.catch(() => {});
   if (hudInitialized) updateHudState();
 }
 

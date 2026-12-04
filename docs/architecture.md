@@ -336,7 +336,11 @@ A newly saved chart-tray row with no explicit quantity has one use. Older rows
 without a count keep their existing reuse behaviour. Staff can pin an
 uncounted chart row or type the number of remaining doses. The background
 checks the saved dose fields before applying the change, so a quantity edit
-does not overwrite a use that already occurred. Inventory retains its CSV
+does not overwrite a use that already occurred. The popup refreshes **Use**
+when the tray or active chart changes. Its availability check can identify a
+reservation the current Detail step can release. Choosing **Use** still
+requires a current form token and the worker checks the saved reservation.
+Inventory retains its CSV
 columns.
 
 The background can reserve a counted dose for one chart document. It accepts

@@ -26,18 +26,16 @@ function bindPopupTrayControls(manager, workflow, label) {
         source: 'popup_button'
       })
   );
-  if (
-    workflow === 'multiple' &&
-    globalThis.VaxLinkTrayDoses.trayHasReservations(manager.rows)
-  )
-    void trayTakeovers().then(
-      (ids) => manager.setTrayTakeovers(ids),
-      () => {}
-    );
+  if (workflow === 'multiple') watchTrayAvailability(manager);
+}
+
+async function activeTrayTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab;
 }
 
 async function readActiveTrayChart(options) {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const tab = await activeTrayTab();
   if (!tab?.id) return {};
   const chart = await chrome.tabs
     .sendMessage(
@@ -49,9 +47,43 @@ async function readActiveTrayChart(options) {
   return { tab, chart };
 }
 
-async function trayTakeovers() {
-  const { chart } = await readActiveTrayChart({ forTrayAvailability: true });
-  return Array.isArray(chart?.trayTakeovers) ? chart.trayTakeovers : [];
+function watchTrayAvailability(manager) {
+  let revision = 0;
+  const refresh = async () => {
+    const version = ++revision;
+    manager.setTrayTakeovers([]);
+    if (!globalThis.VaxLinkTrayDoses.trayHasReservations(manager.rows)) return;
+    try {
+      const { tab, chart } = await readActiveTrayChart({
+        forTrayAvailability: true
+      });
+      if (version !== revision || !tab?.id) return;
+      const current = await activeTrayTab();
+      if (version === revision && current?.id === tab.id) {
+        manager.setTrayTakeovers(
+          Array.isArray(chart?.trayTakeovers) ? chart.trayTakeovers : []
+        );
+      }
+    } catch {
+      // The next tray or tab change can retry an unavailable chart.
+    }
+  };
+  manager.onRowsChanged = refresh;
+  chrome.tabs?.onActivated?.addListener(refresh);
+  chrome.tabs?.onUpdated?.addListener((_id, change, tab) => {
+    if (tab.active && (change.url || change.status)) void refresh();
+  });
+  chrome.runtime.onMessage?.addListener((message, sender) => {
+    if (
+      message?.action === 'trayAvailabilityChanged' &&
+      sender.id === chrome.runtime.id &&
+      sender.frameId === 0 &&
+      sender.tab?.active
+    )
+      void refresh();
+  });
+  globalThis.addEventListener?.('focus', refresh);
+  void refresh();
 }
 
 async function useTrayDose(record, mode) {
