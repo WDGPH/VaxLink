@@ -384,7 +384,10 @@ time. Existing USB CDC profiles keep their usual delivery behaviour.
 
 - **`shared/gs1-parser.js`** reads the tagged fields in GS1 barcodes, such as
   product identifier, lot, expiry, and serial number. Background, content, and
-  popup code use this parser. **`popup-parser.js`** adapts popup input, including
+  popup code use this parser. Group separators and parenthesized field markers
+  delimit variable-length values. Unsupported fields are skipped through the
+  next boundary, so digits in a serial or packaging code cannot supply a lot.
+  **`popup-parser.js`** adapts popup input, including
   manual input formats, and supplies expiry-status helpers.
 - **`shared/expiry-date.js`** validates calendar dates and counts days without
   daylight-saving shifts. Background, content, and popup code share it.

@@ -97,8 +97,44 @@ test('a packaging component number never supplies lot, serial, or expiry', () =>
   }
 });
 
+test('an unsupported field cannot supply a lot after packaging data', () => {
+  const parser = globalThis.VaxLinkGS1Parser;
+  for (const input of [
+    '(243)A(99)10FALSE',
+    '(01)00628451000020(243)A(99)10FALSE',
+    '243A' + GS + '9910FALSE',
+    '0100628451000020243A' + GS + '9910FALSE'
+  ]) {
+    for (const prefix of ['', ']d2']) {
+      const raw = prefix + input;
+      const parsed = parseInputData(raw);
+      assert.equal(parsed.lot, null, raw);
+      assert.equal(parsed.packagingComponent, true, raw);
+      assert.equal(parser.missingLotReason(raw, parsed), 'packaging_component');
+    }
+  }
+});
+
+test('lot and serial use their actual field boundaries', () => {
+  for (const [raw, lot, serial] of [
+    ['(10)LOT(21)SERIAL', 'LOT', 'SERIAL'],
+    ['(21)SERIAL10FALSE', null, 'SERIAL10FALSE'],
+    ['21SERIAL10FALSE', null, 'SERIAL10FALSE'],
+    ['21SERIAL10FALSE' + GS + '10REALLOT', 'REALLOT', 'SERIAL10FALSE'],
+    ['(100)10FALSE(21)SERIAL', null, 'SERIAL'],
+    ['(99)10FALSE=(10)REALLOT', 'REALLOT', null],
+    ['010062845100002099TEXT10FALSE', null, null]
+  ]) {
+    const parsed = parseInputData(raw);
+    assert.equal(parsed.lot, lot, raw);
+    assert.equal(parsed.serial, serial, raw);
+  }
+});
+
 test('explicit GS1 field boundaries preserve a real lot after packaging data', () => {
   const inputs = [
+    '0100628451000020243PART' + GS + '9910FALSE' + GS + '10REALLOT',
+    '(01)00628451000020(243)PART(99)10FALSE(10)REALLOT',
     `010062845100002021SERIAL${GS}243PART10FALSE${GS}10REALLOT`,
     `0100628451000020240OTHER${GS}243PART10FALSE${GS}10REALLOT`,
     '(01)00628451000020(21)SERIAL(243)PART10FALSE(10)REALLOT',

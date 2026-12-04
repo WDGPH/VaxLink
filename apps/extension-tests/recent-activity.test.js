@@ -1250,7 +1250,7 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
   };
 
   const malformed = ']d2(01)00012345600012(17)29SECRET';
-  const lotless = ']d20100012345600012243SECRET10FALSE';
+  const lotless = ']d2(01)00012345600012(243)SAMPLE(99)SECRET10FALSE';
   for (const [enabled, lot] of [
     [false, 'TRAIN-OFF'],
     [true, 'TRAIN-ON']
@@ -1579,7 +1579,7 @@ test('a packaging scan reaches the Multiple grid only as missing lot feedback', 
     }
   });
   const result = await worker.captureScannerScan({
-    rawText: '0100012345600012243SAMPLE10FALSE'
+    rawText: '0100012345600012243SAMPLE\x1d99SECRET10FALSE'
   });
   assert.equal(result.response?.status, 'missing_lot');
   assert.equal(result.response?.barcodeReason, 'packaging_component');

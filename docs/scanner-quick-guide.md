@@ -82,7 +82,8 @@ Look beside the printed lot and expiry for the product barcode, often a small sq
 
 A packaging component can have its own barcode. If VaxLink reports that it
 read a packaging code without a lot, scan the vaccine label with the printed
-lot.
+lot. A number printed on a packaging component or in a serial number cannot
+supply the vaccine lot.
 
 If the unit label is hard to scan and your clinic allows a carton scan, keep the carton with its contents and compare the printed details on both. Enter the quantity separately. Scanning one carton cannot tell you how many doses remain.
 

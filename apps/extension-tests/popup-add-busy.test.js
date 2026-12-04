@@ -260,7 +260,7 @@ test('inventory batch saves valid lines and keeps only failed lines for correcti
 });
 
 test('packaging barcode feedback keeps the draft and adds no tray row', async () => {
-  const component = '0100012345600012243PART10FALSE';
+  const component = '(01)00012345600012(243)PART(99)10FALSE';
   for (const { mode, panel, toggle, input, add } of trayEntries) {
     const p = await popup(false, mode);
     p.click(toggle);

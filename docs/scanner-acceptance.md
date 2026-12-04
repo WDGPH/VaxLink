@@ -8,6 +8,8 @@ Use training records, known sample barcodes and the clinic’s designated browse
 2. Under **Settings → Workstation**, turn on **Record troubleshooting details**. Record the extension version, browser, scanner and cradle. Use fictional training samples for the run.
 3. Keep a short observation sheet with the test name, time, sample order, expected destination and what you saw. The log cannot establish which work Windows or the scanner missed, or whether Panorama saved a record.
 
+4. Scan a sample packaging code without a lot, then scan the product label with the lot. Check that the first scan asks for the vaccine label and does not fill a chart or add a vaccine row. Check the second scan against the printed lot.
+
 ## Capture with Windows locked
 
 1. Select Immunization, open a Single Immunization training form and record its starting fields. Confirm the scanner is connected. Close the popup and lock Windows with Win+L.

@@ -19,111 +19,35 @@
     return `${mm}/${dd}/20${yy}`;
   }
 
-  function normalizeGS1BarcodeText(value) {
-    let input = String(value || '')
+  const parenthesizedAI = /^\((\d{2,4})\)/;
+
+  function scannerText(value) {
+    return String(value || '')
       .trim()
-      // A scanner can prefix either representation with a symbology ID such as ]d2.
       .replace(/^\][A-Za-z]\d/, '')
-      .replace(/[\t\r\n]/g, GS);
-    // Parenthesized input supplies explicit field boundaries. In encoded input,
-    // parentheses can be part of the component number.
-    if (/^\(\d{2,4}\)/.test(input) && input.includes('(243)')) {
-      input = input.replace(/\((\d{2,4})\)/g, (_, ai, offset) =>
-        offset ? GS + ai : ai
+      .replace(/[\t\r\n]/g, GS)
+      .replace(/[^\x20-\x7E\x1D]/g, '');
+  }
+
+  function normalizedFields(input) {
+    // Parenthesized AIs are field markers only in the parenthesized format.
+    if (parenthesizedAI.test(input)) {
+      return input.replace(/\(\d{2,4}\)/g, (marker, offset) =>
+        offset ? GS + marker : marker
       );
     }
-    let scan = input
-      .replace(/\(/g, '')
-      .replace(/\)/g, '')
-      .replace(/[^\x20-\x7E\x1D]/g, '');
 
-    if (!scan.startsWith('01') && !scan.startsWith('243')) {
-      // Re-anchor on embedded AI(01) only when a full 14-digit GTIN follows.
-      // Otherwise lot-only values containing "01" can be truncated to garbage.
-      const first01 = scan.indexOf('01');
-      if (first01 > 0 && /^\d{14}/.test(scan.substring(first01 + 2))) {
-        scan = scan.substring(first01);
-      }
-    }
-    return scan;
+    const scan = input.replace(/[()]/g, '');
+    // Keep the legacy junk-prefix recovery, but never re-anchor inside a field.
+    if (/^\d{2}/.test(scan)) return scan;
+    const first01 = scan.indexOf('01');
+    return first01 > 0 && /^\d{14}/.test(scan.substring(first01 + 2))
+      ? scan.substring(first01)
+      : scan;
   }
 
-  function isLikelyAIStart(scan, idx) {
-    if (idx < 0 || idx > scan.length - 2) return false;
-    const ai = scan.substring(idx, idx + 2);
-    if (ai === '17') {
-      if (idx + 8 > scan.length) return false;
-      return /^\d{6}$/.test(scan.substring(idx + 2, idx + 8));
-    }
-    return ai === '10' || ai === '21';
-  }
-
-  function canParseTailNoGS(scan, idx, memo) {
-    if (idx >= scan.length) return true;
-    if (memo.has(idx)) return memo.get(idx);
-
-    let ok = false;
-    const ai = scan.substring(idx, idx + 2);
-    if (ai === '17') {
-      ok =
-        idx + 8 <= scan.length &&
-        /^\d{6}$/.test(scan.substring(idx + 2, idx + 8)) &&
-        canParseTailNoGS(scan, idx + 8, memo);
-    } else if (ai === '10' || ai === '21') {
-      const valueStart = idx + 2;
-      if (valueStart < scan.length) {
-        const next = findNextAINoGS(scan, valueStart, memo, ai);
-        ok =
-          next === -1
-            ? true
-            : next > valueStart && canParseTailNoGS(scan, next, memo);
-      }
-    }
-
-    memo.set(idx, ok);
-    return ok;
-  }
-
-  function findNextAINoGS(scan, startIdx, memo, currentVariableAI = null) {
-    for (let i = startIdx + 1; i < scan.length - 1; i += 1) {
-      if (!isLikelyAIStart(scan, i)) continue;
-      const candidateAI = scan.substring(i, i + 2);
-      if (currentVariableAI && candidateAI === currentVariableAI) continue;
-      if (canParseTailNoGS(scan, i, memo)) {
-        return i;
-      }
-    }
-    return -1;
-  }
-
-  function findNextAI(scan, startIdx, separator, currentVariableAI = null) {
-    // AI(10) is variable-length: embedded "21" or "17" belongs to the lot.
-    // A following field requires a separator; a final lot consumes the tail.
-    // Do not guess a boundary from the lot text (e.g. AHAVC219AC, Z012217).
-    if (currentVariableAI === '10') {
-      return separator ? scan.indexOf(separator, startIdx) : -1;
-    }
-
-    if (
-      separator &&
-      scan.includes(separator) &&
-      scan.substring(startIdx).includes(separator)
-    ) {
-      const ais = ['17', '10', '21'];
-      for (let i = startIdx; i < scan.length - 1; i += 1) {
-        const twoChar = scan.substring(i, i + 2);
-        if (
-          (ais.includes(twoChar) || scan.startsWith('243', i)) &&
-          i > 0 &&
-          scan.charAt(i - 1) === separator
-        ) {
-          return i;
-        }
-      }
-    }
-
-    const memo = new Map();
-    return findNextAINoGS(scan, startIdx, memo, currentVariableAI);
+  function normalizeGS1BarcodeText(value) {
+    return normalizedFields(scannerText(value)).replace(/[()]/g, '');
   }
 
   function parseError(reason, message) {
@@ -131,79 +55,68 @@
   }
 
   function parseGS1Barcode(rawScan) {
-    const scan = normalizeGS1BarcodeText(rawScan);
+    const input = scannerText(rawScan);
+    const markedFields = parenthesizedAI.test(input);
+    const scan = normalizedFields(input);
     if (!scan) {
       throw parseError('empty_payload', 'Empty scan payload');
     }
-
-    const data = { gtin: null, expiry: null, lot: null, serial: null };
-    let idx = 0;
-    if (scan.startsWith('01')) {
-      if (scan.length < 16) {
-        throw parseError('incomplete_gtin', 'AI(01) GTIN incomplete');
-      }
-      data.gtin = scan.substring(2, 16);
-      if (!/^\d{14}$/.test(data.gtin))
-        throw parseError('invalid_gtin', 'AI(01) GTIN is invalid');
-      idx = 16;
-    } else if (
-      !scan.startsWith('17') &&
-      !scan.startsWith('243') &&
-      !isLikelyAIStart(scan, 0)
-    ) {
+    if (!markedFields && !/^(?:01|17|10|21|243|\d{2}[^\x1D]*\x1D)/.test(scan)) {
       throw parseError(
         'unrecognized_ai',
         'Expected a GS1 AI sequence (01/17/10/21/243)'
       );
     }
 
+    const data = { gtin: null, expiry: null, lot: null, serial: null };
+    let idx = 0;
     while (idx < scan.length) {
       if (scan.charAt(idx) === GS) {
         idx += 1;
         continue;
       }
 
-      const currentAI = scan.substring(idx, idx + 2);
-      if (currentAI === '17') {
-        if (scan.length < idx + 8) {
+      const marker = markedFields && parenthesizedAI.exec(scan.slice(idx));
+      const ai = markedFields
+        ? marker?.[1]
+        : scan.startsWith('243', idx)
+          ? '243'
+          : scan.substring(idx, idx + 2);
+      const start =
+        idx + (markedFields ? (marker?.[0].length ?? 0) : ai.length);
+      const fixedLength = ai === '01' ? 14 : ai === '17' ? 6 : 0;
+      const separator = scan.indexOf(GS, start);
+      const boundary = separator === -1 ? scan.length : separator;
+      // A variable-length or unknown field consumes its entire value. AI-like
+      // digits inside it are not evidence of a lot or a new field.
+      const end =
+        !markedFields && fixedLength
+          ? Math.min(start + fixedLength, boundary)
+          : boundary;
+      const value = scan.substring(start, end).replace(/[()]/g, '');
+      idx = end;
+
+      if (ai === '01') {
+        if (value.length < fixedLength)
+          throw parseError('incomplete_gtin', 'AI(01) GTIN incomplete');
+        if (!/^\d{14}$/.test(value))
+          throw parseError('invalid_gtin', 'AI(01) GTIN is invalid');
+        data.gtin = value;
+      } else if (ai === '17') {
+        if (value.length < fixedLength)
           throw parseError(
             'incomplete_expiry',
             'AI(17) expiry date incomplete'
           );
-        }
-        data.expiry = formatDate(scan.substring(idx + 2, idx + 8));
+        data.expiry = formatDate(value);
         if (!data.expiry)
           throw parseError('invalid_expiry', 'AI(17) expiry date is invalid');
-        idx += 8;
-      } else if (currentAI === '10') {
-        idx += 2;
-        let lotEnd = findNextAI(scan, idx, GS, '10');
-        if (lotEnd === -1) {
-          lotEnd = scan.length;
-        }
-        data.lot = scan.substring(idx, lotEnd).replace(/\x1d/g, '');
-        idx = lotEnd;
-      } else if (currentAI === '21') {
-        idx += 2;
-        let serialEnd = findNextAI(scan, idx, GS, '21');
-        if (serialEnd === -1) {
-          serialEnd = scan.length;
-        }
-        data.serial = scan.substring(idx, serialEnd).replace(/\x1d/g, '');
-        idx = serialEnd;
-      } else if (scan.startsWith('243', idx)) {
-        // The variable-length packaging component number may contain AI-like
-        // text. Only a group separator can introduce a following field.
-        const end = scan.indexOf(GS, idx + 3);
+      } else if (ai === '10') {
+        data.lot = value;
+      } else if (ai === '21') {
+        data.serial = value;
+      } else if (ai === '243') {
         data.packagingComponent = true;
-        idx = end === -1 ? scan.length : end;
-      } else {
-        const nextKnownAI = findNextAI(scan, idx, GS, null);
-        if (nextKnownAI > idx) {
-          idx = nextKnownAI;
-          continue;
-        }
-        break;
       }
     }
 
@@ -235,13 +148,16 @@
     return sum % 10 === 0;
   }
 
+  function startsWithBarcodeAI(raw) {
+    return /^(?:\][A-Za-z]\d|\(\d{2,4}\)|01|10|17|21|243)/.test(
+      String(raw || '').trim()
+    );
+  }
+
   // Saved input can also be manual text. Only use barcode fields in a draft
   // when the input starts with a GS1 identifier or scanner symbology prefix.
   function readBarcodeInput(raw) {
-    if (
-      !/^(?:\][A-Za-z]\d|\(?(?:01|10|17|21|243))/.test(String(raw || '').trim())
-    )
-      return;
+    if (!startsWithBarcodeAI(raw)) return;
     try {
       return { ...parseGS1Barcode(raw), barcode_input: true };
     } catch {
@@ -271,6 +187,7 @@
     formatDate,
     normalizeGS1BarcodeText,
     parseGS1Barcode,
+    startsWithBarcodeAI,
     readBarcodeInput,
     isRetailBarcode,
     isProductOnlyBarcode,
