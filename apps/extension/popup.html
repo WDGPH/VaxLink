@@ -456,13 +456,22 @@
       }
 
       .inventory-item-title {
+        display: flex;
+        align-items: center;
+        gap: 4px;
         font-size: 12px;
         font-weight: 500;
+        line-height: 16px;
+      }
+
+      .inventory-item-title > .tray-tool {
+        flex: none;
+        margin-block: -3px;
       }
 
       .inventory-item-meta {
-        margin-top: 2px;
         font-size: 11px;
+        line-height: 14px;
         color: var(--subtle);
       }
 
@@ -587,7 +596,6 @@
       }
 
       .inventory-monograph {
-        vertical-align: middle;
         color: var(--tray-accent);
       }
       .inventory-monograph:hover,
@@ -596,7 +604,7 @@
       }
       .tray-attention {
         display: inline-flex;
-        vertical-align: middle;
+        flex: none;
         align-items: center;
         justify-content: center;
         color: #976000;
@@ -680,13 +688,6 @@
 
       .tray-tools .tray-menu {
         margin-left: 0;
-      }
-
-      .sticker-link {
-        padding: 6px 0;
-        color: var(--tray-accent);
-        font-size: 12px;
-        font-weight: 600;
       }
 
       .tray-menu {
@@ -1305,6 +1306,30 @@
               </div>
             </div>
             <div class="header-actions">
+              <a
+                class="header-icon-btn"
+                href="stickers/index.html"
+                target="_blank"
+                rel="noopener"
+                aria-label="Create barcode stickers"
+                title="Create barcode stickers"
+              >
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M5 21h14M4 17v-3a2 2 0 0 1 2-2h3c1-2 0-3-1-5a4 4 0 1 1 8 0c-1 2-2 3-1 5h3a2 2 0 0 1 2 2v3z"
+                  />
+                </svg>
+              </a>
               <button
                 id="analyticsToggleBtn"
                 class="header-icon-btn"
@@ -1377,16 +1402,7 @@
                 aria-labelledby="scannerSettingsTitle"
               >
                 <div class="settings-overview">
-                  <div>
-                    <h3 id="scannerSettingsTitle" tabindex="-1">Scanner</h3>
-                    <p
-                      id="connectionStatus"
-                      data-popup-notice="condition"
-                      role="status"
-                    >
-                      Checking scanner…
-                    </p>
-                  </div>
+                  <h3 id="scannerSettingsTitle" tabindex="-1">Scanner</h3>
                   <div class="settings-controls">
                     <button id="connectGrantedBtn" type="button" hidden>
                       Reconnect
@@ -1399,6 +1415,13 @@
                     </button>
                   </div>
                 </div>
+                <p
+                  id="connectionStatus"
+                  data-popup-notice="condition"
+                  role="status"
+                >
+                  Checking scanner…
+                </p>
                 <p
                   id="scannerActionNotice"
                   data-popup-notice="event"
@@ -1678,14 +1701,6 @@
                     >0</span
                   >
                   <div class="tray-tools">
-                    <a
-                      class="sticker-link"
-                      href="stickers/index.html"
-                      target="_blank"
-                      rel="noopener"
-                      aria-label="Create barcode stickers"
-                      >Barcode stickers</a
-                    >
                     <details id="inventoryTrayMenu" class="tray-menu">
                       <summary
                         aria-label="Inventory Tray actions"

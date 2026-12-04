@@ -456,20 +456,22 @@ export function buildQueueRecord(data, rawBarcode, { chartDose = false } = {}) {
 }
 
 function buildQueueItemMarkup(row, index, options) {
-  const title = escapeHtml(
-    row.tradename ||
-      row.generic_name ||
-      row.name ||
-      row.lot ||
-      `Scan ${index + 1}`
-  );
   const lot = escapeHtml(row.lot || 'Unknown');
+  const name = row.tradename || row.generic_name || row.name;
+  const lotAsTitle = row.lot && (!name || name === row.lot);
+  const title = lotAsTitle
+    ? `Lot ${lot}`
+    : escapeHtml(name || `Scan ${index + 1}`);
+  const doseLabel = lotAsTitle ? title : `${title}, lot ${lot}`;
   const expiry = globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(row).date;
   const date = parseDateToLocal(expiry);
   const { flag } = getExpiryStatus(expiry);
   const expired = flag === 'expired' || row.expiry_flag === 'expired';
   const tone = expired ? 'expired' : flag;
   const extensionNotice = globalThis.VaxLinkScanData.expiryExtensionNotice(row);
+  const lotDetail = lotAsTitle
+    ? ''
+    : `Lot ${lot}${expired && extensionNotice ? '<br>' : ' · '}`;
   let expiryText = expired ? 'Expired · Date unknown' : 'Expiry unknown';
   if (expired && extensionNotice && flag !== 'expired') {
     expiryText = 'Chart entry blocked';
@@ -502,36 +504,36 @@ function buildQueueItemMarkup(row, index, options) {
     ? trayDoseUseIssue(row, options.canTakeOver)
     : '';
   const useActionMarkup = options.showUseAction
-    ? `<button class="inventory-use" type="button" data-use-id="${id}" aria-label="Use ${title}, lot ${lot}, for chart"${useIssue ? ` disabled title="${escapeHtml(useIssue)}"` : ''}>Use</button>`
+    ? `<button class="inventory-use" type="button" data-use-id="${id}" aria-label="Use ${doseLabel}, for chart"${useIssue ? ` disabled title="${escapeHtml(useIssue)}"` : ''}>Use</button>`
     : '';
   const pinned = row.dose_tracking === 'retained';
   const quantity = getTrayRemainingDoses(row) ?? '';
   const monographMarkup =
     id && monographProduct(row)
-      ? `<button class="tray-tool inventory-monograph" type="button" data-monograph-id="${id}" title="Product monograph (opens in a new tab)" aria-label="Product monograph for ${title}, lot ${lot} (opens in a new tab)">${bookIcon}</button>`
+      ? `<button class="tray-tool inventory-monograph" type="button" data-monograph-id="${id}" title="Product monograph (opens in a new tab)" aria-label="Product monograph for ${doseLabel} (opens in a new tab)">${bookIcon}</button>`
       : '';
   const pinMarkup =
     useActionMarkup && !useIssue && !held && canPinTrayDose(row)
-      ? `<button class="tray-tool tray-pin" type="button" data-pin-dose-id="${id}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${title}, lot ${lot}" title="${pinned ? 'Unpin' : 'Pin for reuse'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m16 3 5 5-3 1-3 4v4l-3 1-6-6 1-3h4l4-3 1-3ZM9 15l-6 6"/></svg></button>`
+      ? `<button class="tray-tool tray-pin" type="button" data-pin-dose-id="${id}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${doseLabel}" title="${pinned ? 'Unpin' : 'Pin for reuse'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m16 3 5 5-3 1-3 4v4l-3 1-6-6 1-3h4l4-3 1-3ZM9 15l-6 6"/></svg></button>`
       : '';
 
   return `
     <div class="inventory-item ${tone}${options.isActive ? ' active' : ''}" data-tray-row-id="${id}">
       ${
         id
-          ? `<input type="checkbox" data-select-id="${id}" aria-label="Select ${title}, lot ${lot}" ${options.selected ? 'checked' : ''}>
-        <button class="tray-tool tray-drag" type="button" draggable="true" data-reorder-id="${id}" aria-label="Reorder ${title}, lot ${lot}. Drag or press up or down." title="Drag or use the up and down arrow keys"></button>`
+          ? `<input type="checkbox" data-select-id="${id}" aria-label="Select ${doseLabel}" ${options.selected ? 'checked' : ''}>
+        <button class="tray-tool tray-drag" type="button" draggable="true" data-reorder-id="${id}" aria-label="Reorder ${doseLabel}. Drag or press up or down." title="Drag or use the up and down arrow keys"></button>`
           : '<span></span><span></span>'
       }
       <div class="inventory-item-details" title="${description}">
-        <div class="inventory-item-title">${title} ${attention}${monographMarkup}</div>
-        <div class="inventory-item-meta">Lot ${lot}${expired && extensionNotice ? '<br>' : ' · '}<span class="inventory-item-expiry"${tone === 'expiring_soon' ? ' title="Expiring soon"' : ''}>${escapeHtml(expiryText)}</span></div>
+        <div class="inventory-item-title"><span>${title}</span>${attention}${monographMarkup}</div>
+        <div class="inventory-item-meta">${lotDetail}<span class="inventory-item-expiry"${tone === 'expiring_soon' ? ' title="Expiring soon"' : ''}>${escapeHtml(expiryText)}</span></div>
       </div>
-      <input class="inventory-quantity" type="text" inputmode="numeric" value="${quantity}" placeholder="${pinned ? '∞' : '—'}" data-set-doses-id="${id}" data-dose-fields="${escapeHtml(getTrayDoseFields(row))}" aria-label="Remaining doses for ${title}, lot ${lot}" title="Press Enter to save or Escape to cancel">
+      <input class="inventory-quantity" type="text" inputmode="numeric" value="${quantity}" placeholder="${pinned ? '∞' : '—'}" data-set-doses-id="${id}" data-dose-fields="${escapeHtml(getTrayDoseFields(row))}" aria-label="Remaining doses for ${doseLabel}" title="Press Enter to save or Escape to cancel">
       <div class="inventory-item-actions">
         ${useActionMarkup}
         ${pinMarkup}
-        ${held ? '' : `<button class="tray-tool tray-remove" type="button" data-remove-id="${id}" aria-label="Remove ${title}, lot ${lot}" title="Remove">×</button>`}
+        ${held ? '' : `<button class="tray-tool tray-remove" type="button" data-remove-id="${id}" aria-label="Remove ${doseLabel}" title="Remove">×</button>`}
       </div>
       ${row.reference_only ? '<div class="inventory-lot-report">Reference only</div>' : ''}
       ${held ? `<div class="inventory-lot-report">${reservations.some((dose) => dose?.review) ? 'Check original chart' : 'Reserved on chart'}</div>` : ''}

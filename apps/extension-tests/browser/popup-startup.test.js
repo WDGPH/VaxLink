@@ -42,6 +42,41 @@ test(
   }
 );
 
+test('a scanner warning keeps Reconnect and Change scanner on the same line', async (t) => {
+  const { worker, page } = await openExtensionProfile(t);
+  await page.addInitScript(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = (message, ...args) => {
+      if (message.action !== 'scannerDaemon.getStatus')
+        return send(message, ...args);
+      args[0]({
+        success: true,
+        source: 'live',
+        status: {
+          state: 'waiting_for_device',
+          profileId: 'zebra-ds8178-ssi-live'
+        }
+      });
+    };
+  });
+  await page.goto(new URL('popup.html', worker.url()).href);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page
+    .locator('#connectionStatus')
+    .filter({ hasText: 'Scanner not detected' })
+    .waitFor();
+  for (const width of [320, 440]) {
+    await page.setViewportSize({ width, height: 500 });
+    const reconnect = await page.locator('#connectGrantedBtn').boundingBox();
+    const change = await page.locator('#requestPortBtn').boundingBox();
+    assert.equal(change.y, reconnect.y);
+    assert.ok(
+      change.x >= reconnect.x + reconnect.width &&
+        change.x + change.width <= width
+    );
+  }
+});
+
 test('the workstation popup keeps navigation visible while populated trays scroll', async (t) => {
   const { worker, page } = await openExtensionProfile(t);
   await worker.evaluate(() => {
@@ -49,7 +84,7 @@ test('the workstation popup keeps navigation visible while populated trays scrol
       Array.from({ length: 12 }, (_, index) => ({
         id: `${prefix}-${index}`,
         lot: `SAMPLE-${index}`,
-        tradename: `Sample vaccine product ${index}`,
+        tradename: index ? `Sample vaccine product ${index}` : '',
         barcode_expiry: '2030-01-01'
       }));
     return chrome.storage.local.set({
@@ -71,6 +106,15 @@ test('the workstation popup keeps navigation visible while populated trays scrol
     ['inventoryModeBtn', 'inventoryList']
   ]) {
     await ui(mode).click();
+    const first = ui(list).locator('.inventory-item-details').first();
+    assert.equal(
+      await first.locator('.inventory-item-title').innerText(),
+      'Lot SAMPLE-0'
+    );
+    assert.match(
+      await first.locator('.inventory-item-meta').innerText(),
+      /^Expir(?:es|ed) 2030-01-01$/
+    );
     const last = ui(list).locator('[data-remove-id]').nth(11);
     await last.focus();
     assert.ok(

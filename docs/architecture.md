@@ -138,7 +138,7 @@ and a close button that returns to the workflow.
 Settings groups Scanner, National Vaccine Catalogue, **Record troubleshooting
 details** and **Reset** under Workstation. Autofill keeps its own controls.
 
-**Create barcode stickers** beside the Inventory Tray heading opens
+The **Create barcode stickers** stamp beside Local Activity and Settings opens
 `stickers/index.html`. The editor searches the active catalogue by product name,
 DIN, GTIN or lot. Compare the offered GTIN with the source package. When several GTINs fit a
 product, choose the one on the package. The editor shows NVC package information
