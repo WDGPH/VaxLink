@@ -511,6 +511,8 @@
       fields.trigger = choices('automatic', 'manual');
     if (row.event === 'grid_detail_decision' && Object.hasOwn(row, 'scanOrder'))
       fields.scanOrder = choices(true, false);
+    if (row.event === 'scan' && Object.hasOwn(row, 'outcome'))
+      fields.outcome = globalThis.VaxLinkBarcodeDebug.validScanOutcome;
     if (row.event === 'scan' && Object.hasOwn(row, 'routing')) {
       fields.routing = (routing) =>
         routing &&

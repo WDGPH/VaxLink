@@ -1212,7 +1212,7 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
   };
 
   const malformed = ']d2(01)00012345600012(17)29SECRET';
-  const lotless = '(01)00012345600012(21)SECRET-SERIAL';
+  const lotless = ']d20100012345600012243SECRET10FALSE';
   for (const [enabled, lot] of [
     [false, 'TRAIN-OFF'],
     [true, 'TRAIN-ON']
@@ -1224,6 +1224,14 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
     ]) {
       const rejected = await deliverScannerScanToChart(integration, raw);
       assert.equal(rejected.status, status);
+      if (status === 'missing_lot') {
+        assert.equal(rejected.success, false);
+        assert.equal(rejected.barcodeReason, 'packaging_component');
+        assert.match(
+          vm.runInContext('toastRoutineSlot.innerHTML', context),
+          /This packaging barcode has no lot number/
+        );
+      }
     }
     const result = await deliverScannerScanToChart(
       integration,
@@ -1238,15 +1246,24 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
   for (const listener of windowListeners.get('pagehide')) listener();
   await Promise.all(requests);
   const exported = await worker.manage('exportRecentActivity');
-  const [badBarcode, noLookup, , missingLot, noLot, , ...funding] =
-    exported.rows;
+  const [
+    badBarcode,
+    noLookup,
+    badScan,
+    missingLot,
+    noLot,
+    lotlessScan,
+    ...funding
+  ] = exported.rows;
   assert.equal(badBarcode.reason, 'invalid_expiry');
   assert.equal(badBarcode.inputLength, malformed.length);
   assert.equal(badBarcode.identifiers.gtin, '00012345600012');
   assert.equal(noLookup.result, 'not_attempted');
-  assert.equal(missingLot.reason, 'missing_lot');
+  assert.equal(badScan.outcome, 'parse_error');
+  assert.equal(missingLot.reason, 'packaging_component');
   assert.equal(missingLot.inputLength, lotless.length);
   assert.equal(noLot.result, 'no_lot');
+  assert.equal(lotlessScan.outcome, 'missing_lot');
   assert.doesNotMatch(JSON.stringify(exported), /SECRET/);
   assert.deepEqual(
     Array.from(funding, (row) => row.event),
@@ -1256,6 +1273,7 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
   assert.equal(funding[1].result, 'product_only');
   assert.equal(funding[1].nvc_lot_status, 'missing');
   assert.equal(funding[2].visible, 'missing');
+  assert.equal(funding.at(-1).outcome, 'awaiting_verification');
   assert.deepEqual(structuredClone(funding[0].identifiers), {
     gtin: '00123456789012',
     lot: 'TRAIN-ON',
@@ -1505,6 +1523,47 @@ test('an expired scan on the Multiple grid is traced before chart entry', async 
   assert.equal(stop.reason, 'expired');
   assert.equal(stop.mode, 'multiple');
   assert.equal(stop.stage, 'none');
+});
+
+test('a packaging scan reaches the Multiple grid only as missing lot feedback', async () => {
+  const logged = Promise.withResolvers();
+  const worker = productionFixture({
+    buildId: 'training-build',
+    tabs: [{ id: 4, active: true, url: chartUrl }],
+    tabResponse: {
+      supported: true,
+      contextToken: 'training-grid',
+      formContext: { kind: 'multiple_grid', ready: true }
+    },
+    beforeSessionSet(values) {
+      if (Object.values(values)[0].rows?.some(({ event }) => event === 'scan'))
+        logged.resolve();
+    }
+  });
+  const result = await worker.captureScannerScan({
+    rawText: '0100012345600012243SAMPLE10FALSE'
+  });
+  assert.equal(result.response?.status, 'missing_lot');
+  assert.equal(result.response?.barcodeReason, 'packaging_component');
+  assert.equal(result.routed, false);
+  assert.equal(result.queuedToWorkflow, false);
+  assert.equal(
+    worker.tabMessages.some(
+      ({ message }) => message.action === 'vaxlinkGridScanCaptured'
+    ),
+    false
+  );
+  await logged.promise;
+  const { rows } = await worker.manage('exportRecentActivity');
+  assert.equal(
+    rows.find(({ event }) => event === 'scan').outcome,
+    'missing_lot'
+  );
+  assert.equal(
+    rows.find(({ event }) => event === 'nvc_lookup').result,
+    'no_lot'
+  );
+  assert.doesNotMatch(JSON.stringify(rows), /SAMPLE|FALSE/);
 });
 
 test('resetting Debug discards buffered chart events and keeps recording in the open production chart', async () => {

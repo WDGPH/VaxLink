@@ -280,12 +280,27 @@
     };
   }
 
+  function barcodeHelp(status, reason) {
+    const title =
+      status !== 'missing_lot'
+        ? 'This barcode could not be read'
+        : reason === 'packaging_component'
+          ? 'This packaging barcode has no lot number'
+          : 'This barcode has no lot number';
+    return {
+      title,
+      detail:
+        'Scan the 2D barcode with the lot number on the vaccine vial, prefilled vaccine syringe, or carton. If needed, verify the lot on the label and enter it manually.'
+    };
+  }
+
   root.VaxLinkScanData = Object.freeze({
     applyScannerLookup,
     expiryExtensionNotice,
     productUseIssue,
     scannerLookupSnapshot,
     verifiedVaccineFields,
-    queueRecordVaccineFields
+    queueRecordVaccineFields,
+    barcodeHelp
   });
 })(globalThis);

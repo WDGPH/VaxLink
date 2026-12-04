@@ -350,11 +350,11 @@ function handleRuntimeMessage(request) {
     request.response?.success !== false
   ) {
     clearPopupReceipt();
-    const { status, vaccine } = request.response?.response || {};
+    const { status, vaccine, barcodeReason } = request.response?.response || {};
     const extensionNotice =
       globalThis.VaxLinkScanData.expiryExtensionNotice(vaccine);
     if (status === 'missing_lot' || status === 'parse_error')
-      showBarcodeHelp(status);
+      showBarcodeHelp(status, barcodeReason);
     else if (status === 'expired') {
       const expirySource =
         globalThis.VaxLinkExpiryDate.getExpiryStatus(vaccine?.barcode_expiry)

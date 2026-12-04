@@ -151,6 +151,7 @@ async function assessLiveScannerCapture(rawText, workflow) {
   try {
     if (parser.isRetailBarcode(rawText)) return 'attention';
     const parsed = parser.parseGS1Barcode(rawText);
+    if (parsed.packagingComponent && !parsed.lot?.trim()) return 'attention';
     parsed.barcode_expiry = parsed.expiry || '';
     if (isExpiredVaccine(parsed)) return 'expired';
     const productOnly =
@@ -254,6 +255,12 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
                 : result.response?.activityStage === 'detail'
                   ? 'detail'
                   : 'none';
+            const outcome = globalThis.VaxLinkBarcodeDebug.scanOutcome(
+              result.duplicate_ignored
+                ? { duplicate_ignored: true }
+                : result.response,
+              result.queuedToWorkflow
+            );
             const operation = {
               operation: 1,
               ms,
@@ -274,7 +281,8 @@ function handleScannerCaptureMessage(request, sender, sendResponse) {
                 ...operation,
                 event: 'scan',
                 ...(routing ? { routing } : {}),
-                decision: accepted ? 'accepted' : 'held'
+                decision: accepted ? 'accepted' : 'held',
+                ...(outcome && { outcome })
               }
             ];
             if (status === 'expired')

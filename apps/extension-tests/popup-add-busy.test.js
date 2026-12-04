@@ -258,3 +258,27 @@ test('inventory batch saves valid lines and keeps only failed lines for correcti
   assert.equal(p.nodes.inventoryEntryPanel.hidden, true);
   assert.equal(p.nodes.queueSaveNotice.hidden, true);
 });
+
+test('packaging barcode feedback keeps the draft and adds no tray row', async () => {
+  const component = '0100012345600012243PART10FALSE';
+  for (const { mode, panel, toggle, input, add } of trayEntries) {
+    const p = await popup(false, mode);
+    p.click(toggle);
+    p.nodes[input].value = component;
+    await p.click(add);
+    assert.match(
+      p.nodes.output.innerHTML,
+      /This packaging barcode has no lot number/
+    );
+    assert.equal(p.nodes[input].value, component);
+    assert.equal(p.nodes[panel].hidden, false);
+    assert.equal(
+      p.background.storageData.get('multiple_inject_queue_v1'),
+      undefined
+    );
+    assert.equal(
+      p.background.storageData.get('inventory_scan_batch_v1'),
+      undefined
+    );
+  }
+});

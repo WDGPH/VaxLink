@@ -53,14 +53,14 @@ function showScanStatusToast(data) {
   }
 
   if (data._barcodeFeedback) {
-    const title =
-      data._barcodeFeedback === 'missing_lot'
-        ? 'This barcode has no lot number'
-        : 'This barcode could not be read';
+    const { title, detail } = globalThis.VaxLinkScanData.barcodeHelp(
+      data._barcodeFeedback,
+      data._barcodeReason
+    );
     showRoutineToast(
       `<div class="vl-toast info show" data-vl-notice="barcode_feedback">
         <div class="vl-toast-title">${title}</div>
-        <div class="vl-toast-detail">Scan the 2D code on the vaccine label with the lot number.</div>
+        <div class="vl-toast-detail">${detail}</div>
         ${toastCloseButton}
       </div>`
     );

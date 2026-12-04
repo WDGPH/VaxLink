@@ -243,7 +243,8 @@ function setupMessageListener() {
         !isScannerDeliveryContextCurrent(request.contextToken)
       )
         return false;
-      const { status, lot, expiry, recordId, vaccine } = request.feedback || {};
+      const { status, lot, expiry, recordId, vaccine, barcodeReason } =
+        request.feedback || {};
       if (
         ['catalogue_miss', 'product_review'].includes(status) &&
         typeof recordId === 'string'
@@ -277,7 +278,10 @@ function setupMessageListener() {
           _scannerResultSound: request.scannerResultSound === true
         });
       if (status === 'missing_lot' || status === 'parse_error')
-        showVaxlinkToast({ _barcodeFeedback: status });
+        showVaxlinkToast({
+          _barcodeFeedback: status,
+          _barcodeReason: barcodeReason
+        });
       return false;
     }
     if (request.action === 'vaxlinkScanCaptured') {
@@ -320,8 +324,13 @@ function setupMessageListener() {
         .then((result) => {
           const accepted = result?.accepted !== false;
           const activityRecording = chartActivity?.isCurrent(activity) === true;
-          if (accepted && activityRecording)
-            chartActivity.record(activity, 'scan', { decision: 'accepted' });
+          if (accepted && activityRecording) {
+            const outcome = globalThis.VaxLinkBarcodeDebug.scanOutcome(result);
+            chartActivity.record(activity, 'scan', {
+              decision: 'accepted',
+              ...(outcome && { outcome })
+            });
+          }
           sendResponse({
             accepted,
             activityRecording: accepted && activityRecording,
@@ -329,6 +338,9 @@ function setupMessageListener() {
             success: !!result?.success,
             pending: !!result?.pending,
             status: result?.status || (result?.success ? 'success' : 'failed'),
+            ...(result?.barcodeReason && {
+              barcodeReason: result.barcodeReason
+            }),
             missingCatalogueVersion: result?.missingCatalogueVersion,
             vaccine: result?.vaccine,
             error: result?.error || '',

@@ -75,7 +75,9 @@ async function renderHeldScannerScans() {
               ? 'Barcode expiry date has passed'
               : 'Recorded expiry date has passed'
             : 'Expired vaccine',
-          missing_lot: 'No lot number',
+          missing_lot: parsed?.packagingComponent
+            ? 'Packaging barcode has no lot number'
+            : 'No lot number',
           parse_error: 'Unrecognized barcode',
           check_chart: 'Delivery unconfirmed',
           checking_chart: 'Awaiting verification'

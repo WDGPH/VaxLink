@@ -13,7 +13,12 @@
     'no_recognized_fields',
     'unreadable'
   );
-  const missingLotReason = choices('retail_barcode', 'missing_lot');
+  const missingLotReason = choices(
+    'packaging_component',
+    'gtin_only',
+    'retail_barcode',
+    'missing_lot'
+  );
   const catalogueVersion = (value) =>
     value === null ||
     (typeof value === 'string' &&
@@ -50,6 +55,7 @@
   function completeParsedBarcode(raw, parsed) {
     const normalized = globalThis.VaxLinkGS1Parser.normalizeGS1BarcodeText(raw);
     if (
+      parsed.packagingComponent ||
       !validBarcode(normalized) ||
       !validIdentifier(parsed.lot, identifierFields.lot) ||
       (parsed.serial && !validIdentifier(parsed.serial, identifierFields.lot))
@@ -77,7 +83,6 @@
 
     const input = String(raw ?? '');
     const scanner = globalThis.VaxLinkGS1Parser;
-    const retail = result === 'missing_lot' && scanner.isRetailBarcode(input);
     const payload = input.trim().replace(/^\][A-Za-z]\d/, '');
     // The parser can recover from surrounding junk. In an unreadable scan,
     // only take fixed fields that start at an explicit leading AI boundary.
@@ -87,9 +92,7 @@
       );
     const reason =
       result === 'missing_lot'
-        ? retail
-          ? 'retail_barcode'
-          : 'missing_lot'
+        ? scanner.missingLotReason(input, parsed)
         : malformedReason(error?.barcodeReason)
           ? error.barcodeReason
           : 'unreadable';
@@ -98,7 +101,12 @@
       reason,
       inputLength: input.length,
       identifiers: identifiers({
-        gtin: retail ? payload : scanner.isRetailBarcode(gtin) ? gtin : null,
+        gtin:
+          reason === 'retail_barcode'
+            ? payload
+            : scanner.isRetailBarcode(gtin)
+              ? gtin
+              : null,
         expiry: scanner.formatDate(expiry)
       })
     };
@@ -262,8 +270,30 @@
     gridAutofill: choices(true, false)
   };
 
+  const scanResponseOutcomes = [
+    'missing_lot',
+    'parse_error',
+    'expired',
+    'grid_added'
+  ];
+  const validScanOutcome = choices(
+    ...scanResponseOutcomes,
+    'duplicate_ignored',
+    'tray_saved',
+    'awaiting_verification'
+  );
+
+  function scanOutcome(response, savedToTray = false) {
+    if (response?.duplicate_ignored) return 'duplicate_ignored';
+    if (response?.pending) return 'awaiting_verification';
+    if (scanResponseOutcomes.includes(response?.status)) return response.status;
+    if (savedToTray) return 'tray_saved';
+  }
+
   globalThis.VaxLinkBarcodeDebug = Object.freeze({
     scanRouting,
+    scanOutcome,
+    validScanOutcome,
     barcode,
     lookup,
     barcodeEventFields,

@@ -80,6 +80,37 @@ test('a separator terminates an AI-like lot before a real serial or expiry', () 
   }
 });
 
+test('a packaging component number never supplies lot, serial, or expiry', () => {
+  for (const component of [
+    'PART10LOT',
+    'PART17280827',
+    'PART21SERIAL',
+    'PART(10)LOT',
+    'PART(243)MORE(10)LOT'
+  ]) {
+    const parsed = parseInputData(`]d20100628451000020243${component}`);
+    assert.equal(parsed.gtin, '00628451000020');
+    assert.equal(parsed.packagingComponent, true);
+    assert.equal(parsed.lot, null);
+    assert.equal(parsed.serial, null);
+    assert.equal(parsed.expiry, null);
+  }
+});
+
+test('explicit GS1 field boundaries preserve a real lot after packaging data', () => {
+  const inputs = [
+    `010062845100002021SERIAL${GS}243PART10FALSE${GS}10REALLOT`,
+    `0100628451000020240OTHER${GS}243PART10FALSE${GS}10REALLOT`,
+    '(01)00628451000020(21)SERIAL(243)PART10FALSE(10)REALLOT',
+    '(01)00628451000020(240)OTHER(243)PART10FALSE(10)REALLOT'
+  ];
+  for (const input of inputs) {
+    const parsed = parseInputData(input);
+    assert.equal(parsed.packagingComponent, true);
+    assert.equal(parsed.lot, 'REALLOT');
+  }
+});
+
 test('AIM-prefixed lot-only barcode parses (HB lot-only flow)', () => {
   for (const prefix of [']d2', ']Q3', ']C1']) {
     const parsed = parseGS1Barcode(`${prefix}10Y016312`);

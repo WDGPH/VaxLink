@@ -20,9 +20,17 @@
   }
 
   function normalizeGS1BarcodeText(value) {
-    let scan = String(value || '')
+    let input = String(value || '')
       .trim()
-      .replace(/[\t\r\n]/g, GS)
+      .replace(/[\t\r\n]/g, GS);
+    // Human-readable AI markers are explicit boundaries. A scanner payload
+    // starts with a bare AI or AIM prefix and must use a group separator.
+    if (/^\(\d{2,4}\)/.test(input) && input.includes('(243)')) {
+      input = input.replace(/\((\d{2,4})\)/g, (_, ai, offset) =>
+        offset ? GS + ai : ai
+      );
+    }
+    let scan = input
       // AIM symbology identifier: "]" + letter + digit, such as ]C1, ]d2,
       // ]Q3, or ]e0. Lot-only barcodes have no "01" to re-anchor on, so strip
       // the prefix generically.
@@ -31,7 +39,7 @@
       .replace(/\)/g, '')
       .replace(/[^\x20-\x7E\x1D]/g, '');
 
-    if (!scan.startsWith('01')) {
+    if (!scan.startsWith('01') && !scan.startsWith('243')) {
       // Re-anchor on embedded AI(01) only when a full 14-digit GTIN follows.
       // Otherwise lot-only values containing "01" can be truncated to garbage.
       const first01 = scan.indexOf('01');
@@ -107,7 +115,7 @@
       for (let i = startIdx; i < scan.length - 1; i += 1) {
         const twoChar = scan.substring(i, i + 2);
         if (
-          ais.includes(twoChar) &&
+          (ais.includes(twoChar) || scan.startsWith('243', i)) &&
           i > 0 &&
           scan.charAt(i - 1) === separator
         ) {
@@ -140,10 +148,14 @@
       if (!/^\d{14}$/.test(data.gtin))
         throw parseError('invalid_gtin', 'AI(01) GTIN is invalid');
       idx = 16;
-    } else if (!scan.startsWith('17') && !isLikelyAIStart(scan, 0)) {
+    } else if (
+      !scan.startsWith('17') &&
+      !scan.startsWith('243') &&
+      !isLikelyAIStart(scan, 0)
+    ) {
       throw parseError(
         'unrecognized_ai',
-        'Expected a GS1 AI sequence (01/17/10/21)'
+        'Expected a GS1 AI sequence (01/17/10/21/243)'
       );
     }
 
@@ -181,6 +193,12 @@
         }
         data.serial = scan.substring(idx, serialEnd).replace(/\x1d/g, '');
         idx = serialEnd;
+      } else if (scan.startsWith('243', idx)) {
+        // The variable-length packaging component number may contain AI-like
+        // text. Only a group separator can introduce a following field.
+        const end = scan.indexOf(GS, idx + 3);
+        data.packagingComponent = true;
+        idx = end === -1 ? scan.length : end;
       } else {
         const nextKnownAI = findNextAI(scan, idx, GS, null);
         if (nextKnownAI > idx) {
@@ -191,7 +209,13 @@
       }
     }
 
-    if (!data.gtin && !data.expiry && !data.lot && !data.serial) {
+    if (
+      !data.gtin &&
+      !data.expiry &&
+      !data.lot &&
+      !data.serial &&
+      !data.packagingComponent
+    ) {
       throw parseError(
         'no_recognized_fields',
         'No recognized GS1 fields found'
@@ -216,7 +240,9 @@
   // Saved input can also be manual text. Only use barcode fields in a draft
   // when the input starts with a GS1 identifier or scanner symbology prefix.
   function readBarcodeInput(raw) {
-    if (!/^(?:\][A-Za-z]\d|\(?(?:01|10|17|21))/.test(String(raw || '').trim()))
+    if (
+      !/^(?:\][A-Za-z]\d|\(?(?:01|10|17|21|243))/.test(String(raw || '').trim())
+    )
       return;
     try {
       return { ...parseGS1Barcode(raw), barcode_input: true };
@@ -235,6 +261,13 @@
     );
   }
 
+  function missingLotReason(raw, parsed) {
+    if (parsed?.packagingComponent) return 'packaging_component';
+    if (isRetailBarcode(raw)) return 'retail_barcode';
+    if (isProductOnlyBarcode(raw, parsed)) return 'gtin_only';
+    return 'missing_lot';
+  }
+
   root.VaxLinkGS1Parser = Object.freeze({
     GS,
     formatDate,
@@ -242,6 +275,7 @@
     parseGS1Barcode,
     readBarcodeInput,
     isRetailBarcode,
-    isProductOnlyBarcode
+    isProductOnlyBarcode,
+    missingLotReason
   });
 })(globalThis);

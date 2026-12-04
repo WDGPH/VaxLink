@@ -14,7 +14,7 @@ export function parseInputData(rawInput) {
 
   // A GS1 lot can contain "=". Recognize leading AIs and AIM before looking
   // for manual key=value syntax so a printed barcode keeps its exact lot.
-  if (!/^(?:\][A-Za-z]\d|\(?(?:01|10|17|21))/.test(input)) {
+  if (!/^(?:\][A-Za-z]\d|\(?(?:01|10|17|21|243))/.test(input)) {
     const manual = parseManualTestInput(input);
     if (manual) return manual;
   }
