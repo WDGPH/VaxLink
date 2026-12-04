@@ -655,6 +655,7 @@ test('Debug attributes committed tray changes to the worker and links their anon
   );
   failWrite = true;
   assert.equal((await change('remove', { id: hud.id }, owner)).success, false);
+  assert.equal((await change('clear', {}, popup)).success, false);
   failWrite = false;
   const removedRows = await Promise.all([
     change('remove', { id: hud.id }, owner),
@@ -689,6 +690,7 @@ test('Debug attributes committed tray changes to the worker and links their anon
       ['archive', 'grid', 'archived', references[0]],
       ['archive', 'detail', 'archived', references[1]],
       ['consume', 'verified_fill', 'removed', references[2]],
+      ['clear', 'popup', 'write_failed', undefined],
       ['remove', 'hud', 'removed', references[3]],
       ['remove', 'popup', 'removed', references[4]],
       ['clear', 'popup', 'cleared', undefined],

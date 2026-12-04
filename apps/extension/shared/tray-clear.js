@@ -28,14 +28,17 @@
           : `Clear the ${label} tray`;
     }
 
-    function resetConfirmation() {
+    function resetConfirmation(result) {
+      if (!confirmation) return;
       clearTimeout(timer);
       confirmation = null;
       render();
+      if (result) observe(result);
     }
 
+    const dismiss = () => resetConfirmation('closed');
     menu?.addEventListener('toggle', () => {
-      if (!menu.open && confirmation) resetConfirmation();
+      if (!menu.open) dismiss();
     });
 
     button.addEventListener('click', async () => {
@@ -49,7 +52,7 @@
         confirmation = rows.map(trayClearRow);
         observe('confirm_requested');
         render();
-        timer = setTimeout(resetConfirmation, 5000);
+        timer = setTimeout(() => resetConfirmation('expired'), 5000);
         return;
       }
       const confirmed = confirmation;
@@ -73,16 +76,17 @@
       }
     });
 
-    return (nextRows) => {
+    function update(nextRows) {
       rows = nextRows;
       if (confirmation && !matchesTrayRows(rows, confirmation)) {
-        resetConfirmation();
+        resetConfirmation('changed');
         feedback(clearChangedMessage, 'error');
       } else if (confirmation && trayHasReservations(rows)) {
-        resetConfirmation();
+        resetConfirmation('blocked_reserved');
         feedback(clearReservedMessage, 'error');
       } else render();
-    };
+    }
+    return { update, dismiss };
   }
 
   globalThis.VaxLinkTrayClear = Object.freeze({ bindTrayClear });

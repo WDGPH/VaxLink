@@ -298,9 +298,11 @@ null reference. The snapshot gives the full tray count and details for up to
 250 rows. The timeline records storage counts, rendered HUD counts, repeat-row
 choices, missing-Lot button actions and field categories that Panorama marks
 invalid. The `tray_use` and `tray_clear` events record popup or HUD actions.
-A `confirm_requested` result means the clear prompt opened. A
-`tray_mutation` result of `cleared` confirms that the worker saved an empty
-tray. That event also records dose deductions, removals and rejected clears.
+A `confirm_requested` result means the clear prompt opened. The control can
+also record when the prompt timed out, closed, or stopped because the tray
+changed. A `tray_mutation` result of `cleared` confirms that the worker saved
+an empty tray. A `write_failed` result means that storage write failed.
+The same event records dose deductions, removals and rejected clears.
 For a physical scan, the `scan` outcome can distinguish a saved tray row, a
 grid assignment, a missing lot or a fill awaiting verification. Read the
 outcome alongside the `decision` field to trace the scan. Notification events

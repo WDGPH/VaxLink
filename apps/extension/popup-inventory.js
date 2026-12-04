@@ -165,7 +165,7 @@ export class ScanQueueManager {
 
   bindClear(label, feedback, observe, onCleared) {
     if (!this.clearButton) return;
-    this.updateClear = globalThis.VaxLinkTrayClear.bindTrayClear(
+    this.clearControl = globalThis.VaxLinkTrayClear.bindTrayClear(
       this.clearButton,
       {
         menu: this.clearButton.closest('details'),
@@ -179,7 +179,7 @@ export class ScanQueueManager {
         }
       }
     );
-    this.updateClear(this.rows);
+    this.clearControl.update(this.rows);
   }
 
   async remove(id) {
@@ -417,7 +417,7 @@ export class ScanQueueManager {
     if (this.exportButton) {
       this.exportButton.disabled = !hasItems;
     }
-    this.updateClear?.(this.rows);
+    this.clearControl?.update(this.rows);
   }
 
   setTrayTakeovers(ids) {

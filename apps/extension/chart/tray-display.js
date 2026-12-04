@@ -8,7 +8,7 @@ let hudCountEl = null;
 let hudContainer = null;
 let hudQueueWrap = null;
 let hudQueueListEl = null;
-let updateHudClear;
+let hudClear;
 let hudTrayReservationTokens = [];
 let hudMiniEl = null;
 let hudUserHidden = false;
@@ -275,7 +275,7 @@ function initHud() {
   const hudClearBtn = document.createElement('button');
   hudClearBtn.type = 'button';
   hudClearBtn.className = 'vl-hud-btn vl-hud-clear-btn';
-  updateHudClear = globalThis.VaxLinkTrayClear.bindTrayClear(hudClearBtn, {
+  hudClear = globalThis.VaxLinkTrayClear.bindTrayClear(hudClearBtn, {
     label: 'Immunization',
     clear: clearHudQueue,
     feedback: showHudClearFeedback,
@@ -465,6 +465,7 @@ function applyMiniPosition() {
 
 function setHudHidden(hidden) {
   hudUserHidden = hidden;
+  if (hidden) hudClear?.dismiss();
   if (hudContainer) hudContainer.classList.toggle('hidden', hidden);
   if (hudMiniEl) {
     hudMiniEl.classList.toggle('visible', hidden);
@@ -540,7 +541,9 @@ function updateHudState(savedRows) {
     if (hudCountEl) {
       hudCountEl.textContent = String(count);
     }
-    updateHudClear?.(rows);
+    if (!shouldShow || activeWorkflowMode !== 'immunization')
+      hudClear?.dismiss();
+    hudClear?.update(rows);
     renderHudQueueList(rows, showQueueControls);
     recordHudRender();
   }

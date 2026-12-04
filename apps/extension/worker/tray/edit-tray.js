@@ -272,7 +272,11 @@ function mutateQueue(
       invalidated = await invalidateVerifiedTrayDeductions(storageKey, [
         payload.id
       ]);
-    await setStorage({ [storageKey]: rows, ...invalidated });
+    await setStorage({ [storageKey]: rows, ...invalidated }).catch((error) => {
+      if (operation === 'clear')
+        recordTrayMutation(storageKey, 'clear', source, 'write_failed');
+      throw error;
+    });
     if (addedScans) await rememberTrayScans(addedScans).catch(() => undefined);
     if (operation === 'clear') {
       if (originalCount)

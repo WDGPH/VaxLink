@@ -52,7 +52,9 @@
     'blocked',
     'error'
   );
-  const trayClearResult = choices('confirm_requested', 'blocked_reserved');
+  const trayClearResult = choices(
+    ...'confirm_requested blocked_reserved expired closed changed'.split(' ')
+  );
   const noticeType = choices(
     null,
     'inventory_mode',
@@ -118,7 +120,8 @@
         'removed',
         'cleared',
         'blocked_reserved',
-        'changed'
+        'changed',
+        'write_failed'
       )
     },
     grid_keep_choice: {
