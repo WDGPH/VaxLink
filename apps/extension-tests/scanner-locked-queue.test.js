@@ -325,6 +325,7 @@ function resumeFixture(kind = 'multiple_grid', extra = {}) {
 
 test('three locked grid captures hand off individually, even with identical barcodes and duplicate claims', async () => {
   const { worker, sender, capture, offer, claim } = resumeFixture();
+  worker.storageData.set('vaxlink_grid_detail_autofill_v1', false);
   await offer();
   worker.setIdleState('locked');
   await Promise.all([capture(), capture(), capture()]);
@@ -550,17 +551,21 @@ test('Resume leaves the tray dose available if saving its reservation fails', as
   );
 });
 
-test('old Chrome focus loss vetoes a focused chart until foreground is verified again', async () => {
-  for (const elapsed of [10, 60000]) {
+test('old Chrome focus loss blocks Single, while the original Multiple grid can revalidate', async () => {
+  for (const [kind, elapsed, resumes] of [
+    ['provider_single', 10, true],
+    ['provider_single', 60000, false],
+    ['multiple_grid', 60000, true]
+  ]) {
     const sessionStorage = new Map();
-    const { sender, offer } = resumeFixture('provider_single', {
+    const { sender, offer } = resumeFixture(kind, {
       sessionStorage
     });
     await offer();
     const key = 'vaxlink_scanner_resume_witness_v1';
     sessionStorage.get(key).blurredAt = Date.now() - elapsed;
     let focused = false;
-    const locked = resumeFixture('provider_single', {
+    const locked = resumeFixture(kind, {
       sessionStorage,
       windows: {
         async getLastFocused() {
@@ -574,8 +579,8 @@ test('old Chrome focus loss vetoes a focused chart until foreground is verified 
     await locked.capture();
     focused = true;
     locked.worker.setIdleState('active');
-    assert.equal((await locked.offer()).count, recent ? 1 : 0);
-    if (!recent) {
+    assert.equal((await locked.offer()).count, resumes ? 1 : 0);
+    if (!resumes) {
       // The offer above confirmed focus again and replaced the old witness.
       focused = false;
       locked.worker.setIdleState('locked');
@@ -587,7 +592,7 @@ test('old Chrome focus loss vetoes a focused chart until foreground is verified 
   }
 });
 
-test('lock checks Chrome and the original chart for foreground evidence', async () => {
+test('Single lock checks Chrome and the original chart for foreground evidence', async () => {
   for (const [scenario, expectedWitness, expectedFocus] of [
     ['focus loss first', 'matched', 'recent_blur'],
     ['lock first', 'matched', 'late_blur'],
@@ -606,7 +611,7 @@ test('lock checks Chrome and the original chart for foreground evidence', async 
     const firstLockAnchor = Promise.withResolvers();
     const unfocusedWindowRead = Promise.withResolvers();
     const { worker, sender, capture, offer, reply } = resumeFixture(
-      'multiple_grid',
+      'provider_single',
       {
         windows: {
           async getLastFocused() {
@@ -644,7 +649,7 @@ test('lock checks Chrome and the original chart for foreground evidence', async 
       reportFocus(-1);
     const lockedAt = Date.now();
     worker.setIdleState('locked');
-    const scans = [capture(), capture()];
+    const scan = capture();
     await unfocusedWindowRead.promise;
     if (scenario === 'tab switch') {
       worker.activateTab(sender.tab.id + 1);
@@ -658,17 +663,13 @@ test('lock checks Chrome and the original chart for foreground evidence', async 
       await new Promise(setImmediate);
       reply.blurredAt = lockedAt + 1;
     }
-    const receipts = await Promise.all(scans);
-    assert.ok(
-      receipts.every((receipt) => receipt.locked),
-      scenario
-    );
-    assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 2, scenario);
+    assert.equal((await scan).locked, true, scenario);
+    assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 1, scenario);
     focused = true;
     worker.setIdleState('active');
     assert.equal(
       (await offer()).count,
-      expectedWitness === 'matched' ? 2 : 0,
+      expectedWitness === 'matched' ? 1 : 0,
       scenario
     );
 
@@ -743,6 +744,94 @@ test('switching away revokes a lock witness before the worker saves the session'
   worker.setIdleState('active');
   assert.equal((await offer()).count, 0);
   assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 1);
+});
+
+test('a grid keeps its lock target through app blur and retires it when Chrome selects another destination', async () => {
+  for (const destination of [
+    'original',
+    'no blur timestamp',
+    'changed form',
+    'tab',
+    'window',
+    'failed write'
+  ]) {
+    let focused = true;
+    let reportFocus;
+    const { worker, sender, capture, offer, reply, claim } = resumeFixture(
+      'multiple_grid',
+      {
+        failStorageSet: (values) =>
+          destination === 'failed write' &&
+          values[LOCK_SESSION_KEY]?.resumeDestinationChanged === true,
+        windows: {
+          async getLastFocused() {
+            return { focused, tabs: [sender.tab] };
+          },
+          onFocusChanged: {
+            addListener(listener) {
+              reportFocus = listener;
+            }
+          }
+        }
+      }
+    );
+    await offer();
+    focused = false;
+    if (destination !== 'no blur timestamp')
+      reply.blurredAt = Date.now() - 5000;
+    worker.setIdleState('locked');
+    await capture();
+    assert.equal(
+      worker.storageData.get(LOCK_SESSION_KEY).resumeTarget.tabId,
+      sender.tab.id
+    );
+    if (destination === 'tab') {
+      worker.activateTab(sender.tab.id + 1, sender.tab.windowId);
+      worker.activateTab(sender.tab.id, sender.tab.windowId);
+    }
+    if (destination === 'window' || destination === 'failed write')
+      reportFocus(sender.tab.windowId + 1);
+    if (destination === 'changed form') reply.anchor = 'replacement';
+    worker.setIdleState('active');
+    assert.equal((await offer()).count, 0, 'still unfocused');
+    focused = true;
+    reportFocus(sender.tab.windowId);
+    const resumed = await offer();
+    const sameGrid =
+      destination === 'original' || destination === 'no blur timestamp';
+    assert.equal(resumed.count, sameGrid ? 1 : 0);
+    if (sameGrid) {
+      assert.equal((await claim(resumed)).success, true);
+      const { rows } = await worker.sendMessage(
+        { action: 'exportRecentActivity' },
+        popupSender
+      );
+      assert.ok(
+        rows.some(
+          ({ event, witness, focus }) =>
+            event === 'lock_observed' &&
+            witness === 'matched' &&
+            focus === 'same_selected_grid'
+        )
+      );
+    } else {
+      const { rows } = await worker.sendMessage(
+        { action: 'exportRecentActivity' },
+        popupSender
+      );
+      assert.ok(
+        rows.some(
+          ({ event, result }) =>
+            event === 'locked_resume_offer' &&
+            result ===
+              (destination === 'changed form'
+                ? 'anchor_unavailable'
+                : 'destination_changed')
+        )
+      );
+      assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 1);
+    }
+  }
 });
 
 test('a captured barcode without a lot remains available for review', async () => {

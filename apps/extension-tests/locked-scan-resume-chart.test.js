@@ -60,7 +60,11 @@ function element() {
   };
 }
 
-function clinic(kind = 'multiple_grid', hudHidden = false) {
+function clinic(
+  kind = 'multiple_grid',
+  hudHidden = false,
+  { detailsEnabled = true } = {}
+) {
   const body = element();
   const notice = (type) =>
     body.children
@@ -190,7 +194,7 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
       assert.equal(recordId, remaining.shift());
       freeRows--;
       return kind === 'multiple_grid'
-        ? { status: 'grid_added', carryToDetails: true }
+        ? { status: 'grid_added', carryToDetails: detailsEnabled }
         : { status: 'pending' };
     }
   });
@@ -218,7 +222,9 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     }
     return { success: true };
   };
-  storageReads[0].callback({});
+  storageReads[0].callback({
+    vaxlink_grid_detail_autofill_v1: detailsEnabled
+  });
   context.initHud();
   for (const { callback } of storageReads.slice(1))
     callback({ vaxlink_hud_hidden_v1: hudHidden });
@@ -273,12 +279,9 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     setFormReady(ready) {
       formReady = ready;
     },
-    disableSingleAutofill() {
+    disableAutofill(key) {
       for (const listener of storageListeners)
-        listener(
-          { vaxlink_single_scan_autofill_v1: { newValue: false } },
-          'local'
-        );
+        listener({ [key]: { newValue: false } }, 'local');
     },
     changeCohort() {
       nextOfferSession = 'new-lock-session';
@@ -375,34 +378,40 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
 
 const settle = () => new Promise(setImmediate);
 
-test('an eligible Multiple grid assigns three scans of the same lock without a click', async () => {
-  const chart = clinic();
-  const anchor = chart.anchor();
-  let grant = chart.grant();
-  for (const [index, captureId] of ['first', 'second', 'third'].entries()) {
-    await settle();
-    chart.focus();
-    chart.focus();
-    assert.equal(chart.called('resumeLockedScan').length, index + 1, captureId);
-    const request = await grant.request;
-    assert.equal(request.anchor, anchor);
-    assert.equal(request.kind, 'multiple_grid');
-    assert.equal(request.sessionId, 'lock-session');
-    assert.equal(request.captureId, captureId);
-    assert.equal(chart.active(request.token), true);
-    const next = chart.grant();
-    grant.approve(captureId);
-    grant = next;
-  }
+for (const detailsEnabled of [true, false]) {
+  test(`an eligible Multiple grid assigns three locked scans with Details autofill ${detailsEnabled ? 'on' : 'off'}`, async () => {
+    const chart = clinic('multiple_grid', false, { detailsEnabled });
+    const anchor = chart.anchor();
+    let grant = chart.grant();
+    for (const [index, captureId] of ['first', 'second', 'third'].entries()) {
+      await settle();
+      chart.focus();
+      chart.focus();
+      assert.equal(
+        chart.called('resumeLockedScan').length,
+        index + 1,
+        captureId
+      );
+      const request = await grant.request;
+      assert.equal(request.anchor, anchor);
+      assert.equal(request.kind, 'multiple_grid');
+      assert.equal(request.sessionId, 'lock-session');
+      assert.equal(request.captureId, captureId);
+      assert.equal(chart.active(request.token), true);
+      const next = chart.grant();
+      grant.approve(captureId);
+      grant = next;
+    }
 
-  await settle();
-  assert.deepEqual(chart.fills, ['first', 'second', 'third']);
-  assert.equal(chart.called('resumeLockedScan').length, 3);
-  assert.deepEqual(
-    chart.called('getLockedScanResume').map(({ capacity }) => capacity),
-    [3, 2, 1, 0]
-  );
-});
+    await settle();
+    assert.deepEqual(chart.fills, ['first', 'second', 'third']);
+    assert.equal(chart.called('resumeLockedScan').length, 3);
+    assert.deepEqual(
+      chart.called('getLockedScanResume').map(({ capacity }) => capacity),
+      [3, 2, 1, 0]
+    );
+  });
+}
 
 for (const failure of [
   'grant denied',
@@ -410,6 +419,7 @@ for (const failure of [
   'row replaced',
   'staff edited the chart',
   'staff started using the tray',
+  'grid autofill disabled',
   'scanner relocked',
   'cohort changed',
   'rows filled'
@@ -422,6 +432,8 @@ for (const failure of [
     if (failure === 'row replaced') chart.replaceRow();
     if (failure === 'staff edited the chart') chart.edit();
     if (failure === 'staff started using the tray') chart.manualUse();
+    if (failure === 'grid autofill disabled')
+      chart.disableAutofill('vaxlink_grid_scan_autofill_v1');
     if (failure === 'scanner relocked') chart.scannerState('locked');
     if (failure === 'cohort changed') chart.changeCohort();
     if (failure === 'rows filled') chart.occupyRemainingRows();
@@ -552,7 +564,8 @@ test('Single autofill disabled or an unready form leaves the locked scan in the 
   for (const block of ['setting disabled', 'form not ready']) {
     const chart = clinic('provider_single');
     chart.scannerState('locked');
-    if (block === 'setting disabled') chart.disableSingleAutofill();
+    if (block === 'setting disabled')
+      chart.disableAutofill('vaxlink_single_scan_autofill_v1');
     else chart.setFormReady(false);
     chart.scannerState('active');
     await settle();

@@ -167,6 +167,7 @@
         'chart_mismatch',
         'foreground_changed',
         'inactive_chart',
+        'destination_changed',
         'route_changed',
         'route_unavailable',
         'lock_unknown',
@@ -193,6 +194,7 @@
         'chart_mismatch',
         'autofill_disabled',
         'single_batch',
+        'destination_changed',
         'scan_unavailable',
         'save_failed'
       )
@@ -502,7 +504,8 @@
         'recent_blur',
         'late_blur',
         'blur_missing',
-        'blur_outside_grace'
+        'blur_outside_grace',
+        'same_selected_grid'
       );
     if (row.event === 'locked_resume' && Object.hasOwn(row, 'trigger'))
       fields.trigger = choices('automatic', 'manual');

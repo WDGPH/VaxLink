@@ -125,6 +125,66 @@ function catalogue() {
   return bundle;
 }
 
+test('unlock fills the original Multiple grid in scan order with detail autofill off', async (t) => {
+  const { worker, page } = await openExtensionProfile(t);
+  await simulateUnlockedWorkstation(worker);
+  await worker.evaluate(async (bundle) => {
+    await loadNVCBundle();
+    await chrome.storage.local.set({
+      nvc_bundle_override: bundle,
+      nvc_bundle_last_check_at: new Date().toISOString(),
+      [VaxLinkWorkflow.GRID_DETAIL_AUTOFILL_KEY]: false
+    });
+    bundleLoadPromise = null;
+    await loadNVCBundle();
+  }, catalogue());
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: chartPage(false) })
+  );
+  await page.goto(url);
+  await page.bringToFront();
+  await until('the original grid is available for locked scans', () =>
+    worker.evaluate(
+      async () => (await readScannerResumeWitness())?.kind === 'multiple_grid'
+    )
+  );
+  const idle = (state) =>
+    worker.evaluate(async (state) => {
+      chrome.idle.queryState = (_seconds, reply) => reply(state);
+      handleScannerIdleStateChanged(state);
+      await scannerLockStateWrites;
+    }, state);
+  // Reproduce the older Chrome blur seen in rc7 without locking the test machine.
+  await worker.evaluate(() =>
+    saveScannerResumeWitness(null, Date.now() - 5000)
+  );
+  await idle('locked');
+  for (const lot of lots.slice(0, 2)) {
+    const result = await worker.evaluate(
+      (lot) =>
+        routePhysicalScannerCapture({
+          rawText: '10' + lot,
+          source: 'web-serial'
+        }),
+      lot
+    );
+    assert.equal(result.locked && result.queuedToWorkflow, true);
+  }
+  const rows = page.locator('select[id*=":immsAgentMenu:"]');
+  assert.equal(await rows.nth(0).inputValue(), '');
+  await idle('active');
+  await until('both captured doses reach separate grid rows', () =>
+    rows.nth(1).inputValue().then(Boolean)
+  );
+  assert.deepEqual(
+    await rows.evaluateAll((fields) =>
+      fields.slice(0, 2).map((field) => field.selectedOptions[0].text)
+    ),
+    agents.slice(0, 2)
+  );
+  assert.equal(await rows.nth(2).inputValue(), '');
+});
+
 test('a confirmed native Reset can restore the verified dose to the tray', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);
   await simulateUnlockedWorkstation(worker);

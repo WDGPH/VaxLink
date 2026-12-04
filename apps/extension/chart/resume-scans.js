@@ -109,8 +109,7 @@ function getLockedScanChart() {
     !control ||
     !ready ||
     (grid
-      ? autofillSettings[GRID_SCAN_AUTOFILL_KEY] === false ||
-        autofillSettings[GRID_DETAIL_AUTOFILL_KEY] === false
+      ? autofillSettings[GRID_SCAN_AUTOFILL_KEY] === false
       : !['provider_single', 'non_provider_single'].includes(kind) ||
         autofillSettings[SINGLE_SCAN_AUTOFILL_KEY] === false)
   )
@@ -385,7 +384,9 @@ async function resumeLockedScans(offer, chart, gridTarget) {
       );
       if (
         grid
-          ? result.status !== 'grid_added' || !result.carryToDetails
+          ? result.status !== 'grid_added' ||
+            (autofillSettings[GRID_DETAIL_AUTOFILL_KEY] !== false &&
+              !result.carryToDetails)
           : !isAutofillPending(result) && !isAutofillSuccess(result)
       ) {
         stopReason = 'fill_stopped';

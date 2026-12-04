@@ -610,9 +610,10 @@ export function createBackgroundHarness(bundle, options = {}) {
     startup: () => startupListeners.forEach((fn) => fn()),
     install: (details) => installListeners.forEach((fn) => fn(details)),
     removeTab: (id) => tabRemovedListeners.forEach((fn) => fn(id)),
-    activateTab: (tabId) => {
+    activateTab: (tabId, windowId) => {
       for (const tab of options.tabs || []) tab.active = tab.id === tabId;
-      for (const listener of tabActivatedListeners) listener({ tabId });
+      for (const listener of tabActivatedListeners)
+        listener({ tabId, windowId });
     },
     storageData,
     alarms,

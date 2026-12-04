@@ -3,7 +3,6 @@ let lockedResumeActivity;
 const LOCKED_SCAN_SETTINGS = [
   WORKFLOW_MODE_KEY,
   GRID_SCAN_AUTOFILL_KEY,
-  GRID_DETAIL_AUTOFILL_KEY,
   SINGLE_SCAN_AUTOFILL_KEY
 ];
 
@@ -33,8 +32,7 @@ function lockedScanEnabled(target, settings) {
   return (
     normalizeWorkflowMode(settings) === 'immunization' &&
     (target.kind === 'multiple_grid'
-      ? settings[GRID_SCAN_AUTOFILL_KEY] !== false &&
-        settings[GRID_DETAIL_AUTOFILL_KEY] !== false
+      ? settings[GRID_SCAN_AUTOFILL_KEY] !== false
       : settings[SINGLE_SCAN_AUTOFILL_KEY] !== false)
   );
 }
@@ -43,6 +41,11 @@ function lockedScanSessionBlock(target, session) {
   if (session?.state !== 'active' || !session.unlockedAt) return 'lock_active';
   if (session.interrupted || session.id === interruptedScannerLockId)
     return 'interrupted';
+  if (
+    session.resumeDestinationChanged ||
+    session.id === changedGridResumeSessionId
+  )
+    return 'destination_changed';
   if (!session.resumeTarget) return 'no_lock_witness';
   if (
     !Object.keys(target).every(
