@@ -614,8 +614,9 @@ test('a held Agent gap offers a support draft before chart ownership and after r
   });
   if (await continueWithoutScanner.isVisible())
     await continueWithoutScanner.click();
-  const trayLink = popup.locator('#multipleModeSection').getByRole('link', {
-    name: linkName
+  await popup.locator('#immunizationTrayMenu summary').click();
+  const trayLink = popup.locator('#immunizationTrayMenu').getByRole('link', {
+    name: /Report Agent mapping/
   });
   assert.equal(await trayLink.getAttribute('href'), urlDraft.href);
 });
