@@ -191,6 +191,8 @@ function setupMessageListener() {
       };
       sendResponse({
         supported,
+        focused: isPanoramaChartActive(),
+        resumingGrid: resumeRunning && formContext?.kind === 'multiple_grid',
         contextToken,
         formContext,
         ready:

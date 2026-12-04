@@ -134,6 +134,7 @@ function stopPanoramaFillOwner(owner) {
   if (owner === panoramaAutofillOwner && toastFundingSlot)
     toastFundingSlot.innerHTML = '';
   owner.cancelled = true;
+  if (owner.detailOutcome !== 'verifying') owner.onLockedResumeSettled?.(false);
   void stopTrayDose(owner);
   void reportPanoramaScannerVerification(owner, false);
 }

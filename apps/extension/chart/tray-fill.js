@@ -304,17 +304,43 @@ async function fillReservedTrayRecord(
       const assignment = runPanoramaAutofill(data, () =>
         assignTrayVaccineToGrid(data)
       );
-      confirmedNoProductWrite = !!assignment;
-      keepReservation =
-        assignment && rememberGridAssignment(assignment, dose, record, source);
-      return assignment
-        ? createAutofillResult('grid_added', {
-            carryToDetails: !!keepReservation,
-            scanNoticeShown: !!assignment.scanNotice
-          })
-        : createAutofillResult('failed', {
-            error: 'Check the current grid row and choose the vaccine again.'
-          });
+      if (!assignment)
+        return createAutofillResult('failed', {
+          error: 'Check the current grid row and choose the vaccine again.'
+        });
+      const observed = await verifyTrayGridAssignment(assignment, data);
+      const current = isPanoramaAutofillCurrent(data);
+      if (observed !== 'verified' || !current) {
+        const partialGridRow = Number(assignment.index) + 1;
+        const trace = chartActivity?.begin('multiple', 'grid');
+        chartActivity?.record(trace, 'grid_handoff', {
+          ...(globalThis.VaxLinkRecentActivity?.validScanKey?.(record.id) && {
+            scanKey: record.id
+          }),
+          row: partialGridRow,
+          result: current ? observed : 'row_changed',
+          step: 0
+        });
+        return createAutofillResult('failed', {
+          partialGridRow,
+          error: `Check the Agent and Date on row ${partialGridRow}. Check the Immunization tray before continuing.`
+        });
+      }
+      confirmedNoProductWrite = true;
+      assignment.scanNotice = showGridScanNotice(
+        data,
+        Number(assignment.index) + 1
+      );
+      keepReservation = rememberGridAssignment(
+        assignment,
+        dose,
+        record,
+        source
+      );
+      return createAutofillResult('grid_added', {
+        carryToDetails: !!keepReservation,
+        scanNoticeShown: !!assignment.scanNotice
+      });
     }
     logAnalyticsEvent('autofill_attempt', {
       workflow: 'multiple',
@@ -490,6 +516,7 @@ function recordDeferredAutofillResult(data, success) {
   if (owner.detailOutcome) return;
   owner.detailOutcome = success ? 'verified' : 'failed';
   logDeferredAutofillResult(data, success);
+  owner.onLockedResumeSettled?.(success);
 }
 
 async function finalizeDeferredPanoramaAutofill(data) {
@@ -520,6 +547,7 @@ async function finalizeDeferredPanoramaAutofill(data) {
     reason: verified ? 'settled' : 'error'
   });
   logDeferredAutofillResult(data, verified, consumed?.record);
+  owner.onLockedResumeSettled?.(verified);
   if (verified && owner.gridDetail) {
     owner.gridDetail.onVerified?.();
     logAnalyticsEvent('chart_carry_completed', { workflow: 'multiple' });

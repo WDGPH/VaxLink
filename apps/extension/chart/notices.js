@@ -316,10 +316,10 @@ function showWaitingGridScans({ count, total }, resume) {
     };
 }
 
-function showLockedScanResumeInterruption() {
+function showLockedScanResumeInterruption(row) {
   ensureToastHost();
   toastResumeInterruptedSlot.innerHTML = `<div class="vl-toast info persistent show" data-vl-notice="locked_resume_interrupted">
-    <div role="status">Check this chart and the Immunization tray before continuing.</div>
+    <div role="status">${row ? `Check the Agent and Date on row ${row}. Check the Immunization tray before continuing.` : 'Check this chart and the Immunization tray before continuing.'}</div>
     ${toastCloseButton}
   </div>`;
   bindToastClose(toastResumeInterruptedSlot, () =>

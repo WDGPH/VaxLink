@@ -6,7 +6,8 @@ function applyPanoramaTabWarning(multiple) {
   if (typeof multiple !== 'boolean') return;
   if (multiple && !multiplePanoramaTabs) {
     retirePausedGrid();
-    if (panoramaAutofillOwner?.automatic) cancelPanoramaAutofill();
+    if (panoramaAutofillOwner?.automatic)
+      cancelPanoramaAutofill({ focusOnly: true });
   }
   multiplePanoramaTabs = multiple;
   if (!multiple) panoramaTabNoticeDismissed = false;

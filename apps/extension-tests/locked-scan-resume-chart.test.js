@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import vm from 'node:vm';
 import { createContentHarness } from './helpers/clinic-sim.js';
 
 function element() {
@@ -91,6 +92,8 @@ function clinic(
     startBy: Date.now() + 10000
   };
   const fills = [];
+  const resumeResults = [];
+  let singleOwner;
   const newRow = (index) => ({
     ...element(),
     isConnected: true,
@@ -119,6 +122,7 @@ function clinic(
   const rechecks = [];
   let focused = true;
   let pendingFill;
+  let pollDate;
   const tokens = new Map();
   const grant = () => {
     const arrived = Promise.withResolvers();
@@ -151,8 +155,9 @@ function clinic(
     storageReads,
     windowListeners
   } = createContentHarness({
-    setTimeout(callback) {
-      rechecks.push(callback);
+    setTimeout(callback, delay) {
+      if (delay === 150 && pollDate) pollDate(callback);
+      else rechecks.push(callback);
     },
     clearTimeout() {},
     MutationObserver: class {
@@ -172,6 +177,9 @@ function clinic(
     }
   });
   Object.assign(context, {
+    observeResumeResult(_trace, event, fields) {
+      if (event === 'locked_resume') resumeResults.push(fields.result);
+    },
     getPanoramaAutofillForm: () => form,
     getPanoramaFormContext: () => ({ kind, ready: formReady }),
     getPanoramaMultiStepIndicatorKey: () => '',
@@ -206,6 +214,7 @@ function clinic(
       }
       if (!context.isPanoramaAutofillCurrent(data)) return { status: 'failed' };
       fills.push(recordId);
+      if (kind !== 'multiple_grid') singleOwner = data._vaxlinkOwner;
       assert.equal(recordId, remaining.shift());
       freeRows--;
       return kind === 'multiple_grid'
@@ -213,6 +222,7 @@ function clinic(
         : { status: 'pending' };
     }
   });
+  vm.runInContext('chartActivity.record = observeResumeResult', context);
   context.chrome.runtime.sendMessage = async (request, callback) => {
     if (request.action === 'getLockedScanResume') {
       requests.push(request);
@@ -260,6 +270,13 @@ function clinic(
   return {
     fills,
     grant,
+    resumeResults,
+    finishSingle(success) {
+      context.recordDeferredAutofillResult(
+        { _vaxlinkOwner: singleOwner },
+        success
+      );
+    },
     interruption: () => notice('locked_resume_interrupted'),
     waiting: () => notice('grid_resume_waiting'),
     queueWhileAway() {
@@ -359,6 +376,12 @@ function clinic(
     },
     assignGridRowDuring(replacement) {
       const writes = [];
+      const reads = [];
+      let busy = false;
+      pollDate =
+        replacement === 'slow date control' || replacement === 'refresh'
+          ? (callback) => reads.push(callback)
+          : queueMicrotask;
       const newDate = () => ({
         isConnected: true,
         get value() {
@@ -382,27 +405,48 @@ function clinic(
         getPanoramaMultipleGridAgentFocusField: () => null,
         getPanoramaMultipleGridDate1Field: () => dateField,
         getPanoramaAdministeredDateTimeValues: () => ({ date: '2026/06/12' }),
+        isPrimeFacesAjaxBusy: () => busy,
         getPanoramaMultipleGridRowState: () => ({
           agentField: control,
           agentText: control.value,
           dateField,
-          dateText: dateField.value
+          dateText: dateField?.value
         }),
         fillField(field, value) {
           field.value = value;
           if (replacement === 'row') rows[0] = newRow(0);
           if (replacement === 'date control') dateField = newDate();
+          if (['missing date', 'date off'].includes(replacement))
+            dateField = undefined;
+          if (replacement === 'partial date') dateField.value = '2026/06/__';
+          if (['slow date control', 'refresh'].includes(replacement))
+            busy = true;
           return true;
         }
       });
       const data = context.beginPanoramaAutofill({}, true, { automatic: true });
       data._vaxlinkOwner.lockedResumeGridTarget =
         context.getLockedResumeGridTarget();
-      const assign = () =>
-        context.runPanoramaAutofill(data, () =>
+      const assign = async () => {
+        const assignment = context.runPanoramaAutofill(data, () =>
           context.assignTrayVaccineToGrid(data)
         );
-      return { assign, writes };
+        if (!assignment) return null;
+        const status = await context.verifyTrayGridAssignment(assignment, data);
+        return { assignment, status };
+      };
+      return {
+        assign,
+        writes,
+        finishDateRedraw() {
+          busy = false;
+          dateField = newDate();
+          reads.shift()?.();
+        },
+        verifyDate() {
+          reads.shift()?.();
+        }
+      };
     },
     occupyRemainingRows() {
       freeRows = 1;
@@ -558,20 +602,84 @@ test('a replaced row cannot receive a fill while the tray pipeline is waiting', 
   assert.equal(chart.called('resumeLockedScan').length, 1);
 });
 
-test('locked grid Date fill stays on the original controls through Panorama events', () => {
-  const unchanged = clinic().assignGridRowDuring();
-  assert.equal(unchanged.assign().date, '2026/06/12');
-  assert.deepEqual(unchanged.writes, ['', '2026/06/12']);
-
-  for (const replacement of ['row', 'date control']) {
-    const chart = clinic().assignGridRowDuring(replacement);
-    assert.equal(chart.assign(), null, replacement);
-    assert.deepEqual(chart.writes, []);
+test('the original grid row can verify a redrawn Date without repeating Agent', async () => {
+  for (const redraw of ['unchanged', 'date control', 'slow date control']) {
+    const { assign, finishDateRedraw, verifyDate, writes } =
+      clinic().assignGridRowDuring(redraw);
+    const assigned = assign();
+    if (redraw === 'slow date control') {
+      assert.deepEqual(writes, []);
+      finishDateRedraw();
+      await settle();
+      verifyDate();
+    }
+    const result = await assigned;
+    assert.equal(result.status, 'verified', redraw);
+    assert.equal(result.assignment.date, '2026/06/12', redraw);
+    assert.deepEqual(writes, ['', '2026/06/12'], redraw);
   }
+});
 
-  const duringDateWrite = clinic().assignGridRowDuring('date focus');
-  assert.throws(duringDateWrite.assign, /form changed/);
-  assert.deepEqual(duringDateWrite.writes, []);
+test('a missing Date or replaced row cannot be reported as a completed grid fill', async () => {
+  for (const replacement of [
+    'row',
+    'missing date',
+    'partial date',
+    'date focus',
+    'refresh'
+  ]) {
+    const chart = clinic();
+    const { assign, finishDateRedraw, writes } =
+      chart.assignGridRowDuring(replacement);
+    const assigned = assign();
+    if (replacement === 'refresh') {
+      chart.leavePage();
+      finishDateRedraw();
+    }
+    const result = await assigned;
+    assert.equal(
+      result?.status,
+      replacement === 'row'
+        ? undefined
+        : replacement === 'refresh'
+          ? 'row_changed'
+          : 'date_missing',
+      replacement
+    );
+    assert.deepEqual(
+      writes,
+      replacement === 'partial date' ? ['2026/06/__'] : [],
+      replacement
+    );
+  }
+});
+
+test('Date autofill off verifies the observed Agent and leaves the empty Date alone', async () => {
+  const chart = clinic();
+  chart.disableAutofill('vaxlink_administered_date_autofill_v1');
+  const { assign, writes } = chart.assignGridRowDuring('date off');
+  const result = await assign();
+  assert.equal(result.status, 'verified');
+  assert.equal(result.assignment.agent, 'mmr');
+  assert.equal(result.assignment.date, '');
+  assert.deepEqual(writes, []);
+});
+
+test('pending Single resume is counted as assigned only after field verification', async () => {
+  for (const verified of [true, false]) {
+    const chart = clinic('provider_single');
+    const grant = chart.grant();
+    await grant.request;
+    grant.approve('first');
+    await settle();
+    assert.deepEqual(chart.resumeResults, ['started', 'pending']);
+    chart.finishSingle(verified);
+    assert.deepEqual(chart.resumeResults, [
+      'started',
+      'pending',
+      verified ? 'assigned' : 'fill_stopped'
+    ]);
+  }
 });
 
 for (const kind of ['provider_single', 'non_provider_single']) {
@@ -805,4 +913,19 @@ test('changing the intended row or leaving the document retires a manual Resume 
     assert.equal(chart.called('resumeLockedScan').length, 0, change);
     assert.equal(chart.waiting(), undefined, change);
   }
+});
+
+test('replacing the intended row during lock cannot redirect the unlock batch', async () => {
+  const chart = clinic();
+  const original = chart.anchorState().pauseAnchor;
+  assert.ok(original);
+  chart.scannerState('locked');
+  chart.blur();
+  chart.replaceRow();
+  chart.scannerState('active');
+  chart.focus();
+  await settle();
+  assert.notEqual(chart.anchorState().pauseAnchor, original);
+  assert.equal(chart.called('resumeLockedScan').length, 0);
+  assert.deepEqual(chart.fills, []);
 });

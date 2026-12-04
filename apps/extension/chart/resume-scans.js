@@ -9,6 +9,7 @@ let lastResumeProbe;
 let lastResumeCapacity;
 let lockedScanChartBlur;
 let pausedGrid;
+let gridAtLock;
 let waitingGridOffer;
 
 const GRID_UNLOCK_RECHECK_MS = [500, 1000, 2000, 4000, 4000];
@@ -23,6 +24,12 @@ function clearLockedScanResumeNotices() {
 function clearWaitingGridOffer() {
   waitingGridOffer = undefined;
   toastWaitingGridSlot?.replaceChildren();
+}
+
+function updateResumeLockState(locked) {
+  if (locked && !scannerLockedForResume) gridAtLock = pausedGrid;
+  scannerLockedForResume = locked;
+  if (locked && resumeRunning) cancelPanoramaAutofill();
 }
 
 function retirePausedGrid() {
@@ -264,16 +271,14 @@ function getLockedResumeGridTarget(row = availablePanoramaGridRows()[0]) {
 function isLockedResumeGridTargetCurrent(expected, assignment) {
   if (assignment) {
     // Agent selection can run Panorama code before the date write.
-    const { row, index, key, agentField, dateField } = expected;
+    const { row, index, key, agentField } = expected;
     return (
       assignment.row === row &&
       assignment.index === index &&
       assignment.key === key &&
       getPanoramaMultipleGridRows().includes(row) &&
       row.contains(agentField) &&
-      row.contains(dateField) &&
-      getPanoramaMultipleGridAgentField(index) === agentField &&
-      getPanoramaMultipleGridDate1Field(index) === dateField
+      getPanoramaMultipleGridAgentField(index) === agentField
     );
   }
   const current = getLockedResumeGridTarget();
@@ -317,7 +322,16 @@ function recordDeclinedLockedResume(sessionId, kind, reason) {
 
 function updateLockedScanResume(refresh = false) {
   if (resumeRunning) return;
-  const chart = isPanoramaChartActive() ? getLockedScanChart() : null;
+  const active = isPanoramaChartActive();
+  const chart = active ? getLockedScanChart() : null;
+  if (
+    !chart &&
+    active &&
+    waitingGridOffer &&
+    getLockedScanChart({ includeUnready: true }) === lastResumeProbe &&
+    readCurrentPauseAnchor(lastResumeProbe)
+  )
+    return;
   const previousPause = pausedGrid;
   if (chart && !scannerLockedForResume) updatePausedGrid(chart);
   const pause = pausedGrid;
@@ -339,8 +353,9 @@ function updateLockedScanResume(refresh = false) {
   if (!chart || scannerLockedForResume) return;
   const generation = panoramaContextGeneration;
   const grid = chart.kind === 'multiple_grid';
+  const pinned = gridAtLock?.chart === chart ? gridAtLock : pause;
   const gridTarget = grid
-    ? (pause?.target ?? getLockedResumeGridTarget())
+    ? (pinned?.target ?? getLockedResumeGridTarget())
     : null;
   void readLockedScanOffer(chart, capacity)
     .then(async (offer) => {
@@ -414,7 +429,8 @@ function updateLockedScanResume(refresh = false) {
       else if (!current) reason = 'chart_changed';
       else if (
         grid &&
-        (!original.gridTarget ||
+        ((pinned && pinned !== pausedGrid) ||
+          !original.gridTarget ||
           !isLockedResumeGridTargetCurrent(original.gridTarget))
       )
         reason = 'row_changed';
@@ -449,18 +465,18 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
   let filled = 0;
   let stopReason = 'chart_changed';
   let waitingDose;
+  let partialGridRow;
+  let singlePending = false;
   let route;
   toastResumeInterruptedSlot?.replaceChildren();
-  recordChartEvent(
-    'locked_resume',
-    {
-      result: 'started',
-      count: 0,
-      trigger
-    },
-    { workflow: 'immunization' },
-    trace
-  );
+  const report = (result, count = filled) =>
+    recordChartEvent(
+      'locked_resume',
+      { result, count, trigger },
+      { workflow: 'immunization' },
+      trace
+    );
+  report('started');
   try {
     while (filled < count && current() && offer?.sessionId === sessionId) {
       if (grid && !isLockedResumeGridTargetCurrent(gridTarget)) break;
@@ -517,19 +533,31 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
         chart.kind,
         dose
       );
-      if (
-        grid
-          ? result.status !== 'grid_added' ||
-            (autofillSettings[GRID_DETAIL_AUTOFILL_KEY] !== false &&
-              !result.carryToDetails)
-          : !isAutofillPending(result) && !isAutofillSuccess(result)
-      ) {
+      if (!grid && isAutofillPending(result)) {
+        singlePending = true;
+        const owner = data._vaxlinkOwner;
+        owner.onLockedResumeSettled = (verified) => {
+          delete owner.onLockedResumeSettled;
+          report(verified ? 'assigned' : 'fill_stopped', verified ? 1 : 0);
+        };
+        break;
+      }
+      if (grid ? result.status !== 'grid_added' : !isAutofillSuccess(result)) {
+        partialGridRow = result.partialGridRow;
         stopReason = 'fill_stopped';
         break;
       }
       filled += 1;
-      if (manual && pausedGrid === manual.pause)
+      if (manual && pausedGrid === manual.pause) {
+        if (
+          filled < count &&
+          !isLockedResumeGridTargetCurrent(manual.targets[filled])
+        ) {
+          retirePausedGrid();
+          break;
+        }
         manual.pause.target = getLockedResumeGridTarget();
+      }
       if (filled < count && current()) {
         if (grid) {
           gridTarget = manual
@@ -551,17 +579,9 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
     if (waitingDose) activeTrayReservations.delete(waitingDose.token);
     resumeRunning = false;
     const complete = filled === count;
-    recordChartEvent(
-      'locked_resume',
-      {
-        result: complete ? 'assigned' : stopReason,
-        count: filled,
-        trigger
-      },
-      { workflow: 'immunization' },
-      trace
-    );
-    if (!complete && current()) showLockedScanResumeInterruption();
+    report(singlePending ? 'pending' : complete ? 'assigned' : stopReason);
+    if (!singlePending && !complete && current())
+      showLockedScanResumeInterruption(partialGridRow);
     updateLockedScanResume(true);
   }
 }

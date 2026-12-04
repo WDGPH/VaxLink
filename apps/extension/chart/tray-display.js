@@ -421,9 +421,9 @@ function initHud() {
     }
     updateChartCatalogueNotice(changes);
     if (SCANNER_LOCK_SESSION_KEY in changes) {
-      scannerLockedForResume =
-        changes[SCANNER_LOCK_SESSION_KEY].newValue?.state === 'locked';
-      if (scannerLockedForResume && resumeRunning) cancelPanoramaAutofill();
+      updateResumeLockState(
+        changes[SCANNER_LOCK_SESSION_KEY].newValue?.state === 'locked'
+      );
     }
     if (
       showDefaultHud ||
