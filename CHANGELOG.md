@@ -8,6 +8,26 @@ Channels: **Alpha** (`dev` branch, "VaxLink Alpha" Web Store listing) and **Prod
 
 ---
 
+## [2.0.0-rc7](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc6...v2.0.0-rc7) (2026-12-04)
+
+
+### Added
+
+* add four Beyfortus package barcodes to the catalogue ([c52d2cc](https://github.com/WDGPH/VaxLink/commit/c52d2ccfe019be800ee752f253b31855c69465f0))
+* add NVC product monograph links ([#156](https://github.com/WDGPH/VaxLink/issues/156)) ([07076ef](https://github.com/WDGPH/VaxLink/commit/07076ef61b1f9615ec9c656615946c9b59e0780b))
+* audit reviewed mappings against each NVC release ([7c0d817](https://github.com/WDGPH/VaxLink/commit/7c0d81793fe35753da94439aec0a50f207ab28af))
+* maintain reviewed package and lot mappings in a FHIR catalogue overlay ([04bb9eb](https://github.com/WDGPH/VaxLink/commit/04bb9eb2f4b286a2ff71434cca2cdc630da5358e))
+* make immunization tray draining configurable ([#157](https://github.com/WDGPH/VaxLink/issues/157)) ([fe266a7](https://github.com/WDGPH/VaxLink/commit/fe266a76b629f281a01cfe43788d530d4042f8c0))
+* reconcile reviewed associations when loading the catalogue ([cc58e3d](https://github.com/WDGPH/VaxLink/commit/cc58e3d1a9f3fd3e3183550a5908d010bea2811c))
+* record reviewed package and lot associations in FHIR ([3753f27](https://github.com/WDGPH/VaxLink/commit/3753f272fe3f12b588fab39d4d89873c2639e472))
+* simplify workstation settings, monographs and Alpha Debug ([#161](https://github.com/WDGPH/VaxLink/issues/161)) ([12e9ea8](https://github.com/WDGPH/VaxLink/commit/12e9ea833575a29d23a93db8b3d3a1410b93c7d0))
+* skip routine lot reports for recognized passive biologics ([693d6a4](https://github.com/WDGPH/VaxLink/commit/693d6a4041dd7bb318a5979be77c82ab003f5193))
+
+
+### Fixed
+
+* restore scanned lot after Holding Point changes ([#158](https://github.com/WDGPH/VaxLink/issues/158)) ([907d2a8](https://github.com/WDGPH/VaxLink/commit/907d2a8cacd8157ff6c3a64312d1161aff0b4696))
+
 ## [2.0.0-rc6](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc5...v2.0.0-rc6) (2026-12-02)
 
 
