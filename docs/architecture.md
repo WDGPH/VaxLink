@@ -197,6 +197,10 @@ a sole match. If both funding categories list the lot, staff choose one.
 VaxLink keeps an existing category and waits for the Lot list to change after
 a category change. After a miss in one category, staff can try the other.
 
+**Deduct doses from the Immunization tray after verified autofill** is on by
+default. Turn it off to keep tray quantities after verified Single or Multiple
+autofill. Use the tray controls to update quantities manually.
+
 If the Lot cannot be matched, VaxLink only clears a different selection it can
 attribute to the current fill. On a carried detail step this includes the only
 enabled Lot for the assigned Agent. After a final miss on a Single form it
@@ -555,7 +559,9 @@ original lock session even if a write finishes after unlock. At lock, the worker
 the previously verified document and form in the selected Chrome tab. A recent
 focus loss or a still-focused chart can supply evidence when Chrome already
 reports the window as unfocused. At unlock, the worker checks the foreground
-document and form again before reserving eligible doses in capture order. With
+document and form again before reserving eligible doses in capture order. If
+Chrome is slow to report window focus, the Multiple grid briefly rechecks the
+same lock session while the original empty row and chart are still current. With
 the form's automatic entry setting on, VaxLink fills available rows on the original
 Multiple grid or fills the original Single form when exactly one eligible dose
 was captured during the lock. Choosing **Use** takes the dose out of automatic
@@ -595,6 +601,13 @@ takes focus while the chart remains visible.
 Changing Holding Point can clear a filled Lot. VaxLink waits for Panorama's
 refreshed Lot list, then restores a blank selection only if the same scanned
 Lot is still uniquely available under the same Agent and funding category.
+When the refreshed list excludes the lot, the chart explains why the field
+is blank. Confirming Reset Form on the same entry can also offer to restore a
+deducted dose. The worker couples each verified tray deduction with a receipt
+bound to the chart document and reservation. Choosing **Add back to tray**
+restores one dose and marks the receipt used in the same tray write.
+Debug records the confirmed reset, the Holding Point lot check, recovery
+offers and staff actions, and successful tray restores.
 
 Using a saved dose on the Multiple grid reserves it before assigning one
 empty row. VaxLink checks the same row after the Agent event. A verified grid
@@ -604,9 +617,10 @@ during the attempt, check the original chart before trying the held dose again.
 For a counted tray dose, the chart obtains a reservation before it writes to
 Panorama. Once the watched product and detail fields stay settled, one
 finalization on the current owner asks the background to consume the reservation.
-The queue writer matches the token to the chart document in storage, releases
-the reservation, and decrements the count or removes the last dose in one
-write. If that write fails, the tray reports no verified use. A later repair
+The queue writer matches the token to the chart document in storage and releases
+the reservation in one write. If automatic deduction is enabled when the writer
+finalizes the fill, the same write decrements the count or removes the last dose.
+If that write fails, the tray reports no verified use. A later repair
 can restore a blank detail on the same chart without another tray write.
 Staff verify and save the immunization in Panorama.
 

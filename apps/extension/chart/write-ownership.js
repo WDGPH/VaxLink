@@ -167,6 +167,13 @@ function handlePanoramaAutofillUserInteraction(event) {
   if (!control) return;
   const form = getPanoramaAutofillForm();
   if (!form) return;
+  // Opening or dismissing Panorama's confirmation does not reset the form.
+  // The trusted Confirm click stops the writer and releases its reservations.
+  if (
+    ['pointerdown', 'keydown'].includes(event.type) &&
+    isPanoramaResetInteraction(form, control)
+  )
+    return;
   const overlay = target.closest(
     '.ui-selectonemenu-panel, .ui-datepicker, [role="listbox"], [role="dialog"]'
   );

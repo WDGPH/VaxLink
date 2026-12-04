@@ -25,6 +25,7 @@ function clearLocalActivity() {
         await deleteLegacyInventoryDatabase();
         await chrome.storage.local.remove([
           MULTIPLE_INJECT_QUEUE_KEY,
+          VERIFIED_TRAY_DEDUCTIONS_KEY,
           INVENTORY_BATCH_KEY,
           PENDING_SCAN_INBOX_KEY,
           SKIPPED_DOSE_HISTORY_KEY,

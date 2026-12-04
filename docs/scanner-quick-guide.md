@@ -113,6 +113,19 @@ If VaxLink needs staff to check the dose, it stays in the tray.
 
 The chart tray also has a **Use** button beside each available vaccine.
 
+If you confirm **Reset Form** after VaxLink deducted a dose from that entry,
+choose **Add back to tray** to return one dose to the Immunization tray.
+You can choose **Use** later when the chart is ready. If Panorama resets the
+same verified Multiple Immunizations entry, VaxLink keeps the untouched grid
+rows ready for the later details. A reset before deduction
+releases an unused reservation. If VaxLink had started a chart write and could
+not verify it, the dose stays reserved for review.
+
+Changing **Holding Point Location** refreshes Panorama’s lot list. If the same
+lot and funding are available, VaxLink can reselect the lot. If Panorama clears
+the field and the refreshed list excludes the scanned lot, VaxLink shows a
+notice. **Add back to tray** appears when VaxLink previously deducted that dose.
+
 ![VaxLink tray on a sample chart with Use beside the available lot](images/chart-tray.png)
 
 Select rows to move them between trays. Drag a reorder handle or use its Up

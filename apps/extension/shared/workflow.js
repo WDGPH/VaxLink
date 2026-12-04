@@ -24,7 +24,8 @@
     ],
     routineReason: ['vaxlink_reason_autofill_v1', legacyReasonConsent],
     consentObtained: ['vaxlink_consent_autofill_v1', legacyReasonConsent],
-    autoResolveFunding: [AUTO_RESOLVE_FUNDING_KEY]
+    autoResolveFunding: [AUTO_RESOLVE_FUNDING_KEY],
+    drainImmunizationTray: ['vaxlink_drain_immunization_tray_v1']
   };
   const AUTOFILL_STORAGE_KEYS = [
     ...new Set(Object.values(AUTOFILL_PREFERENCES).flat())

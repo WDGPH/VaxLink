@@ -1,9 +1,12 @@
 const { getTrayRemainingDoses } = globalThis.VaxLinkTrayDoses;
+const [drainImmunizationTrayKey] =
+  globalThis.VaxLinkWorkflow.AUTOFILL_PREFERENCES.drainImmunizationTray;
 
 const DOSE_RESERVATION_OPERATIONS = [
   'reserve_dose',
   'stop_dose',
-  'review_dose'
+  'review_dose',
+  'restore_verified_dose'
 ];
 const DOSE_IN_USE = 'This dose is already in use in another chart.';
 const DOSE_REVIEW =
@@ -245,18 +248,40 @@ async function consumeTrayDose(storageKey, rows, index, reservation, source) {
   let record = null;
   if (consumed) {
     const remaining = getTrayRemainingDoses(consumed);
+    const otherReservations = doseReservations(consumed).filter(
+      (dose) => dose !== reservation
+    );
+    if (source === 'verified_fill') {
+      const stored = await getStorage([drainImmunizationTrayKey]);
+      if (stored[drainImmunizationTrayKey] === false) {
+        // Keep the quantity and release only the verified chart's reservation.
+        record = withDoseReservations(consumed, otherReservations);
+        rows = rows.slice();
+        rows[index] = record;
+        await setStorage({ [storageKey]: rows });
+        return { rows, record, consumed, deducted: false };
+      }
+    }
     if (remaining === null) record = consumed;
     else if (remaining > 1)
       record = withDoseReservations(
         { ...consumed, remaining_doses: remaining - 1 },
-        doseReservations(consumed).filter((dose) => dose !== reservation)
+        otherReservations
       );
     rows = rows.slice();
     if (record) rows[index] = record;
     else rows.splice(index, 1);
   }
-  await setStorage({ [storageKey]: rows });
-  if (consumed && record !== consumed) {
+  const deducted = !!consumed && record !== consumed;
+  if (deducted && source === 'verified_fill')
+    await saveVerifiedTrayDeduction(rows, consumed, reservation);
+  else
+    await setStorage({
+      [storageKey]: rows,
+      ...(deducted &&
+        (await invalidateVerifiedTrayDeductions(storageKey, [consumed.id])))
+    });
+  if (deducted) {
     recordTrayMutation(
       storageKey,
       'consume',
@@ -267,7 +292,12 @@ async function consumeTrayDose(storageKey, rows, index, reservation, source) {
     if (source === 'verified_fill' && !record)
       await rememberVerifiedChartLot(consumed).catch(() => {});
   }
-  return { rows, record, consumed };
+  return {
+    rows,
+    record,
+    consumed,
+    deducted: deducted && source === 'verified_fill'
+  };
 }
 
 async function findInactiveDoseDocument(storageKey, payload) {

@@ -1,5 +1,5 @@
 (() => {
-  const { barcodeEventFields, lookupEventFields } =
+  const { barcodeEventFields, lookupEventFields, scanRouting } =
     globalThis.VaxLinkBarcodeDebug;
   const operationRange = 1000000;
   const choices =
@@ -78,9 +78,25 @@
     'expiring',
     'scan_feedback',
     'duplicate_scan',
-    'dose_review'
+    'dose_review',
+    'dose_recovery'
   );
   const details = {
+    holding_point_lot: {
+      result: choices('reselected', 'missing', 'uncertain')
+    },
+    dose_recovery: {
+      trigger: choices('reset', 'holding_point'),
+      result: choices(
+        'offered',
+        'no_deduction',
+        'dismissed',
+        'requested',
+        'restored',
+        'unavailable',
+        'error'
+      )
+    },
     notice_change: { notice: noticeType, previous: noticeType },
     tray_mutation: {
       action: choices('archive', 'restore', 'consume', 'remove', 'clear'),
@@ -287,6 +303,7 @@
       action: choices('reset', 'delete', 'next', 'finish'),
       result: choices(
         'selected',
+        'confirmed',
         'marker_armed',
         'marker_declined',
         'anchor_popstate',
@@ -438,35 +455,6 @@
       );
     return globalThis.VaxLinkDetailFields.validRecordedAction(payload);
   }
-  const scanRouting = {
-    workflow: choices('immunization', 'inventory'),
-    form: choices(
-      null,
-      'unknown',
-      'provider_single',
-      'non_provider_single',
-      'multiple_grid',
-      'multiple_detail'
-    ),
-    formBlockedBy: choices(
-      null,
-      'form_missing_or_ambiguous',
-      'conflicting_controls',
-      'detail_controls_not_visible',
-      'conflicting_titles',
-      'unrecognized_title',
-      'controls_unavailable',
-      'agent_control_unavailable',
-      'date_control_unavailable',
-      'panorama_busy',
-      'no_grid_rows',
-      'already_has_vaccine'
-    ),
-    chartReady: choices(true, false),
-    formReady: choices(true, false),
-    singleAutofill: choices(true, false),
-    gridAutofill: choices(true, false)
-  };
   function validEvent(row, worker = false) {
     if (row?.event === 'detail_action' || row?.event === 'detail_action_gap')
       return !worker && validDetailReplayEvent(row, false);

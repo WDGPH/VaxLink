@@ -409,6 +409,7 @@ async function consumeQueueRecordAfterDeferredAutofill(queueContext) {
       ...(dose && { token: dose.token })
     });
     record = result.consumed;
+    if (dose && result.deducted === true) dose.deducted = true;
     nextRows = result.rows;
     if (dose && record) activeTrayReservations.delete(dose.token);
   }
@@ -469,19 +470,23 @@ async function finalizeDeferredPanoramaAutofill(data) {
   owner.detailOutcome = 'verifying';
 
   const queueContext = data._vaxlinkQueueContext;
+  owner.recoveryAnchor = doseRecoveryAnchor(owner.form);
   let verified = false;
   let consumed;
   if (owner.scannerDelivery) {
     verified = await reportPanoramaScannerVerification(owner, true, data);
   } else {
     try {
-      consumed = await consumeQueueRecordAfterDeferredAutofill(queueContext);
+      owner.trayFinalization =
+        consumeQueueRecordAfterDeferredAutofill(queueContext);
+      consumed = await owner.trayFinalization;
       verified = !queueContext || !!consumed;
     } catch (error) {
       console.warn('VaxLink deferred queue finalize failed:', error);
     }
   }
   owner.detailOutcome = verified ? 'verified' : 'failed';
+  delete owner.trayFinalization;
   chartActivity?.record(owner.activity, 'stop', {
     reason: verified ? 'settled' : 'error'
   });

@@ -232,7 +232,38 @@
     };
   }
 
+  const scanRouting = {
+    workflow: choices('immunization', 'inventory'),
+    form: choices(
+      null,
+      'unknown',
+      'provider_single',
+      'non_provider_single',
+      'multiple_grid',
+      'multiple_detail'
+    ),
+    formBlockedBy: choices(
+      null,
+      'form_missing_or_ambiguous',
+      'conflicting_controls',
+      'detail_controls_not_visible',
+      'conflicting_titles',
+      'unrecognized_title',
+      'controls_unavailable',
+      'agent_control_unavailable',
+      'date_control_unavailable',
+      'panorama_busy',
+      'no_grid_rows',
+      'already_has_vaccine'
+    ),
+    chartReady: choices(true, false),
+    formReady: choices(true, false),
+    singleAutofill: choices(true, false),
+    gridAutofill: choices(true, false)
+  };
+
   globalThis.VaxLinkBarcodeDebug = Object.freeze({
+    scanRouting,
     barcode,
     lookup,
     barcodeEventFields,

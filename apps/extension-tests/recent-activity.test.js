@@ -1343,7 +1343,8 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
       vaxlink_reason_consent_autofill_v1: false,
       vaxlink_reason_autofill_v1: null,
       vaxlink_consent_autofill_v1: true,
-      vaxlink_auto_resolve_funding_v1: false
+      vaxlink_auto_resolve_funding_v1: false,
+      vaxlink_drain_immunization_tray_v1: false
     },
     tabs: [{ id: 4, active: true, url: chartUrl }],
     tabResponse: {
@@ -1393,7 +1394,8 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
     administrationTime: true,
     routineReason: false,
     consentObtained: true,
-    autoResolveFunding: false
+    autoResolveFunding: false,
+    drainImmunizationTray: false
   });
   assert.doesNotMatch(JSON.stringify(scan), /TRAINING|ehealthontario/);
 });

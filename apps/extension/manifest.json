@@ -85,6 +85,7 @@
         "chart/immunization-form.js",
         "chart/tray-fill.js",
         "chart/notices.js",
+        "chart/dose-recovery.js",
         "chart/scan-feedback.js",
         "chart/lot-notice.js",
         "chart/tray-display.js",

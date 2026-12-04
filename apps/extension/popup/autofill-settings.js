@@ -18,6 +18,7 @@ const toggleIds = {
   multipleImmunizationsGrid: 'gridScanAutofillToggle',
   multipleImmunizationsDetails: 'gridDetailAutofillToggle',
   autoResolveFunding: 'autoResolveFundingToggle',
+  drainImmunizationTray: 'drainImmunizationTrayToggle',
   administrationDate: 'adminDateAutofillToggle',
   administrationTime: 'adminTimeAutofillToggle',
   routineReason: 'reasonAutofillToggle',

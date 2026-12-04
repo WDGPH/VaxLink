@@ -76,7 +76,10 @@ async function appendQueueRecordNow(storageKey, record, options = {}) {
     : rows.findIndex((row) => Date.parse(row?.scanned_at) > capturedAt);
   if (laterIndex < 0) rows.push(record);
   else rows.splice(laterIndex, 0, record);
-  await setStorage({ [storageKey]: rows });
+  await setStorage({
+    [storageKey]: rows,
+    ...(await invalidateVerifiedTrayDeductions(storageKey, [record.id]))
+  });
   if (options.rememberScan)
     await rememberTrayScans([record]).catch(() => undefined);
   return {
