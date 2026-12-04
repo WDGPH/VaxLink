@@ -1,11 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { date, multipleChart } from './helpers/panorama-multiple-fixture.js';
+import { popupSender } from './helpers/clinic-sim.js';
+import {
+  date,
+  multipleChart,
+  storageKey
+} from './helpers/panorama-multiple-fixture.js';
 
-test('Reset releases reservations only for a trusted action in the grid form', async () => {
-  const { context, form, saved, fills, exportDebug } = await multipleChart({
-    debug: true
-  });
+test('Reset releases grid reservations so staff can clear the tray', async () => {
+  const { context, form, saved, fills, worker, exportDebug } =
+    await multipleChart({
+      debug: true
+    });
+  const clear = () =>
+    worker.sendMessage(
+      {
+        action: 'mutateQueue',
+        storageKey,
+        operation: 'clear',
+        payload: {
+          expectedRows: saved().map(context.VaxLinkTrayDoses.trayClearRow)
+        }
+      },
+      popupSender
+    );
   const reset = (isTrusted, ownerForm) =>
     context.handleMultipleFormClick({
       isTrusted,
@@ -14,6 +32,7 @@ test('Reset releases reservations only for a trusted action in the grid form', a
   reset(false, form);
   reset(true, {});
   assert.ok(saved().every((row) => row.dose_reservations?.length === 1));
+  assert.match((await clear()).error, /reserved doses.*original chart/);
   reset(true, form);
   await new Promise(setImmediate);
   assert.ok(saved().every((row) => !row.dose_reservations));
@@ -24,6 +43,8 @@ test('Reset releases reservations only for a trusted action in the grid form', a
   assert.equal(actions.length, 1);
   assert.equal(actions[0].action, 'reset');
   assert.equal(actions[0].result, 'selected');
+  assert.equal((await clear()).clearedCount, 3);
+  assert.equal(saved().length, 0);
 });
 
 test('Finish reports selection without starting another Detail or handling Save', async () => {

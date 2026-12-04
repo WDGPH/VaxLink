@@ -131,6 +131,8 @@ additional available doses can still be used. To empty a tray, choose
 **Clear tray**, then **Confirm clear**. This removes the scans from VaxLink.
 Any fields already filled in Panorama stay as they are. If VaxLink reports
 reserved doses, return to the original chart to finish or review those entries.
+If you abandon an unsaved grid, reset the form to release its reserved doses
+before clearing the tray.
 If the tray changes while the prompt is open, review the updated tray before
 clearing it again.
 

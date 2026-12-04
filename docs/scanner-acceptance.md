@@ -10,6 +10,8 @@ Use training records, known sample barcodes and the clinic’s designated browse
 
 4. Scan a sample packaging code without a lot, then scan the product label with the lot. Check that the first scan asks for the vaccine label and does not fill a chart or add a vaccine row. Check the second scan against the printed lot.
 
+5. Assign a tray dose to a training grid without saving in Panorama. Try to clear the tray and check that VaxLink points you to the original chart. Reset the unsaved grid and check that Clear is available again. Add another sample after opening the confirmation to check that Clear preserves the newly arrived scan.
+
 ## Capture with Windows locked
 
 1. Select Immunization, open a Single Immunization training form and record its starting fields. Confirm the scanner is connected. Close the popup and lock Windows with Win+L.

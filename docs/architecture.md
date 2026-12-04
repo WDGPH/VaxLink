@@ -300,7 +300,9 @@ choices, missing-Lot button actions and field categories that Panorama marks
 invalid. The `tray_use` and `tray_clear` events record popup or HUD actions.
 A `confirm_requested` result means the clear prompt opened. The control can
 also record when the prompt timed out, closed, or stopped because the tray
-changed. A `tray_mutation` result of `cleared` confirms that the worker saved
+changed. The worker compares the confirmed row order, IDs, and dose counts and
+pin states against storage. It checks live reservations in the same write queue.
+A `tray_mutation` result of `cleared` confirms that the worker saved
 an empty tray. A `write_failed` result means that storage write failed.
 The same event records dose deductions, removals and rejected clears.
 For a physical scan, the `scan` outcome can distinguish a saved tray row, a

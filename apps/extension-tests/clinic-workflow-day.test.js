@@ -124,7 +124,9 @@ test('clinic scans preserve vaccine and lot details through queueing, inventory 
     );
   }
   assert.equal(background.getBadgeText(), '2');
-  await chartQueue.clear();
+  await chartQueue.clear(
+    chartQueue.rows.map(globalThis.VaxLinkTrayDoses.trayClearRow)
+  );
   assert.equal(chartQueue.count, 0);
   assert.equal(background.getBadgeText(), '');
 

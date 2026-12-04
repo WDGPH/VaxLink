@@ -104,20 +104,21 @@ function mutateQueue(
     if (operation === 'clear') {
       const { expectedRows } = payload;
       if (
-        expectedRows !== undefined &&
-        (!Array.isArray(expectedRows) ||
-          expectedRows.some((row) => typeof row !== 'string'))
+        !Array.isArray(expectedRows) ||
+        expectedRows.some((row) => typeof row !== 'string')
       )
-        throw new Error('Invalid tray confirmation.');
+        throw new Error('Refresh VaxLink and confirm the tray clear again.');
       if (trayHasReservations(rows)) {
         recordTrayMutation(storageKey, 'clear', source, 'blocked_reserved');
         throw new Error(clearReservedMessage);
       }
       // A scan can reach the writer before the confirmed clear does.
-      if (expectedRows && !matchesTrayRows(rows, expectedRows)) {
+      if (!matchesTrayRows(rows, expectedRows)) {
         recordTrayMutation(storageKey, 'clear', source, 'changed');
         throw new Error(clearChangedMessage);
       }
+      if (!originalCount)
+        return { rows, record: null, consumed: null, clearedCount: 0 };
     }
     if (
       ['remove', 'setDoseCount', 'setDosePinned'].includes(operation) &&
@@ -279,8 +280,7 @@ function mutateQueue(
     });
     if (addedScans) await rememberTrayScans(addedScans).catch(() => undefined);
     if (operation === 'clear') {
-      if (originalCount)
-        recordTrayMutation(storageKey, 'clear', source, 'cleared');
+      recordTrayMutation(storageKey, 'clear', source, 'cleared');
       return { rows, record, consumed: null, clearedCount: originalCount };
     }
     if (operation === 'remove' && current)

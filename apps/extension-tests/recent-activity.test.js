@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { LONG_RANGE_PROFILE_ID } from '../extension/scanner/scanner-daemon-shared.js';
+import '../extension/shared/tray-doses.js';
 import {
   addTestGtin,
   createBackgroundHarness,
@@ -629,6 +630,16 @@ test('Debug attributes committed tray changes to the worker and links their anon
       { storageKey: queue, operation, payload, ...extra },
       sender
     );
+  const clear = (sender) =>
+    change(
+      'clear',
+      {
+        expectedRows: worker.storageData
+          .get(queue)
+          .map(globalThis.VaxLinkTrayDoses.trayClearRow)
+      },
+      sender
+    );
   const archive = (scan, archiveSource) =>
     change(
       'remove_skipped_dose',
@@ -655,7 +666,9 @@ test('Debug attributes committed tray changes to the worker and links their anon
   );
   failWrite = true;
   assert.equal((await change('remove', { id: hud.id }, owner)).success, false);
-  assert.equal((await change('clear', {}, popup)).success, false);
+  const beforeFailedClear = worker.storageData.get(queue);
+  assert.equal((await clear(popup)).success, false);
+  assert.equal(worker.storageData.get(queue), beforeFailedClear);
   failWrite = false;
   const removedRows = await Promise.all([
     change('remove', { id: hud.id }, owner),
@@ -663,13 +676,13 @@ test('Debug attributes committed tray changes to the worker and links their anon
   ]);
   assert(removedRows.every(({ success }) => success));
   assert.equal((await change('remove', { id: hud.id }, owner)).success, true);
-  assert.equal((await change('clear', {}, popup)).success, true);
-  assert.equal((await change('clear', {}, popup)).success, true);
+  assert.equal((await clear(popup)).clearedCount, 1);
+  assert.equal((await clear(popup)).clearedCount, 0);
   assert.equal(
     (await change('restore_skipped_dose', { id: grid.id }, popup)).success,
     true
   );
-  assert.equal((await change('clear', {}, owner)).success, true);
+  assert.equal((await clear(owner)).clearedCount, 1);
 
   const exported = await worker.manage('exportRecentActivity');
   const mutations = exported.rows.filter(
