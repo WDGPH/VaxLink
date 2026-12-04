@@ -81,6 +81,9 @@ async function popup(failSave = false, mode = 'inventory') {
         matches() {
           return false;
         },
+        querySelector() {
+          return null;
+        },
         setAttribute(name, value) {
           this.attributes[name] = value;
         },
