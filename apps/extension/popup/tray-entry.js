@@ -1,6 +1,7 @@
 import { buildQueueRecord } from '../popup-inventory.js';
 import { getExpiryStatus, parseInputData } from '../popup-parser.js';
 import { escapeHtml, setButtonBusy } from '../popup-ui.js';
+import { unidentifiedProductNotice } from './notices.js';
 import { readDialogChoice, writeOutput } from './browser.js';
 import { logAnalyticsEvent, recordPopupEvent } from './activity.js';
 import { enrichParsedData, parseImmunizationInput } from './scan-data.js';
@@ -196,12 +197,16 @@ export function bindTrayEntry(
       enriched.generic_name ||
       enriched.lot ||
       'Unknown vaccine';
+    const message = expired
+      ? `Saved for reference only: ${escapeHtml(label)}`
+      : `✓ Added to Immunization tray: ${escapeHtml(label)}`;
+    const unidentified = record.nvc_product_status === 'unidentified';
     return {
       pendingDraft: '',
-      message: expired
-        ? `Saved for reference only: ${escapeHtml(label)}`
-        : `✓ Added to Immunization tray: ${escapeHtml(label)}`,
-      type: expired ? 'warning' : 'success'
+      message: unidentified
+        ? `${message}. ${unidentifiedProductNotice()}`
+        : message,
+      type: expired || unidentified ? 'warning' : 'success'
     };
   }
 
@@ -271,10 +276,15 @@ export function bindTrayEntry(
       const message = errors.length
         ? `Added ${addedCount} scan(s). ${errors.length} line(s) failed.`
         : `Added ${addedCount} scan(s) to inventory.`;
+      const unidentified = records.filter(
+        (row) => row.nvc_product_status === 'unidentified'
+      ).length;
       return {
         pendingDraft,
-        message,
-        type: errors.length ? 'warning' : 'success'
+        message: unidentified
+          ? `${message} ${unidentifiedProductNotice(unidentified, addedCount)}`
+          : message,
+        type: errors.length || unidentified ? 'warning' : 'success'
       };
     }
     return {

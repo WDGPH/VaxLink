@@ -1,4 +1,8 @@
-import { bindPopupNotices, clearPopupReceipt } from './popup/notices.js';
+import {
+  bindPopupNotices,
+  clearPopupReceipt,
+  unidentifiedProductNotice
+} from './popup/notices.js';
 import {
   writeOutput,
   getLocalStorage,
@@ -142,6 +146,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     storageKey: MULTIPLE_INJECT_QUEUE_KEY,
     summaryEl: document.getElementById('multipleQueueSummary'),
     listEl: document.getElementById('multipleQueueList'),
+    reportMenuEl: document.getElementById('immunizationTrayReports'),
     clearButton: clearMultipleBtn,
     transferButton: moveToInventory,
     onCount: renderMultipleModeCount,
@@ -153,6 +158,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     storageKey: INVENTORY_BATCH_KEY,
     summaryEl: document.getElementById('inventorySummary'),
     listEl: document.getElementById('inventoryList'),
+    reportMenuEl: document.getElementById('inventoryTrayReports'),
     clearButton: clearInventoryBtn,
     transferButton: moveToImmunization,
     onCount: renderInventoryCount,
@@ -238,7 +244,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!menu) continue;
     const summary = menu.querySelector('summary');
     menu.addEventListener('click', (event) => {
-      if (event.target.closest('button')) {
+      if (event.target.closest('button, a')) {
         if (menu.contains(document.activeElement)) summary.focus();
         menu.open = false;
       }
@@ -343,6 +349,7 @@ function handleRuntimeMessage(request) {
     request?.action === 'scannerDaemon.scanEcho' &&
     request.response?.success !== false
   ) {
+    clearPopupReceipt();
     const { status, vaccine } = request.response?.response || {};
     const extensionNotice =
       globalThis.VaxLinkScanData.expiryExtensionNotice(vaccine);
@@ -358,7 +365,9 @@ function handleRuntimeMessage(request) {
         ? `The ${expirySource} expiry date has passed. VaxLink stopped chart entry. ${extensionNotice}`
         : 'This vaccine is expired. Use an in-date vaccine.';
       writeOutput(escapeHtml(message), 'error');
-    } else if (extensionNotice) writeOutput(escapeHtml(extensionNotice));
+    } else if (request.response?.unidentifiedProduct)
+      writeOutput(unidentifiedProductNotice(), 'warning');
+    else if (extensionNotice) writeOutput(escapeHtml(extensionNotice));
   }
   return false;
 }

@@ -496,9 +496,19 @@ test(
     });
     if (await continueWithoutScanner.isVisible())
       await continueWithoutScanner.click();
-    const trayReport = popup
-      .locator('#multipleModeSection')
-      .getByRole('link', { name: 'Draft catalogue report' });
+    const tray = popup.locator('#multipleModeSection');
+    await tray
+      .getByRole('button', {
+        name: /Show reporting options for .*OTHERTRAINING/
+      })
+      .click();
+    const trayReport = tray.getByRole('link', {
+      name: /Report lot .*OTHERTRAINING/
+    });
+    assert.equal(
+      await trayReport.evaluate((link) => document.activeElement === link),
+      true
+    );
     const otherDraft = new URL(await trayReport.getAttribute('href'));
     assert.match(
       otherDraft.searchParams.get('body'),

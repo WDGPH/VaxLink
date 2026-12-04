@@ -594,6 +594,25 @@
       .inventory-monograph:focus-visible {
         background: #e2f1f4;
       }
+      .tray-attention {
+        display: inline-flex;
+        vertical-align: middle;
+        align-items: center;
+        justify-content: center;
+        color: #976000;
+      }
+      .tray-attention:focus-visible {
+        outline: 2px solid var(--accent);
+      }
+      .tray-menu-options:has([data-tray-report]) {
+        max-height: min(220px, 45vh);
+        overflow-y: auto;
+      }
+      .tray-menu-options a[data-tray-report] {
+        max-width: min(270px, 75vw);
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
 
       .inventory-lot-report {
         grid-column: 3 / -1;
@@ -1608,6 +1627,7 @@
                         <button id="moveToInventoryBtn" type="button" disabled>
                           Move selected to Inventory
                         </button>
+                        <div id="immunizationTrayReports"></div>
                         <button
                           id="clearMultipleBtn"
                           type="button"
@@ -1693,6 +1713,7 @@
                         <button id="exportCsvBtn" type="button" disabled>
                           Export CSV
                         </button>
+                        <div id="inventoryTrayReports"></div>
                         <button
                           id="clearInventoryBtn"
                           type="button"

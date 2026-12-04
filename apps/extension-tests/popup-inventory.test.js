@@ -41,9 +41,11 @@ test('saved rows offer an NVC draft only for a confirmed catalogue miss', () => 
   globalThis.chrome = { storage: { onChanged: { addListener() {} } } };
   try {
     const list = { querySelectorAll: () => [] };
+    const menu = {};
     const manager = new ScanQueueManager({
       storageKey: 'inventory_scan_batch_v1',
       listEl: list,
+      reportMenuEl: menu,
       summaryEl: {}
     });
     const sample = {
@@ -69,7 +71,7 @@ test('saved rows offer an NVC draft only for a confirmed catalogue miss', () => 
       )
     );
     manager.render();
-    const links = Array.from(list.innerHTML.matchAll(/href="(mailto:[^"]+)"/g));
+    const links = Array.from(menu.innerHTML.matchAll(/href="(mailto:[^"]+)"/g));
     assert.equal(links.length, 1);
     const draft = new URL(links[0][1].replaceAll('&amp;', '&'));
     assert.equal(draft.pathname, 'NVC-CNV@phac-aspc.gc.ca');
@@ -85,11 +87,10 @@ test('saved rows offer an NVC draft only for a confirmed catalogue miss', () => 
     manager.setRows(
       manager.rows.map((row) => ({ ...row, catalogue_notice_dismissed: true }))
     );
-    assert.doesNotMatch(
-      list.innerHTML,
-      /mailto:|missing from the National Vaccine Catalogue/
-    );
-    assert.match(list.innerHTML, /unavailable/);
+    assert.doesNotMatch(list.innerHTML, /mailto:|class="inventory-lot-report"/);
+    assert.match(menu.innerHTML, /Report lot/);
+    manager.setRows([]);
+    assert.equal(menu.innerHTML, '');
   } finally {
     globalThis.chrome = previousChrome;
   }
@@ -125,9 +126,11 @@ test('unknown packages offer support with scanned fields and prompts for label d
   globalThis.chrome = { storage: { onChanged: { addListener() {} } } };
   try {
     const list = { querySelectorAll: () => [] };
+    const menu = {};
     const manager = new ScanQueueManager({
       storageKey: 'inventory_scan_batch_v1',
       listEl: list,
+      reportMenuEl: menu,
       summaryEl: {}
     });
     const gtin = '09506000134352';
@@ -150,9 +153,13 @@ test('unknown packages offer support with scanned fields and prompts for label d
         raw
       );
       manager.setRows([row]);
-      assert.match(list.innerHTML, /Contact VaxLink support/);
-      assert.doesNotMatch(list.innerHTML, /Draft catalogue report/);
-      const href = list.innerHTML.match(/href="(mailto:[^"]+)"/)[1];
+      assert.match(list.innerHTML, /class="tray-tool tray-attention"/);
+      assert.doesNotMatch(
+        list.innerHTML,
+        /mailto:|class="inventory-lot-report"/
+      );
+      assert.doesNotMatch(menu.innerHTML, /Report lot/);
+      const href = menu.innerHTML.match(/href="(mailto:[^"]+)"/)[1];
       const draft = new URL(href.replaceAll('&amp;', '&'));
       assert.equal(draft.pathname, 'innovation@wdgpublichealth.ca');
       assert.equal(draft.searchParams.has('cc'), false);
@@ -174,7 +181,7 @@ test('unknown packages offer support with scanned fields and prompts for label d
       );
       assert.doesNotMatch(body, /PRIVATE-SERIAL/);
       manager.setRows([{ ...row, raw_barcode: 'name=Private\nlot=ABC123' }]);
-      assert.doesNotMatch(list.innerHTML, /mailto:/);
+      assert.doesNotMatch(menu.innerHTML, /mailto:/);
       manager.setRows([
         {
           ...row,
@@ -182,7 +189,7 @@ test('unknown packages offer support with scanned fields and prompts for label d
           nvc_lot_status: 'unavailable'
         }
       ]);
-      assert.doesNotMatch(list.innerHTML, /mailto:/);
+      assert.doesNotMatch(menu.innerHTML, /mailto:/);
     }
   } finally {
     globalThis.chrome = previousChrome;

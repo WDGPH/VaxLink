@@ -209,9 +209,11 @@ selection once. Staff selections and persistent mismatches need review. When the
 product matches but another field does not settle, the chart names the fields
 staff need to check.
 
-VaxLink shows product and catalogue issues at scan time. The tray menu lists
-the applicable draft actions by product and lot so staff can revisit a saved
-scan. A confirmed catalogue miss can also open an email draft from the chart.
+An unidentified product raises a warning at scan time. On a saved tray row,
+an amber triangle shows the issue on hover. When the scan supports a
+draft, clicking the triangle opens the tray menu and focuses that row's
+report action. Dismissing a scan notice keeps the draft available in the
+menu. A confirmed catalogue miss can also open an email draft from the chart.
 If the catalogue matched and Panorama could not find the lot, the
 chart offers a draft for the Panorama support contact. Staff choose that
 recipient, review the vaccine details, and decide whether to send.
