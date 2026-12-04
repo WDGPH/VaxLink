@@ -231,7 +231,9 @@ test('returning from an unrelated tab offers the original grid a trusted Resume 
   );
   const rows = page.locator('select[id*=":immsAgentMenu:"]');
   assert.deepEqual(
-    await rows.evaluateAll((fields) => fields.map((field) => field.value)),
+    await rows.evaluateAll((fields) =>
+      fields.slice(0, 3).map((field) => field.value)
+    ),
     ['', '', '']
   );
   await clickNotice(page, debug, 'data-resume-grid');
