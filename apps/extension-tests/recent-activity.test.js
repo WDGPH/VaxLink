@@ -816,11 +816,23 @@ test('Debug accepts bounded Resume and tray actions through their supported send
     count: 2
   };
   const use = { ...base, event: 'tray_use', source: 'hud', result: 'selected' };
-  assert.equal((await worker.append(ticket, [resume, use])).success, true);
+  const clear = {
+    ...base,
+    event: 'tray_clear',
+    source: 'hud',
+    result: 'confirm_requested'
+  };
+  assert.equal(
+    (await worker.append(ticket, [resume, use, clear])).success,
+    true
+  );
   assert.equal(
     (await worker.append(ticket, [{ ...resume, trigger: 'unknown' }])).success,
     false
   );
+  const trayUse = { event: 'tray_use', mode: 'multiple' };
+  const record = (payload, sender) =>
+    worker.manage('recordPopupTrayAction', payload, sender);
   for (const [payload, sender] of [
     [{ result: 'selected' }, chart],
     [{ result: 'selected' }, { ...popup, url: `${popup.url}#carry-support` }],
@@ -828,13 +840,30 @@ test('Debug accepts bounded Resume and tray actions through their supported send
     [{ result: 'selected', recordId: 'FIXTURE' }, popup]
   ]) {
     assert.equal(
-      (await worker.manage('recordPopupTrayUse', payload, sender)).success,
+      (await record({ ...trayUse, ...payload }, sender)).success,
       false
     );
   }
+  assert.equal((await record({ ...trayUse, result: 'blocked' })).success, true);
   assert.equal(
-    (await worker.manage('recordPopupTrayUse', { result: 'blocked' })).success,
+    (
+      await record({
+        event: 'tray_clear',
+        mode: 'inventory',
+        result: 'confirm_requested'
+      })
+    ).success,
     true
+  );
+  assert.equal(
+    (
+      await record({
+        event: 'tray_clear',
+        mode: 'inventory',
+        result: 'cleared'
+      })
+    ).success,
+    false
   );
   const { rows } = await worker.manage('exportRecentActivity');
   assert.deepEqual(
@@ -847,12 +876,14 @@ test('Debug accepts bounded Resume and tray actions through their supported send
     [
       ['locked_resume', 'started', undefined, 'grid'],
       ['tray_use', 'selected', 'hud', 'grid'],
-      ['tray_use', 'blocked', 'popup', 'none']
+      ['tray_clear', 'confirm_requested', 'hud', 'grid'],
+      ['tray_use', 'blocked', 'popup', 'none'],
+      ['tray_clear', 'confirm_requested', 'popup', 'none']
     ]
   );
   await worker.manage('setRecentActivity', { enabled: false });
   assert.equal(
-    (await worker.manage('recordPopupTrayUse', { result: 'selected' })).success,
+    (await record({ ...trayUse, result: 'selected' })).success,
     true
   );
 });
@@ -1029,7 +1060,12 @@ test('Debug export includes popup tray observations requested before it', async 
       await wait.promise;
     }
   });
-  const record = (result) => worker.manage('recordPopupTrayUse', { result });
+  const record = (result) =>
+    worker.manage('recordPopupTrayAction', {
+      event: 'tray_use',
+      mode: 'multiple',
+      result
+    });
   const before = record('selected');
   await writing.promise;
   const exporting = worker.manage('exportRecentActivity');

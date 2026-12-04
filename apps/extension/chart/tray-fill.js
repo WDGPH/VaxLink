@@ -98,6 +98,35 @@ async function useTrayVaccine(
   )
     throw new Error('The grid changed. The vaccine remains in the tray.');
 
+  if (
+    !scannerRoute &&
+    context.kind === 'multiple_detail' &&
+    activeMultipleSession
+  ) {
+    const stored = await getLocalStorage([MULTIPLE_INJECT_QUEUE_KEY]);
+    if (!current() || document.visibilityState !== 'visible')
+      throw new Error(
+        'Panorama changed. Check the chart and choose the vaccine again.'
+      );
+    const saved = stored?.[MULTIPLE_INJECT_QUEUE_KEY];
+    const rows = Array.isArray(saved) ? saved : [];
+    const matches = rows.filter((row) => row?.id === recordId);
+    if (matches.length !== 1)
+      throw new Error('This vaccine is unavailable. Choose a tray item again.');
+    const [row] = matches;
+    const { getTrayReservations, trayDoseUseIssue } =
+      globalThis.VaxLinkTrayDoses;
+    const reservations = getTrayReservations(row);
+    // A stale Use click must not displace the current Detail assignment for an unavailable dose.
+    const canTakeOver = detailsTrayReservations(context.kind).some(
+      (dose) =>
+        dose.recordId === recordId &&
+        reservations.some((saved) => saved?.token === dose.token)
+    );
+    const issue = trayDoseUseIssue(row, canTakeOver);
+    if (issue) throw new Error(issue);
+  }
+
   const data = beginPanoramaAutofill(
     { _scannerResultSound: scannerResultSound },
     true,

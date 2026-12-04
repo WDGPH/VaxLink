@@ -292,6 +292,42 @@ test('queue mutations require an authorized sender and a valid payload', async (
   }
 });
 
+test('Clear preserves an appended scan, a newly reserved dose and a same-row quantity edit', async () => {
+  const trayClearRow = globalThis.VaxLinkTrayDoses.trayClearRow;
+  const first = row('first', { dose_tracking: 'manual', remaining_doses: 1 });
+  const second = row('second');
+  const reserved = { ...first, dose_reservations: [{ token: 'held' }] };
+  const changed = { ...first, remaining_doses: 2 };
+  const clear = (sender, rows, expected) => {
+    store.set(QUEUE_KEY, rows);
+    return worker.sendMessage(
+      {
+        action: 'mutateQueue',
+        storageKey: QUEUE_KEY,
+        operation: 'clear',
+        payload: { expectedRows: expected.map(trayClearRow) }
+      },
+      sender
+    );
+  };
+  for (const sender of [popupSender, chartSender]) {
+    for (const [rows, error] of [
+      [[first, second], /tray changed/],
+      [[reserved], /reserved doses/],
+      [[changed], /tray changed/]
+    ]) {
+      assert.match((await clear(sender, rows, [first])).error, error);
+      assert.equal(store.get(QUEUE_KEY), rows);
+    }
+    for (const rows of [[first], [first, second]]) {
+      const result = await clear(sender, rows, rows);
+      assert.equal(result.success, true);
+      assert.equal(result.clearedCount, rows.length);
+      assert.equal(store.get(QUEUE_KEY).length, 0);
+    }
+  }
+});
+
 test('queue append enforces chart sender and record boundaries', async () => {
   const harness = createBackgroundHarness(makeTestNvcBundle());
   const url =

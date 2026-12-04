@@ -49,6 +49,7 @@
         "shared/scan-data.js",
         "shared/monograph-product.js",
         "shared/tray-doses.js",
+        "shared/tray-clear.js",
         "shared/workflow.js",
         "shared/activity-events.js",
         "shared/vaccine-label.js",

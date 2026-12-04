@@ -294,11 +294,29 @@ for (const [name, confirmRelease] of [
 ]) {
   test(name, async () => {
     const chart = await multipleChart({ debug: true });
-    const { context, saved, fills, holds, exportDebug } = chart;
+    const { context, saved, fills, holds, exportDebug, worker } = chart;
     await enterReorderedDetail(chart, 'OTHER');
     await context.observeMultipleSession();
     const pendingToken = saved()[2].dose_reservations[0].token;
     assert.equal(fills.length, 0);
+    if (confirmRelease) {
+      const other = {
+        id: 'other-chart',
+        lot: 'OTHER-SCAN',
+        generic_name: 'HB',
+        dose_tracking: 'single_use',
+        dose_reservations: [{ token: 'foreign' }]
+      };
+      worker.storageData.set('multiple_inject_queue_v1', [...saved(), other]);
+      const token = context.getScannerDeliveryContext('multiple_detail', true);
+      const prior = saved();
+      await assert.rejects(
+        context.useTrayVaccine(other.id, token),
+        /reserved on a chart/
+      );
+      assert.equal(saved(), prior);
+      assert.equal(fills.length, 0);
+    }
     holds.release = Promise.withResolvers();
     holds.confirmRelease = confirmRelease;
     void context.takeOverMultipleDetail('staff_input');

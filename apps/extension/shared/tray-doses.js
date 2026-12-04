@@ -15,13 +15,43 @@
     );
   }
 
-  function trayDoseNeedsReview(row) {
+  function getTrayReservations(row) {
+    return Array.isArray(row?.dose_reservations) ? row.dose_reservations : [];
+  }
+
+  function trayDoseUseIssue(row, canTakeOver = false) {
+    if (globalThis.VaxLinkExpiryDate.blocksChartUse(row))
+      return 'This lot is expired or saved for reference. Choose another tray item.';
+    const issue = globalThis.VaxLinkScanData.productUseIssue(row);
+    if (issue) return issue;
     const remaining = getTrayRemainingDoses(row);
-    const reservations = row.dose_reservations || [];
+    const reservations = getTrayReservations(row);
+    if (remaining === null || reservations.length < remaining) return '';
+    if (reservations.some((dose) => dose?.review))
+      return 'Check the original chart before using this dose again.';
+    return canTakeOver ? '' : 'All remaining doses are reserved on a chart.';
+  }
+
+  const clearReservedMessage =
+    'The tray contains reserved doses. Review them on the original chart before clearing the tray.';
+  const clearChangedMessage =
+    'The tray changed. Review the scans and try again.';
+
+  function trayHasReservations(rows) {
+    return rows.some((row) => getTrayReservations(row).length > 0);
+  }
+
+  function trayClearRow(row) {
+    return JSON.stringify([
+      typeof row?.id === 'string' ? row.id : null,
+      getTrayDoseFields(row)
+    ]);
+  }
+
+  function matchesTrayRows(rows, expected) {
     return (
-      remaining !== null &&
-      reservations.length >= remaining &&
-      reservations.some((dose) => dose.review)
+      rows.length === expected.length &&
+      rows.every((row, index) => trayClearRow(row) === expected[index])
     );
   }
 
@@ -49,7 +79,13 @@
   globalThis.VaxLinkTrayDoses = Object.freeze({
     positiveDoseCount,
     getTrayRemainingDoses,
-    trayDoseNeedsReview,
+    getTrayReservations,
+    trayDoseUseIssue,
+    clearReservedMessage,
+    clearChangedMessage,
+    trayHasReservations,
+    matchesTrayRows,
+    trayClearRow,
     getTrayDoseFields,
     canPinTrayDose,
     defaultChartDose

@@ -52,6 +52,7 @@
     'blocked',
     'error'
   );
+  const trayClearResult = choices('confirm_requested', 'blocked_reserved');
   const noticeType = choices(
     null,
     'inventory_mode',
@@ -115,7 +116,9 @@
         'restored',
         'decremented',
         'removed',
-        'cleared'
+        'cleared',
+        'blocked_reserved',
+        'changed'
       )
     },
     grid_keep_choice: {
@@ -163,11 +166,11 @@
         'available',
         'lock_active',
         'no_lock_witness',
+        'destination_changed',
         'interrupted',
         'chart_mismatch',
         'foreground_changed',
         'inactive_chart',
-        'destination_changed',
         'route_changed',
         'route_unavailable',
         'lock_unknown',
@@ -190,11 +193,11 @@
         'capture_changed',
         'lock_active',
         'no_lock_witness',
+        'destination_changed',
         'interrupted',
         'chart_mismatch',
         'autofill_disabled',
         'single_batch',
-        'destination_changed',
         'scan_unavailable',
         'save_failed'
       )
@@ -220,6 +223,7 @@
       count: integer(0, 250)
     },
     tray_use: { source: choices('hud', 'popup'), result: trayUseResult },
+    tray_clear: { source: choices('hud', 'popup'), result: trayClearResult },
     skipped_dose: {
       action: choices('remove', 'restore'),
       result: choices('removed', 'restored', 'kept', 'unavailable', 'error')
@@ -587,6 +591,7 @@
     validDetailReplayEvent,
     validScanKey,
     trayUseResult,
+    trayClearResult,
     noticeType
   });
 })();

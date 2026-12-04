@@ -67,12 +67,18 @@ function renderHudQueueList(rows, visible) {
     use.className = 'vl-hud-btn';
     use.textContent = 'Use';
     use.setAttribute('aria-label', `Use ${label.textContent}`);
-    const productIssue = globalThis.VaxLinkScanData.productUseIssue(row);
-    use.disabled =
-      !!productIssue || globalThis.VaxLinkExpiryDate.blocksChartUse(row);
-    if (productIssue) {
-      use.title = productIssue;
-      label.title += ' — ' + productIssue;
+    const reservations = globalThis.VaxLinkTrayDoses.getTrayReservations(row);
+    const mayTakeOver = reservations.some((dose) =>
+      hudTrayReservationTokens.includes(dose?.token)
+    );
+    const useIssue = globalThis.VaxLinkTrayDoses.trayDoseUseIssue(
+      row,
+      mayTakeOver
+    );
+    use.disabled = !!useIssue;
+    if (useIssue) {
+      use.title = useIssue;
+      label.title += ' — ' + useIssue;
     }
     use.addEventListener('click', (event) => {
       const context = getPanoramaFormContext();
@@ -89,6 +95,15 @@ function renderHudQueueList(rows, visible) {
       const record = (result) =>
         chartActivity?.record(trace, 'tray_use', { source: 'hud', result });
       record('selected');
+      const currentIssue = globalThis.VaxLinkTrayDoses.trayDoseUseIssue(
+        row,
+        mayTakeOver && context.kind === 'multiple_detail'
+      );
+      if (currentIssue) {
+        record('blocked');
+        warnPanoramaEntryBlocked(currentIssue);
+        return;
+      }
       const token = getScannerDeliveryContext(context.kind, true);
       void useTrayVaccine(row.id, token)
         .then((result) => {
@@ -111,16 +126,14 @@ function renderHudQueueList(rows, visible) {
           warnPanoramaEntryBlocked(error.message);
         });
     });
-    if (!globalThis.VaxLinkTrayDoses.trayDoseNeedsReview(row))
-      item.appendChild(use);
+    item.appendChild(use);
 
-    const reservations = row.dose_reservations || [];
     if (reservations.length) {
       const review = document.createElement('button');
       review.type = 'button';
       review.className = 'vl-hud-btn';
       review.disabled = true;
-      review.textContent = 'In progress';
+      review.textContent = 'Reserved on chart';
       const allowReview = (dose) => {
         if (!review.disabled) return;
         review.disabled = false;
@@ -131,11 +144,11 @@ function renderHudQueueList(rows, visible) {
         );
         review.addEventListener('click', () => showDoseReview(row, dose.token));
       };
-      const uncertain = reservations.find((dose) => dose.review);
+      const uncertain = reservations.find((dose) => dose?.review);
       if (uncertain) allowReview(uncertain);
       else
         for (const dose of reservations) {
-          if (activeTrayReservations.has(dose.token)) continue;
+          if (!dose?.token || activeTrayReservations.has(dose.token)) continue;
           // A closed original document cannot change its saved reservation.
           // The worker checks ownership again when staff resolve it.
           chrome.runtime.sendMessage(
@@ -208,7 +221,21 @@ async function removeHudQueueRow(id) {
   updateHudState();
 }
 
-async function clearHudQueue() {
-  await mutateQueueViaBackground(MULTIPLE_INJECT_QUEUE_KEY, 'clear');
+async function clearHudQueue(expectedRows) {
+  const { clearedCount } = await mutateQueueViaBackground(
+    MULTIPLE_INJECT_QUEUE_KEY,
+    'clear',
+    { expectedRows }
+  );
   updateHudState();
+  return clearedCount;
+}
+
+function showHudClearFeedback(message, tone) {
+  if (tone === 'error') return showVaxlinkToast({ _entryWarning: message });
+  ensureToastHost();
+  showRoutineToast(`<div class="vl-toast info show" role="status">
+    <div class="vl-toast-title">${escapeToastHtml(message)}</div>
+    ${toastCloseButton}
+  </div>`);
 }

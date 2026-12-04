@@ -164,6 +164,19 @@ function setupMessageListener() {
     if (request.action === 'getPanoramaIntegration') {
       const supported = isHandsFreeSupportedPage();
       const formContext = supported ? getPanoramaFormContext() : null;
+      if (request.forTrayAvailability === true) {
+        if (
+          sender.id !== chrome.runtime.id ||
+          sender.url !== chrome.runtime.getURL('popup.html')
+        )
+          return false;
+        // The popup only needs to display Use. It obtains an entry token when staff choose it.
+        const trayTakeovers = detailsTrayReservations(formContext?.kind).map(
+          ({ recordId }) => recordId
+        );
+        sendResponse({ trayTakeovers });
+        return false;
+      }
       const contextToken = supported
         ? getScannerDeliveryContext(
             formContext.kind,
@@ -184,6 +197,11 @@ function setupMessageListener() {
           initialized.listener &&
           initialized.settings,
         initialized,
+        ...(request.forTrayUse === true && {
+          trayTakeovers: detailsTrayReservations(formContext?.kind).map(
+            ({ recordId }) => recordId
+          )
+        }),
         buildAtLoad: contentBuildAtLoad
       });
       return true;

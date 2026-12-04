@@ -127,5 +127,5 @@ test('tray Use sends the chosen scan to the ready top frame once while the fill 
     finish.resolve({ success: true });
     await first;
   }
-  assert.match(view.output.innerHTML, /Review the chart before saving/);
+  assert.match(view.output.innerHTML, /Review the entries in Panorama/);
 });

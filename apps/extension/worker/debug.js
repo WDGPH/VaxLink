@@ -87,8 +87,18 @@ const traceMessageFields = {
   getRecentActivity: [],
   setRecentActivity: ['enabled'],
   exportRecentActivity: [],
-  recordPopupTrayUse: ['result']
+  recordPopupTrayAction: ['event', 'mode', 'result']
 };
+
+function validPopupTrayAction({ event, mode, result }) {
+  const { trayClearResult, trayUseResult } = globalThis.VaxLinkDebugFields;
+  if (event === 'tray_use') return mode === 'multiple' && trayUseResult(result);
+  return (
+    event === 'tray_clear' &&
+    ['multiple', 'inventory'].includes(mode) &&
+    trayClearResult(result)
+  );
+}
 
 function recordWorkerActivity(
   event,
@@ -145,9 +155,8 @@ function handleRecentActivityMessage(request, sender, sendResponse) {
     Object.keys(request).length !== fields.length + 1 ||
     !fields.every((key) => Object.hasOwn(request, key)) ||
     (action === 'setRecentActivity' && typeof request.enabled !== 'boolean') ||
-    (action === 'recordPopupTrayUse' &&
-      (sender.url !== popupUrl ||
-        !globalThis.VaxLinkRecentActivity.trayUseResult(request.result)))
+    (action === 'recordPopupTrayAction' &&
+      (sender.url !== popupUrl || !validPopupTrayAction(request)))
   ) {
     sendResponse({ success: false });
     return false;
@@ -157,12 +166,13 @@ function handleRecentActivityMessage(request, sender, sendResponse) {
   if (action === 'openRecentActivity') result = recentActivity.open();
   else if (action === 'appendRecentActivity') {
     result = recentActivity.append(request.token, request.source, request.rows);
-  } else if (action === 'recordPopupTrayUse') {
+  } else if (action === 'recordPopupTrayAction') {
     // Acknowledge the observation even when Debug is off.
-    result = recordWorkerActivity('tray_use', {
-      source: 'popup',
-      result: request.result
-    }).then(() => undefined);
+    result = recordWorkerActivity(
+      request.event,
+      { source: 'popup', result: request.result },
+      request.mode
+    ).then(() => undefined);
   } else result = recentActivity.manage(action, request.enabled);
 
   result.then(

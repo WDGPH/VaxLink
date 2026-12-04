@@ -1,5 +1,6 @@
 import { trayIssueMarkup } from './popup/tray-issues.js';
 import './shared/tray-doses.js';
+import './shared/tray-clear.js';
 import { buildLegacyQueueRecord } from './queue-record.js';
 import { getExpiryStatus, parseDateToLocal } from './popup-parser.js';
 import { escapeHtml } from './popup-ui.js';
@@ -19,7 +20,8 @@ export const INVENTORY_BATCH_KEY = 'inventory_scan_batch_v1';
 
 const {
   getTrayRemainingDoses,
-  trayDoseNeedsReview,
+  getTrayReservations,
+  trayDoseUseIssue,
   getTrayDoseFields,
   canPinTrayDose,
   defaultChartDose,
@@ -157,9 +159,27 @@ export class ScanQueueManager {
     await this.mutateRows('add', { records, startedAt });
   }
 
-  async clear() {
-    this.activeUseId = '';
-    await this.mutateRows('clear');
+  async clear(expectedRows) {
+    return (await this.mutate('clear', { expectedRows })).clearedCount;
+  }
+
+  bindClear(label, feedback, observe, onCleared) {
+    if (!this.clearButton) return;
+    this.updateClear = globalThis.VaxLinkTrayClear.bindTrayClear(
+      this.clearButton,
+      {
+        menu: this.clearButton.closest('details'),
+        label,
+        feedback,
+        observe,
+        clear: async (expectedRows) => {
+          const clearedCount = await this.clear(expectedRows);
+          if (clearedCount) onCleared();
+          return clearedCount;
+        }
+      }
+    );
+    this.updateClear(this.rows);
   }
 
   async remove(id) {
@@ -230,7 +250,8 @@ export class ScanQueueManager {
             reportLinks,
             isActive: row.id && row.id === this.activeUseId,
             selected: this.selectedIds.has(row.id),
-            showUseAction: Boolean(this.onUseRecord)
+            showUseAction: Boolean(this.onUseRecord),
+            canTakeOver: this.trayTakeoverIds?.has(row.id)
           })
         )
         .join('');
@@ -396,9 +417,13 @@ export class ScanQueueManager {
     if (this.exportButton) {
       this.exportButton.disabled = !hasItems;
     }
-    if (this.clearButton) {
-      this.clearButton.disabled = !hasItems;
-    }
+    this.updateClear?.(this.rows);
+  }
+
+  setTrayTakeovers(ids) {
+    if (!ids.length) return;
+    this.trayTakeoverIds = new Set(ids);
+    this.render();
   }
 
   handleStorageChanged(changes, area) {
@@ -457,22 +482,20 @@ function buildQueueItemMarkup(row, index, options) {
       .join(' · ')
   );
   const id = escapeHtml(row.id || '');
-  const issue = globalThis.VaxLinkScanData.productUseIssue(row);
   const attention = trayIssueMarkup(
     row,
     index,
     options.showUseAction,
     options.reportLinks
   );
-  const held =
-    Array.isArray(row.dose_reservations) && row.dose_reservations.length > 0;
-  const useActionMarkup =
-    options.showUseAction &&
-    !issue &&
-    !trayDoseNeedsReview(row) &&
-    !globalThis.VaxLinkExpiryDate.blocksChartUse(row)
-      ? `<button class="inventory-use" type="button" data-use-id="${id}" aria-label="Use ${title}, lot ${lot}, for chart">Use</button>`
-      : '';
+  const reservations = getTrayReservations(row);
+  const held = reservations.length > 0;
+  const useIssue = options.showUseAction
+    ? trayDoseUseIssue(row, options.canTakeOver)
+    : '';
+  const useActionMarkup = options.showUseAction
+    ? `<button class="inventory-use" type="button" data-use-id="${id}" aria-label="Use ${title}, lot ${lot}, for chart"${useIssue ? ` disabled title="${escapeHtml(useIssue)}"` : ''}>Use</button>`
+    : '';
   const pinned = row.dose_tracking === 'retained';
   const quantity = getTrayRemainingDoses(row) ?? '';
   const monographMarkup =
@@ -480,7 +503,7 @@ function buildQueueItemMarkup(row, index, options) {
       ? `<button class="tray-tool inventory-monograph" type="button" data-monograph-id="${id}" title="Product monograph (opens in a new tab)" aria-label="Product monograph for ${title}, lot ${lot} (opens in a new tab)">${bookIcon}</button>`
       : '';
   const pinMarkup =
-    useActionMarkup && canPinTrayDose(row)
+    useActionMarkup && !useIssue && !held && canPinTrayDose(row)
       ? `<button class="tray-tool tray-pin" type="button" data-pin-dose-id="${id}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${title}, lot ${lot}" title="${pinned ? 'Unpin' : 'Pin for reuse'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m16 3 5 5-3 1-3 4v4l-3 1-6-6 1-3h4l4-3 1-3ZM9 15l-6 6"/></svg></button>`
       : '';
 
@@ -503,7 +526,7 @@ function buildQueueItemMarkup(row, index, options) {
         ${held ? '' : `<button class="tray-tool tray-remove" type="button" data-remove-id="${id}" aria-label="Remove ${title}, lot ${lot}" title="Remove">×</button>`}
       </div>
       ${row.reference_only ? '<div class="inventory-lot-report">Reference only</div>' : ''}
-      ${held ? `<div class="inventory-lot-report">${row.dose_reservations.some((dose) => dose.review) ? 'Review in original chart' : 'Reserved on chart'}</div>` : ''}
+      ${held ? `<div class="inventory-lot-report">${reservations.some((dose) => dose?.review) ? 'Check original chart' : 'Reserved on chart'}</div>` : ''}
       ${extensionNotice ? `<details class="tray-expiry-details"><summary>Catalogue expiry extended</summary><div class="dismissible-notice">${escapeHtml(extensionNotice)}<button type="button" class="notice-close" data-close-expiry aria-label="Close expiry details for lot ${lot}">&times;</button></div></details>` : ''}
     </div>
   `;

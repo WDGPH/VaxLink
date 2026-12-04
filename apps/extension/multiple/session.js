@@ -3,6 +3,7 @@ let activeMultipleSession = null;
 function endMultipleSession(reason = 'context_changed') {
   const session = activeMultipleSession;
   activeMultipleSession = null;
+  updateHudTrayAvailability?.([]);
   if (session) {
     stopMultipleDetailWork(session);
     session.observer.disconnect();
@@ -257,6 +258,14 @@ function pauseMultipleDetailForReset(reset) {
   return session;
 }
 
+function detailsTrayReservations(kind) {
+  const session = activeMultipleSession;
+  if (kind !== 'multiple_detail' || !session || session.resetPending) return [];
+  return [...session.rows.map((row) => row.entry), session.release?.entry]
+    .map((entry) => entry?.dose)
+    .filter((dose) => dose?.reserved && activeTrayReservations.has(dose.token));
+}
+
 async function takeOverMultipleDetail(trigger, recordId) {
   const session = activeMultipleSession;
   if (!session) return true;
@@ -419,6 +428,7 @@ function observeMultipleSession() {
     !navigation?.resolved &&
     confirmedGridDeleteOverview(navigation, position);
   const context = chart === 'current' ? getPanoramaFormContext() : {};
+  updateHudTrayAvailability?.(detailsTrayReservations(context.kind));
   const input = readMultipleNavigationInput(
     session,
     detail,
