@@ -5,6 +5,7 @@ import { createContentHarness } from './helpers/clinic-sim.js';
 function element() {
   const listeners = new Map();
   const attributes = new Map();
+  const buttons = new Map();
   const closeButton = {
     click() {
       this.onclick?.();
@@ -48,7 +49,17 @@ function element() {
         this.innerHTML.includes('data-vl-toast-close')
       )
         return closeButton;
-      return null;
+      const attribute = /^\[(data-(?:resume-grid|review-grid-tray))\]$/.exec(
+        selector
+      )?.[1];
+      if (!attribute || !this.innerHTML.includes(attribute)) return null;
+      if (!buttons.has(attribute))
+        buttons.set(attribute, {
+          click(isTrusted) {
+            this.onclick?.({ isTrusted });
+          }
+        });
+      return buttons.get(attribute);
     },
     getBoundingClientRect: () => ({ width: 100, height: 20 }),
     addEventListener(type, listener) {
@@ -63,7 +74,7 @@ function element() {
 function clinic(
   kind = 'multiple_grid',
   hudHidden = false,
-  { detailsEnabled = true } = {}
+  { detailsEnabled = true, manual = false, rowCount = 3 } = {}
 ) {
   const body = element();
   const notice = (type) =>
@@ -87,7 +98,7 @@ function clinic(
     getAttribute: () => String(index),
     querySelectorAll: () => []
   });
-  const rows = Array.from({ length: 3 }, (_, index) => newRow(index));
+  const rows = Array.from({ length: rowCount }, (_, index) => newRow(index));
   const newForm = () => ({
     isConnected: true,
     contains: () => true,
@@ -99,6 +110,8 @@ function clinic(
   let formReady = true;
   const remaining =
     kind === 'multiple_grid' ? ['first', 'second', 'third'] : ['first'];
+  let manualReady = false;
+  let knownPauseAnchor;
   let nextOfferSession;
   let freeRows = rows.length;
   let receiveGrant;
@@ -141,6 +154,7 @@ function clinic(
     setTimeout(callback) {
       rechecks.push(callback);
     },
+    clearTimeout() {},
     MutationObserver: class {
       observe() {}
     },
@@ -163,6 +177,7 @@ function clinic(
     getPanoramaMultiStepIndicatorKey: () => '',
     getPanoramaMultipleGridRows: () => rows,
     getPanoramaMultipleGridAgentField: () => control,
+    getPanoramaMultipleGridDate1Field: () => dateField,
     getPanoramaDetailAgentFields: () => [control],
     getPanoramaAdministeredDateTimeFields: () => ({ dateField }),
     getPanoramaMultipleGridRowState: (index) => ({
@@ -201,6 +216,19 @@ function clinic(
   context.chrome.runtime.sendMessage = async (request, callback) => {
     if (request.action === 'getLockedScanResume') {
       requests.push(request);
+      if (manual) {
+        knownPauseAnchor ??= request.pauseAnchor;
+        if (manualReady && request.pauseAnchor === knownPauseAnchor)
+          return {
+            success: true,
+            sessionId: 'ordinary-session',
+            manual: true,
+            ids: [...remaining],
+            total: remaining.length,
+            count: Math.min(remaining.length, request.capacity)
+          };
+        return { success: true, count: 0 };
+      }
       if (!routeReady)
         return { success: true, count: 0, retrySessionId: 'lock-session' };
       const sessionId = nextOfferSession || 'lock-session';
@@ -233,6 +261,13 @@ function clinic(
     fills,
     grant,
     interruption: () => notice('locked_resume_interrupted'),
+    waiting: () => notice('grid_resume_waiting'),
+    queueWhileAway() {
+      manualReady = true;
+    },
+    leavePage() {
+      for (const listener of windowListeners.get('pagehide')) listener({});
+    },
     called: (action) => requests.filter((request) => request.action === action),
     active(token) {
       let reply;
@@ -712,4 +747,62 @@ test('trusted chart focus loss belongs to the original controls and clears on re
 
   chart.replaceForm();
   assert.notEqual(chart.anchor(), replacement.anchor);
+});
+
+test('a trusted click confirms only the scans that fit on an unchanged returning grid', async () => {
+  const chart = clinic('multiple_grid', true, { manual: true, rowCount: 2 });
+  await settle();
+  const { pauseAnchor } = chart.anchorState();
+  assert.ok(pauseAnchor);
+  chart.blur();
+  assert.equal(chart.anchorState().pauseAnchor, pauseAnchor);
+  assert.equal(chart.waiting(), undefined);
+  chart.queueWhileAway();
+  chart.focus();
+  await settle();
+
+  const notice = chart.waiting();
+  assert.match(notice.innerHTML, /3 scans are waiting for this grid/);
+  assert.match(notice.innerHTML, /Resume 2 of 3/);
+  const resume = notice.querySelector('[data-resume-grid]');
+  resume.click(false);
+  assert.equal(chart.called('resumeLockedScan').length, 0);
+  let grant = chart.grant();
+  resume.click(true);
+  resume.click(true);
+  for (const id of ['first', 'second']) {
+    const request = await grant.request;
+    assert.equal(request.captureId, id);
+    assert.equal(request.pauseAnchor, pauseAnchor);
+    assert.equal(request.manual, true);
+    const next = chart.grant();
+    grant.approve(id);
+    grant = next;
+    await settle();
+  }
+  assert.deepEqual(chart.fills, ['first', 'second']);
+  assert.equal(chart.called('resumeLockedScan').length, 2);
+  assert.match(chart.waiting()?.innerHTML, /1 scan is waiting/);
+  assert.doesNotMatch(chart.waiting()?.innerHTML, /data-resume-grid/);
+});
+
+test('changing the intended row or leaving the document retires a manual Resume offer', async () => {
+  for (const change of ['row replaced', 'page left']) {
+    const chart = clinic('multiple_grid', false, { manual: true });
+    await settle();
+    const oldPause = chart.anchorState().pauseAnchor;
+    chart.blur();
+    chart.queueWhileAway();
+    chart.focus();
+    await settle();
+    const resume = chart.waiting().querySelector('[data-resume-grid]');
+    if (change === 'row replaced') chart.replaceRow();
+    else chart.leavePage();
+    assert.notEqual(chart.anchorState().pauseAnchor, oldPause);
+    resume.click(true);
+    chart.focus();
+    await settle();
+    assert.equal(chart.called('resumeLockedScan').length, 0, change);
+    assert.equal(chart.waiting(), undefined, change);
+  }
 });

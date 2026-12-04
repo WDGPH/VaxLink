@@ -111,6 +111,7 @@ function isPanoramaAutofillCurrent(data) {
 function updatePanoramaWorkflowMode(mode) {
   if (activeWorkflowMode === mode) return;
   lockedScanChart = null;
+  retirePausedGrid();
   endMultipleSession('workflow_changed');
   cancelPanoramaAutofill();
   panoramaAutofillOwner = null;
@@ -189,6 +190,7 @@ function handlePanoramaAutofillUserInteraction(event) {
           .includes(overlay.id)
       ));
   if (form.contains(control) || linked) {
+    if (pausedGrid?.chart.form === form) retirePausedGrid();
     const owner = panoramaAutofillOwner;
     if (
       lockedScanChart?.form === form &&

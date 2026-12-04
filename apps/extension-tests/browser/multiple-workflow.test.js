@@ -185,6 +185,68 @@ test('unlock fills the original Multiple grid in scan order with detail autofill
   assert.equal(await rows.nth(2).inputValue(), '');
 });
 
+test('returning from an unrelated tab offers the original grid a trusted Resume action', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await simulateUnlockedWorkstation(worker);
+  await worker.evaluate(async (bundle) => {
+    await chrome.storage.local.set({
+      nvc_bundle_override: bundle,
+      nvc_bundle_last_check_at: new Date().toISOString(),
+      [VaxLinkWorkflow.GRID_DETAIL_AUTOFILL_KEY]: false
+    });
+    bundleLoadPromise = null;
+    await loadNVCBundle();
+  }, catalogue());
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: chartPage(false) })
+  );
+  await page.goto(url);
+  await page.bringToFront();
+  await until('the ready grid is witnessed', () =>
+    worker.evaluate(
+      async () => (await readScannerResumeWitness())?.kind === 'multiple_grid'
+    )
+  );
+  const otherTab = await context.newPage();
+  await otherTab.bringToFront();
+  await until('the grid has lost focus', () =>
+    page.evaluate(() => !document.hasFocus())
+  );
+  for (const lot of lots.slice(0, 2)) {
+    const result = await worker.evaluate(
+      (lot) =>
+        routePhysicalScannerCapture({
+          rawText: '10' + lot,
+          source: 'web-serial'
+        }),
+      lot
+    );
+    assert.equal(result.queuedToWorkflow, true);
+  }
+
+  await page.bringToFront();
+  const debug = await context.newCDPSession(page);
+  await until('Resume is visible on the original grid', () =>
+    findChartNode(debug, (node) => hasAttribute(node, 'data-resume-grid', ''))
+  );
+  const rows = page.locator('select[id*=":immsAgentMenu:"]');
+  assert.deepEqual(
+    await rows.evaluateAll((fields) => fields.map((field) => field.value)),
+    ['', '', '']
+  );
+  await clickNotice(page, debug, 'data-resume-grid');
+  await until('both resumed doses have an Agent', () =>
+    rows.nth(1).inputValue().then(Boolean)
+  );
+  assert.deepEqual(
+    await rows.evaluateAll((fields) =>
+      fields.slice(0, 2).map((field) => field.selectedOptions[0].text)
+    ),
+    agents.slice(0, 2)
+  );
+  assert.equal(await rows.nth(2).inputValue(), '');
+});
+
 test('a confirmed native Reset can restore the verified dose to the tray', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);
   await simulateUnlockedWorkstation(worker);

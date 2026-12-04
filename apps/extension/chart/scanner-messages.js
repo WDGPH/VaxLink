@@ -147,11 +147,13 @@ function setupMessageListener() {
     if (request.action === 'getLockedScanAnchor') {
       if (!isScannerWorkerSender(sender) || window.top !== window.self)
         return false;
-      const context = getLockedScanChart();
+      const ready = getLockedScanChart();
+      const context = ready || getLockedScanChart({ includeUnready: true });
       sendResponse({
         anchor: context?.anchor,
+        pauseAnchor: context && readCurrentPauseAnchor(context),
         kind: context?.kind,
-        ready: !!context,
+        ready: !!ready,
         focused: isPanoramaChartActive(),
         blurredAt:
           context && lockedScanChartBlur?.chart === context

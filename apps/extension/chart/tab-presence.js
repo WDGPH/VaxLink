@@ -4,6 +4,10 @@ let panoramaTabWarningRevision = 0;
 
 function applyPanoramaTabWarning(multiple) {
   if (typeof multiple !== 'boolean') return;
+  if (multiple && !multiplePanoramaTabs) {
+    retirePausedGrid();
+    if (panoramaAutofillOwner?.automatic) cancelPanoramaAutofill();
+  }
   multiplePanoramaTabs = multiple;
   if (!multiple) panoramaTabNoticeDismissed = false;
   updatePanoramaTabNotice();

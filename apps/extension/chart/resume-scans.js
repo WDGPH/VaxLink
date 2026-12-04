@@ -8,6 +8,8 @@ let scannerLockedForResume = false;
 let lastResumeProbe;
 let lastResumeCapacity;
 let lockedScanChartBlur;
+let pausedGrid;
+let waitingGridOffer;
 
 const GRID_UNLOCK_RECHECK_MS = [500, 1000, 2000, 4000, 4000];
 
@@ -15,6 +17,98 @@ function clearLockedScanResumeNotices() {
   resumeRead += 1;
   lastResumeCapacity = undefined;
   toastResumeInterruptedSlot?.replaceChildren();
+  clearWaitingGridOffer();
+}
+
+function clearWaitingGridOffer() {
+  waitingGridOffer = undefined;
+  toastWaitingGridSlot?.replaceChildren();
+}
+
+function retirePausedGrid() {
+  pausedGrid = undefined;
+  clearLockedScanResumeNotices();
+}
+
+function readCurrentPauseAnchor(chart) {
+  if (
+    pausedGrid &&
+    pausedGrid.chart === chart &&
+    (pausedGrid.target
+      ? isLockedResumeGridTargetCurrent(pausedGrid.target)
+      : !availablePanoramaGridRows().length)
+  )
+    return pausedGrid.anchor;
+}
+
+function updatePausedGrid(chart) {
+  if (chart.kind !== 'multiple_grid' || readCurrentPauseAnchor(chart)) return;
+  clearWaitingGridOffer();
+  const target = getLockedResumeGridTarget();
+  pausedGrid = target
+    ? { chart, target, anchor: crypto.randomUUID() }
+    : undefined;
+}
+
+function offerWaitingGridScans(offer, chart, generation, pause) {
+  const { sessionId, count, total, ids } = offer;
+  if (
+    !pause ||
+    pause !== pausedGrid ||
+    readCurrentPauseAnchor(chart) !== pause.anchor ||
+    !sessionId ||
+    !Number.isSafeInteger(count) ||
+    !Number.isSafeInteger(total) ||
+    !Array.isArray(ids) ||
+    count < 0 ||
+    count > total ||
+    total !== ids.length ||
+    !total
+  )
+    return clearWaitingGridOffer();
+
+  const shown = waitingGridOffer;
+  if (
+    shown?.pause === pause &&
+    shown.generation === generation &&
+    shown.sessionId === sessionId &&
+    shown.count === count &&
+    ids.length === shown.ids.length &&
+    ids.every((id, index) => id === shown.ids[index])
+  )
+    return;
+  const snapshot = {
+    pause,
+    sessionId,
+    generation,
+    count,
+    total,
+    ids: [...ids]
+  };
+  waitingGridOffer = snapshot;
+  showWaitingGridScans(snapshot, () => {
+    if (
+      waitingGridOffer !== snapshot ||
+      resumeRunning ||
+      scannerLockedForResume ||
+      !isPanoramaChartActive() ||
+      getLockedScanChart() !== chart ||
+      panoramaContextGeneration !== generation ||
+      readCurrentPauseAnchor(chart) !== pause.anchor ||
+      (!panoramaAutofillOwner?.cancelled && panoramaAutofillOwner?.trayDose)
+    )
+      return;
+
+    const targets = availableGridResumeTargets().slice(0, count);
+    if (!count || targets.length !== count) return;
+    clearWaitingGridOffer();
+    void resumeLockedScans(
+      { sessionId, count, captureId: ids[0] },
+      chart,
+      pause.target,
+      { pause, targets, ids: ids.slice(0, count) }
+    );
+  });
 }
 
 function watchForLockedScanResume() {
@@ -31,7 +125,7 @@ function watchForLockedScanResume() {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['class', 'hidden', 'style']
+    attributeFilter: ['class', 'hidden', 'style', 'data-ri', 'data-rk']
   });
   document.addEventListener('change', (event) => {
     if (
@@ -43,12 +137,13 @@ function watchForLockedScanResume() {
   window.addEventListener('focus', (event) => {
     if (event?.isTrusted) lockedScanChartBlur = null;
   });
-  window.navigation?.addEventListener('navigate', clearLockedScanResumeNotices);
+  window.navigation?.addEventListener('navigate', retirePausedGrid);
   for (const type of ['pagehide', 'popstate', 'hashchange']) {
-    window.addEventListener(type, clearLockedScanResumeNotices);
+    window.addEventListener(type, retirePausedGrid);
   }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') clearLockedScanResumeNotices();
+    else refreshResume();
   });
   window.addEventListener('blur', (event) => {
     if (!document.hasFocus()) clearLockedScanResumeNotices();
@@ -73,7 +168,7 @@ function availablePanoramaGridRows() {
   });
 }
 
-function getLockedScanChart() {
+function getLockedScanChart({ includeUnready = false } = {}) {
   if (
     !panoramaSettingsInitialized ||
     activeWorkflowMode !== 'immunization' ||
@@ -107,7 +202,7 @@ function getLockedScanChart() {
     lockedScanChart = null;
   if (
     !control ||
-    !ready ||
+    (!ready && (!includeUnready || !lockedScanChart)) ||
     (grid
       ? autofillSettings[GRID_SCAN_AUTOFILL_KEY] === false
       : !['provider_single', 'non_provider_single'].includes(kind) ||
@@ -127,12 +222,21 @@ function getLockedScanChart() {
 
 function lockedScanCapacity(chart) {
   return chart.kind === 'multiple_grid'
-    ? availablePanoramaGridRows().length
+    ? availableGridResumeTargets().length
     : 1;
 }
 
-function getLockedResumeGridTarget() {
-  const [row] = availablePanoramaGridRows();
+function availableGridResumeTargets() {
+  const targets = [];
+  for (const row of availablePanoramaGridRows()) {
+    const target = getLockedResumeGridTarget(row);
+    if (!target) break;
+    targets.push(target);
+  }
+  return targets;
+}
+
+function getLockedResumeGridTarget(row = availablePanoramaGridRows()[0]) {
   if (!row?.isConnected) return null;
   const index = row.getAttribute('data-ri');
   const { agentField, dateField, dateText } =
@@ -185,13 +289,15 @@ function isLockedResumeGridTargetCurrent(expected, assignment) {
 function readLockedScanOffer(
   chart,
   capacity = lockedScanCapacity(chart),
-  retrySessionId
+  retrySessionId,
+  pauseAnchor = readCurrentPauseAnchor(chart)
 ) {
   return chrome.runtime.sendMessage({
     action: 'getLockedScanResume',
     anchor: chart.anchor,
     kind: chart.kind,
     capacity,
+    ...(pauseAnchor && { pauseAnchor }),
     ...(retrySessionId && { retrySessionId })
   });
 }
@@ -212,17 +318,30 @@ function recordDeclinedLockedResume(sessionId, kind, reason) {
 function updateLockedScanResume(refresh = false) {
   if (resumeRunning) return;
   const chart = isPanoramaChartActive() ? getLockedScanChart() : null;
+  const previousPause = pausedGrid;
+  if (chart && !scannerLockedForResume) updatePausedGrid(chart);
+  const pause = pausedGrid;
   const capacity = chart ? lockedScanCapacity(chart) : 0;
-  if (!refresh && chart === lastResumeProbe && capacity === lastResumeCapacity)
+  if (
+    !refresh &&
+    chart === lastResumeProbe &&
+    capacity === lastResumeCapacity &&
+    pause === previousPause
+  )
     return;
-  if (chart !== lastResumeProbe) toastResumeInterruptedSlot?.replaceChildren();
+  if (chart !== lastResumeProbe) {
+    toastResumeInterruptedSlot?.replaceChildren();
+    clearWaitingGridOffer();
+  }
   lastResumeProbe = chart;
   lastResumeCapacity = capacity;
   const read = ++resumeRead;
   if (!chart || scannerLockedForResume) return;
   const generation = panoramaContextGeneration;
   const grid = chart.kind === 'multiple_grid';
-  const gridTarget = grid ? getLockedResumeGridTarget() : null;
+  const gridTarget = grid
+    ? (pause?.target ?? getLockedResumeGridTarget())
+    : null;
   void readLockedScanOffer(chart, capacity)
     .then(async (offer) => {
       const retrySession = offer?.retrySessionId;
@@ -257,10 +376,21 @@ function updateLockedScanResume(refresh = false) {
           return;
         offer = await readLockedScanOffer(chart, capacity, retrySession);
       }
+      if (read !== resumeRead) return;
+      if (offer?.success && offer.manual === true) {
+        if (
+          !grid ||
+          !isPanoramaChartActive() ||
+          getLockedScanChart() !== chart ||
+          generation !== panoramaContextGeneration
+        )
+          return clearWaitingGridOffer();
+        return offerWaitingGridScans(offer, chart, generation, pause);
+      }
+      clearWaitingGridOffer();
       if (
         !offer?.success ||
         !offer.count ||
-        read !== resumeRead ||
         automaticResumeSessionId === offer.sessionId
       )
         return;
@@ -297,18 +427,20 @@ function updateLockedScanResume(refresh = false) {
     .catch(() => {});
 }
 
-async function resumeLockedScans(offer, chart, gridTarget) {
+async function resumeLockedScans(offer, chart, gridTarget, manual) {
   const { sessionId, count } = offer;
   const grid = chart.kind === 'multiple_grid';
   let generation = panoramaContextGeneration;
   const current = () =>
     generation === panoramaContextGeneration &&
     !scannerLockedForResume &&
+    (!manual || pausedGrid === manual.pause) &&
     isPanoramaChartActive() &&
     getLockedScanChart() === chart;
   // Claim the session before waiting for its first dose. A focus, storage or
   // DOM update must not restart an attempt after staff take over.
-  automaticResumeSessionId = sessionId;
+  if (!manual) automaticResumeSessionId = sessionId;
+  const trigger = manual ? 'manual' : 'automatic';
   resumeRunning = true;
   const trace = chartActivity?.begin(
     grid ? 'multiple' : 'single',
@@ -324,7 +456,7 @@ async function resumeLockedScans(offer, chart, gridTarget) {
     {
       result: 'started',
       count: 0,
-      trigger: 'automatic'
+      trigger
     },
     { workflow: 'immunization' },
     trace
@@ -345,7 +477,8 @@ async function resumeLockedScans(offer, chart, gridTarget) {
         kind: chart.kind,
         sessionId,
         captureId: offer.captureId,
-        token: waitingDose.token
+        token: waitingDose.token,
+        ...(manual && { manual: true, pauseAnchor: manual.pause.anchor })
       });
       if (!moved?.success) {
         stopReason = moved?.reason || 'resume_unavailable';
@@ -361,7 +494,9 @@ async function resumeLockedScans(offer, chart, gridTarget) {
             moved.scannerRoute.generation !== route.generation)) ||
         (grid && !isLockedResumeGridTargetCurrent(gridTarget))
       ) {
-        await releaseUnusedTrayDose(waitingDose);
+        const unused = waitingDose;
+        waitingDose = null;
+        await releaseUnusedTrayDose(unused);
         break;
       }
       route = moved.scannerRoute;
@@ -393,15 +528,21 @@ async function resumeLockedScans(offer, chart, gridTarget) {
         break;
       }
       filled += 1;
+      if (manual && pausedGrid === manual.pause)
+        manual.pause.target = getLockedResumeGridTarget();
       if (filled < count && current()) {
         if (grid) {
-          gridTarget = getLockedResumeGridTarget();
+          gridTarget = manual
+            ? manual.targets[filled]
+            : getLockedResumeGridTarget();
           if (!gridTarget) {
             stopReason = 'no_grid_rows';
             break;
           }
         }
-        offer = await readLockedScanOffer(chart);
+        offer = manual
+          ? { sessionId, captureId: manual.ids[filled] }
+          : await readLockedScanOffer(chart);
       }
     }
   } catch (error) {
@@ -415,7 +556,7 @@ async function resumeLockedScans(offer, chart, gridTarget) {
       {
         result: complete ? 'assigned' : stopReason,
         count: filled,
-        trigger: 'automatic'
+        trigger
       },
       { workflow: 'immunization' },
       trace

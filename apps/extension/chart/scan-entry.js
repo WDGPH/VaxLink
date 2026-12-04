@@ -397,6 +397,7 @@ function initHandsFreeScanner() {
       lastHandledScanValue = '';
       lastHandledScanOwner = null;
       lockedScanChart = null;
+      retirePausedGrid();
       clearChartCatalogueNotice();
       clearPreviousDetailLotNotice();
       toastWarningSlot?.replaceChildren();
