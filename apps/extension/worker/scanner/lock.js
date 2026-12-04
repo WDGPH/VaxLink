@@ -65,7 +65,7 @@ function interruptScannerLock(id) {
 function clearChangedGridResumeTarget(windowId, tabId) {
   // No Focus and a return to the original window are normal during unlock.
   // Selecting a different Chrome destination retires the stored grid target.
-  void withScannerLockSession((session) => {
+  void withScannerLockSession(async (session) => {
     const target = session?.resumeTarget;
     if (target?.kind !== 'multiple_grid') return;
     const changed =
@@ -74,13 +74,19 @@ function clearChangedGridResumeTarget(windowId, tabId) {
         : windowId === target.windowId && tabId !== target.tabId;
     if (!changed) return;
     changedGridResumeSessionId = session.id;
-    return setStorage({
-      [SCANNER_LOCK_SESSION_KEY]: {
-        ...session,
-        resumeTarget: null,
-        resumeDestinationChanged: true
-      }
-    });
+    try {
+      await setStorage({
+        [SCANNER_LOCK_SESSION_KEY]: {
+          ...session,
+          resumeTarget: null,
+          resumeDestinationChanged: true
+        }
+      });
+    } catch {
+      // A replacement worker could otherwise reload the stale target. The
+      // captured doses live in the tray and can still be used there.
+      await chrome.storage.local.remove(SCANNER_LOCK_SESSION_KEY);
+    }
   }).catch(() => {});
 }
 
@@ -144,7 +150,10 @@ async function ensureLockedScannerSession(existing, observation) {
   };
   // The foreground can change after the anchor reply while this operation
   // waits for the lock session read. Check again before saving a resume target.
-  const target = candidate && observation.isCurrent() ? candidate : null;
+  const target =
+    candidate && isScannerLockWitnessCurrent(observation, candidate)
+      ? candidate
+      : null;
   const activeTab = target
     ? { id: target.tabId, windowId: target.windowId }
     : (await queryTabs({ active: true, currentWindow: true })).find(
@@ -215,16 +224,23 @@ function chartBlurNearLock(anchor, lockedAt) {
   );
 }
 
+function isScannerLockWitnessCurrent(observation, target) {
+  return (
+    observation.isCurrent() &&
+    (observation.focusedWindowId === undefined ||
+      (target.kind === 'multiple_grid' &&
+        observation.focusedWindowId === target.windowId))
+  );
+}
+
 async function observeScannerLockWitness(observation, lockedAt) {
   const [target, tab] = await Promise.all([
     readScannerResumeWitness(),
     getFocusedScannerTab({ allowUnfocused: true })
   ]);
   if (!target) return { result: 'missing' };
-  if (target.kind === 'multiple_grid')
-    observation.gridWindowId = target.windowId;
   const sameForeground = (current) =>
-    observation.isCurrent() &&
+    isScannerLockWitnessCurrent(observation, target) &&
     current?.id === target.tabId &&
     current.windowId === target.windowId;
   if (!sameForeground(tab)) return { result: 'foreground_changed' };
@@ -263,7 +279,8 @@ async function observeScannerLockWitness(observation, lockedAt) {
   // Windows can report the lock before Chrome or the document reports blur.
   // Check the same selected document once more within the existing boundary.
   await waitForLockFocusLoss(observation);
-  if (!observation.isCurrent()) return { result: 'foreground_changed' };
+  if (!isScannerLockWitnessCurrent(observation, target))
+    return { result: 'foreground_changed' };
   const [current, newAnchor] = await Promise.all([
     getFocusedScannerTab({ allowUnfocused: true }),
     readLockedScanAnchor(target)
@@ -331,8 +348,18 @@ function initializeScannerLockMonitoring() {
     // The focus loss caused by locking can arrive on either side of the
     // idle event. A switch to a tab or window cannot supply that evidence.
     if (windowId >= 0) {
-      if (windowId !== pendingScannerLockWitness?.gridWindowId)
-        cancelScannerLockWitness();
+      const observation = pendingScannerLockWitness;
+      if (observation) {
+        if (
+          observation.focusedWindowId !== undefined &&
+          observation.focusedWindowId !== windowId
+        )
+          cancelScannerLockWitness();
+        else {
+          observation.focusedWindowId = windowId;
+          observation.wake?.();
+        }
+      }
       forgetScannerForeground();
       clearChangedGridResumeTarget(windowId);
     } else {

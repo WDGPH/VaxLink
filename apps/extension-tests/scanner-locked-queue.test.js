@@ -749,20 +749,17 @@ test('switching away revokes a lock witness before the worker saves the session'
 test('a grid keeps its lock target through app blur and retires it when Chrome selects another destination', async () => {
   for (const destination of [
     'original',
+    'fast same window',
     'no blur timestamp',
     'changed form',
     'tab',
-    'window',
-    'failed write'
+    'window'
   ]) {
     let focused = true;
     let reportFocus;
     const { worker, sender, capture, offer, reply, claim } = resumeFixture(
       'multiple_grid',
       {
-        failStorageSet: (values) =>
-          destination === 'failed write' &&
-          values[LOCK_SESSION_KEY]?.resumeDestinationChanged === true,
         windows: {
           async getLastFocused() {
             return { focused, tabs: [sender.tab] };
@@ -780,6 +777,7 @@ test('a grid keeps its lock target through app blur and retires it when Chrome s
     if (destination !== 'no blur timestamp')
       reply.blurredAt = Date.now() - 5000;
     worker.setIdleState('locked');
+    if (destination === 'fast same window') reportFocus(sender.tab.windowId);
     await capture();
     assert.equal(
       worker.storageData.get(LOCK_SESSION_KEY).resumeTarget.tabId,
@@ -789,16 +787,18 @@ test('a grid keeps its lock target through app blur and retires it when Chrome s
       worker.activateTab(sender.tab.id + 1, sender.tab.windowId);
       worker.activateTab(sender.tab.id, sender.tab.windowId);
     }
-    if (destination === 'window' || destination === 'failed write')
-      reportFocus(sender.tab.windowId + 1);
+    if (destination === 'window') reportFocus(sender.tab.windowId + 1);
     if (destination === 'changed form') reply.anchor = 'replacement';
     worker.setIdleState('active');
     assert.equal((await offer()).count, 0, 'still unfocused');
     focused = true;
     reportFocus(sender.tab.windowId);
     const resumed = await offer();
-    const sameGrid =
-      destination === 'original' || destination === 'no blur timestamp';
+    const sameGrid = [
+      'original',
+      'fast same window',
+      'no blur timestamp'
+    ].includes(destination);
     assert.equal(resumed.count, sameGrid ? 1 : 0);
     if (sameGrid) {
       assert.equal((await claim(resumed)).success, true);
@@ -832,6 +832,44 @@ test('a grid keeps its lock target through app blur and retires it when Chrome s
       assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 1);
     }
   }
+});
+
+test('a failed grid target update cannot restore the old target after worker restart', async () => {
+  const sessionStorage = new Map();
+  let failedUpdates = 0;
+  const { worker, sender, capture, offer } = resumeFixture('multiple_grid', {
+    sessionStorage,
+    failStorageSet(values) {
+      if (values[LOCK_SESSION_KEY]?.resumeDestinationChanged !== true)
+        return false;
+      failedUpdates += 1;
+      return true;
+    }
+  });
+  await offer();
+  worker.setIdleState('locked');
+  await capture();
+  assert.equal(
+    worker.storageData.get(LOCK_SESSION_KEY).resumeTarget.tabId,
+    sender.tab.id
+  );
+  worker.activateTab(sender.tab.id + 1, sender.tab.windowId);
+  worker.activateTab(sender.tab.id, sender.tab.windowId);
+  worker.setIdleState('active');
+  assert.equal((await offer()).count, 0);
+  assert.equal(failedUpdates, 1);
+  assert.equal(worker.storageData.has(LOCK_SESSION_KEY), false);
+
+  const restarted = resumeFixture('multiple_grid', {
+    idleState: 'active',
+    storage: Object.fromEntries(worker.storageData),
+    sessionStorage
+  });
+  assert.equal((await restarted.offer()).count, 0);
+  const tray = restarted.worker.storageData.get(MULTIPLE_KEY);
+  assert.equal(tray.length, 1);
+  assert.equal(tray[0].remaining_doses, 1);
+  assert.equal(tray[0].dose_reservations, undefined);
 });
 
 test('a captured barcode without a lot remains available for review', async () => {
