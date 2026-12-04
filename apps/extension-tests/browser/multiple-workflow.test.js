@@ -185,7 +185,7 @@ test('unlock fills the original Multiple grid in scan order with detail autofill
   assert.equal(await rows.nth(2).inputValue(), '');
 });
 
-test('returning from an unrelated tab offers the original grid a trusted Resume action', async (t) => {
+async function queueScansOnUnrelatedTab(t, count, capacity = 2) {
   const { context, worker, page } = await openExtensionProfile(t);
   await simulateUnlockedWorkstation(worker);
   await worker.evaluate(async (bundle) => {
@@ -201,18 +201,35 @@ test('returning from an unrelated tab offers the original grid a trusted Resume 
     route.fulfill({ contentType: 'text/html', body: chartPage(false) })
   );
   await page.goto(url);
+  const debug = await context.newCDPSession(page);
+  await debug.send('Emulation.setFocusEmulationEnabled', { enabled: false });
   await page.bringToFront();
-  await until('the ready grid is witnessed', () =>
+  await page.locator('select[id*=":immsAgentMenu:"]').evaluateAll(
+    (fields, limit) =>
+      fields.slice(limit).forEach((field) => {
+        field.closest('tr').hidden = true;
+      }),
+    capacity
+  );
+  const original = await until('the ready pause target is stored', () =>
+    worker.evaluate(() => readWaitingGrid())
+  );
+  const otherId = await worker.evaluate(
+    async (windowId) =>
+      (await chrome.tabs.create({ windowId, url: 'about:blank', active: true }))
+        .id,
+    original.windowId
+  );
+  await until('the unrelated tab is active in Chrome', () =>
     worker.evaluate(
-      async () => (await readScannerResumeWitness())?.kind === 'multiple_grid'
+      async (tabId) => (await chrome.tabs.get(tabId)).active,
+      otherId
     )
   );
-  const otherTab = await context.newPage();
-  await otherTab.bringToFront();
-  await until('the grid has lost focus', () =>
+  await until('the grid document has lost focus', () =>
     page.evaluate(() => !document.hasFocus())
   );
-  for (const lot of lots.slice(0, 2)) {
+  for (const lot of lots.slice(0, count)) {
     const result = await worker.evaluate(
       (lot) =>
         routePhysicalScannerCapture({
@@ -222,12 +239,28 @@ test('returning from an unrelated tab offers the original grid a trusted Resume 
       lot
     );
     assert.equal(result.queuedToWorkflow, true);
+    assert.equal(result.routed, false);
   }
-
+  const tray = () =>
+    worker.evaluate(async () => {
+      const saved = await chrome.storage.local.get(MULTIPLE_INJECT_QUEUE_KEY);
+      return saved[MULTIPLE_INJECT_QUEUE_KEY];
+    });
+  const waiting = await tray();
+  assert.equal(waiting.length, count);
+  assert.ok(waiting.every((row) => row.grid_pause?.id === original.id));
+  await worker.evaluate(
+    (tabId) => chrome.tabs.update(tabId, { active: true }),
+    original.tabId
+  );
   await page.bringToFront();
-  const debug = await context.newCDPSession(page);
+  return { debug, page, worker, original, tray };
+}
+
+test('returning from an unrelated tab offers the original grid a trusted Resume action', async (t) => {
+  const { debug, page, tray } = await queueScansOnUnrelatedTab(t, 3);
   await until('Resume is visible on the original grid', () =>
-    findChartNode(debug, (node) => hasAttribute(node, 'data-resume-grid', ''))
+    findChartNode(debug, (node) => node.nodeValue === 'Resume 2 of 3')
   );
   const rows = page.locator('select[id*=":immsAgentMenu:"]');
   assert.deepEqual(
@@ -247,7 +280,61 @@ test('returning from an unrelated tab offers the original grid a trusted Resume 
     agents.slice(0, 2)
   );
   assert.equal(await rows.nth(2).inputValue(), '');
+  await until(
+    'only the scan without capacity remains eligible to Resume',
+    async () => (await tray()).filter((row) => row.grid_pause).length === 1
+  );
+  await until('the remaining scan can be reviewed from the grid', () =>
+    findChartNode(debug, (node) =>
+      hasAttribute(node, 'data-review-grid-tray', '')
+    )
+  );
+  assert.equal(
+    await findChartNode(debug, (node) =>
+      hasAttribute(node, 'data-resume-grid', '')
+    ),
+    undefined
+  );
+  const dates = page.locator('input[id*=":dateIn1:"]');
+  for (const index of [0, 1])
+    assert.match(await dates.nth(index).inputValue(), /^\d{4}\/\d{2}\/\d{2}$/);
 });
+
+for (const navigation of ['Refresh', 'Back and Forward']) {
+  test(`${navigation} retires the ordinary Resume offer and preserves the scan`, async (t) => {
+    const { debug, page, worker, original, tray } =
+      await queueScansOnUnrelatedTab(t, 1);
+    const resume = () =>
+      findChartNode(debug, (node) =>
+        hasAttribute(node, 'data-resume-grid', '')
+      );
+    await until('the original grid offers Resume', resume);
+
+    if (navigation === 'Refresh') await page.reload();
+    else {
+      await page.goto('about:blank');
+      await page.goBack();
+      await page.goForward();
+      await page.goBack();
+    }
+    await page.bringToFront();
+    await until('the replacement chart has a different pause identity', () =>
+      worker.evaluate(async (originalId) => {
+        const grid = await readWaitingGrid();
+        return grid && grid.id !== originalId;
+      }, original.id)
+    );
+    assert.equal(await resume(), undefined);
+    const [untouched] = await tray();
+    assert.equal(untouched.lot, lots[0]);
+    assert.equal(untouched.remaining_doses, 1);
+    assert.equal(untouched.dose_reservations, undefined);
+    assert.equal(
+      await page.locator('select[id*=":immsAgentMenu:"]').first().inputValue(),
+      ''
+    );
+  });
+}
 
 test('a confirmed native Reset can restore the verified dose to the tray', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);

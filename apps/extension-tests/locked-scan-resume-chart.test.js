@@ -115,6 +115,7 @@ function clinic(
     kind === 'multiple_grid' ? ['first', 'second', 'third'] : ['first'];
   let manualReady = false;
   let knownPauseAnchor;
+  let pendingOffer;
   let nextOfferSession;
   let freeRows = rows.length;
   let receiveGrant;
@@ -228,15 +229,24 @@ function clinic(
       requests.push(request);
       if (manual) {
         knownPauseAnchor ??= request.pauseAnchor;
-        if (manualReady && request.pauseAnchor === knownPauseAnchor)
-          return {
+        if (manualReady && request.pauseAnchor === knownPauseAnchor) {
+          const count = Math.min(remaining.length, request.capacity);
+          const offer = {
             success: true,
             sessionId: 'ordinary-session',
             manual: true,
-            ids: [...remaining],
+            ids: remaining.slice(0, count),
             total: remaining.length,
-            count: Math.min(remaining.length, request.capacity)
+            count
           };
+          if (pendingOffer) {
+            const { arrived, proceed } = pendingOffer;
+            pendingOffer = null;
+            arrived.resolve();
+            await proceed.promise;
+          }
+          return offer;
+        }
         return { success: true, count: 0 };
       }
       if (!routeReady)
@@ -281,6 +291,30 @@ function clinic(
     waiting: () => notice('grid_resume_waiting'),
     queueWhileAway() {
       manualReady = true;
+    },
+    addWaitingCapture(id) {
+      remaining.push(id);
+    },
+    pauseOffer() {
+      const arrived = Promise.withResolvers();
+      const proceed = Promise.withResolvers();
+      pendingOffer = { arrived, proceed };
+      return { arrived: arrived.promise, continue: () => proceed.resolve() };
+    },
+    pauseLiveGridUse() {
+      const arrived = Promise.withResolvers();
+      const response = Promise.withResolvers();
+      context.checkPanoramaScannerRoute = () => {
+        arrived.resolve();
+        return response.promise;
+      };
+      const token = context.getScannerDeliveryContext('multiple_grid');
+      const done = context.useTrayVaccine('incoming', token, route);
+      return {
+        arrived: arrived.promise,
+        continue: () => response.resolve(true),
+        done
+      };
     },
     leavePage() {
       for (const listener of windowListeners.get('pagehide')) listener({});
@@ -872,7 +906,11 @@ test('a trusted click confirms only the scans that fit on an unchanged returning
   const notice = chart.waiting();
   assert.match(notice.innerHTML, /3 scans are waiting for this grid/);
   assert.match(notice.innerHTML, /Resume 2 of 3/);
-  const resume = notice.querySelector('[data-resume-grid]');
+  chart.addWaitingCapture('fourth');
+  chart.focus();
+  await settle();
+  assert.match(chart.waiting().innerHTML, /Resume 2 of 4/);
+  const resume = chart.waiting().querySelector('[data-resume-grid]');
   resume.click(false);
   assert.equal(chart.called('resumeLockedScan').length, 0);
   let grant = chart.grant();
@@ -890,7 +928,7 @@ test('a trusted click confirms only the scans that fit on an unchanged returning
   }
   assert.deepEqual(chart.fills, ['first', 'second']);
   assert.equal(chart.called('resumeLockedScan').length, 2);
-  assert.match(chart.waiting()?.innerHTML, /1 scan is waiting/);
+  assert.match(chart.waiting()?.innerHTML, /2 scans are waiting/);
   assert.doesNotMatch(chart.waiting()?.innerHTML, /data-resume-grid/);
 });
 
@@ -928,4 +966,39 @@ test('replacing the intended row during lock cannot redirect the unlock batch', 
   assert.notEqual(chart.anchorState().pauseAnchor, original);
   assert.equal(chart.called('resumeLockedScan').length, 0);
   assert.deepEqual(chart.fills, []);
+});
+
+test('an ordinary offer arriving after history traversal cannot revive the old grid', async () => {
+  const chart = clinic('multiple_grid', false, { manual: true });
+  await settle();
+  chart.blur();
+  chart.queueWhileAway();
+  const lateOffer = chart.pauseOffer();
+  chart.focus();
+  await lateOffer.arrived;
+  chart.leavePage();
+  chart.focus();
+  lateOffer.continue();
+  await settle();
+  assert.equal(chart.called('resumeLockedScan').length, 0);
+  assert.equal(chart.waiting(), undefined);
+});
+
+test('a live Grid dispatch waiting on the route cannot interrupt a confirmed Resume', async () => {
+  const chart = clinic('multiple_grid', false, { manual: true, rowCount: 1 });
+  await settle();
+  chart.blur();
+  chart.queueWhileAway();
+  chart.focus();
+  await settle();
+  const live = chart.pauseLiveGridUse();
+  await live.arrived;
+  const grant = chart.grant();
+  chart.waiting().querySelector('[data-resume-grid]').click(true);
+  assert.equal((await grant.request).captureId, 'first');
+  live.continue();
+  await assert.rejects(live.done, /vaccine remains in the tray/);
+  grant.approve('first');
+  await settle();
+  assert.deepEqual(chart.fills, ['first']);
 });

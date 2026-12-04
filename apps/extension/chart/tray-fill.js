@@ -86,13 +86,16 @@ async function useTrayVaccine(
     isScannerDeliveryContextCurrent(contextToken, context.kind, !scannerRoute);
   if (!current() || !context.ready || document.visibilityState !== 'visible')
     throw new Error('Open a supported Panorama form that is ready for entry.');
+  // A live scan can reach this route check as staff confirm Resume.
   if (
     scannerRoute &&
-    (context.kind !== 'multiple_grid' ||
+    (resumeRunning ||
+      context.kind !== 'multiple_grid' ||
       autofillSettings[GRID_SCAN_AUTOFILL_KEY] === false ||
       !isPanoramaChartActive() ||
       Date.now() >= scannerRoute.startBy ||
       !(await checkPanoramaScannerRoute({ scannerRoute })) ||
+      resumeRunning ||
       !current() ||
       !isPanoramaChartActive())
   )

@@ -69,7 +69,7 @@ function offerWaitingGridScans(offer, chart, generation, pause) {
     !Array.isArray(ids) ||
     count < 0 ||
     count > total ||
-    total !== ids.length ||
+    count !== ids.length ||
     !total
   )
     return clearWaitingGridOffer();
@@ -80,6 +80,7 @@ function offerWaitingGridScans(offer, chart, generation, pause) {
     shown.generation === generation &&
     shown.sessionId === sessionId &&
     shown.count === count &&
+    shown.total === total &&
     ids.length === shown.ids.length &&
     ids.every((id, index) => id === shown.ids[index])
   )
