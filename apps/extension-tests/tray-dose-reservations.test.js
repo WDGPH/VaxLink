@@ -389,7 +389,7 @@ test('verified deductions restore exactly once, including while another chart ho
 });
 
 test('explicit tray changes supersede verified dose restoration', async () => {
-  const { change, get } = tray([
+  const { change, get, context } = tray([
     { id: 'one', lot: 'LOT1', dose_tracking: 'single_use' },
     { id: 'two', lot: 'LOT2', total_doses: 2, remaining_doses: 2 }
   ]);
@@ -448,7 +448,14 @@ test('explicit tray changes supersede verified dose restoration', async () => {
   );
   assert.equal(get('two').remaining_doses, 3);
 
-  assert.equal((await change(popup, 'clear')).success, true);
+  assert.equal(
+    (
+      await change(popup, 'clear', undefined, undefined, {
+        expectedRows: [context.VaxLinkTrayDoses.trayClearRow(get('two'))]
+      })
+    ).success,
+    true
+  );
   assert.equal(
     (await change(chart(1), 'restore_verified_dose', 'one', rescan)).restored,
     false

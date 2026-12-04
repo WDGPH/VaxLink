@@ -358,7 +358,6 @@ test('Clear requires the same confirmed rows and dose counts in both trays', asy
       assert.equal(result.success, true);
       assert.equal(result.clearedCount, rows.length);
       assert.equal(store.get(storageKey).length, 0);
-      if (!rows.length) assert.equal(store.get(storageKey), rows);
     }
   }
 });

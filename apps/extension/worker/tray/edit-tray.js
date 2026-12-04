@@ -117,8 +117,6 @@ function mutateQueue(
         recordTrayMutation(storageKey, 'clear', source, 'changed');
         throw new Error(clearChangedMessage);
       }
-      if (!originalCount)
-        return { rows, record: null, consumed: null, clearedCount: 0 };
     }
     if (
       ['remove', 'setDoseCount', 'setDosePinned'].includes(operation) &&
@@ -280,7 +278,8 @@ function mutateQueue(
     });
     if (addedScans) await rememberTrayScans(addedScans).catch(() => undefined);
     if (operation === 'clear') {
-      recordTrayMutation(storageKey, 'clear', source, 'cleared');
+      if (originalCount)
+        recordTrayMutation(storageKey, 'clear', source, 'cleared');
       return { rows, record, consumed: null, clearedCount: originalCount };
     }
     if (operation === 'remove' && current)
