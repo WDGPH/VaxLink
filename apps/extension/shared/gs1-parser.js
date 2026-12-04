@@ -22,19 +22,17 @@
   function normalizeGS1BarcodeText(value) {
     let input = String(value || '')
       .trim()
+      // A scanner can prefix either representation with a symbology ID such as ]d2.
+      .replace(/^\][A-Za-z]\d/, '')
       .replace(/[\t\r\n]/g, GS);
-    // Human-readable AI markers are explicit boundaries. A scanner payload
-    // starts with a bare AI or AIM prefix and must use a group separator.
+    // Parenthesized input supplies explicit field boundaries. In encoded input,
+    // parentheses can be part of the component number.
     if (/^\(\d{2,4}\)/.test(input) && input.includes('(243)')) {
       input = input.replace(/\((\d{2,4})\)/g, (_, ai, offset) =>
         offset ? GS + ai : ai
       );
     }
     let scan = input
-      // AIM symbology identifier: "]" + letter + digit, such as ]C1, ]d2,
-      // ]Q3, or ]e0. Lot-only barcodes have no "01" to re-anchor on, so strip
-      // the prefix generically.
-      .replace(/^\][A-Za-z]\d/, '')
       .replace(/\(/g, '')
       .replace(/\)/g, '')
       .replace(/[^\x20-\x7E\x1D]/g, '');
