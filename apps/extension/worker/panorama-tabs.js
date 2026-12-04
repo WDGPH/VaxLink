@@ -13,6 +13,10 @@ function isApplicablePanoramaTab(tab) {
   );
 }
 
+function panoramaTabAddress(url) {
+  return isSupportedChartUrl(url) ? url.split('#', 1)[0] : undefined;
+}
+
 function updatePanoramaTabs() {
   const result = panoramaTabUpdate.then(async () => {
     const revision = panoramaTabChanges;
@@ -32,6 +36,9 @@ function updatePanoramaTabs() {
     const previous = panoramaTabs?.saved ?? stored?.[PANORAMA_TAB_ROUTE_KEY];
     const tabs = (allTabs || []).filter(isApplicablePanoramaTab);
     const ids = new Set(tabs.map(({ id }) => id));
+    const addresses = new Map(
+      tabs.map(({ id, url }) => [id, panoramaTabAddress(url)])
+    );
     const access = granted && Array.isArray(allTabs);
     const idsChanged =
       ids.size !== before.size || [...before].some((id) => !ids.has(id));
@@ -59,7 +66,7 @@ function updatePanoramaTabs() {
           : { epoch: newWorkerId(), generation: 0 };
       const saved = { route, access };
       try {
-        // Keep only IDs and the route revision. Tab URLs stay in this read.
+        // Store only IDs and the route revision. Addresses stay in memory.
         await chrome.storage.session.set({
           [PANORAMA_TAB_IDS_KEY]: [...ids],
           [PANORAMA_TAB_ROUTE_KEY]: saved
@@ -71,10 +78,10 @@ function updatePanoramaTabs() {
           .catch(() => {});
         throw error;
       }
-      panoramaTabs = { ids, saved };
+      panoramaTabs = { ids, saved, addresses };
       savedPanoramaTabChanges = revision;
-    } else if (!panoramaTabs) {
-      panoramaTabs = { ids, saved: previous };
+    } else {
+      panoramaTabs = { ids, saved: previous, addresses };
     }
 
     const multiple = ids.size > 1;
@@ -142,7 +149,22 @@ function monitorPanoramaTabs() {
     reportPanoramaTabChange(id);
   });
   chrome.tabs.onUpdated.addListener((id, change, tab) => {
-    if (change.status || change.url !== undefined || change.discarded)
+    const previousAddress = panoramaTabs?.addresses.get(id);
+    if (
+      (change.status === 'loading' &&
+        (change.url === undefined ||
+          (previousAddress &&
+            previousAddress !== panoramaTabAddress(change.url)))) ||
+      change.discarded
+    ) {
+      reportPanoramaTabChange(id, tab);
+      return;
+    }
+    if (change.status !== 'complete' && change.url === undefined) return;
+    // Chromium reports native fragment navigation as loading with a URL.
+    // The chart verifies the document, form and expected detail transition.
+    if (!panoramaTabs) void updatePanoramaTabs().catch(() => {});
+    else if (panoramaTabs.ids.has(id) !== isApplicablePanoramaTab(tab))
       reportPanoramaTabChange(id, tab);
   });
   chrome.tabs.onReplaced.addListener((addedId, removedId) => {

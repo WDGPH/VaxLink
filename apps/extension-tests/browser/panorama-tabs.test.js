@@ -155,12 +155,35 @@ test('exclusive routing counts pending charts and retires a destination after a 
       );
     })
   );
-  const destination = () =>
+  const destination = (expected = first) =>
     worker.evaluate(
       ({ tabId, panoramaRoute }) =>
         getExclusivePanoramaTab(tabId, panoramaRoute),
-      first
+      expected
     );
+  // Panorama's native Next/Delete can scroll to this anchor in the same tab.
+  await worker.evaluate(() => {
+    globalThis.nativeAnchorChanged = false;
+    function onTabUpdate(_id, change) {
+      if (!change.url?.endsWith('#topPageAnchor')) return;
+      chrome.tabs.onUpdated.removeListener(onTabUpdate);
+      globalThis.nativeAnchorChanged = true;
+    }
+    chrome.tabs.onUpdated.addListener(onTabUpdate);
+  });
+  await page.evaluate(() => (location.hash = 'topPageAnchor'));
+  await until('browser observed the native anchor', () =>
+    worker.evaluate(() => globalThis.nativeAnchorChanged)
+  );
+  const original = await until(
+    'native anchor kept the original route',
+    async () => {
+      const checked = await destination();
+      return checked.success && checked;
+    }
+  );
+  assert.deepEqual(original.panoramaRoute, first.panoramaRoute);
+
   const extra = await worker.evaluate(
     (url) => chrome.windows.create({ url }).then((window) => window.id),
     secondChartUrl
@@ -211,6 +234,22 @@ test('exclusive routing counts pending charts and retires a destination after a 
     )
   );
   await banner.waitFor({ state: 'hidden' });
+
+  const readRoute = () =>
+    until('Panorama tab is ready after navigation', () =>
+      worker.evaluate(async () => {
+        const result = await getExclusivePanoramaTab();
+        return result.success && result.panoramaRoute;
+      })
+    );
+  for (const [description, navigate] of [
+    ['reload', () => page.reload()],
+    ['a different entry URL', () => page.goto(firstChartUrl + '/new-document')]
+  ]) {
+    const before = await readRoute();
+    await navigate();
+    assert.notDeepEqual(await readRoute(), before, description);
+  }
 });
 
 test('an unconfirmed scan appears on the next active Panorama chart and closes without removing the scan', async (t) => {

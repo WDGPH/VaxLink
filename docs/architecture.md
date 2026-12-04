@@ -506,9 +506,10 @@ manifest on `www.panorama.prod.ehealthontario.ca`,
 `panorama.prod.ehealthontario.ca`, and
 `trpanoramadhir.prod.ehealthontario.ca`. Chrome grants tab address access at
 the host level. VaxLink filters those addresses to the declared chart paths
-and discards the addresses after checking. Automatic entry requires site
-access on all three hosts so the extension can account for tabs in each
-window. Refresh an already-open chart if the integration is missing.
+and compares the addresses in worker memory as charts navigate. Automatic
+entry requires site access on all three hosts so the extension can account for
+tabs in each window. Refresh an already-open chart if the integration is
+missing.
 
 ## Workflows
 
