@@ -408,6 +408,49 @@ test('scans from an ordinary pause and a later lock wait together for one confir
   assert.equal(fixture.worker.storageData.get(MULTIPLE_KEY).length, 3);
 });
 
+test('a scan arriving during a manual claim stays outside the confirmed batch', async () => {
+  let focused = true;
+  let holdClaim = false;
+  const anchorRead = Promise.withResolvers();
+  const fixture = resumeFixture('multiple_grid', {
+    windows: {
+      async getLastFocused() {
+        return { focused, tabs: [fixture.sender.tab] };
+      }
+    },
+    delayTabMessage(_tab, message, reply) {
+      if (!holdClaim || message.action !== 'getLockedScanAnchor') return false;
+      holdClaim = false;
+      anchorRead.resolve(reply);
+      return true;
+    }
+  });
+  fixture.reply.pauseAnchor = crypto.randomUUID();
+  await fixture.offer();
+  focused = false;
+  await fixture.capture({ capturedAt: '2026-07-28T12:20:00Z' });
+  focused = true;
+  const confirmed = await fixture.offer();
+  holdClaim = true;
+  const claim = fixture.claim(confirmed);
+  const releaseAnchor = await anchorRead.promise;
+  Object.assign(fixture.reply, {
+    resumingGrid: true,
+    supported: true,
+    contextToken: 'original',
+    formContext: { kind: 'multiple_grid', ready: true }
+  });
+  const later = fixture.capture({ capturedAt: '2026-07-28T12:20:10Z' });
+  releaseAnchor();
+  assert.equal((await claim).success, true);
+  assert.equal((await later).queued, true);
+  const [first, second] = fixture.worker.storageData.get(MULTIPLE_KEY);
+  assert.equal(first.id, confirmed.captureId);
+  assert.ok(first.dose_reservations.length);
+  assert.equal(second.dose_reservations, undefined);
+  assert.equal((await fixture.offer()).captureId, second.id);
+});
+
 test('only a live scan held before its chart message can be offered after focus returns', async () => {
   for (const dispatch of ['before', 'after']) {
     let focused = true;

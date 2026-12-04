@@ -302,6 +302,14 @@ async function resumeLockedScan(
   };
   const [captures, uploads, statuses, workflows] =
     await waitForLockedScannerWrites();
+  // A click confirms particular IDs. A new scanner frame can join the tray
+  // without changing that choice. Automatic unlock still needs the whole batch.
+  const automaticBatchChanged = () =>
+    !manual &&
+    (captures !== lockedScannerCaptureWrites ||
+      uploads !== longRangeScanWrites ||
+      statuses !== scannerStatusWriteQueue ||
+      workflows !== scannerWorkflowReceipts);
   const route = await getActiveScannerChartRoute(
     target.tabId,
     undefined,
@@ -347,13 +355,7 @@ async function resumeLockedScan(
         probe.anchor.focused === false
       )
         return report(probe.reason || 'anchor_unavailable');
-      if (
-        captures !== lockedScannerCaptureWrites ||
-        uploads !== longRangeScanWrites ||
-        statuses !== scannerStatusWriteQueue ||
-        workflows !== scannerWorkflowReceipts ||
-        (!manual && session?.id !== sessionId)
-      )
+      if (automaticBatchChanged() || (!manual && session?.id !== sessionId))
         return report('capture_changed');
       if (lastScannerIdleState === 'locked') return report('lock_active');
       if (!lockedScanEnabled(target, stored))
@@ -382,14 +384,10 @@ async function resumeLockedScan(
         return report('scan_unavailable');
 
       const updated = await refreshOlderTrayEvidence(next);
+      if (manual && (await readWaitingGrid())?.id !== sessionId)
+        return report('destination_changed');
       if (snapshot !== scannerChartRoute) return report('route_unavailable');
-      if (
-        captures !== lockedScannerCaptureWrites ||
-        uploads !== longRangeScanWrites ||
-        statuses !== scannerStatusWriteQueue ||
-        workflows !== scannerWorkflowReceipts
-      )
-        return report('capture_changed');
+      if (automaticBatchChanged()) return report('capture_changed');
       if (lastScannerIdleState === 'locked') return report('lock_active');
       const blockedUse =
         globalThis.VaxLinkScanData.productUseIssue(updated) ||
