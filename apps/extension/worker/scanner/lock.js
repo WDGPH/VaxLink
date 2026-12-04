@@ -98,9 +98,10 @@ function readScannerResumeWitness() {
   return scannerResumeWitness;
 }
 
-function saveScannerResumeWitness(witness, blurredAt) {
+function saveScannerResumeWitness(witness, blurredAt, current = () => true) {
   scannerResumeWitness = readScannerResumeWitness()
     .then(async (previous) => {
+      if (!current()) return previous;
       const saved =
         blurredAt && previous ? { ...previous, blurredAt } : witness;
       await chrome.storage.session.set({
@@ -127,6 +128,7 @@ async function clearScannerLockActivity() {
   scannerResumeWitness = witness.catch(() => null);
   await Promise.all([
     witness,
+    forgetWaitingGrid(),
     withScannerLockSession(() =>
       chrome.storage.local.remove([
         SCANNER_LOCK_STATE_KEY,
@@ -136,7 +138,7 @@ async function clearScannerLockActivity() {
   ]);
   interruptedScannerLockId = undefined;
   changedGridResumeSessionId = undefined;
-  lockedResumeActivity = undefined;
+  resumeActivity.clear();
 }
 
 async function ensureLockedScannerSession(existing, observation) {
@@ -338,6 +340,14 @@ function handleScannerIdleStateChanged(state) {
 }
 
 function initializeScannerLockMonitoring() {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (
+      area === 'local' &&
+      (changes[WORKFLOW_MODE_KEY] ||
+        changes[GRID_SCAN_AUTOFILL_KEY]?.newValue === false)
+    )
+      void forgetWaitingGrid();
+  });
   chrome.tabs.onActivated?.addListener(({ windowId, tabId }) => {
     cancelScannerLockWitness();
     forgetScannerForeground();

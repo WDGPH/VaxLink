@@ -55,6 +55,7 @@ function mutateQueue(
             typeof row.id !== 'string' ||
             !row.id.trim() ||
             'locked_resume_order' in row ||
+            'grid_pause' in row ||
             'dose_reservations' in row ||
             'unused_dose_release' in row
         ))
@@ -254,6 +255,7 @@ function mutateQueue(
       }
       record = { ...current, ...changes };
       delete record.locked_resume_order;
+      delete record.grid_pause;
       delete record.unused_dose_release;
       rows = rows.map((row) => (row === current ? record : row));
     } else {
@@ -316,6 +318,7 @@ async function transferTrayScans(storageKey, rows, payload) {
   const transferred = moving.map((row) => {
     const moved = { ...row, id: crypto.randomUUID() };
     delete moved.locked_resume_order;
+    delete moved.grid_pause;
     delete moved.unused_dose_release;
     if (!toImmunization) return moved;
     if (

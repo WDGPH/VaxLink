@@ -187,6 +187,7 @@ async function changeTrayDose(
     ]);
     // A dose staff chose directly should not be offered by Resume later.
     delete rows[index].locked_resume_order;
+    delete rows[index].grid_pause;
     await setStorage({ [storageKey]: rows });
     return { record: current, reserved: true };
   }

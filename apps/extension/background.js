@@ -51,6 +51,7 @@ importScripts(
   'worker/scanner/chart-context.js',
   'worker/scanner/prepare-scan.js',
   'worker/scanner/held-scans.js',
+  'worker/scanner/waiting-grid.js',
   'worker/scanner/resume.js',
   'worker/scanner/chart-delivery.js',
   'worker/scanner/capture.js',

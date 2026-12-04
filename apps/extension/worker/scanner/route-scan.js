@@ -33,7 +33,8 @@ async function saveScannerScanForReview(
   scan,
   workflow,
   lockSession,
-  reviewOnly = false
+  reviewOnly = false,
+  waiting = null
 ) {
   const locked = lockSession
     ? {
@@ -44,14 +45,15 @@ async function saveScannerScanForReview(
     : {};
   const context = lockSession ? buildLockedScanQueueContext(lockSession) : {};
   const review = { routed: false, queued: true, workflow, ...locked };
-  if (lockSession && workflow === 'immunization') {
+  if ((lockSession || waiting) && workflow === 'immunization') {
     Object.assign(context, {
       id: scan.captureId,
       dose_tracking: 'single_use',
       remaining_doses: 1,
       total_doses: 1
     });
-    if (lockSession.resumeTarget && !reviewOnly) {
+    if (waiting) context.grid_pause = { id: waiting.id };
+    else if (lockSession.resumeTarget && !reviewOnly) {
       // Count even rejected scans. Removing a scan must never turn a batch
       // into an offer to fill a Single Immunization form.
       const order = await withScannerLockSession(async (session) => {
@@ -68,7 +70,7 @@ async function saveScannerScanForReview(
   const saved = await saveScannerScanToWorkflowQueue(
     scan,
     workflow === 'immunization' ? 'multiple' : 'inventory',
-    { context, preserveEveryScan: true, reviewOnly }
+    { context, preserveEveryScan: !!lockSession || reviewOnly, reviewOnly }
   );
   if (saved.rejection) {
     const pendingCount = await enqueuePendingScan({
@@ -86,10 +88,20 @@ async function saveScannerScanForReview(
       response: saved?.rejection
     };
   }
+  if (waiting && !saved.record?.duplicate_ignored)
+    recordTrayMutation(
+      saved.storageKey,
+      'add',
+      'scanner',
+      'waiting_grid',
+      saved.record.id
+    );
   if (lockSession) recordWorkerActivity('locked_capture', { result: 'tray' });
   return {
     ...review,
-    queuedToWorkflow: true,
+    ...(saved.record?.duplicate_ignored && { duplicate_ignored: true }),
+    queued: !saved.record?.duplicate_ignored,
+    queuedToWorkflow: !saved.record?.duplicate_ignored,
     ...(saved.record?.nvc_product_status === 'unidentified' && {
       unidentifiedProduct: true
     }),
@@ -113,7 +125,10 @@ function routeScanToActiveSupportedTab(scan, observeRouting, workflow) {
     earlierGridScans,
     finishGridTurn,
     workflow
-  ).finally(finishGridTurn);
+  ).finally(() => {
+    undispatchedGridScans.delete(scan.captureId);
+    finishGridTurn();
+  });
 }
 
 async function routeScannerScan(
@@ -127,37 +142,59 @@ async function routeScannerScan(
   // Pin the destination before storage waits; focus changes never redirect it.
   const snapshot = observeScannerChartRoute();
   const capture = observeScannerLockAtCapture();
+  const waitingAtReceipt = readWaitingGrid();
+  const chartAtReceipt = getFocusedScannerTab().then(async (destination) => {
+    const chart =
+      destination && snapshot === scannerChartRoute
+        ? getScannerDestinationContext(destination.id)
+        : Promise.resolve(null);
+    const preferences = await getStorage([
+      SINGLE_SCAN_AUTOFILL_KEY,
+      GRID_SCAN_AUTOFILL_KEY
+    ]);
+    return { destination, chart: await chart, preferences };
+  });
   // Assign a place in the tray when the frame arrives. A slow chart
   // probe or an unlock must not reorder captures or hide a second Single scan.
   const lockedWrite = lockedScannerCaptureWrites.then(async () => {
     const { lockSession } = await capture;
-    if (!lockSession) return null;
+    const waiting = await gridWaitingAtReceipt(
+      waitingAtReceipt,
+      chartAtReceipt,
+      workflow,
+      capture
+    );
+    if (!lockSession && !waiting) return null;
     try {
-      return await saveScannerScanForReview(scan, await workflow, lockSession);
+      if (waiting?.dispatch) {
+        const grid = waiting.grid;
+        undispatchedGridScans.add(scan.captureId);
+        const saved = await saveScannerScanToWorkflowQueue(scan, 'multiple', {
+          context: {
+            id: scan.captureId,
+            grid_pause: { id: grid.id, dispatch: true }
+          }
+        });
+        return { grid, saved };
+      }
+      return await saveScannerScanForReview(
+        scan,
+        await workflow,
+        lockSession,
+        false,
+        waiting?.grid
+      );
     } catch (error) {
-      await interruptScannerLock(lockSession.id).catch(() => {});
-      recordWorkerActivity('locked_capture', { result: 'save_failed' });
+      if (lockSession) {
+        await interruptScannerLock(lockSession.id).catch(() => {});
+        recordWorkerActivity('locked_capture', { result: 'save_failed' });
+      }
       throw error;
     }
   });
   lockedScannerCaptureWrites = lockedWrite.catch(() => {});
   const [captureLock, routeContext, workflowMode, scannerRoute] =
-    await Promise.all([
-      capture,
-      getFocusedScannerTab().then(async (destination) => {
-        const chart =
-          destination && snapshot === scannerChartRoute
-            ? getScannerDestinationContext(destination.id)
-            : Promise.resolve(null);
-        const preferences = await getStorage([
-          SINGLE_SCAN_AUTOFILL_KEY,
-          GRID_SCAN_AUTOFILL_KEY
-        ]);
-        return { destination, chart: await chart, preferences };
-      }),
-      workflow,
-      snapshot
-    ]);
+    await Promise.all([capture, chartAtReceipt, workflow, snapshot]);
   const { idleState, lockSession } = captureLock;
   const { destination, chart, preferences } = routeContext;
   const contextToken = chart?.contextToken || null;
@@ -182,8 +219,9 @@ async function routeScannerScan(
     preferences[GRID_SCAN_AUTOFILL_KEY] !== false &&
     readyKind === 'multiple_grid';
 
-  if (lockSession || !sendToGrid) finishGridTurn();
-  if (lockSession) return lockedWrite;
+  const diverted = await lockedWrite;
+  if (!sendToGrid || (diverted && !diverted.saved)) finishGridTurn();
+  if (diverted && !diverted.saved) return diverted;
   let reviewState;
   if (idleState === 'unavailable') reviewState = 'lock_unavailable';
   else if (idleState === 'unknown') reviewState = 'lock_unknown';
@@ -193,11 +231,13 @@ async function routeScannerScan(
     reviewState = 'inactive_chart';
 
   // No selected chart receives a replay. A grid gets only the row just saved.
-  if (!immunization || (!direct && !reviewState)) {
-    const workflowQueueResult = await saveScannerScanToWorkflowQueue(
-      scan,
-      immunization ? 'multiple' : 'inventory'
-    );
+  if (diverted?.saved || !immunization || (!direct && !reviewState)) {
+    const workflowQueueResult =
+      diverted?.saved ??
+      (await saveScannerScanToWorkflowQueue(
+        scan,
+        immunization ? 'multiple' : 'inventory'
+      ));
     if (workflowQueueResult.rejection) {
       await sendScannerBarcodeFeedback(
         destination,
@@ -236,9 +276,15 @@ async function routeScannerScan(
     let response;
     if (sendToGrid && queued && saved?.id && !issue) {
       await earlierGridScans;
-      if (
-        (await getActiveScannerChartRoute(destination.id, scannerRoute)).success
-      )
+      const heldBehindEarlier =
+        diverted?.grid &&
+        (await holdUndispatchedScan(saved.id, diverted.grid, true));
+      const active = await getActiveScannerChartRoute(
+        destination.id,
+        scannerRoute
+      );
+      if (!heldBehindEarlier && active.success) {
+        undispatchedGridScans.delete(scan.captureId);
         response = await sendScanToTab(destination.id, {
           action: 'vaxlinkGridScanCaptured',
           recordId: saved.id,
@@ -249,6 +295,12 @@ async function routeScannerScan(
             startBy: Date.now() + SCANNER_CHART_RESPONSE_MS
           }
         }).catch(() => null);
+      } else if (
+        !heldBehindEarlier &&
+        diverted?.grid &&
+        ['route_changed', 'inactive_chart'].includes(active.reason)
+      )
+        await holdUndispatchedScan(saved.id, diverted.grid);
     }
     return {
       routed: response?.status === 'grid_added',

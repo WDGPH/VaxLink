@@ -10,7 +10,6 @@
     operationRange,
     validEvent,
     validScanKey,
-    trayUseResult,
     noticeType
   } = globalThis.VaxLinkDebugFields;
   const maxRows = 3000;
@@ -402,7 +401,6 @@
     trayBalance,
     preferenceKey,
     sessionKey,
-    trayUseResult,
     noticeType,
     createRecorder,
     createChartRecorder
