@@ -139,6 +139,7 @@ function getScannerDestinationContext(tabId) {
         resolve({
           contextToken,
           focused: reply.focused,
+          resumingGrid: reply.resumingGrid === true,
           ready: !!contextToken && reply.ready === true,
           stale: !matchesScannerChartBuild(reply.buildAtLoad),
           formContext: reply.formContext
