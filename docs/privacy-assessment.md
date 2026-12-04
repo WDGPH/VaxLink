@@ -60,7 +60,7 @@ Local records are kept in the browser profile. VaxLink adds no encryption of its
 
 ## Activity, telemetry and troubleshooting
 
-**Local Activity** collects daily counts in both channels. There is no staff switch to turn those counts off and no automatic upload to the project team. Under **Workstation → Reset**, staff can select Local Activity counts, the Debug log, HUD position, Recent Scans or both trays. **Select all** checks those five items. Clearing counts keeps the workstation identifier and label. Earlier downloads retain the counts recorded at export.
+**Local Activity** collects daily counts in both channels. There is no staff switch to turn those counts off and no automatic upload to the project team. Under **Workstation → Reset**, staff can select Local Activity counts, the Debug log, HUD position, Recent Scans, both trays or saved scanners. Clearing counts keeps the workstation identifier and label. Earlier downloads retain the counts recorded at export.
 
 Upgrading from 1.x to 2.0 resets all VaxLink user data, including historical analytics, preferences and saved scanners. Connect the scanners during the upgrade so Chrome can revoke their serial permissions. For an unplugged scanner, review the browser’s serial-port permissions.
 

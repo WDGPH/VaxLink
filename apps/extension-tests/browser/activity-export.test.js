@@ -201,7 +201,7 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
   assert.equal(await page.evaluate(() => !!window.popupWroteAnalytics), false);
 });
 
-test('Select all resets the five displayed categories and preserves scanner setup and preferences', async (t) => {
+test('Select all resets the six displayed categories and preserves preferences', async (t) => {
   const { worker, page } = await openExtensionProfile(t);
   const previousEvent = await worker.evaluate(async () => {
     await chrome.storage.local.set({
@@ -247,22 +247,24 @@ test('Select all resets the five displayed categories and preserves scanner setu
   const hud = dialog.getByRole('checkbox', { name: 'HUD position' });
   const confirm = dialog.getByRole('button', { name: 'Reset', exact: true });
   const checked = dialog.locator('input[name="section"]:checked');
-  assert.equal(await dialog.getByRole('checkbox').count(), 6);
+  assert.equal(await dialog.getByRole('checkbox').count(), 7);
   assert.equal(await confirm.isEnabled(), false);
   await all.check();
-  assert.equal(await checked.count(), 5);
+  assert.equal(await checked.count(), 6);
   await all.uncheck();
   assert.equal(await checked.count(), 0);
   assert.equal(await confirm.isEnabled(), false);
   await hud.check();
   assert.equal(await all.evaluate((el) => el.indeterminate), true);
   await all.click();
-  assert.equal(await checked.count(), 5);
+  assert.equal(await checked.count(), 6);
   assert.equal(await all.evaluate((el) => el.indeterminate), false);
   await confirm.click();
   await page
     .locator('#clearActivityStatus')
-    .filter({ hasText: 'Selected items reset.' })
+    .filter({
+      hasText: /^Selected items reset\. Choose Set up to pair again\.$/
+    })
     .waitFor();
   const result = await worker.evaluate(async (previous) => {
     const local = await chrome.storage.local.get(null);
@@ -298,12 +300,65 @@ test('Select all resets the five displayed categories and preserves scanner setu
     previousEvent: false,
     counts: {},
     debugEnabled: true,
-    scanner: 'sample-profile',
-    port: { usbVendorId: 1504, usbProductId: 4608 },
+    scanner: undefined,
+    port: undefined,
     workflow: 'inventory',
     hudHidden: true,
     autofill: false
   });
+});
+
+test('Settings forgets scanners on their own and shows any permission warning', async (t) => {
+  const { worker, page } = await openExtensionProfile(t);
+  await worker.evaluate(() =>
+    chrome.storage.local.set({
+      [SCANNER_PROFILE_STORAGE_KEY]: 'sample-profile'
+    })
+  );
+  await page.goto(new URL('popup.html', worker.url()).href);
+  await page.locator('#settingsToggleBtn').click();
+  const dialog = page.getByRole('dialog', { name: 'Reset VaxLink' });
+  const all = dialog.getByRole('checkbox', { name: 'Select all', exact: true });
+  const status = page.locator('#clearActivityStatus');
+  const forget = async () => {
+    await page.locator('#clearActivityBtn').click();
+    await dialog
+      .getByRole('checkbox', { name: 'Forget saved scanners' })
+      .check();
+    assert.equal(await all.evaluate((el) => el.indeterminate), true);
+    assert.equal(
+      await dialog.locator('input[name="section"]:checked').count(),
+      1
+    );
+    await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
+  };
+  await forget();
+  await status
+    .filter({
+      hasText: /^Scanner setup cleared\. Choose Set up to pair again\.$/
+    })
+    .waitFor();
+  await page.getByRole('button', { name: 'Set up', exact: true }).waitFor();
+
+  await worker.evaluate(() => {
+    const send = sendScannerDaemonMessage;
+    sendScannerDaemonMessage = async (message) => {
+      const reply = await send(message);
+      if (message.action === SCANNER_DAEMON_ACTIONS.FORGET_ALL)
+        return {
+          ...reply,
+          permissionWarning: 'Could not remove all scanner permissions.'
+        };
+      return reply;
+    };
+  });
+  await forget();
+  await status
+    .filter({
+      hasText:
+        /^Scanner setup cleared\. Could not remove all scanner permissions\.$/
+    })
+    .waitFor();
 });
 
 test('Settings resets selected items together and preserves drafts, trays and preferences', async (t) => {

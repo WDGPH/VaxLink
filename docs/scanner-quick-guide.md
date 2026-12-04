@@ -224,17 +224,18 @@ For support, start with the software version, scanner model, training or product
 
 ![Local Activity showing today’s and all-time counts for scanning, charting, funding and tray use](images/local-activity.png)
 
-## Reset workstation activity and HUD position
+## Reset workstation items
 
 Open **Settings → Workstation → Reset**. Check the items to reset or use
-**Select all** to check all five, then choose **Reset** to confirm.
+**Select all**, then choose **Reset** to confirm.
 **Local Activity counts** clears usage totals.
 **Debug log** clears recorded events and keeps your recording preference.
 **HUD position** returns the chart tray to its default position.
 **Recent Scans** clears held scans, reusable lots and the history of removed
 doses. **Empty both trays** clears Immunization and Inventory rows and their
 add-back actions. If a dose is reserved, review it on the
-original chart before clearing the trays.
+original chart before clearing the trays. **Forget saved scanners** stops the
+reader and removes VaxLink’s saved scanner setup and Chrome serial permissions.
 
 ## Move, test or replace the scanner
 
@@ -244,4 +245,7 @@ In **Settings → Workstation → Scanner**, choose **Set up** to pair a device 
 
 To test a connected scanner, choose **Disconnect**, then **Change scanner → Test saved scanner**. Samples stay out of trays and charts. In the live feedback setup, test each of the three sounds separately. Choose **Finish test**, then **Reconnect** to resume capture. If two identical scanners are connected, unplug the extra one and choose again. For a cordless unit, test the handheld with its intended cradle.
 
-To retire a scanner, disconnect it and remove its access in the browser's serial port settings.
+If pairing is stuck, open **Workstation → Reset**, check only **Forget saved
+scanners**, and choose **Reset**. This keeps your trays and Recent Scans.
+Choose **Scanner → Set up** to pair again. If Chrome reports that a permission
+remains, remove VaxLink’s scanner permission in Chrome’s **Serial ports** settings.

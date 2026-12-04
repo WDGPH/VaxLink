@@ -94,6 +94,10 @@ async function resetSelectedData(sections) {
     );
   if (sections.includes('debug')) await recentActivity.clearDetails();
   if (sections.includes('analytics')) await resetAnalyticsCounts();
+  if (sections.includes('scanner')) {
+    const warning = await forgetSavedScanners();
+    return { success: true, ...(warning && { warning }) };
+  }
   return { success: true };
 }
 
@@ -101,6 +105,7 @@ function handleClearActivityMessage(request, sender, sendResponse) {
   const selective = request.action === 'resetSelectedData';
   if (!selective && request.action !== 'clearLocalActivity') return;
   const sections = request.sections;
+  const choices = ['analytics', 'debug', 'hud', 'recent', 'trays', 'scanner'];
   if (
     !isPopupMessageSender(sender) ||
     request.confirmed !== true ||
@@ -108,11 +113,9 @@ function handleClearActivityMessage(request, sender, sendResponse) {
     (selective &&
       (!Array.isArray(sections) ||
         !sections.length ||
-        sections.length > 5 ||
+        sections.length > choices.length ||
         new Set(sections).size !== sections.length ||
-        ![...sections].every((key) =>
-          ['analytics', 'debug', 'hud', 'recent', 'trays'].includes(key)
-        )))
+        ![...sections].every((key) => choices.includes(key))))
   ) {
     sendResponse({ success: false });
     return false;

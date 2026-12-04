@@ -244,8 +244,9 @@ Local Activity uses local storage for daily totals. Packaged Alpha also uses loc
 storage for Debug rows. Production and development keep Debug in session storage.
 
 The **Reset** dialog lets staff choose Local Activity counts, the Debug log,
-HUD position, Recent Scans or both trays. **Select all** checks these five
-options. Clearing counts keeps the existing
+HUD position, Recent Scans, both trays or saved scanners. Forgetting scanners
+uses the same scanner shutdown and serial permission cleanup as a full reset.
+Clearing counts keeps the existing
 workstation identifier and label. Recent Scans includes held scans, reusable lots
 and removed-dose history. Clearing both trays removes their rows and the
 receipts used to restore a deducted dose. Staff must resolve any reserved

@@ -89,7 +89,14 @@ function bindResetSettings(finishTrayEntries) {
         sections: selected
       });
       if (!result?.success) throw new Error(result?.error);
-      status.textContent = 'Selected items reset.';
+      const scannerOnly = selected.length === 1 && selected[0] === 'scanner';
+      status.textContent = [
+        scannerOnly ? 'Scanner setup cleared.' : 'Selected items reset.',
+        result.warning ||
+          (selected.includes('scanner') && 'Choose Set up to pair again.')
+      ]
+        .filter(Boolean)
+        .join(' ');
     } catch (error) {
       status.textContent =
         error.message || 'Reset could not finish. Try again.';
