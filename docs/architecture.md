@@ -95,11 +95,12 @@ fill supported training and production charts. Development copies fill training
 charts only. Scanner capture and local trays remain available while chart entry
 is blocked.
 
-Each supported top-level chart reports its tab ID to the worker. The worker
-keeps those IDs in browser-session storage so it can tell the popup and charts
-when several Panorama tabs are open in this profile. This check reads no
-patient or form data. Automatic scan delivery still checks the foreground
-chart and its readiness separately.
+The worker checks tab addresses across the browser windows this extension can
+see. A supported immunization page counts even while loading or discarded.
+The worker keeps the matching tab IDs and a revision in browser-session storage.
+The popup and charts use the same count for the multiple-tab notice. Automatic
+scan delivery checks for one supported tab, then checks the foreground chart
+and form readiness separately.
 
 The chart integration reports the visible form and its readiness to callers.
 It distinguishes provider and non-provider single forms, the Multiple grid and
@@ -499,9 +500,11 @@ are reflected in subsequent scans.
 Chart delivery supports the two HTTPS immunization paths declared in the
 manifest on `www.panorama.prod.ehealthontario.ca`,
 `panorama.prod.ehealthontario.ca`, and
-`trpanoramadhir.prod.ehealthontario.ca`. When tab metadata is unavailable,
-an existing integration can confirm a supported chart. Refresh an
-already-open chart if the integration is missing.
+`trpanoramadhir.prod.ehealthontario.ca`. Chrome grants tab address access at
+the host level. VaxLink filters those addresses to the declared chart paths
+and discards the addresses after checking. Automatic entry requires site
+access on all three hosts so the extension can account for tabs in each
+window. Refresh an already-open chart if the integration is missing.
 
 ## Workflows
 

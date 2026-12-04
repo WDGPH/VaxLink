@@ -31,7 +31,10 @@ test('manifest limits page integration to Panorama immunization entry paths', ()
       )
     )
   );
-  assert.deepEqual(manifest.host_permissions, ['https://nvc-cnv.canada.ca/*']);
+  assert.deepEqual(manifest.host_permissions, [
+    'https://nvc-cnv.canada.ca/*',
+    ...PANORAMA_HOSTS.map((host) => `https://${host}/*`)
+  ]);
   assert.deepEqual(manifest.optional_host_permissions || [], []);
   const permissions = [
     ...manifest.permissions,
@@ -167,21 +170,7 @@ test('background routes a Single scan to the active training chart', async () =>
   assert.equal(harness.tabMessages[1].options.frameId, 0);
 });
 
-test('background requires an existing integration before sending to a tab without a URL', async () => {
-  const harness = createBackgroundHarness(makeTestNvcBundle(), {
-    idleState: 'active',
-    storage: { vaxlink_workflow_mode_v1: 'single' },
-    tabs: [{ id: 44, active: true, currentWindow: true }],
-    tabResponse: { supported: false }
-  });
-  await harness.captureScannerScan({ rawText: '10LOT', source: 'web-serial' });
-  assert.deepEqual(
-    harness.tabMessages.map(({ message }) => message.action),
-    ['getPanoramaIntegration']
-  );
-});
-
-test('background delivers to a tab without a URL only after the integration handshake', async () => {
+test('an integration handshake cannot establish a destination without a visible chart URL', async () => {
   const harness = createBackgroundHarness(makeTestNvcBundle(), {
     idleState: 'active',
     storage: { vaxlink_workflow_mode_v1: 'single' },
@@ -193,9 +182,15 @@ test('background delivers to a tab without a URL only after the integration hand
       success: true
     }
   });
-  await harness.captureScannerScan({ rawText: '10LOT', source: 'web-serial' });
-  assert.deepEqual(
-    harness.tabMessages.map(({ message }) => message.action),
-    ['getPanoramaIntegration', 'vaxlinkScanCaptured']
+  const result = await harness.captureScannerScan({
+    rawText: '10LOT',
+    source: 'web-serial'
+  });
+  assert.equal(result.queued, true);
+  assert.equal(
+    harness.tabMessages.some(
+      ({ message }) => message.action === 'vaxlinkScanCaptured'
+    ),
+    false
   );
 });

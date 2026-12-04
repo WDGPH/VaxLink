@@ -8,4 +8,6 @@ Email **innovation@wdgpublichealth.ca** with the affected version, impact, and s
 
 VaxLink downloads the public vaccine catalogue over HTTPS and looks up scanned products in the browser. It reads and changes fields on supported Panorama immunization pages within the staff member’s signed-in session. Staff review and save the clinical record in Panorama.
 
+Chrome grants tab address access on the three supported Panorama hosts. VaxLink reads those addresses to count open immunization pages across browser windows. It keeps only matching tab IDs and a revision for the browser session. Content scripts run on the immunization entry paths listed in the manifest.
+
 The browser profile stores trays, held scans, device settings and activity counts. Session storage holds recent chart lots and optional Debug details. VaxLink adds no encryption to these stores. Workstation and profile controls protect them. Files, clipboard copies and email drafts have separate access and retention controls. Older installations may also have inventory data left from earlier versions.

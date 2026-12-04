@@ -12,7 +12,10 @@
   ],
   "minimum_chrome_version": "114",
   "host_permissions": [
-    "https://nvc-cnv.canada.ca/*"
+    "https://nvc-cnv.canada.ca/*",
+    "https://www.panorama.prod.ehealthontario.ca/*",
+    "https://panorama.prod.ehealthontario.ca/*",
+    "https://trpanoramadhir.prod.ehealthontario.ca/*"
   ],
   "icons": {
     "16": "assets/icon-16.png",

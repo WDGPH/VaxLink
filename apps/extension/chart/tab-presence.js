@@ -63,11 +63,6 @@ function monitorChartTabPresence() {
 }
 
 function handleChartTabMessage(request, sender, sendResponse) {
-  if (request.action === 'isSupportedPanoramaTab') {
-    if (isScannerWorkerSender(sender))
-      sendResponse({ supported: isHandsFreeSupportedPage() });
-    return false;
-  }
   if (request.action === 'panoramaTabWarningChanged') {
     if (isScannerWorkerSender(sender)) {
       panoramaTabWarningRevision += 1;

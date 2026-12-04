@@ -56,7 +56,7 @@ test('a second Panorama tab warns in the popup and on the chart until it leaves'
 
   await other.goto(secondChartUrl);
   await banner.waitFor({ state: 'visible' });
-  assert.match(await banner.textContent(), /Select the chart you intend/);
+  assert.match(await banner.textContent(), /Close the extra tabs/);
   await until('warning on the original Panorama tab', chartWarning);
 
   // Staff can dismiss the chart message while the other tab remains open.
@@ -123,6 +123,94 @@ test('a second Panorama tab warns in the popup and on the chart until it leaves'
     'warning cleared from the chart',
     async () => !(await chartWarning())
   );
+});
+
+test('exclusive routing counts pending charts and retires a destination after a second chart leaves', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  let finishNavigation;
+  const pending = new Promise((resolve) => {
+    finishNavigation = resolve;
+  });
+  t.after(finishNavigation);
+  await context.route(origin + '/**', async (route) => {
+    if (route.request().url() === secondChartUrl) await pending;
+    try {
+      await route.fulfill({
+        contentType: 'text/html',
+        body: '<main>Test</main>'
+      });
+    } catch (error) {
+      if (!context.isClosed()) throw error;
+    }
+  });
+  await page.goto(firstChartUrl);
+  const first = await until('first tab is the exclusive destination', () =>
+    worker.evaluate(async () => {
+      const result = await getExclusivePanoramaTab();
+      return (
+        result.success && {
+          tabId: result.tab.id,
+          panoramaRoute: result.panoramaRoute
+        }
+      );
+    })
+  );
+  const destination = () =>
+    worker.evaluate(
+      ({ tabId, panoramaRoute }) =>
+        getExclusivePanoramaTab(tabId, panoramaRoute),
+      first
+    );
+  const extra = await worker.evaluate(
+    (url) => chrome.windows.create({ url }).then((window) => window.id),
+    secondChartUrl
+  );
+  await until(
+    'navigation counts before content loads',
+    async () => (await destination()).reason === 'panorama_multiple'
+  );
+  await worker.evaluate((id) => chrome.windows.remove(id), extra);
+  finishNavigation();
+  await until(
+    'closed chart does not restore the previous destination',
+    async () => (await destination()).reason === 'panorama_changed'
+  );
+  const nextRoute = await worker.evaluate(async () => {
+    const { panoramaRoute } = await getExclusivePanoramaTab();
+    return panoramaRoute;
+  });
+  assert.ok(nextRoute);
+
+  const extensions = await context.newPage();
+  await extensions.goto('chrome://extensions');
+  const popup = await context.newPage();
+  await popup.goto(new URL('popup.html', worker.url()).href);
+  const banner = popup.locator('#panoramaTabWarning');
+  const extensionId = new URL(worker.url()).hostname;
+  const setSiteAccess = (hostAccess) =>
+    extensions.evaluate(
+      (options) =>
+        chrome.developerPrivate.updateExtensionConfiguration(options),
+      { extensionId, hostAccess }
+    );
+  await setSiteAccess('ON_CLICK');
+  await until('withheld access prevents scanner routing', () =>
+    worker.evaluate(
+      async () => (await getExclusivePanoramaTab()).reason === 'panorama_access'
+    )
+  );
+  await banner.waitFor({ state: 'visible' });
+  assert.match(await banner.textContent(), /Allow VaxLink site access/);
+  await setSiteAccess('ON_ALL_SITES');
+  await until('restoring access does not revive the old route', () =>
+    worker.evaluate(
+      async (route) =>
+        (await getExclusivePanoramaTab(undefined, route)).reason ===
+        'panorama_changed',
+      nextRoute
+    )
+  );
+  await banner.waitFor({ state: 'hidden' });
 });
 
 test('an unconfirmed scan appears on the next active Panorama chart and closes without removing the scan', async (t) => {
