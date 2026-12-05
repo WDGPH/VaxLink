@@ -1484,6 +1484,8 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
       vaxlink_reason_consent_autofill_v1: false,
       vaxlink_reason_autofill_v1: null,
       vaxlink_consent_autofill_v1: true,
+      vaxlink_immunization_notes_enabled_v1: true,
+      vaxlink_immunization_notes_text_v1: 'Sample directive for export test',
       vaxlink_auto_resolve_funding_v1: false,
       vaxlink_drain_immunization_tray_v1: false
     },
@@ -1535,10 +1537,15 @@ test('Debug keeps the observed routing reason when a chart has no delivery token
     administrationTime: true,
     routineReason: false,
     consentObtained: true,
+    immunizationNotes: true,
     autoResolveFunding: false,
     drainImmunizationTray: false
   });
   assert.doesNotMatch(JSON.stringify(scan), /TRAINING|ehealthontario/);
+  assert.doesNotMatch(
+    JSON.stringify(exported),
+    /Sample directive for export test/
+  );
 });
 
 test('an expired scan on the Multiple grid is traced before chart entry', async () => {

@@ -226,16 +226,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         ?.focus();
     });
 
+  bindAutofillSettings();
   chrome.storage.onChanged.addListener(handlePopupStorageChanged);
   const preferencesReady = Promise.all([
     loadWorkflowMode(),
-    loadSettingsPanelState()
+    loadSettingsPanelState(),
+    loadAutofillSettings()
   ]);
   await Promise.all([multipleInjectManager.load(), inventoryManager.load()]);
   bindTrayTransfer(moveToInventory, multipleInjectManager, 'Inventory');
   bindTrayTransfer(moveToImmunization, inventoryManager, 'Immunization');
   await preferencesReady;
-  await loadAutofillSettings();
   await loadAnalyticsSummary();
   await loadScannerStatus();
   logAnalyticsEvent('popup_open', { workflow: activeMode, source: 'popup' });
@@ -263,7 +264,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  bindAutofillSettings();
   const finishTrayEntries = bindTrayEntry(
     multipleInjectManager,
     inventoryManager,

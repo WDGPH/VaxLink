@@ -13,6 +13,8 @@ import {
   lots,
   chartPage,
   detailForm,
+  detailNotesField,
+  gridNotesField,
   lotField,
   lotText,
   siteField
@@ -589,6 +591,8 @@ for (const scenario of [
   const leaveChart = scenario === 'leave chart during Delete';
   const blankLot = scenario === 'reordered with an initially blank Lot';
   const reordered = scenario === 'reordered' || blankLot;
+  const notes = scenario === 'ordered' ? 'Sample default note' : '';
+  const carriedNotes = scenario === 'reordered' ? 'Sample carried note' : '';
   test(
     leaveChart
       ? 'returning to the chart does not resume a Delete after leaving it'
@@ -599,19 +603,26 @@ for (const scenario of [
     async (t) => {
       const { context, worker, page } = await openExtensionProfile(t);
       await simulateUnlockedWorkstation(worker);
-      await worker.evaluate(async (bundle) => {
-        await chrome.storage.local.set({
-          nvc_bundle_override: bundle,
-          nvc_bundle_last_check_at: new Date().toISOString(),
-          vaxlink_administered_time_autofill_v1: false,
-          vaxlink_reason_autofill_v1: false,
-          vaxlink_consent_autofill_v1: false
-        });
-        await loadNVCBundle();
-        bundleLoadPromise = null;
-        await loadNVCBundle();
-        await recentActivity.manage('setRecentActivity', true);
-      }, catalogue());
+      await worker.evaluate(
+        async ({ bundle, notes, carriedNotes }) => {
+          await chrome.storage.local.set({
+            nvc_bundle_override: bundle,
+            nvc_bundle_last_check_at: new Date().toISOString(),
+            vaxlink_administered_time_autofill_v1: false,
+            vaxlink_reason_autofill_v1: false,
+            vaxlink_consent_autofill_v1: false,
+            [VaxLinkWorkflow.IMMUNIZATION_NOTES_ENABLED_KEY]: !!(
+              notes || carriedNotes
+            ),
+            [VaxLinkWorkflow.IMMUNIZATION_NOTES_TEXT_KEY]: 'Sample default note'
+          });
+          await loadNVCBundle();
+          bundleLoadPromise = null;
+          await loadNVCBundle();
+          await recentActivity.manage('setRecentActivity', true);
+        },
+        { bundle: catalogue(), notes, carriedNotes }
+      );
       await context.route('**/*', (route) => {
         if (route.request().url() === url)
           return route.fulfill({
@@ -629,7 +640,11 @@ for (const scenario of [
               rejected ? 'Enter Details' : action,
               date,
               reordered,
-              { rejectedLot: rejected ? lot : undefined, blankLot }
+              {
+                rejectedLot: rejected ? lot : undefined,
+                blankLot,
+                carriedNotes: action === 'Enter Details' ? carriedNotes : ''
+              }
             )
           });
         }
@@ -741,10 +756,18 @@ for (const scenario of [
           );
         }
       }
+      assert.equal(
+        await page.locator(`[id="${gridNotesField}"]`).inputValue(),
+        notes || (carriedNotes ? 'Sample default note' : '')
+      );
       await page
         .getByRole('button', { name: 'Enter Details', exact: true })
         .click();
       await settled(1);
+      assert.equal(
+        await page.locator(`[id="${detailNotesField}"]`).inputValue(),
+        carriedNotes || notes
+      );
       const lotSelect = page.locator('[id="' + lotField + '_input"]');
       const selectedLot = () =>
         lotSelect.evaluate((el) => el.selectedOptions[0]?.text);

@@ -1304,7 +1304,8 @@
         font-size: 12px;
       }
       #heldScannerDialog button[value='cancel'],
-      #clearActivityDialog button[value='cancel'] {
+      #clearActivityDialog button[value='cancel'],
+      #immunizationNotesDialog button[value='cancel'] {
         background: transparent;
         color: var(--subtle);
       }
@@ -1633,6 +1634,34 @@
                   ><small>Consent obtained</small>
                   <input id="consentAutofillToggle" type="checkbox" />
                 </label>
+                <label class="setting-option">
+                  <span>Immunization notes</span>
+                  <input
+                    id="immunizationNotesToggle"
+                    type="checkbox"
+                    disabled
+                  />
+                </label>
+                <div
+                  id="immunizationNotesControls"
+                  class="settings-controls"
+                  hidden
+                >
+                  <button
+                    id="configureImmunizationNotesBtn"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-controls="immunizationNotesDialog"
+                  >
+                    Edit note
+                  </button>
+                </div>
+                <p
+                  id="immunizationNotesSettingsError"
+                  class="settings-hint"
+                  role="alert"
+                  hidden
+                ></p>
               </fieldset>
             </details>
           </div>
@@ -1925,6 +1954,37 @@
     </div>
     <script src="shared/panorama-page.js"></script>
     <script type="module" src="popup.js"></script>
+    <dialog
+      id="immunizationNotesDialog"
+      class="tray-dialog"
+      aria-labelledby="immunizationNotesTitle"
+      aria-describedby="immunizationNotesDescription"
+    >
+      <form method="dialog">
+        <h2 id="immunizationNotesTitle">Immunization notes</h2>
+        <p id="immunizationNotesDescription">
+          Save reusable medical directive text on this browser profile. VaxLink
+          uses it to fill a blank Comments field during immunization autofill.
+        </p>
+        <label for="immunizationNotesText">Note text</label>
+        <textarea
+          id="immunizationNotesText"
+          rows="5"
+          maxlength="4000"
+          autofocus
+        ></textarea>
+        <p
+          id="immunizationNotesSaveError"
+          class="settings-hint"
+          role="alert"
+          hidden
+        ></p>
+        <div class="queue-entry-actions">
+          <button value="cancel">Cancel</button>
+          <button value="save">Save</button>
+        </div>
+      </form>
+    </dialog>
     <dialog
       id="clearActivityDialog"
       class="tray-dialog"
