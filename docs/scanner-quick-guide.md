@@ -146,6 +146,8 @@ yourself. With **Autofill vaccine details after Enter Details** on, VaxLink can 
 the same dose to the matching step. Choose the dose again if the row changed
 or you switched away.
 
+To reuse a medical directive, turn on **Settings → Autofill → Immunization notes**, choose **Edit note** and save the text. During autofill, VaxLink writes it into an empty **Comments** field. Panorama carries the grid comment into each immunization. If you use **Add** to open ten more grid rows, check **Comments** before choosing **Enter Details** because Panorama refreshes that section.
+
 If the same Agent appears more than once, choose the **Keep row** button for the row you intend to enter. When the choices share a Lot, it appears above the row buttons. Otherwise, each button shows its Lot. VaxLink keeps the chosen row and date. The tray shows **Removing…** on the other listed scans until each removal is confirmed. **Undo** applies to the previous single removal. You can also recover removed scans from **Recent Scans**. For intentional repeats, choose **Keep all rows**. VaxLink shows **Using scan order** when it carries those doses in order.
 
 Choose **Delete** in Panorama to skip a detail. If VaxLink can confirm the

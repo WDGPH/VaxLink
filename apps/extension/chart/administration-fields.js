@@ -1,4 +1,5 @@
 function hasPanoramaDeferredDetailData(data) {
+  if (immunizationNotes) return true;
   const administered = getPanoramaAdministeredDateTimeValues(data);
   if (administered.date || administered.time) return true;
   if (
@@ -12,6 +13,66 @@ function hasPanoramaDeferredDetailData(data) {
   )
     return true;
   return false;
+}
+
+function getPanoramaNotesField(owner) {
+  if (!owner?.form) return null;
+  const selector =
+    owner.kind === 'multiple_grid'
+      ? 'textarea[id$="histwizsection_otherReactioninput:inputTextarea"]'
+      : 'textarea[id$="commentsection1_ImmsComment:commentText1"]';
+  const fields = getFields([selector], owner.form);
+  return fields.length === 1 ? fields[0] : null;
+}
+
+function preserveExistingPanoramaNotes(owner) {
+  // A product or date refresh may replace the textarea with a blank one.
+  if (!immunizationNotes || owner.preserveNotes) return;
+  const value = getPanoramaNotesField(owner)?.value;
+  owner.preserveNotes = !!value && value !== owner.writtenNotes;
+}
+
+function getPanoramaNotesFieldToFill(data) {
+  const owner = data._vaxlinkOwner;
+  if (!immunizationNotes || owner.preserveNotes || owner.detailReadOnly)
+    return null;
+  const field = getPanoramaNotesField(owner);
+  if (field?.value && field.value !== owner.writtenNotes)
+    owner.preserveNotes = true;
+  if (
+    !field?.isConnected ||
+    field.value ||
+    field.readOnly ||
+    field.matches(':disabled') ||
+    !isVisible(field) ||
+    getComputedStyle(field).visibility !== 'visible' ||
+    (field.maxLength >= 0 && immunizationNotes.length > field.maxLength)
+  )
+    return null;
+  return field;
+}
+
+function fillPanoramaNotes(data) {
+  if (!immunizationNotes || isPrimeFacesAjaxBusy()) return;
+  const field = getPanoramaNotesFieldToFill(data);
+  if (!field || !isPanoramaAutofillCurrent(data)) return;
+  assertPanoramaAutofillWrite();
+  const owner = data._vaxlinkOwner;
+  owner.writtenNotes = immunizationNotes;
+  field.value = immunizationNotes;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  // PrimeFaces updates the remaining character count on keyup.
+  for (const type of ['keyup', 'change']) {
+    if (
+      !field.isConnected ||
+      !isPanoramaAutofillCurrent(data) ||
+      getPanoramaNotesField(owner) !== field ||
+      field.value !== owner.writtenNotes
+    )
+      break;
+    field.dispatchEvent(new Event(type, { bubbles: true }));
+  }
+  return true;
 }
 
 function getPanoramaAdministeredDateTimeFields(

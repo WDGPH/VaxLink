@@ -143,6 +143,7 @@ function fillPanoramaImmunizationFields(data) {
   const blocked = blockIneligibleChartUse(data);
   if (blocked) return blocked;
   const owner = data._vaxlinkOwner;
+  preserveExistingPanoramaNotes(owner);
   owner.activity ??= chartActivity?.begin(
     owner.kind === 'multiple_detail' ? 'multiple' : 'single',
     'detail'
