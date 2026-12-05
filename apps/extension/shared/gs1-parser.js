@@ -101,6 +101,8 @@
           throw parseError('incomplete_gtin', 'AI(01) GTIN incomplete');
         if (!/^\d{14}$/.test(value))
           throw parseError('invalid_gtin', 'AI(01) GTIN is invalid');
+        if (data.gtin && data.gtin !== value)
+          throw parseError('invalid_gtin', 'Scan contains two different GTINs');
         data.gtin = value;
       } else if (ai === '17') {
         if (value.length < fixedLength)

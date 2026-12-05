@@ -44,6 +44,17 @@ test('a GTIN can stand alone or precede a separator and expiry', () => {
   assert.equal(parseGS1Barcode(`${gtin}${GS}17251201`).expiry, '12/01/2025');
 });
 
+test('a scan with conflicting product identifiers is rejected', () => {
+  for (const scan of [
+    '(01)00012345600012(01)00012345600029(10)LOT',
+    '0100012345600012010001234560002910LOT'
+  ]) {
+    assert.throws(() => parseGS1Barcode(scan), {
+      barcodeReason: 'invalid_gtin'
+    });
+  }
+});
+
 test('lot-only scans parse even when the lot contains "01"', () => {
   // The 01 re-anchor heuristic used to fire on the "01" inside Y016312 and
   // truncate the payload to "016312" → "AI(01) GTIN incomplete".
