@@ -155,22 +155,6 @@ source and older supported caches before changing it. See the
 [maintenance guide and worked example](https://github.com/WDGPH/VaxLink/blob/alpha/skills/vaxlink-nvc-maintenance/SKILL.md)
 for the FHIR properties, packaging levels and evidence requirements.
 
-### Reading the package evidence
-
-The same audit compares six ways to identify a presentation. A uses the
-official DIN links. B uses the shipped resolver and reviewed associations.
-C checks formulation wording, D checks quantities and per-unit volumes, and
-E combines package evidence. F also considers a lot. A–E count official GTINs.
-F counts possible GTIN and lot pairs. A pair in this analysis does not establish
-that a carton was scanned with that lot.
-
-Use `--json` to inspect a result by GTIN. Check the original bilingual
-descriptions, the DIN and the linked tradenames before proposing a change.
-Package size, concentration and the number of units in a carton describe
-different things. Check the label when they appear to disagree. The overlay
-assessment also covers reviewed packages absent from the official GTIN table.
-Those packages are reported separately from official barcode coverage.
-
 ### Publishing the report
 
 Relevant pull requests and pushes to `alpha` run offline fixtures. The live
@@ -180,7 +164,7 @@ with release changes, flagged package records and a count of reviewed local
 mappings still needed. A mapping becomes a candidate for removal when the
 official lookup reproduces the reviewed result on its own. Check older
 supported catalogues before retiring it. The dashboard uses fixed rules and
-tables. The full audit retains the evidence for each package and lot.
+tables. Use the JSON audit artifact to inspect the package checks and overlay decisions.
 A change in the affected presentations can reopen the issue. A maintainer
 can close it when review is complete. Publication checks the current `alpha`
 commit and catalogue freshness against the previous checkpoint and issue.

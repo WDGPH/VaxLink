@@ -10,12 +10,7 @@ import {
   reviewCatalogueOverlay
 } from './nvc-overlay-audit.js';
 
-import { collectPresentationCatalogue } from './nvc-presentation-catalogue.js';
-import { compareStrategies } from './nvc-presentation-strategies.js';
-import {
-  summarizePresentations,
-  formatPresentations
-} from './nvc-presentation-report.js';
+import { auditPackages } from './nvc-package-audit.js';
 
 const statusUrl =
   'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-concept-status';
@@ -145,52 +140,9 @@ function comparePanoramaAgents(options, agentTargets) {
   };
 }
 
-export function auditPresentations(
-  bundle,
-  indexes,
-  date = new Date().toISOString().slice(0, 10),
-  overlay
-) {
-  try {
-    const catalogue = collectPresentationCatalogue(bundle, production);
-    let unavailable;
-    if (!indexes) {
-      try {
-        indexes = prepareNVCCatalogue(bundle);
-      } catch (error) {
-        unavailable = error.message;
-      }
-    }
-    const effectiveIndexes = indexes && {
-      ...indexes,
-      overlay:
-        overlay ?? reconcileCatalogueOverlay(readPackagedOverlay(), indexes)
-    };
-    compareStrategies(catalogue, indexes, effectiveIndexes, production);
-    return summarizePresentations(
-      catalogue,
-      indexes,
-      effectiveIndexes,
-      production,
-      date,
-      unavailable
-    );
-  } catch (error) {
-    // A new GS1 shape can prevent this experiment while the production Agent
-    // audit still has all the evidence it needs for its existing issue.
-    return {
-      status: 'incomplete',
-      algorithmVersion: '1.0',
-      limitations: [error.message],
-      rows: [],
-      candidates: []
-    };
-  }
-}
-
 function summarizeProductCoverage(
   statuses,
-  presentations,
+  packages,
   indexes,
   rawLots,
   today,
@@ -200,55 +152,14 @@ function summarizeProductCoverage(
     .filter(([, status]) => status === 'active')
     .map(([code]) => code)
     .sort();
-  const activeCodes = new Set(active);
-  const [major, minor] = indexes.catalogueInfo.releaseVersion
-    .split('.')
-    .map(Number);
-  // Official versions before 1.140 contained no GS1 CodeSystem. Its absence
-  // there establishes zero links, whereas failed analysis gives no count.
-  const preGs1 =
-    (major < 1 || (major === 1 && minor < 140)) &&
-    presentations.experimentIntegrity?.issues.includes(
-      'GTIN CodeSystem is absent'
-    );
-  // A row with unreadable identity may carry the only link for a product.
-  // Counts of missing links require readable identifiers and DINs for every row.
-  const gtinAvailable =
-    preGs1 ||
-    (presentations.rows.length > 0 &&
-      !presentations.experimentIntegrity.issues.includes(
-        'Expected one populated GTIN CodeSystem'
-      ) &&
-      presentations.rows.every(
-        ({ valid, dins, issues }) =>
-          valid &&
-          dins.length === 1 &&
-          !issues.includes('invalid-din') &&
-          !issues.includes('missing-din')
-      ));
-  const sharedOnlyAvailable =
-    preGs1 || (gtinAvailable && presentations.status === 'complete');
   const gtins = new Map(active.map((code) => [code, []]));
-  for (const row of presentations.rows) {
-    if (!row.valid) continue;
-    for (const code of row.codes) gtins.get(normalizeCodeKey(code))?.push(row);
+  const gtinAvailable = packages.report.coverage.linksAvailable;
+  if (gtinAvailable) {
+    for (const { gtin, codes } of packages.links) {
+      for (const code of codes) gtins.get(code)?.push(gtin);
+    }
   }
-  const gtinCodes = new Set(active.filter((code) => gtins.get(code).length));
-  // A shared-only concept has GTIN links, and every link has a single
-  // DIN shared by multiple concepts that Strategy E still reports as ambiguous.
-  const sharedOnly = [...gtinCodes].filter((code) =>
-    gtins
-      .get(code)
-      .every(
-        ({ dins, codes, strategies }) =>
-          dins.length === 1 &&
-          codes.length > 1 &&
-          strategies.E.status === 'ambiguous'
-      )
-  ).length;
-
   const lotCodes = new Set();
-  const inDateCodes = new Set();
   const expiry = { current: 0, originalOnly: 0, unknown: 0 };
   for (const concept of rawLots) {
     const props = concept.property || [];
@@ -279,9 +190,8 @@ function summarizeProductCoverage(
     // expiry on a linked record describes catalogue coverage, not a scan.
     const compatible = new Set(item.candidates.map(({ code }) => code));
     for (const code of item.codes) {
-      if (!activeCodes.has(code) || !compatible.has(code)) continue;
+      if (!gtins.has(code) || !compatible.has(code)) continue;
       lotCodes.add(code);
-      if (daysRemaining !== null && daysRemaining >= 0) inDateCodes.add(code);
     }
   }
   const passiveBiologics = active.flatMap((code) => {
@@ -316,12 +226,7 @@ function summarizeProductCoverage(
         dins: [
           ...new Set(candidates.map(({ din }) => din).filter(Boolean))
         ].sort(),
-        officialGtins: gtinAvailable
-          ? gtins
-              .get(code)
-              .map(({ gtin }) => gtin)
-              .sort()
-          : null,
+        officialGtins: gtinAvailable ? gtins.get(code) : null,
         reviewedGtins,
         reviewedLotCodes: [...overlay.lots]
           .filter(
@@ -331,33 +236,18 @@ function summarizeProductCoverage(
           )
           .map(([concept]) => concept.code)
           .sort(),
-        hasOfficialLot: lotCodes.has(code),
-        hasInDateOfficialLot: inDateCodes.has(code)
+        hasOfficialLot: lotCodes.has(code)
       }
     ];
   });
-  const both = active.filter(
-    (code) => gtinCodes.has(code) && lotCodes.has(code)
-  ).length;
   return {
     active: active.length,
-    withGtin: gtinAvailable ? gtinCodes.size : null,
-    withoutGtin: gtinAvailable ? active.length - gtinCodes.size : null,
-    sharedOnly: sharedOnlyAvailable ? sharedOnly : null,
-    withLot: lotCodes.size,
-    withoutLot: active.length - lotCodes.size,
-    withInDateLot: inDateCodes.size,
-    both: gtinAvailable ? both : null,
-    gtinOnly: gtinAvailable ? gtinCodes.size - both : null,
-    lotOnly: gtinAvailable ? lotCodes.size - both : null,
-    neither: gtinAvailable
-      ? active.length - (gtinCodes.size + lotCodes.size - both)
+    withGtin: gtinAvailable
+      ? [...gtins.values()].filter((links) => links.length).length
       : null,
+    withLot: lotCodes.size,
     expiry,
-    passiveBiologics,
-    gtinsByConcept: gtinAvailable
-      ? Object.fromEntries(active.map((code) => [code, gtins.get(code).length]))
-      : null
+    passiveBiologics
   };
 }
 
@@ -564,7 +454,7 @@ export function auditBundle(
   for (const finding of findings) finding.presentations.sort();
   const hash = sha256(bundle);
   const catalogue = { releaseVersion, releaseDate, updated, hash };
-  const presentations = auditPresentations(bundle, indexes, date, overlay);
+  const packages = auditPackages(bundle, indexes, effectiveIndexes, production);
   return {
     complete: limitations.size === 0,
     ref,
@@ -580,10 +470,10 @@ export function auditBundle(
     findings,
     limitations: [...limitations].sort(),
     uncertainty: [...uncertainty].sort(),
-    presentations,
+    presentations: packages.report,
     productCoverage: summarizeProductCoverage(
       statuses,
-      presentations,
+      packages,
       indexes,
       rawLots,
       today,
@@ -592,7 +482,7 @@ export function auditBundle(
     overlay: reviewCatalogueOverlay(
       indexes,
       overlay,
-      experimentalPresentations ?? { catalogue, commit, presentations },
+      experimentalPresentations,
       hash,
       {
         assembleNvcProduct,
@@ -694,7 +584,17 @@ export function formatReport(report) {
     '',
     ...lines(uncertainty.map((item) => `- ${markdownText(item)}`)),
     '',
-    formatPresentations(report, markdownText),
+    '## NVC data quality',
+    '',
+    `GS1 audit coverage: ${report.presentations.status}.`,
+    ...(report.presentations.status !== 'unavailable'
+      ? [
+          `Observed package exceptions: ${report.presentations.findings.length}. Possible dosage-form differences: ${report.presentations.dosageFormDifferences}.`
+        ]
+      : []),
+    ...report.presentations.limitations.map(
+      (item) => `- ${markdownText(item)}`
+    ),
     '',
     formatOverlayReview(overlay, markdownText),
     ''
@@ -731,8 +631,7 @@ if (
     options: {
       json: { type: 'boolean' },
       'panorama-agents': { type: 'string' },
-      'experimental-presentations': { type: 'string' },
-      'presentations-only': { type: 'boolean' }
+      'experimental-presentations': { type: 'string' }
     },
     allowPositionals: true
   });
@@ -744,47 +643,16 @@ if (
     values['experimental-presentations'] === undefined
       ? undefined
       : readJson(values['experimental-presentations']);
-  if (values['presentations-only']) {
-    const bundle = JSON.parse(readFileSync(file, 'utf8'));
-    const published = bundle.entry?.find(
-      (entry) => entry.resource?.id === 'nvc-vaccine-lot-id'
-    )?.resource;
-    const audited = date || new Date().toISOString().slice(0, 10);
-    if (!validDate(audited)) throw new Error('Expected YYYY-MM-DD');
-    const presentations = auditPresentations(bundle, undefined, audited);
-    console.log(
-      JSON.stringify(
-        {
-          date: audited,
-          commit:
-            commit ||
-            execFileSync('git', ['rev-parse', 'HEAD'], {
-              encoding: 'utf8'
-            }).trim(),
-          catalogue: {
-            releaseVersion: published?.version,
-            releaseDate: published?.date,
-            hash: sha256(bundle)
-          },
-          presentations
-        },
-        null,
-        2
-      )
-    );
-    if (presentations.status !== 'complete') process.exitCode = 1;
-  } else {
-    const report = auditFile(
-      file,
-      date,
-      ref,
-      commit,
-      panoramaAgents,
-      experimentalPresentations
-    );
-    console.log(
-      values.json ? JSON.stringify(report, null, 2) : formatReport(report)
-    );
-    if (!report.complete) process.exitCode = 1;
-  }
+  const report = auditFile(
+    file,
+    date,
+    ref,
+    commit,
+    panoramaAgents,
+    experimentalPresentations
+  );
+  console.log(
+    values.json ? JSON.stringify(report, null, 2) : formatReport(report)
+  );
+  if (!report.complete) process.exitCode = 1;
 }
