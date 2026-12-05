@@ -62,19 +62,16 @@ test('publisher establishes a baseline from an old checkpoint and preserves the 
     delta: next.delta,
     runId: '1234'
   });
-  assert.match(body, /Changes since NVC 1&#46;140/);
-  assert.match(body, /added \*\*1 lot record\*\*, removed 0 and revised 0/);
-  assert.match(body, /No existing lot expiry dates changed/);
-  assert.match(body, /experimental GTIN audit was unavailable/i);
-  assert.match(
-    body,
-    /official GS1 package table was unavailable or unreadable/
-  );
+  assert.match(body, /## What changed/);
+  assert.match(body, /1&#46;140 → 1&#46;142/);
+  assert.match(body, /1 added · 0 removed · 0 revised/);
+  assert.match(body, /0 current expiry date revisions/);
+  assert.match(body, /GS1 audit coverage: incomplete/i);
   assert.doesNotMatch(body, /no GS1 package identifiers/);
   assert.match(body, /actions\/runs\/1234\)/);
 });
 
-test('pinned summary renders shared-DIN evidence and reviewed mappings from the audited release', () => {
+test('dashboard renders discrepancies and overlay assessments with escaped source data', () => {
   const report = auditBundle(fixture(), run);
   const resolved = { status: 'resolved', code: 'child', agent: 'Child' };
   const ambiguous = {
@@ -92,6 +89,7 @@ test('pinned summary renders shared-DIN evidence and reviewed mappings from the 
   function row(gtin, brand, a, b, e) {
     return {
       gtin,
+      valid: true,
       properties: {
         brand: [brand],
         shortDescriptionEnglish: [brand + ' package']
@@ -110,7 +108,11 @@ test('pinned summary renders shared-DIN evidence and reviewed mappings from the 
       row('03', 'Other', ambiguous, ambiguous, ambiguous)
     ],
     candidates: [
-      { code: 'child', din: '01234567', evidence: [{ attribute: 'variant' }] }
+      {
+        code: 'child',
+        din: '01234567',
+        evidence: [{ attribute: 'variant', value: 'Fixture strain' }]
+      }
     ],
     coverage: {
       distinctGtins: 3,
@@ -122,6 +124,7 @@ test('pinned summary renders shared-DIN evidence and reviewed mappings from the 
     {
       kind: 'gtin',
       identifier: '01',
+      intent: 'disambiguation',
       reviewStatus: 'reviewed',
       isolatedEntry: { presentation: 'Pediatric' },
       official: { presentation: null },
@@ -130,29 +133,25 @@ test('pinned summary renders shared-DIN evidence and reviewed mappings from the 
     }
   ];
   const body = formatCoverageIssue(report, report.findings);
-  assert.match(body, /## NVC release baseline/);
-  assert.match(
-    body,
-    /3 distinct GS1 package identifiers\. Each links to exactly one DIN/
-  );
-  assert.match(
-    body,
-    /VaxLink already selected the same product and Agent for 1 of 1/
-  );
-  assert.match(body, /package description gives no strain/);
-  assert.match(body, /Package identifies a diluent/);
+  assert.match(body, /1&#46;140 is the baseline/);
+  assert.match(body, /## NVC data quality/);
+  assert.match(body, /Package component.*02.*diluent/);
+  assert.match(body, /Strain ambiguity.*03.*Fixture strain/);
   assert.doesNotMatch(body, /\[bad\]|@team/);
-  assert.match(
-    body,
-    /GTIN 01 \| Pediatric \| Still necessary on this snapshot/
-  );
+  assert.match(body, /01 \| Pediatric \| Still necessary on this snapshot/);
+  assert.match(body, /Candidates to retire: 0 of 1/);
+  // A package description can agree even while the official lookup is ambiguous.
+  const mapping = report.overlay.records[0];
+  mapping.necessity = 'Unnecessary on this snapshot';
+  mapping.upstreamState = 'consistent_with_overlay';
+  assert.match(formatCoverageIssue(report, []), /Candidates to retire: 0 of 1/);
+  mapping.upstreamState = 'no_longer_requires_overlay';
+  assert.match(formatCoverageIssue(report, []), /Candidates to retire: 1 of 1/);
   report.presentations.status = 'incomplete';
   report.presentations.limitations = ['Some GTINs could not be read'];
   report.presentations.coverage.invalidGtins = 1;
   const partial = formatCoverageIssue(report, report.findings);
-  assert.match(partial, /1 invalid or missing GTIN/);
-  assert.match(partial, /experimental GTIN audit was incomplete/);
-  assert.doesNotMatch(partial, /VaxLink already selected/);
+  assert.match(partial, /GS1 audit coverage: incomplete/);
 });
 
 test('reviewed Beyfortus GTINs retain provenance and do not create official lot links', () => {
@@ -192,14 +191,11 @@ test('reviewed Beyfortus GTINs retain provenance and do not create official lot 
   assert.equal(reviewed.reviewedOverlay.productStatus, 'resolved');
   assert.equal(reviewed.reviewedOverlay.lotStatus, 'missing');
   const body = formatCoverageIssue(report, report.findings);
+  assert.match(body, /Official package barcodes.*WDGPH package barcodes/);
+  assert.match(body, /00349281574153.*00349281574887.*03664798076592/);
   assert.match(
     body,
-    /4 reviewed GTINs across 2 active passive biologic presentations/
-  );
-  assert.match(body, /Official NVC GTINs.*Reviewed WDGPH GTINs/);
-  assert.match(
-    body,
-    /Beyfortus 50 mg&#47;0&#46;5 mL \| 02537206 \| Unavailable \| 03664798076585 \| None/
+    /Beyfortus 50 mg&#47;0&#46;5 mL \| [^|]+ \| 03664798076585 \| None/
   );
 });
 
@@ -499,22 +495,18 @@ test('publisher paginates, deduplicates and respects manual closure', async () =
   const report = () => auditBundle(bundle, run);
   const firstReport = report();
   await publishCoverage(firstReport, api);
-  assert.equal(
-    issue.title,
-    'NVC 1.140 products missing VaxLink Agent mappings'
-  );
+  assert.equal(issue.title, 'NVC 1.140 catalogue dashboard');
   assert.doesNotMatch(issue.body, /@team|<img>|\[unsafe\]/);
-  assert.match(issue.body, /\| Product \| DIN \| NVC tradename concept/);
-  assert.match(issue.body, /\| Product \| Linked GTINs \| Affected lots/);
-  assert.match(issue.body, /## Catalogue coverage/);
-  assert.match(issue.body, /## What the package labels tell us/);
-  assert.match(issue.body, /## Reviewed catalogue mappings/);
+  assert.match(issue.body, /\| Product \| Affected lots \| In date/);
+  assert.match(issue.body, /## What changed/);
+  assert.match(issue.body, /## NVC data quality/);
+  assert.match(issue.body, /## WDGPH additions and corrections/);
   issue.state = 'closed';
   // A pinned issue already carrying the current version still needs the new
   // layout once. Refreshing it must preserve a maintainer's manual closure.
   issue.body = issue.body.split('\n').slice(0, 2).join('\n') + '\n\nOld report';
   await publishCoverage(firstReport, api);
-  assert.match(issue.body, /## Reviewed catalogue mappings/);
+  assert.match(issue.body, /## WDGPH additions and corrections/);
   assert.equal(issue.state, 'closed');
   assert.deepEqual(changes, ['POST', 'PATCH']);
 
@@ -537,13 +529,14 @@ test('publisher paginates, deduplicates and respects manual closure', async () =
   assert.match(issue.body, /Revised lot assessment/);
 
   const interrupted = structuredClone(changedOverlay);
+  interrupted.productCoverage.withGtin = 0;
   interrupted.presentations = {
     ...interrupted.presentations,
     status: 'incomplete',
     limitations: ['Package diagnostics interrupted']
   };
   await publishCoverage(interrupted, api);
-  assert.match(issue.body, /Package diagnostics interrupted/);
+  assert.match(issue.body, /GS1 audit coverage: incomplete/);
   const recovered = structuredClone(interrupted);
   recovered.presentations = {
     ...recovered.presentations,
@@ -552,7 +545,7 @@ test('publisher paginates, deduplicates and respects manual closure', async () =
     limitations: []
   };
   await publishCoverage(recovered, api);
-  assert.match(issue.body, /The experiment found no/);
+  assert.doesNotMatch(issue.body, /GS1 audit coverage: incomplete/);
   assert.equal(await publishCoverage(recovered, api), 'Findings unchanged');
   assert.equal(issue.state, 'closed');
   assert.equal(changes.length, 6);
@@ -576,10 +569,7 @@ test('publisher paginates, deduplicates and respects manual closure', async () =
   });
   await publishCoverage(newBiologic, api);
   assert.equal(issue.state, 'closed');
-  assert.match(
-    issue.body,
-    /1 reviewed GTIN across 1 active passive biologic presentation/
-  );
+  assert.match(issue.body, /Beyfortus.*03664798076585/);
   await publishCoverage(newBiologic, api);
   assert.equal(changes.length, 8);
 
@@ -617,10 +607,14 @@ test('publisher paginates, deduplicates and respects manual closure', async () =
   bundle.entry[1].resource.version = '1.142';
   await publishCoverage(report(), api);
   await publishCoverage(report(), api);
-  assert.match(issue.body, /no active Agent mapping gaps/);
+  assert.match(issue.body, /No active Agent mapping gaps/);
   assert.match(issue.title, /NVC 1\.142/);
   assert.equal(issue.state, 'closed');
   assert.deepEqual(changes, ['POST', ...Array(9).fill('PATCH')]);
+  issue = undefined;
+  assert.equal(await publishCoverage(report(), api), 'Created #42');
+  assert.equal(issue.title, 'NVC 1.142 catalogue dashboard');
+  assert.match(issue.body, /No active Agent mapping gaps/);
   await assert.rejects(
     publishCoverage(report(), async () => {
       throw new Error('API rejected request');

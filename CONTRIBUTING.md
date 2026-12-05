@@ -175,9 +175,12 @@ Those packages are reported separately from official barcode coverage.
 
 Relevant pull requests and pushes to `alpha` run offline fixtures. The live
 audit checks `alpha` on Fridays at 18:23 UTC and supports manual dispatch for
-an off-cycle release. It updates the [Agent coverage issue](https://github.com/WDGPH/VaxLink/issues/150)
-with the audited release, active mapping gaps, barcode and lot coverage, and
-reviewed package and lot associations. A new release refreshes the report.
+an off-cycle release. It updates the [catalogue dashboard](https://github.com/WDGPH/VaxLink/issues/150)
+with release changes, flagged package records and a count of reviewed local
+mappings still needed. A mapping becomes a candidate for removal when the
+official lookup reproduces the reviewed result on its own. Check older
+supported catalogues before retiring it. The dashboard uses fixed rules and
+tables. The full audit retains the evidence for each package and lot.
 A change in the affected presentations can reopen the issue. A maintainer
 can close it when review is complete. Publication checks the current `alpha`
 commit and catalogue freshness against the previous checkpoint and issue.

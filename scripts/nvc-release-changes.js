@@ -1,6 +1,8 @@
 import { markdownText, sha256 } from './nvc-agent-audit.js';
 
 const lotSystemId = 'nvc-vaccine-lot-id';
+const tradenameLink =
+  'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept';
 const releaseVersionPattern = /^\d+(?:\.\d+)+$/;
 const digestPattern = /^[a-f0-9]{64}$/;
 const resourcePath =
@@ -149,7 +151,7 @@ export function validateNvcReleaseSnapshot(snapshot) {
   return snapshot;
 }
 
-export function compareNvcReleases(previous, current) {
+export function compareNvcReleases(previous, current, bundle) {
   validateNvcReleaseSnapshot(previous);
   validateNvcReleaseSnapshot(current);
   const previousLots = new Map(previous.lots.map((lot) => [lot.code, lot]));
@@ -160,10 +162,12 @@ export function compareNvcReleases(previous, current) {
     revised: 0
   };
   const expiryRevisions = [];
+  const addedCodes = new Set();
   for (const lot of current.lots) {
     const before = previousLots.get(lot.code);
     if (!before) {
       counts.added++;
+      addedCodes.add(lot.code);
     } else if (before.digest !== lot.digest) {
       counts.revised++;
       if (JSON.stringify(before.expiry) !== JSON.stringify(lot.expiry)) {
@@ -175,6 +179,32 @@ export function compareNvcReleases(previous, current) {
       }
     }
   }
+  const lotSystem = bundle?.entry.find(
+    ({ resource }) =>
+      resource.resourceType === 'CodeSystem' && resource.id === lotSystemId
+  )?.resource;
+  const addedLots = (lotSystem?.concept || [])
+    .filter(({ code }) => addedCodes.has(code))
+    .map((concept) => {
+      const numbers = new Set(
+        (concept.property || [])
+          .filter(
+            ({ code, valueString }) =>
+              code === 'lotNumber' && isText(valueString)
+          )
+          .map(({ valueString }) => valueString)
+      );
+      const links = (concept.extension || [])
+        .filter(({ url }) => url === tradenameLink)
+        .flatMap((extension) => extension.valueCodeableConcept?.coding || [])
+        .map(({ code }) => code)
+        .filter(isText);
+      return {
+        code: concept.code,
+        lot: numbers.size === 1 ? [...numbers][0] : null,
+        tradenames: [...new Set(links)].sort()
+      };
+    });
   const oldStructure = new Map(previous.structure);
   const newStructure = new Map(current.structure);
   const paths = new Set([...oldStructure.keys(), ...newStructure.keys()]);
@@ -189,6 +219,7 @@ export function compareNvcReleases(previous, current) {
     previousVersion: previous.releaseVersion,
     currentVersion: current.releaseVersion,
     counts,
+    addedLots,
     expiryRevisions,
     structureChanges
   };
@@ -237,6 +268,76 @@ function structureLines(changes) {
   });
 }
 
+function expiryLines(revisions) {
+  const expiry = (values) =>
+    values.length ? values.map(markdownText).join(', ') : 'not provided';
+  return revisions.map(
+    ({ code, before, after }) =>
+      `- ${markdownText(code)} · ${expiry(before)} → ${expiry(after)}`
+  );
+}
+
+export function releaseChanges(report, delta) {
+  if (!delta) {
+    return [
+      `NVC ${markdownText(report.catalogue.releaseVersion)} is the baseline. Release changes will be available after the next distinct release is observed.`
+    ];
+  }
+  const {
+    previousVersion,
+    currentVersion,
+    counts,
+    addedLots,
+    expiryRevisions,
+    structureChanges
+  } = delta;
+  const lots = counts.added === 1 ? 'lot record' : 'lot records';
+  const lines = [
+    `NVC ${markdownText(previousVersion)} → ${markdownText(currentVersion)} (compared with the previous observed release).`,
+    '',
+    `- **${counts.added} added · ${counts.removed} removed · ${counts.revised} revised** lot records · ${report.counts.lotConcepts.toLocaleString('en-CA')} total`
+  ];
+  const linked = (addedLots || []).filter(
+    ({ tradenames }) => tradenames.length
+  );
+  if (linked.length) {
+    const tradenames = new Set(linked.flatMap((lot) => lot.tradenames));
+    const concepts =
+      tradenames.size === 1 ? 'tradename concept' : 'tradename concepts';
+    const activeGaps = new Map(
+      report.findings
+        .filter(({ status }) => status === 'active')
+        .map(({ code, label }) => [code, label])
+    );
+    const impacted = new Set(
+      linked.flatMap(({ code, lot, tradenames }) =>
+        tradenames
+          .filter((name) => activeGaps.has(name))
+          .map(
+            (name) =>
+              `${markdownText(activeGaps.get(name))} (${lot ? 'lot ' + markdownText(lot) : 'lot concept ' + markdownText(code)})`
+          )
+      )
+    );
+    const examples = [...impacted].slice(0, 5);
+    lines.push(
+      `- **${tradenames.size} linked ${concepts}** across ${linked.length} of ${counts.added} added ${lots}`,
+      ...(impacted.size
+        ? [
+            `- **Added lots linked to active Panorama Agent gaps** · ${examples.join(', ')}${impacted.size > examples.length ? ` · ${impacted.size - examples.length} more` : ''}`
+          ]
+        : [])
+    );
+  }
+  lines.push(
+    `- **${expiryRevisions.length} current expiry date revisions** on retained lots`,
+    ...expiryLines(expiryRevisions).map((line) => `  ${line}`),
+    `- **${structureChanges.length} observed FHIR structure changes**`,
+    ...structureLines(structureChanges).map((line) => `  ${line}`)
+  );
+  return lines;
+}
+
 export function formatNvcReleaseChanges(delta) {
   const {
     previousVersion,
@@ -245,8 +346,6 @@ export function formatNvcReleaseChanges(delta) {
     expiryRevisions,
     structureChanges
   } = delta;
-  const expiry = (values) =>
-    values.length ? values.map(markdownText).join(', ') : 'not provided';
   return [
     '## NVC release changes',
     '',
@@ -256,12 +355,7 @@ export function formatNvcReleaseChanges(delta) {
     '',
     '### Current expiry date revisions',
     '',
-    ...(expiryRevisions.length
-      ? expiryRevisions.map(
-          ({ code, before, after }) =>
-            `- ${markdownText(code)} · ${expiry(before)} → ${expiry(after)}`
-        )
-      : ['None.']),
+    ...(expiryRevisions.length ? expiryLines(expiryRevisions) : ['None.']),
     '',
     '### Observed FHIR structure changes',
     '',

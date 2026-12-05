@@ -16,7 +16,7 @@ import {
 
 const ref = 'alpha';
 const marker = '<!-- vaxlink:nvc-agent-coverage:v1:alpha -->';
-const layout = '<!-- vaxlink:nvc-release-summary:v4 -->';
+const layout = '<!-- vaxlink:nvc-release-summary:v5 -->';
 const stamp = /^<!-- coverage ([a-f0-9]{64}) (\S+) ([a-f0-9]{64}) -->$/m;
 
 function checkFreshCatalogue(current, previous) {
@@ -60,7 +60,7 @@ export async function publishCoverage(report, api, checkpoint, issueContext) {
   const { catalogue } = report;
   if (!/^\d+(?:\.\d+)+$/.test(catalogue.releaseVersion))
     throw new Error('Invalid catalogue release version');
-  const title = `NVC ${catalogue.releaseVersion} products missing VaxLink Agent mappings`;
+  const title = `NVC ${catalogue.releaseVersion} catalogue dashboard`;
   checkFreshCatalogue(catalogue, checkpoint);
   const owned = [];
   for (let page = 1; ; page++) {
@@ -128,7 +128,6 @@ export async function publishCoverage(report, api, checkpoint, issueContext) {
     });
     return `Updated #${issue.number}`;
   }
-  if (!gaps.length) return 'No active gaps';
   const created = await api('/issues', 'POST', { title, body });
   return `Created #${created.number}`;
 }
@@ -141,7 +140,8 @@ export function prepareReleaseComparison(bundle, checkpoint) {
       ? checkpoint.previousRelease
       : checkpoint?.releaseSnapshot;
   const delta =
-    previousRelease && compareNvcReleases(previousRelease, releaseSnapshot);
+    previousRelease &&
+    compareNvcReleases(previousRelease, releaseSnapshot, bundle);
   const summary = delta
     ? formatNvcReleaseChanges(delta)
     : `## NVC release changes\n\nNVC ${releaseSnapshot.releaseVersion} is the baseline. Counts will be available after the next distinct release is observed.\n`;

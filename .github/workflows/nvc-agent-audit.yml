@@ -18,6 +18,7 @@ on:
       - 'apps/extension-tests/nvc-presentation-*.test.js'
       - 'apps/extension-tests/nvc-release-changes.test.js'
       - 'scripts/*nvc-agent-audit.js'
+      - 'scripts/nvc-dashboard-findings.js'
       - 'scripts/nvc-overlay-audit.js'
       - 'scripts/nvc-presentation-*.js'
       - 'scripts/nvc-release-changes.js'
