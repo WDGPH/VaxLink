@@ -332,17 +332,6 @@
         transform: none;
       }
 
-      #refreshNvcBtn,
-      #clearActivityBtn {
-        width: auto;
-        padding: 7px 10px;
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        color: var(--ink);
-        font-size: 12px;
-      }
-
       #nvcCatalogueDetails {
         overflow-wrap: anywhere;
       }
@@ -778,10 +767,6 @@
       .queue-entry-actions button {
         background: var(--tray-accent);
         color: #fff;
-        width: auto;
-        padding: 8px 12px;
-        border-radius: 9px;
-        font-size: 11px;
       }
 
       #cancelQueueEntryBtn,
@@ -819,19 +804,34 @@
         align-items: center;
         gap: 8px;
       }
+      .settings-copy {
+        flex: 1;
+      }
       .settings-controls {
         display: flex;
         flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-inline-start: auto;
         gap: 6px;
       }
       .settings-controls[hidden] {
         display: none;
       }
-      .settings-controls button {
+      .settings-controls button,
+      .queue-entry-actions button,
+      #exportAllAnalyticsBtn {
         width: auto;
         padding: 6px 9px;
+        border: 1px solid transparent;
         border-radius: 6px;
         font-size: 12px;
+        line-height: 16px;
+      }
+      .settings-controls button,
+      #exportAllAnalyticsBtn {
+        border-color: var(--line);
+        background: #fff;
+        color: var(--ink);
       }
       .settings-row .settings-check {
         margin: 0;
@@ -842,9 +842,6 @@
         align-items: center;
         justify-content: space-between;
         gap: 6px 12px;
-      }
-      .settings-reset {
-        padding-block: 9px;
       }
       .reset-choices {
         display: grid;
@@ -904,17 +901,18 @@
       #requestPortBtn,
       #connectGrantedBtn {
         background: var(--tray-accent);
+        border-color: var(--tray-accent);
         color: #fff;
       }
 
       #connectGrantedBtn:not([hidden]) + #requestPortBtn {
         background: #fff;
-        border: 1px solid #bddadd;
+        border-color: #bddadd;
         color: #14505f;
       }
       #disconnectBtn {
         background: transparent;
-        border: 1px solid #f4cda5;
+        border-color: #f4cda5;
         color: #9a3412;
       }
 
@@ -956,18 +954,6 @@
       }
       .activity-table tbody tr:not(.activity-group):hover {
         background: #f1f8fa;
-      }
-
-      #exportAllAnalyticsBtn,
-      #exportRecentActivityBtn,
-      #emailRecentActivityBtn {
-        width: auto;
-        padding: 7px 10px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: #fff;
-        color: var(--ink);
-        font-size: 11px;
       }
 
       .settings-check {
@@ -1435,7 +1421,7 @@
                 aria-labelledby="nvcSettingsTitle"
               >
                 <div class="settings-overview">
-                  <div>
+                  <div class="settings-copy">
                     <h3 id="nvcSettingsTitle">National Vaccine Catalogue</h3>
                     <p
                       id="nvcCatalogueDetails"
@@ -1490,9 +1476,25 @@
                   >Open email again</a
                 >
               </div>
-              <div class="settings-row settings-reset">
-                <div class="settings-controls">
-                  <button id="clearActivityBtn" type="button">Reset</button>
+              <div class="settings-row">
+                <div class="settings-overview">
+                  <div class="settings-copy">
+                    <h3>Reset VaxLink</h3>
+                    <p id="resetHint" class="settings-hint">
+                      Choose what to clear on this workstation, including saved
+                      scanners.
+                    </p>
+                  </div>
+                  <div class="settings-controls">
+                    <button
+                      id="clearActivityBtn"
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-describedby="resetHint"
+                    >
+                      Reset
+                    </button>
+                  </div>
                 </div>
                 <p
                   id="clearActivityStatus"
