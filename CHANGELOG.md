@@ -8,6 +8,19 @@ Channels: **Alpha** (`dev` branch, "VaxLink Alpha" Web Store listing) and **Prod
 
 ---
 
+## [2.0.0-rc8](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc7...v2.0.0-rc8) (2026-12-05)
+
+
+### Added
+
+* set scan notification durations by severity ([#167](https://github.com/WDGPH/VaxLink/issues/167)) ([aba57bb](https://github.com/WDGPH/VaxLink/commit/aba57bb83e20f8e5ed2fbf2643dc6977a4f268eb))
+
+
+### Fixed
+
+* keep scans with the right Panorama grid and tray ([#163](https://github.com/WDGPH/VaxLink/issues/163)) ([f9c2f64](https://github.com/WDGPH/VaxLink/commit/f9c2f647a7b436c64b80d95df1982a6fa7783611))
+* tidy the popup and simplify scanner setup and testing ([#164](https://github.com/WDGPH/VaxLink/issues/164)) ([8549054](https://github.com/WDGPH/VaxLink/commit/854905448d02354dc37acf99db383264b871cb6b))
+
 ## [2.0.0-rc7](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc6...v2.0.0-rc7) (2026-12-04)
 
 
