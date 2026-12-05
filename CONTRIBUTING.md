@@ -153,18 +153,34 @@ and the full overlay. It reports changes to the presentation and Panorama Agent.
 When upstream evidence conflicts or an entry appears redundant, review its
 source and older supported caches before changing it. See the
 [maintenance guide and worked example](https://github.com/WDGPH/VaxLink/blob/alpha/skills/vaxlink-nvc-maintenance/SKILL.md)
-for the FHIR properties, packaging levels, evidence requirements and optional
-comparison with the experimental GS1 audit.
+for the FHIR properties, packaging levels and evidence requirements.
 
-Relevant pull requests run offline fixtures. Relevant pushes to `alpha` run the
-live audit and can publish one workflow-owned issue for `alpha`. Changed active
-gaps update the issue and can reopen it. The issue tracks affected active
-presentations. The run summary carries the current lot and expiry counts. A
-complete audit with no active gaps updates an open report once and leaves
-closure to a maintainer. Runs serialize through publication, check the current
-`alpha` commit, and compare catalogue freshness with the latest retained
-trusted checkpoint and the issue record. Run summaries show the catalogue and
-commit evaluated.
+### Reading the package evidence
+
+The same audit compares six ways to identify a presentation. A uses the
+official DIN links. B uses the shipped resolver and reviewed associations.
+C checks formulation wording, D checks quantities and per-unit volumes, and
+E combines package evidence. F also considers a lot. A–E count official GTINs.
+F counts possible GTIN and lot pairs. A pair in this analysis does not establish
+that a carton was scanned with that lot.
+
+Use `--json` to inspect a result by GTIN. Check the original bilingual
+descriptions, the DIN and the linked tradenames before proposing a change.
+Package size, concentration and the number of units in a carton describe
+different things. Check the label when they appear to disagree. The overlay
+assessment also covers reviewed packages absent from the official GTIN table.
+Those packages are reported separately from official barcode coverage.
+
+### Publishing the report
+
+Relevant pull requests and pushes to `alpha` run offline fixtures. The live
+audit checks `alpha` on Fridays at 18:23 UTC and supports manual dispatch for
+an off-cycle release. It updates the [Agent coverage issue](https://github.com/WDGPH/VaxLink/issues/150)
+with the audited release, active mapping gaps, barcode and lot coverage, and
+reviewed package and lot associations. A new release refreshes the report.
+A change in the affected presentations can reopen the issue. A maintainer
+can close it when review is complete. Publication checks the current `alpha`
+commit and catalogue freshness against the previous checkpoint and issue.
 
 The run summary also compares the current bundle with the previous distinct
 release the workflow observed. It counts added, removed and revised lot records

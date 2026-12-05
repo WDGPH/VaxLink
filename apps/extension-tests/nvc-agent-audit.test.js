@@ -5,6 +5,7 @@ import {
   formatReport,
   sha256
 } from '../../scripts/nvc-agent-audit.js';
+import { formatCoverageIssue } from '../../scripts/format-nvc-agent-audit.js';
 import {
   prepareReleaseComparison,
   publishCoverage
@@ -56,6 +57,150 @@ test('publisher establishes a baseline from an old checkpoint and preserves the 
   assert.equal(next.previousRelease.releaseVersion, '1.140');
   assert.match(next.summary, /1 added/);
   assert.equal(prepareReleaseComparison(bundle, next).summary, next.summary);
+  const report = auditBundle(bundle, run);
+  const body = formatCoverageIssue(report, report.findings, {
+    delta: next.delta,
+    runId: '1234'
+  });
+  assert.match(body, /Changes since NVC 1&#46;140/);
+  assert.match(body, /added \*\*1 lot record\*\*, removed 0 and revised 0/);
+  assert.match(body, /No existing lot expiry dates changed/);
+  assert.match(body, /experimental GTIN audit was unavailable/i);
+  assert.match(
+    body,
+    /official GS1 package table was unavailable or unreadable/
+  );
+  assert.doesNotMatch(body, /no GS1 package identifiers/);
+  assert.match(body, /actions\/runs\/1234\)/);
+});
+
+test('pinned summary renders shared-DIN evidence and reviewed mappings from the audited release', () => {
+  const report = auditBundle(fixture(), run);
+  const resolved = { status: 'resolved', code: 'child', agent: 'Child' };
+  const ambiguous = {
+    status: 'ambiguous',
+    code: null,
+    agent: null,
+    reason: 'Insufficient evidence'
+  };
+  const held = {
+    status: 'review',
+    code: null,
+    agent: null,
+    reason: 'Package identifies a diluent'
+  };
+  function row(gtin, brand, a, b, e) {
+    return {
+      gtin,
+      properties: {
+        brand: [brand],
+        shortDescriptionEnglish: [brand + ' package']
+      },
+      codes: ['child'],
+      dins: ['01234567'],
+      evidence: [],
+      strategies: { A: a, B: b, E: e }
+    };
+  }
+  report.presentations = {
+    status: 'complete',
+    rows: [
+      row('01', 'Pediatric', ambiguous, resolved, resolved),
+      row('02', '[bad](@team)', resolved, resolved, held),
+      row('03', 'Other', ambiguous, ambiguous, ambiguous)
+    ],
+    candidates: [
+      { code: 'child', din: '01234567', evidence: [{ attribute: 'variant' }] }
+    ],
+    coverage: {
+      distinctGtins: 3,
+      gtinDinCounts: { one: 3 },
+      gtinCandidateCounts: { multiple: 2 }
+    }
+  };
+  report.overlay.records = [
+    {
+      kind: 'gtin',
+      identifier: '01',
+      reviewStatus: 'reviewed',
+      isolatedEntry: { presentation: 'Pediatric' },
+      official: { presentation: null },
+      necessity: 'Still necessary on this snapshot',
+      experimentalCouldReplace: true
+    }
+  ];
+  const body = formatCoverageIssue(report, report.findings);
+  assert.match(body, /## NVC release baseline/);
+  assert.match(
+    body,
+    /3 distinct GS1 package identifiers\. Each links to exactly one DIN/
+  );
+  assert.match(
+    body,
+    /VaxLink already selected the same product and Agent for 1 of 1/
+  );
+  assert.match(body, /package description gives no strain/);
+  assert.match(body, /Package identifies a diluent/);
+  assert.doesNotMatch(body, /\[bad\]|@team/);
+  assert.match(
+    body,
+    /GTIN 01 \| Pediatric \| Still necessary on this snapshot/
+  );
+  report.presentations.status = 'incomplete';
+  report.presentations.limitations = ['Some GTINs could not be read'];
+  report.presentations.coverage.invalidGtins = 1;
+  const partial = formatCoverageIssue(report, report.findings);
+  assert.match(partial, /1 invalid or missing GTIN/);
+  assert.match(partial, /experimental GTIN audit was incomplete/);
+  assert.doesNotMatch(partial, /VaxLink already selected/);
+});
+
+test('reviewed Beyfortus GTINs retain provenance and do not create official lot links', () => {
+  const bundle = fixture();
+  first(bundle).push(
+    ...[
+      ['beyfortus-50', 'Beyfortus 50 mg/0.5 mL', '02537206'],
+      ['beyfortus-100', 'Beyfortus 100 mg/1 mL', '02537214']
+    ].map(([code, display, din]) => ({
+      code,
+      display,
+      extension: [
+        status('active'),
+        coded('nvc-din', din),
+        {
+          url: extensionUrl + 'nvc-passive-immunizing-agent',
+          valueBoolean: true
+        }
+      ]
+    }))
+  );
+  const report = auditBundle(bundle, run);
+  const rows = report.productCoverage.passiveBiologics;
+  assert.equal(rows.length, 2);
+  assert.deepEqual(
+    rows.map((row) => row.reviewedGtins),
+    [['00349281574153', '00349281574887', '03664798076592'], ['03664798076585']]
+  );
+  assert.ok(
+    rows.every((row) => !row.hasOfficialLot && !row.reviewedLotCodes.length)
+  );
+  assert.equal(report.presentations.coverage.distinctGtins, 0);
+  const reviewed = report.overlay.records.find(
+    ({ identifier }) => identifier === '03664798076585'
+  );
+  assert.equal(reviewed.official.productStatus, 'unidentified');
+  assert.equal(reviewed.reviewedOverlay.productStatus, 'resolved');
+  assert.equal(reviewed.reviewedOverlay.lotStatus, 'missing');
+  const body = formatCoverageIssue(report, report.findings);
+  assert.match(
+    body,
+    /4 reviewed GTINs across 2 active passive biologic presentations/
+  );
+  assert.match(body, /Official NVC GTINs.*Reviewed WDGPH GTINs/);
+  assert.match(
+    body,
+    /Beyfortus 50 mg&#47;0&#46;5 mL \| 02537206 \| Unavailable \| 03664798076585 \| None/
+  );
 });
 
 test('audit distinguishes informational gaps and counts distinct indexed lots', () => {
@@ -347,26 +492,99 @@ test('publisher paginates, deduplicates and respects manual closure', async () =
     if (path.endsWith('&page=1')) return [...Array(99).fill(impostor), pull];
     if (path.endsWith('&page=2')) return issue ? [issue] : [];
     changes.push(method);
-    issue = { user, number: 42, state: 'open', ...body };
+    issue = { user, number: 42, state: 'open', ...issue, ...body };
     return issue;
   };
   const bundle = fixture('[unsafe](@team) <img>');
   const report = () => auditBundle(bundle, run);
   const firstReport = report();
   await publishCoverage(firstReport, api);
+  assert.equal(
+    issue.title,
+    'NVC 1.140 products missing VaxLink Agent mappings'
+  );
   assert.doesNotMatch(issue.body, /@team|<img>|\[unsafe\]/);
+  assert.match(issue.body, /\| Product \| DIN \| NVC tradename concept/);
+  assert.match(issue.body, /\| Product \| Linked GTINs \| Affected lots/);
+  assert.match(issue.body, /## Catalogue coverage/);
+  assert.match(issue.body, /## What the package labels tell us/);
+  assert.match(issue.body, /## Reviewed catalogue mappings/);
   issue.state = 'closed';
+  // A pinned issue already carrying the current version still needs the new
+  // layout once. Refreshing it must preserve a maintainer's manual closure.
+  issue.body = issue.body.split('\n').slice(0, 2).join('\n') + '\n\nOld report';
+  await publishCoverage(firstReport, api);
+  assert.match(issue.body, /## Reviewed catalogue mappings/);
+  assert.equal(issue.state, 'closed');
+  assert.deepEqual(changes, ['POST', 'PATCH']);
+
+  const laterAudit = auditBundle(bundle, { ...run, date: '2026-12-02' });
+  assert.equal(await publishCoverage(laterAudit, api), 'Findings unchanged');
+  assert.deepEqual(changes, ['POST', 'PATCH']);
+
   bundle.meta.lastUpdated = '2026-11-28T14:09:53Z';
   lots(bundle).push({ ...lots(bundle)[0], code: 'second-raw-record' });
-  const unchanged = report();
-  unchanged.overlay.version = '2.0.0';
-  unchanged.overlay.issues.push('New overlay review finding');
-  await publishCoverage(unchanged, api);
+  const revisedCatalogue = report();
+  await publishCoverage(revisedCatalogue, api);
+  assert.ok(issue.body.includes(revisedCatalogue.catalogue.hash));
+
+  const changedOverlay = structuredClone(revisedCatalogue);
+  const lotAssociation = changedOverlay.overlay.records.find(
+    (record) => record.kind === 'lot'
+  );
+  lotAssociation.necessity = 'Revised lot assessment';
+  await publishCoverage(changedOverlay, api);
+  assert.match(issue.body, /Revised lot assessment/);
+
+  const interrupted = structuredClone(changedOverlay);
+  interrupted.presentations = {
+    ...interrupted.presentations,
+    status: 'incomplete',
+    limitations: ['Package diagnostics interrupted']
+  };
+  await publishCoverage(interrupted, api);
+  assert.match(issue.body, /Package diagnostics interrupted/);
+  const recovered = structuredClone(interrupted);
+  recovered.presentations = {
+    ...recovered.presentations,
+    status: 'complete',
+    algorithmVersion: '1.1',
+    limitations: []
+  };
+  await publishCoverage(recovered, api);
+  assert.match(issue.body, /The experiment found no/);
+  assert.equal(await publishCoverage(recovered, api), 'Findings unchanged');
   assert.equal(issue.state, 'closed');
-  assert.deepEqual(changes, ['POST']);
+  assert.equal(changes.length, 6);
+  const nextRelease = structuredClone(recovered);
+  nextRelease.catalogue.releaseVersion = '1.141';
+  await publishCoverage(nextRelease, api);
+  assert.equal(issue.state, 'closed');
+  assert.match(issue.title, /NVC 1\.141/);
+  await publishCoverage(nextRelease, api);
+  assert.equal(changes.length, 7);
+  const newBiologic = structuredClone(nextRelease);
+  newBiologic.productCoverage.passiveBiologics.push({
+    code: 'beyfortus',
+    name: 'Beyfortus',
+    dins: ['02537206'],
+    officialGtins: [],
+    reviewedGtins: ['03664798076585'],
+    reviewedLotCodes: [],
+    hasOfficialLot: false,
+    hasInDateOfficialLot: false
+  });
+  await publishCoverage(newBiologic, api);
+  assert.equal(issue.state, 'closed');
+  assert.match(
+    issue.body,
+    /1 reviewed GTIN across 1 active passive biologic presentation/
+  );
+  await publishCoverage(newBiologic, api);
+  assert.equal(changes.length, 8);
 
   await assert.rejects(
-    publishCoverage(firstReport, api, unchanged.catalogue),
+    publishCoverage(firstReport, api, revisedCatalogue.catalogue),
     /predates/
   );
   first(bundle).push({
@@ -375,7 +593,7 @@ test('publisher paginates, deduplicates and respects manual closure', async () =
     extension: [status('active')]
   });
   await assert.rejects(
-    publishCoverage(report(), api, unchanged.catalogue),
+    publishCoverage(report(), api, revisedCatalogue.catalogue),
     /conflicts/
   );
   bundle.meta.lastUpdated = '2026-11-29T14:09:53Z';
@@ -395,10 +613,14 @@ test('publisher paginates, deduplicates and respects manual closure', async () =
     extension: [status('active'), generic('8771000087109')]
   });
   bundle.meta.lastUpdated = '2026-11-30T14:09:53Z';
+  issue.state = 'closed';
+  bundle.entry[1].resource.version = '1.142';
   await publishCoverage(report(), api);
   await publishCoverage(report(), api);
   assert.match(issue.body, /no active Agent mapping gaps/);
-  assert.deepEqual(changes, ['POST', 'PATCH', 'PATCH']);
+  assert.match(issue.title, /NVC 1\.142/);
+  assert.equal(issue.state, 'closed');
+  assert.deepEqual(changes, ['POST', ...Array(9).fill('PATCH')]);
   await assert.rejects(
     publishCoverage(report(), async () => {
       throw new Error('API rejected request');
