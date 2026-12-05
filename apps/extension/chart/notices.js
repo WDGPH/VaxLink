@@ -2,19 +2,8 @@
 // In-page toast notifications
 // ---------------------------------------------------------------------------
 
-const routineNoticeMs = 10000;
-const reviewNoticeMs = 20000;
 const toastCloseButton =
   '<button class="vl-toast-close" type="button" data-vl-toast-close aria-label="Dismiss notification">×</button>';
-
-function bindToastClose(container, onClose = () => dismissToast(container)) {
-  const button = container.querySelector?.('[data-vl-toast-close]');
-  if (!button) return;
-  button.onclick = (event) => {
-    if (button === container.querySelector('[data-vl-toast-close]'))
-      return onClose(event);
-  };
-}
 
 let toastHost = null;
 let toastRoot = null;
@@ -25,6 +14,7 @@ let captureWarningRead = 0;
 let toastRepeatedAgentSlot = null;
 let toastCarrySlot = null;
 let toastRoutineSlot = null;
+let toastReviewSlot = null;
 let toastFundingSlot = null;
 let toastSkippedDoseSlot = null;
 let toastInventorySlot = null;
@@ -34,7 +24,6 @@ let toastCatalogueSlot = null;
 let toastDoseRecoverySlot = null;
 let toastResumeInterruptedSlot = null;
 let toastWaitingGridSlot = null;
-let toastDismissTimer = null;
 let detailLotNoticeObserver = null;
 
 function observeToastActivity(root) {
@@ -152,6 +141,24 @@ function ensureToastHost() {
       pointer-events: none;
     }
     .vl-toast.show .vl-toast-close { pointer-events: auto; }
+    .vl-toast-countdown {
+      position: absolute;
+      left: 16px;
+      bottom: 8px;
+      width: min(96px, 40%);
+      height: 6px;
+      border-radius: 3px;
+      background: linear-gradient(#fff, #fff) left / 100% 100% no-repeat rgba(255,255,255,.24);
+      pointer-events: none;
+      animation: vl-countdown linear forwards;
+    }
+    @keyframes vl-countdown { to { background-size: 0% 100%; } }
+    @media (prefers-reduced-motion: no-preference) {
+      .vl-toast:has(> .vl-toast-countdown) { padding-bottom: 21px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .vl-toast-countdown { visibility: hidden; }
+    }
     .vl-toast-close:hover:not(:disabled) { background: rgba(0,0,0,.25); }
     .vl-toast-close:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
     .vl-toast-close:disabled { opacity: .65; cursor: default; }
@@ -205,6 +212,7 @@ function ensureToastHost() {
   toastCatalogueSlot = appendSlot();
   toastDoseRecoverySlot = appendSlot();
   toastFundingSlot = appendSlot();
+  toastReviewSlot = appendSlot();
   toastRoutineSlot = appendSlot();
   shadow.appendChild(toastRoot);
   document.body.appendChild(toastHost);
@@ -510,9 +518,13 @@ async function handleUnusedSkippedDose(
       notice.remove();
     });
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (notice === slot.firstElementChild) notice.remove();
-    }, reviewNoticeMs);
+    timer = noticeTimeout(
+      type === 'tray_unconfirmed' ? 'critical' : 'review',
+      notice,
+      () => {
+        if (notice === slot.firstElementChild) notice.remove();
+      }
+    );
   };
   const { id, lot, dose_tracking: tracking } = record;
   if (

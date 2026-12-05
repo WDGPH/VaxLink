@@ -6,8 +6,6 @@ function showCarryProblem(
   { deleteDetail, retryLot, lotProblem, owner, row, deleteAllowed } = {}
 ) {
   if (toastRoutineSlot?.querySelector('[data-grid-added]')) {
-    clearTimeout(toastDismissTimer);
-    toastDismissTimer = null;
     toastRoutineSlot.innerHTML = '';
   }
   showVaxlinkToast({

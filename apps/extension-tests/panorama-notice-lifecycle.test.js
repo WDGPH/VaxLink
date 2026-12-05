@@ -3,6 +3,47 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { createContentHarness } from './helpers/clinic-sim.js';
 
+test('charts use saved durations and pick up changes for the next scan', () => {
+  const delays = [];
+  const { context, storageReads, storageListeners } = createContentHarness({
+    setTimeout: (_, ms) => delays.push(ms),
+    clearTimeout() {}
+  });
+  const { routine, review, critical } = context.VaxLinkWorkflow.NOTICE_LEVELS;
+  storageReads
+    .find(({ keys }) => keys.includes(routine.key))
+    .callback({
+      [routine.key]: 120,
+      [review.key]: 0,
+      [critical.key]: 300
+    });
+  context.ensureToastHost = () => {};
+  context.escapeToastHtml = (text) => text;
+  context.playAudioCue = () => {};
+  vm.runInContext(
+    'toastRoutineSlot = {}; toastReviewSlot = {}; toastWarningSlot = {};',
+    context
+  );
+  context.showVaxlinkToast({ _gridAdded: true });
+  context.showVaxlinkToast({ _barcodeFeedback: 'parse_error' });
+  context.showVaxlinkToast({ expiry_flag: 'expired' });
+  assert.deepEqual(delays, [120000, 300000]);
+
+  for (const listener of storageListeners)
+    listener(
+      {
+        [routine.key]: { newValue: 0 },
+        [review.key]: { newValue: -1 },
+        [critical.key]: {}
+      },
+      'local'
+    );
+  context.showVaxlinkToast({ _gridAdded: true });
+  context.showVaxlinkToast({ _barcodeFeedback: 'parse_error' });
+  context.showVaxlinkToast({ expiry_flag: 'expired' });
+  assert.deepEqual(delays, [120000, 300000, 45000]);
+});
+
 test('a detail Lot notice follows equivalent controls on the same detail', async () => {
   for (const change of [
     'equivalent',

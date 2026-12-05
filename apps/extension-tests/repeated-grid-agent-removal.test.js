@@ -140,6 +140,9 @@ async function grid(scenario) {
         }
       : {
           setAttribute() {},
+          insertAdjacentHTML(_position, html) {
+            this.innerHTML += html;
+          },
           remove() {
             if (skipped.firstElementChild === this) skipped.replaceChildren();
           },
@@ -448,6 +451,10 @@ test('the next chooser leaves compact Undo for the previously removed scan', asy
   const previous = skipped.firstElementChild;
   assert.match(previous.className, /vl-toast-undo/);
   assert.match(previous.innerHTML, /Previous removal · Row 5 · Lot LOT-fifth/);
+  assert.match(
+    previous.innerHTML,
+    /vl-toast-countdown.*animation-duration:45s/
+  );
   const button = { disabled: false };
   await previous.undo({ currentTarget: button, isTrusted: true });
   assert.equal(skipped.firstElementChild, undefined);

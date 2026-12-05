@@ -19,6 +19,15 @@ function attachDetailDelete(slot, action) {
     });
 }
 
+function bindToastClose(container, onClose = () => dismissToast(container)) {
+  const button = container.querySelector?.('[data-vl-toast-close]');
+  if (!button) return;
+  button.onclick = (event) => {
+    if (button === container.querySelector('[data-vl-toast-close]'))
+      return onClose(event);
+  };
+}
+
 function dismissToast(slot) {
   const el = slot && slot.querySelector('.vl-toast');
   if (!el) return;

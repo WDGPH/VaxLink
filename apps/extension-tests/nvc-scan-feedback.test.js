@@ -577,6 +577,7 @@ test('partial new resolution cannot turn into legacy Trade-only eligibility', ()
 test('terminal feedback names the fields or catalogue to review and counts rendered expiry notices', () => {
   const { context } = createContentHarness();
   const routine = { innerHTML: '' };
+  const review = { innerHTML: '' };
   const warning = { innerHTML: '', querySelector: () => null };
   const carry = { innerHTML: '', querySelector: () => null };
   const catalogueButton = {};
@@ -593,6 +594,7 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     routine,
     warning,
     carry,
+    review,
     catalogue,
     ensureToastHost() {},
     escapeToastHtml: (text) => text,
@@ -602,7 +604,7 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     logAnalyticsEvent: (event) => events.push(event)
   });
   vm.runInContext(
-    'toastRoutineSlot = routine; toastWarningSlot = warning; toastCarrySlot = carry; toastCatalogueSlot = catalogue;',
+    'toastRoutineSlot = routine; toastReviewSlot = review; toastWarningSlot = warning; toastCarrySlot = carry; toastCatalogueSlot = catalogue;',
     context
   );
   context.showVaxlinkToast({
@@ -610,10 +612,10 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     _reviewFields: ['time', 'consent']
   });
   assert.match(
-    routine.innerHTML,
+    review.innerHTML,
     /Check the administration time and Consent for Service Override\/Bypass Reason/
   );
-  assert.deepEqual(durations, [20000]);
+  assert.deepEqual(durations, [45000]);
   context.location.hostname = 'trpanoramadhir.prod.ehealthontario.ca';
   const missingLot = {
     _fillFeedback: 'lot_not_matched',
@@ -622,17 +624,17 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     lookup_error_category: 'not_found'
   };
   context.showChartCatalogueNotice(missingLot, 'tray-miss');
-  assert.deepEqual(durations, [20000], 'catalogue warnings have no timer');
+  assert.deepEqual(durations, [45000], 'catalogue warnings have no timer');
   context.showVaxlinkToast(missingLot);
-  assert.match(routine.innerHTML, /Lot not found in Panorama training/);
-  assert.match(routine.innerHTML, /Check the Agent and Lot in Vaccine Details/);
-  assert.doesNotMatch(routine.innerHTML, /mailto:|National Vaccine Catalogue/);
+  assert.match(review.innerHTML, /Lot not found in Panorama training/);
+  assert.match(review.innerHTML, /Check the Agent and Lot in Vaccine Details/);
+  assert.doesNotMatch(review.innerHTML, /mailto:|National Vaccine Catalogue/);
   assert.match(
     catalogue.innerHTML,
     /missing from the National Vaccine Catalogue/
   );
-  assert.doesNotMatch(routine.innerHTML, /Resolution Coordinator/);
-  const draft = (slot = routine) =>
+  assert.doesNotMatch(review.innerHTML, /Resolution Coordinator/);
+  const draft = (slot) =>
     new URL(
       slot.innerHTML.match(/href="(mailto:[^"]+)"/)[1].replaceAll('&amp;', '&')
     );
@@ -640,7 +642,8 @@ test('terminal feedback names the fields or catalogue to review and counts rende
   assert.match(catalogue.innerHTML, /verify the vaccine on the package/i);
   const catalogueNotice = catalogue.innerHTML;
   context.showVaxlinkToast({ _gridAdded: true });
-  assert.equal(durations.at(-1), 10000);
+  assert.equal(durations.at(-1), 15000);
+  assert.match(review.innerHTML, /Lot not found in Panorama training/);
   assert.equal(catalogue.innerHTML, catalogueNotice);
   context.updateChartCatalogueNotice({
     multiple_inject_queue_v1: {
@@ -659,7 +662,7 @@ test('terminal feedback names the fields or catalogue to review and counts rende
       ? 'trpanoramadhir.prod.ehealthontario.ca'
       : 'panorama.prod.ehealthontario.ca';
     for (const multiple of [true, false]) {
-      const slot = multiple ? carry : routine;
+      const slot = multiple ? carry : review;
       context.showVaxlinkToast({
         ...catalogueMatch,
         _vaxlinkOwner: {
@@ -699,13 +702,13 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     ...catalogueMatch,
     _fillFeedback: 'deadline_details'
   });
-  assert.doesNotMatch(routine.innerHTML, /mailto:/);
+  assert.doesNotMatch(review.innerHTML, /mailto:/);
   context.showVaxlinkToast({
     lot: 'TRAIN',
     _fillFeedback: 'lot_not_matched',
     lookup_error_category: 'unavailable'
   });
-  assert.doesNotMatch(routine.innerHTML, /mailto:/);
+  assert.doesNotMatch(review.innerHTML, /mailto:/);
   context.showVaxlinkToast({ expiry_flag: 'valid' });
   context.showVaxlinkToast({ expiry_flag: 'expired' });
   context.showVaxlinkToast({ expiry_flag: 'expiring_soon' });
@@ -720,9 +723,9 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     ...carried,
     lookup_error: 'Catalogue unavailable'
   });
-  assert.match(routine.innerHTML, /Catalogue unavailable/);
+  assert.match(review.innerHTML, /Catalogue unavailable/);
   context.showVaxlinkToast({ ...carried, expiry_flag: 'expiring_soon' });
-  assert.match(routine.innerHTML, /vl-toast expiring/);
+  assert.match(review.innerHTML, /vl-toast expiring/);
   for (const duplicate of [true, false]) {
     context.showVaxlinkToast({
       lot: 'SAMPLE-LOT',

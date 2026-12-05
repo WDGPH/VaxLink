@@ -1244,7 +1244,7 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
     isPanoramaImmunizationPage: () => true
   });
   vm.runInContext(
-    'toastRoutineSlot = { querySelector: () => null }; toastFundingSlot = toast;',
+    'toastReviewSlot = {}; toastRoutineSlot = { querySelector: () => null }; toastFundingSlot = toast;',
     context
   );
   context.chrome.runtime.sendMessage = (message, done) => {
@@ -1279,7 +1279,7 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
         assert.equal(rejected.success, false);
         assert.equal(rejected.barcodeReason, 'packaging_component');
         assert.match(
-          vm.runInContext('toastRoutineSlot.innerHTML', context),
+          vm.runInContext('toastReviewSlot.innerHTML', context),
           /This packaging barcode has no lot number/
         );
       }

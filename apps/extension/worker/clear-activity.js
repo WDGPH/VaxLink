@@ -34,6 +34,7 @@ function clearLocalActivity() {
           HUD_POSITION_KEY,
           HUD_HIDDEN_KEY,
           AUDIO_FEEDBACK_KEY,
+          ...globalThis.VaxLinkWorkflow.NOTICE_STORAGE_KEYS,
           SETTINGS_PANEL_OPEN_KEY,
           ...AUTOFILL_STORAGE_KEYS,
           // Older inventory installs also kept these records outside IndexedDB.

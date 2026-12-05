@@ -368,6 +368,7 @@ function initHandsFreeScanner() {
   const keys = [
     WORKFLOW_MODE_KEY,
     ...AUTOFILL_STORAGE_KEYS,
+    ...globalThis.VaxLinkWorkflow.NOTICE_STORAGE_KEYS,
     AUDIO_FEEDBACK_KEY
   ];
   function applySettings(stored) {
@@ -401,6 +402,7 @@ function initHandsFreeScanner() {
       clearChartCatalogueNotice();
       clearPreviousDetailLotNotice();
       toastWarningSlot?.replaceChildren();
+      toastReviewSlot?.replaceChildren();
       toastRoutineSlot?.replaceChildren();
       toastResumeInterruptedSlot?.replaceChildren();
       chartActivity?.restart();
@@ -441,9 +443,8 @@ function initHandsFreeScanner() {
     if (location.pathname === noticePath) return;
     noticePath = location.pathname;
     // The pathname changed in this document. Only remove the old feedback.
-    clearTimeout(toastDismissTimer);
-    toastDismissTimer = null;
     toastWarningSlot?.replaceChildren();
+    toastReviewSlot?.replaceChildren();
     toastRoutineSlot?.replaceChildren();
   });
   for (const type of ['pagehide', 'popstate', 'hashchange']) {
