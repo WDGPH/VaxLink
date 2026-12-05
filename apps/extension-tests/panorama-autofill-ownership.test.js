@@ -622,7 +622,7 @@ test('a Panorama tab presence check leaves the active fill and delivery tokens c
   const explicit = f.getScannerDeliveryContext('provider_single', true);
   let reply;
   f.messageListeners[0](
-    { action: 'isSupportedPanoramaTab' },
+    { action: 'getPanoramaIntegration' },
     { id: 'vaxlink-test' },
     (response) => (reply = response)
   );

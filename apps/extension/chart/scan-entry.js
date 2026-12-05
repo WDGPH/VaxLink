@@ -162,12 +162,20 @@ async function handleHandsFreeScan(
     };
   }
   if (!String(parsed.lot || '').trim()) {
-    recordChartBarcode(activity, 'missing_lot', trimmed, usage);
-    showVaxlinkToast({ _barcodeFeedback: 'missing_lot' });
+    const barcodeReason = globalThis.VaxLinkGS1Parser.missingLotReason(
+      trimmed,
+      parsed
+    );
+    recordChartBarcode(activity, 'missing_lot', trimmed, usage, parsed);
+    showVaxlinkToast({
+      _barcodeFeedback: 'missing_lot',
+      _barcodeReason: barcodeReason
+    });
     return {
       accepted: true,
       success: false,
       status: 'missing_lot',
+      barcodeReason,
       error: 'The barcode has no lot number'
     };
   }
@@ -389,6 +397,7 @@ function initHandsFreeScanner() {
       lastHandledScanValue = '';
       lastHandledScanOwner = null;
       lockedScanChart = null;
+      retirePausedGrid();
       clearChartCatalogueNotice();
       clearPreviousDetailLotNotice();
       toastWarningSlot?.replaceChildren();

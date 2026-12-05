@@ -111,6 +111,7 @@ function isPanoramaAutofillCurrent(data) {
 function updatePanoramaWorkflowMode(mode) {
   if (activeWorkflowMode === mode) return;
   lockedScanChart = null;
+  retirePausedGrid();
   endMultipleSession('workflow_changed');
   cancelPanoramaAutofill();
   panoramaAutofillOwner = null;
@@ -133,6 +134,7 @@ function stopPanoramaFillOwner(owner) {
   if (owner === panoramaAutofillOwner && toastFundingSlot)
     toastFundingSlot.innerHTML = '';
   owner.cancelled = true;
+  if (owner.detailOutcome !== 'verifying') owner.onLockedResumeSettled?.(false);
   void stopTrayDose(owner);
   void reportPanoramaScannerVerification(owner, false);
 }
@@ -189,6 +191,7 @@ function handlePanoramaAutofillUserInteraction(event) {
           .includes(overlay.id)
       ));
   if (form.contains(control) || linked) {
+    if (pausedGrid?.chart.form === form) retirePausedGrid();
     const owner = panoramaAutofillOwner;
     if (
       lockedScanChart?.form === form &&

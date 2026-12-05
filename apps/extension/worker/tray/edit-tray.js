@@ -1,8 +1,15 @@
 let trayWrites = Promise.resolve();
 const TRAY_RESET_AT_KEY = 'vaxlink_tray_reset_at_v1';
 
-const { getTrayDoseFields, canPinTrayDose, defaultChartDose } =
-  globalThis.VaxLinkTrayDoses;
+const {
+  getTrayDoseFields,
+  canPinTrayDose,
+  defaultChartDose,
+  clearReservedMessage,
+  clearChangedMessage,
+  trayHasReservations,
+  matchesTrayRows
+} = globalThis.VaxLinkTrayDoses;
 const MULTIPLE_INJECT_QUEUE_KEY = 'multiple_inject_queue_v1';
 const INVENTORY_BATCH_KEY = 'inventory_scan_batch_v1';
 
@@ -48,6 +55,7 @@ function mutateQueue(
             typeof row.id !== 'string' ||
             !row.id.trim() ||
             'locked_resume_order' in row ||
+            'grid_pause' in row ||
             'dose_reservations' in row ||
             'unused_dose_release' in row
         ))
@@ -92,14 +100,28 @@ function mutateQueue(
     const originalCount = rows.length;
     const index = rows.findIndex((row) => row?.id === payload.id);
     const current = rows[index];
+    const source = popup ? 'popup' : 'hud';
 
+    if (operation === 'clear') {
+      const { expectedRows } = payload;
+      if (
+        !Array.isArray(expectedRows) ||
+        expectedRows.some((row) => typeof row !== 'string')
+      )
+        throw new Error('Refresh VaxLink and confirm the tray clear again.');
+      if (trayHasReservations(rows)) {
+        recordTrayMutation(storageKey, 'clear', source, 'blocked_reserved');
+        throw new Error(clearReservedMessage);
+      }
+      // A scan can reach the writer before the confirmed clear does.
+      if (!matchesTrayRows(rows, expectedRows)) {
+        recordTrayMutation(storageKey, 'clear', source, 'changed');
+        throw new Error(clearChangedMessage);
+      }
+    }
     if (
-      (['remove', 'setDoseCount', 'setDosePinned'].includes(operation) &&
-        rows.some(
-          (row) => row?.id === payload.id && doseReservations(row).length
-        )) ||
-      (operation === 'clear' &&
-        rows.some((row) => doseReservations(row).length))
+      ['remove', 'setDoseCount', 'setDosePinned'].includes(operation) &&
+      rows.some((row) => row?.id === payload.id && doseReservations(row).length)
     )
       throw new Error(
         'Review the reserved dose on the original chart before changing the tray.'
@@ -233,6 +255,7 @@ function mutateQueue(
       }
       record = { ...current, ...changes };
       delete record.locked_resume_order;
+      delete record.grid_pause;
       delete record.unused_dose_release;
       rows = rows.map((row) => (row === current ? record : row));
     } else {
@@ -250,12 +273,18 @@ function mutateQueue(
       invalidated = await invalidateVerifiedTrayDeductions(storageKey, [
         payload.id
       ]);
-    await setStorage({ [storageKey]: rows, ...invalidated });
+    await setStorage({ [storageKey]: rows, ...invalidated }).catch((error) => {
+      if (operation === 'clear')
+        recordTrayMutation(storageKey, 'clear', source, 'write_failed');
+      throw error;
+    });
     if (addedScans) await rememberTrayScans(addedScans).catch(() => undefined);
-    const source = popup ? 'popup' : 'hud';
-    if (operation === 'clear' && originalCount)
-      recordTrayMutation(storageKey, 'clear', source, 'cleared');
-    else if (operation === 'remove' && current)
+    if (operation === 'clear') {
+      if (originalCount)
+        recordTrayMutation(storageKey, 'clear', source, 'cleared');
+      return { rows, record, consumed: null, clearedCount: originalCount };
+    }
+    if (operation === 'remove' && current)
       recordTrayMutation(storageKey, 'remove', source, 'removed', current.id);
     return { rows, record, consumed: null };
   });
@@ -289,6 +318,7 @@ async function transferTrayScans(storageKey, rows, payload) {
   const transferred = moving.map((row) => {
     const moved = { ...row, id: crypto.randomUUID() };
     delete moved.locked_resume_order;
+    delete moved.grid_pause;
     delete moved.unused_dose_release;
     if (!toImmunization) return moved;
     if (

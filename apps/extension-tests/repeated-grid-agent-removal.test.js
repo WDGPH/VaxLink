@@ -207,6 +207,9 @@ async function grid(scenario) {
       rows[index].label.textContent = rows[index].field.options[1].text;
       return true;
     },
+    getPanoramaAdministeredDateTimeValues(data) {
+      return { date: `2026/11/2${data._vaxlinkOwner.gridAssignment.index}` };
+    },
     fillPanoramaMultipleGridDate1(index) {
       rows[index].date.value = `2026/11/2${index}`;
       return true;
@@ -216,6 +219,7 @@ async function grid(scenario) {
       else feedback.push(data);
     },
     setTimeout(callback, delay) {
+      if (delay === 150) queueMicrotask(callback);
       if (delay === 125) {
         poll += 1;
         if (scenario === 'consent refresh' && poll === 3) {

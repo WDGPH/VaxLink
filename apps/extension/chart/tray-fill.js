@@ -86,17 +86,49 @@ async function useTrayVaccine(
     isScannerDeliveryContextCurrent(contextToken, context.kind, !scannerRoute);
   if (!current() || !context.ready || document.visibilityState !== 'visible')
     throw new Error('Open a supported Panorama form that is ready for entry.');
+  // A live scan can reach this route check as staff confirm Resume.
   if (
     scannerRoute &&
-    (context.kind !== 'multiple_grid' ||
+    (resumeRunning ||
+      context.kind !== 'multiple_grid' ||
       autofillSettings[GRID_SCAN_AUTOFILL_KEY] === false ||
       !isPanoramaChartActive() ||
       Date.now() >= scannerRoute.startBy ||
       !(await checkPanoramaScannerRoute({ scannerRoute })) ||
+      resumeRunning ||
       !current() ||
       !isPanoramaChartActive())
   )
     throw new Error('The grid changed. The vaccine remains in the tray.');
+
+  if (
+    !scannerRoute &&
+    context.kind === 'multiple_detail' &&
+    activeMultipleSession
+  ) {
+    const stored = await getLocalStorage([MULTIPLE_INJECT_QUEUE_KEY]);
+    if (!current() || document.visibilityState !== 'visible')
+      throw new Error(
+        'Panorama changed. Check the chart and choose the vaccine again.'
+      );
+    const saved = stored?.[MULTIPLE_INJECT_QUEUE_KEY];
+    const rows = Array.isArray(saved) ? saved : [];
+    const matches = rows.filter((row) => row?.id === recordId);
+    if (matches.length !== 1)
+      throw new Error('This vaccine is unavailable. Choose a tray item again.');
+    const [row] = matches;
+    const { getTrayReservations, trayDoseUseIssue } =
+      globalThis.VaxLinkTrayDoses;
+    const reservations = getTrayReservations(row);
+    // A stale Use click must not displace the current Detail assignment for an unavailable dose.
+    const canTakeOver = detailsTrayReservations(context.kind).some(
+      (dose) =>
+        dose.recordId === recordId &&
+        reservations.some((saved) => saved?.token === dose.token)
+    );
+    const issue = trayDoseUseIssue(row, canTakeOver);
+    if (issue) throw new Error(issue);
+  }
 
   const data = beginPanoramaAutofill(
     { _scannerResultSound: scannerResultSound },
@@ -275,17 +307,43 @@ async function fillReservedTrayRecord(
       const assignment = runPanoramaAutofill(data, () =>
         assignTrayVaccineToGrid(data)
       );
-      confirmedNoProductWrite = !!assignment;
-      keepReservation =
-        assignment && rememberGridAssignment(assignment, dose, record, source);
-      return assignment
-        ? createAutofillResult('grid_added', {
-            carryToDetails: !!keepReservation,
-            scanNoticeShown: !!assignment.scanNotice
-          })
-        : createAutofillResult('failed', {
-            error: 'Check the current grid row and choose the vaccine again.'
-          });
+      if (!assignment)
+        return createAutofillResult('failed', {
+          error: 'Check the current grid row and choose the vaccine again.'
+        });
+      const observed = await verifyTrayGridAssignment(assignment, data);
+      const current = isPanoramaAutofillCurrent(data);
+      if (observed !== 'verified' || !current) {
+        const partialGridRow = Number(assignment.index) + 1;
+        const trace = chartActivity?.begin('multiple', 'grid');
+        chartActivity?.record(trace, 'grid_handoff', {
+          ...(globalThis.VaxLinkRecentActivity?.validScanKey?.(record.id) && {
+            scanKey: record.id
+          }),
+          row: partialGridRow,
+          result: current ? observed : 'row_changed',
+          step: 0
+        });
+        return createAutofillResult('failed', {
+          partialGridRow,
+          error: `Check the Agent and Date on row ${partialGridRow}. Check the Immunization tray before continuing.`
+        });
+      }
+      confirmedNoProductWrite = true;
+      assignment.scanNotice = showGridScanNotice(
+        data,
+        Number(assignment.index) + 1
+      );
+      keepReservation = rememberGridAssignment(
+        assignment,
+        dose,
+        record,
+        source
+      );
+      return createAutofillResult('grid_added', {
+        carryToDetails: !!keepReservation,
+        scanNoticeShown: !!assignment.scanNotice
+      });
     }
     logAnalyticsEvent('autofill_attempt', {
       workflow: 'multiple',
@@ -461,6 +519,7 @@ function recordDeferredAutofillResult(data, success) {
   if (owner.detailOutcome) return;
   owner.detailOutcome = success ? 'verified' : 'failed';
   logDeferredAutofillResult(data, success);
+  owner.onLockedResumeSettled?.(success);
 }
 
 async function finalizeDeferredPanoramaAutofill(data) {
@@ -491,6 +550,7 @@ async function finalizeDeferredPanoramaAutofill(data) {
     reason: verified ? 'settled' : 'error'
   });
   logDeferredAutofillResult(data, verified, consumed?.record);
+  owner.onLockedResumeSettled?.(verified);
   if (verified && owner.gridDetail) {
     owner.gridDetail.onVerified?.();
     logAnalyticsEvent('chart_carry_completed', { workflow: 'multiple' });

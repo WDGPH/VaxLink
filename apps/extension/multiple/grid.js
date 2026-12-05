@@ -128,14 +128,20 @@ function fillPanoramaMultipleGridDate1(rowIndex, data) {
   return fillPanoramaMaskedTextInput(
     dateField,
     administered.date,
-    data._vaxlinkOwner?.lockedResumeGridTarget
-      ? () => isPanoramaAutofillCurrent(data)
+    data._vaxlinkOwner?.gridAssignment
+      ? () =>
+          isPanoramaAutofillCurrent(data) &&
+          getPanoramaMultipleGridDate1Field(rowIndex) === dateField
       : undefined,
     true
   );
 }
 
-function fillPanoramaMultipleGridRow(rowIndex, data) {
+function fillPanoramaMultipleGridRow(
+  rowIndex,
+  data,
+  { agentOnly = false } = {}
+) {
   if (!data || globalThis.VaxLinkExpiryDate.blocksChartUse(data)) return false;
   const agent = getAuthoritativePanoramaAgent(data);
   if (agent === null) return false;
@@ -144,6 +150,7 @@ function fillPanoramaMultipleGridRow(rowIndex, data) {
     markPanoramaAutofillStarted(data);
   const agentChanged =
     !rowState.agentText && fillPanoramaMultipleGridAgent(rowIndex, data);
+  if (agentOnly) return agentChanged;
   if (
     data._vaxlinkOwner?.lockedResumeGridTarget &&
     !isPanoramaAutofillCurrent(data)
@@ -169,12 +176,14 @@ function fillPanoramaMultipleGridRow(rowIndex, data) {
 }
 
 function isGridAssignmentCurrent(assignment, form) {
-  const { row, key, index } = assignment;
+  const { row, key, index, agentField } = assignment;
   return (
     row.isConnected &&
     form.contains(row) &&
     row.getAttribute('data-ri') === index &&
-    row.getAttribute('data-rk') === key
+    row.getAttribute('data-rk') === key &&
+    (!agentField ||
+      getPanoramaMultipleGridRowState(index).agentField === agentField)
   );
 }
 
@@ -205,39 +214,114 @@ function assignTrayVaccineToGrid(data) {
   if (!row) return null;
   const index = row.getAttribute('data-ri');
   const key = row.getAttribute('data-rk');
-  const assignment = { row, index, key };
+  const initial = getPanoramaMultipleGridRowState(index);
+  const assignment = { row, index, key, agentField: initial.agentField };
   const before = readGridRemovalControls(row, index);
   const wasBlank =
     before &&
     !before.agentField.value &&
     before.dates.every(({ value }) => !panoramaDateTimeHasValue(value));
   owner.gridAssignment = assignment;
-  fillPanoramaMultipleGridRow(index, data);
+  fillPanoramaMultipleGridRow(index, data, { agentOnly: true });
   if (!isPanoramaAutofillCurrent(data)) return null;
-  const { agentField, agentText, dateText } =
-    getPanoramaMultipleGridRowState(index);
+  const state = getPanoramaMultipleGridRowState(index);
   const agent = getAuthoritativePanoramaAgent(data);
   if (
-    agent
-      ? !panoramaSelectHasAgentCode(agentField, agent)
+    agent === null ||
+    (agent
+      ? !panoramaSelectHasAgentCode(state.agentField, agent)
       : !candidates.some((candidate) =>
-          isAgentTextAccepted(candidate, agentText)
-        )
+          isAgentTextAccepted(candidate, state.agentText)
+        ))
   )
     return null;
-  assignment.agent = panoramaAgentIdentity(agentText);
-  assignment.date = dateText;
-  assignment.scanNotice = showGridScanNotice(data, Number(index) + 1);
-  if (wasBlank) {
-    const controls = readGridRemovalControls(row, index);
-    if (sameGridRemovalControls(controls, before))
-      assignment.removal = {
-        ...controls,
-        value: controls.agentField.value,
-        label: controls.agentLabel.textContent
-      };
-  }
+  assignment.agent = panoramaAgentIdentity(state.agentText);
+  assignment.requestDate = adminDateAutofillEnabled;
+  assignment.expectedDate = assignment.requestDate
+    ? initial.dateText && panoramaDateTimeHasValue(initial.dateText)
+      ? initial.dateText
+      : getPanoramaAdministeredDateTimeValues(data).date
+    : '';
+  if (wasBlank) assignment.before = before;
   return assignment;
+}
+
+function isCompleteGridDate(value) {
+  const parts = /^(\d{4})([-/])(\d{2})\2(\d{2})$/.exec(value);
+  return !!(
+    parts &&
+    globalThis.VaxLinkExpiryDate.parseDateToLocal(
+      `${parts[1]}-${parts[3]}-${parts[4]}`
+    )
+  );
+}
+
+async function verifyTrayGridAssignment(assignment, data) {
+  const { row, index, expectedDate, requestDate } = assignment;
+  const owner = data._vaxlinkOwner;
+  let didWait = false;
+  let dateAttempted = false;
+  // An Agent change can redraw Date asynchronously. Wait on the original
+  // row and Agent, then write the current Date control at most once.
+  for (let attempt = 0; attempt <= 12; attempt += 1) {
+    if (!isPanoramaAutofillCurrent(data)) return 'row_changed';
+    const { agentField, agentText, dateField, dateText } =
+      getPanoramaMultipleGridRowState(index);
+    if (
+      agentField !== assignment.agentField ||
+      panoramaAgentIdentity(agentText) !== assignment.agent
+    )
+      return 'row_changed';
+    const validDate = isCompleteGridDate(dateText);
+    if (!isPrimeFacesAjaxBusy()) {
+      if (!requestDate || (validDate && sameGridDate(expectedDate, dateText))) {
+        assignment.date = validDate ? dateText : '';
+        const controls =
+          assignment.before && readGridRemovalControls(row, index);
+        if (controls && sameGridRemovalControls(controls, assignment.before))
+          assignment.removal = {
+            ...controls,
+            value: controls.agentField.value,
+            label: controls.agentLabel.textContent
+          };
+        return 'verified';
+      }
+      if (validDate) return 'date_missing';
+      if (
+        !dateAttempted &&
+        dateField?.isConnected &&
+        row.contains(dateField) &&
+        canFillPanoramaControl(dateField) &&
+        !panoramaDateTimeHasValue(dateText)
+      ) {
+        if (
+          didWait &&
+          owner.scannerRoute &&
+          !(await checkPanoramaScannerRoute({
+            scannerRoute: owner.scannerRoute
+          }))
+        )
+          return 'route_changed';
+        if (!isPanoramaAutofillCurrent(data)) return 'row_changed';
+        const current = getPanoramaMultipleGridRowState(index);
+        if (
+          current.dateField === dateField &&
+          !isPrimeFacesAjaxBusy() &&
+          current.agentField === assignment.agentField &&
+          panoramaAgentIdentity(current.agentText) === assignment.agent &&
+          !panoramaDateTimeHasValue(current.dateText)
+        ) {
+          dateAttempted = true;
+          runPanoramaAutofill(data, () =>
+            fillPanoramaMultipleGridDate1(index, data)
+          );
+        }
+      }
+    }
+    if (attempt < 12) await new Promise((resolve) => setTimeout(resolve, 150));
+    didWait = true;
+  }
+  return 'date_missing';
 }
 
 async function readGridAssignmentRoute() {
@@ -270,7 +354,11 @@ function rememberGridAssignment(assignment, dose, record, source) {
     autofillSettings[GRID_DETAIL_AUTOFILL_KEY] === false
   ) {
     log(
-      !assignment.date ? 'date_missing' : 'detail_disabled',
+      assignment.date
+        ? 'detail_disabled'
+        : assignment.requestDate === false
+          ? 'date_disabled'
+          : 'date_missing',
       0,
       expiryNoticeShown
     );

@@ -31,7 +31,7 @@ import {
 } from './popup/autofill-settings.js';
 import { showBarcodeHelp } from './popup/scan-data.js';
 import { bindTrayTransfer, bindTrayEntry } from './popup/tray-entry.js';
-import { useTrayDose } from './popup/use-dose.js';
+import { bindPopupTrayControls, useTrayDose } from './popup/use-dose.js';
 import { watchPopupPanoramaTabs } from './popup/panorama-tabs.js';
 import './shared/workflow.js';
 import './shared/vaccine-label.js';
@@ -244,7 +244,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!menu) continue;
     const summary = menu.querySelector('summary');
     menu.addEventListener('click', (event) => {
-      if (event.target.closest('button, a')) {
+      if (
+        event.target.closest('button, a') &&
+        !event.target.closest('[data-confirming-clear]')
+      ) {
         if (menu.contains(document.activeElement)) summary.focus();
         menu.open = false;
       }
@@ -308,24 +311,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  for (const [button, manager, workflow, label] of [
-    [clearMultipleBtn, multipleInjectManager, 'multiple', 'Immunization'],
-    [clearInventoryBtn, inventoryManager, 'inventory', 'Inventory']
-  ]) {
-    button?.addEventListener('click', async () => {
-      try {
-        await manager.clear();
-        logAnalyticsEvent('queue_cleared', {
-          workflow,
-          queue: workflow,
-          source: 'popup_button'
-        });
-        writeOutput(`${label} tray cleared.`, 'info');
-      } catch (error) {
-        writeOutput(escapeHtml(error.message), 'error');
-      }
-    });
-  }
+  bindPopupTrayControls(multipleInjectManager, 'multiple', 'Immunization');
+  bindPopupTrayControls(inventoryManager, 'inventory', 'Inventory');
 
   document
     .getElementById('dismissQueueSaveNotice')
@@ -350,11 +337,11 @@ function handleRuntimeMessage(request) {
     request.response?.success !== false
   ) {
     clearPopupReceipt();
-    const { status, vaccine } = request.response?.response || {};
+    const { status, vaccine, barcodeReason } = request.response?.response || {};
     const extensionNotice =
       globalThis.VaxLinkScanData.expiryExtensionNotice(vaccine);
     if (status === 'missing_lot' || status === 'parse_error')
-      showBarcodeHelp(status);
+      showBarcodeHelp(status, barcodeReason);
     else if (status === 'expired') {
       const expirySource =
         globalThis.VaxLinkExpiryDate.getExpiryStatus(vaccine?.barcode_expiry)

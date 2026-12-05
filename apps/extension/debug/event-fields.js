@@ -52,34 +52,34 @@
     'blocked',
     'error'
   );
+  const trayClearResult = choices(
+    ...'confirm_requested blocked_reserved expired closed changed'.split(' ')
+  );
+  const anchorIssues =
+    'anchor_unavailable anchor_timeout anchor_unreachable anchor_changed anchor_stale anchor_busy'.split(
+      ' '
+    );
+  const panoramaIssues =
+    'panorama_missing panorama_multiple panorama_access panorama_changed'.split(
+      ' '
+    );
+  const resumeBlocks = [
+    ...anchorIssues,
+    ...'lock_active no_lock_witness destination_changed interrupted chart_mismatch'.split(
+      ' '
+    ),
+    ...'autofill_disabled single_batch route_unavailable'.split(' ')
+  ];
   const noticeType = choices(
     null,
-    'inventory_mode',
-    'multiple_panorama_tabs',
-    'repeated_agent',
-    'scan_removed',
-    'scan_kept',
-    'tray_unconfirmed',
-    'scan_order',
-    'carry_warning',
-    'detail_lot',
-    'entry_warning',
-    'fill_progress',
-    'barcode_feedback',
-    'catalogue_miss',
-    'locked_resume_offer',
-    'locked_resume_interrupted',
-    'capture_unconfirmed',
-    'grid_added',
-    'mode_changed',
-    'autofill_review',
-    'funding',
-    'expired',
-    'expiring',
-    'scan_feedback',
-    'duplicate_scan',
-    'dose_review',
-    'dose_recovery'
+    ...'inventory_mode multiple_panorama_tabs repeated_agent'.split(' '),
+    ...'scan_removed scan_kept tray_unconfirmed scan_order'.split(' '),
+    ...'carry_warning detail_lot entry_warning fill_progress'.split(' '),
+    ...'barcode_feedback catalogue_miss grid_resume_waiting'.split(' '),
+    ...'locked_resume_offer locked_resume_interrupted'.split(' '),
+    ...'capture_unconfirmed grid_added mode_changed autofill_review'.split(' '),
+    ...'funding expired expiring scan_feedback duplicate_scan'.split(' '),
+    ...'dose_review dose_recovery'.split(' ')
   );
   const details = {
     debug_session_started: { mode: choices('browser'), stage: choices('none') },
@@ -100,10 +100,18 @@
     },
     notice_change: { notice: noticeType, previous: noticeType },
     tray_mutation: {
-      action: choices('archive', 'restore', 'consume', 'remove', 'clear'),
+      action: choices(
+        'add',
+        'archive',
+        'restore',
+        'consume',
+        'remove',
+        'clear'
+      ),
       source: choices(
         'grid',
         'detail',
+        'scanner',
         'verified_fill',
         'chart_review',
         'hud',
@@ -111,11 +119,15 @@
         'chart'
       ),
       result: choices(
+        'waiting_grid',
         'archived',
         'restored',
         'decremented',
         'removed',
-        'cleared'
+        'cleared',
+        'blocked_reserved',
+        'changed',
+        'write_failed'
       )
     },
     grid_keep_choice: {
@@ -161,20 +173,15 @@
     locked_resume_offer: {
       result: choices(
         'available',
-        'lock_active',
-        'no_lock_witness',
-        'interrupted',
-        'chart_mismatch',
+        'waiting_grid',
+        ...panoramaIssues,
+        ...resumeBlocks,
         'foreground_changed',
         'inactive_chart',
         'route_changed',
-        'route_unavailable',
         'lock_unknown',
         'lock_unavailable',
         'lock_session_changed',
-        'anchor_unavailable',
-        'autofill_disabled',
-        'single_batch',
         'no_grid_rows',
         'no_eligible_scans'
       ),
@@ -183,16 +190,13 @@
     },
     locked_resume_claim: {
       result: choices(
+        ...panoramaIssues,
+        ...'inactive_chart route_changed lock_unknown lock_unavailable'.split(
+          ' '
+        ),
         'reserved',
-        'route_unavailable',
-        'anchor_unavailable',
+        ...resumeBlocks,
         'capture_changed',
-        'lock_active',
-        'no_lock_witness',
-        'interrupted',
-        'chart_mismatch',
-        'autofill_disabled',
-        'single_batch',
         'scan_unavailable',
         'save_failed'
       )
@@ -204,6 +208,7 @@
       result: choices(
         'started',
         'assigned',
+        'pending',
         'chart_changed',
         'no_grid_rows',
         'resume_unavailable',
@@ -218,6 +223,7 @@
       count: integer(0, 250)
     },
     tray_use: { source: choices('hud', 'popup'), result: trayUseResult },
+    tray_clear: { source: choices('hud', 'popup'), result: trayClearResult },
     skipped_dose: {
       action: choices('remove', 'restore'),
       result: choices('removed', 'restored', 'kept', 'unavailable', 'error')
@@ -242,6 +248,7 @@
       step: integer(0, 100000),
       result: choices(
         'date_missing',
+        'date_disabled',
         'detail_disabled',
         'assigned',
         'superseded',
@@ -481,7 +488,14 @@
     if (row.event === 'grid_handoff' && Object.hasOwn(row, 'expiryNoticeShown'))
       fields.expiryNoticeShown = choices(true);
     if (
-      ['grid_handoff', 'skipped_dose', 'tray_mutation'].includes(row.event) &&
+      [
+        'grid_handoff',
+        'scan',
+        'skipped_dose',
+        'tray_mutation',
+        'locked_resume_claim',
+        'locked_resume_offer'
+      ].includes(row.event) &&
       Object.hasOwn(row, 'scanKey')
     )
       fields.scanKey = validScanKey;
@@ -502,12 +516,15 @@
         'recent_blur',
         'late_blur',
         'blur_missing',
-        'blur_outside_grace'
+        'blur_outside_grace',
+        'same_selected_grid'
       );
     if (row.event === 'locked_resume' && Object.hasOwn(row, 'trigger'))
       fields.trigger = choices('automatic', 'manual');
     if (row.event === 'grid_detail_decision' && Object.hasOwn(row, 'scanOrder'))
       fields.scanOrder = choices(true, false);
+    if (row.event === 'scan' && Object.hasOwn(row, 'outcome'))
+      fields.outcome = globalThis.VaxLinkBarcodeDebug.validScanOutcome;
     if (row.event === 'scan' && Object.hasOwn(row, 'routing')) {
       fields.routing = (routing) =>
         routing &&
@@ -531,20 +548,15 @@
     if (row.event === 'stop' && Object.hasOwn(row, 'repeatedChecks'))
       fields.repeatedChecks = integer(1, 100000);
     if (
-      row.event === 'stop' &&
-      row.reason === 'route_unavailable' &&
+      ((row.event === 'stop' && row.reason === 'route_unavailable') ||
+        (worker && row.event === 'scan')) &&
       Object.hasOwn(row, 'routeFailure')
     )
       fields.routeFailure = choices(
-        'inactive_chart',
-        'route_unavailable',
-        'route_changed',
-        'lock_unknown',
-        'lock_unavailable',
-        'delivery_unavailable',
-        'document_changed',
-        'rejected',
-        'no_response'
+        ...panoramaIssues,
+        ...'inactive_chart route_unavailable route_changed'.split(' '),
+        ...'lock_unknown lock_unavailable delivery_unavailable'.split(' '),
+        ...'document_changed rejected no_response'.split(' ')
       );
     if (
       row.event === 'stop' &&
@@ -582,6 +594,7 @@
     validDetailReplayEvent,
     validScanKey,
     trayUseResult,
+    trayClearResult,
     noticeType
   });
 })();

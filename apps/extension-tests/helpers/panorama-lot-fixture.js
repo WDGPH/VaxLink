@@ -28,13 +28,18 @@ export function fixture(browserWindow) {
       this.type = type;
     }
   }
-  const { context, windowListeners, documentListeners, storageListeners } =
-    createContentHarness({
-      window: browserWindow,
-      MouseEvent: FormEvent,
-      Event: FormEvent,
-      getComputedStyle: () => ({ visibility: 'visible' })
-    });
+  const {
+    context,
+    windowListeners,
+    documentListeners,
+    storageListeners,
+    messageListeners
+  } = createContentHarness({
+    window: browserWindow,
+    MouseEvent: FormEvent,
+    Event: FormEvent,
+    getComputedStyle: () => ({ visibility: 'visible' })
+  });
   context.window.confirm = () => true;
   Object.assign(context, {
     getPanoramaAutofillForm: () => form,
@@ -116,6 +121,7 @@ export function fixture(browserWindow) {
     root,
     windowListeners,
     documentListeners,
+    messageListeners,
     storageListeners
   };
 }

@@ -95,11 +95,12 @@ fill supported training and production charts. Development copies fill training
 charts only. Scanner capture and local trays remain available while chart entry
 is blocked.
 
-Each supported top-level chart reports its tab ID to the worker. The worker
-keeps those IDs in browser-session storage so it can tell the popup and charts
-when several Panorama tabs are open in this profile. This check reads no
-patient or form data. Automatic scan delivery still checks the foreground
-chart and its readiness separately.
+The worker checks tab addresses across the browser windows this extension can
+see. A supported immunization page counts even while loading or discarded.
+The worker keeps the matching tab IDs and a revision in browser-session storage.
+The popup and charts use the same count for the multiple-tab notice. Automatic
+scan delivery checks for one supported tab, then checks the foreground chart
+and form readiness separately.
 
 The chart integration reports the visible form and its readiness to callers.
 It distinguishes provider and non-provider single forms, the Multiple grid and
@@ -284,8 +285,8 @@ the visible step and total, the matching row when known, the Lot evidence,
 and why VaxLink stopped carrying an assignment. Next and Delete record whether
 VaxLink expected the transition and how it handled the history event. A counted
 assignment records whether the worker confirmed its release. A tray choice and
-other staff interaction have separate events. Debug records HUD and popup **Use** selections and
-outcomes, lock and unlock, and why the worker offers or declines a batch.
+other staff interaction have separate events. Debug records lock and unlock
+and why the worker offers or declines a batch.
 The two scheduled late checks record their outcomes if
 the page is still running. A completed request has a source label when the page
 exposes its JSF callback and the source belongs to the observed form. Otherwise
@@ -297,12 +298,21 @@ results to the saved scans. Legacy rows without a recognized scan ID have a
 null reference. The snapshot gives the full tray count and details for up to
 250 rows. The timeline records storage counts, rendered HUD counts, repeat-row
 choices, missing-Lot button actions and field categories that Panorama marks
-invalid. Tray mutation events identify the action and its source, including
-manual removal, tray clear, verified dose use, and skipped-scan archiving.
-Notification changes record categories as notices appear, disappear or replace
-one another. New events carry a worker receipt time and, when recorded at the
-source, an observation time. Field values, reservation tokens and patient
-identifiers are excluded from these additions.
+invalid. The `tray_use` and `tray_clear` events record popup or HUD actions.
+A `confirm_requested` result means the clear prompt opened. The control can
+also record when the prompt timed out, closed, or stopped because the tray
+changed. The worker compares the confirmed row order, IDs, and dose counts and
+pin states against storage. It checks live reservations in the same write queue.
+A `tray_mutation` result of `cleared` confirms that the worker saved
+an empty tray. A `write_failed` result means that storage write failed.
+The same event records dose deductions, removals and rejected clears.
+For a physical scan, the `scan` outcome can distinguish a saved tray row, a
+grid assignment, a missing lot or a fill awaiting verification. Read the
+outcome alongside the `decision` field to trace the scan. Notification events
+record category changes as notices appear, disappear or replace one another.
+New events carry a worker receipt time and, when recorded at the source, an
+observation time. Field values, reservation tokens and patient identifiers are
+excluded from these additions.
 
 Immunization and Inventory show **Set up scanner** when no scanner is
 configured or permission needs to be granted again. It opens Settings,
@@ -326,7 +336,11 @@ A newly saved chart-tray row with no explicit quantity has one use. Older rows
 without a count keep their existing reuse behaviour. Staff can pin an
 uncounted chart row or type the number of remaining doses. The background
 checks the saved dose fields before applying the change, so a quantity edit
-does not overwrite a use that already occurred. Inventory retains its CSV
+does not overwrite a use that already occurred. The popup refreshes **Use**
+when the tray or active chart changes. Its availability check can identify a
+reservation the current Detail step can release. Choosing **Use** still
+requires a current form token and the worker checks the saved reservation.
+Inventory retains its CSV
 columns.
 
 The background can reserve a counted dose for one chart document. It accepts
@@ -377,7 +391,10 @@ time. Existing USB CDC profiles keep their usual delivery behaviour.
 
 - **`shared/gs1-parser.js`** reads the tagged fields in GS1 barcodes, such as
   product identifier, lot, expiry, and serial number. Background, content, and
-  popup code use this parser. **`popup-parser.js`** adapts popup input, including
+  popup code use this parser. Group separators and parenthesized field markers
+  delimit variable-length values. Unsupported fields are skipped through the
+  next boundary, so digits in a serial or packaging code cannot supply a lot.
+  **`popup-parser.js`** adapts popup input, including
   manual input formats, and supplies expiry-status helpers.
 - **`shared/expiry-date.js`** validates calendar dates and counts days without
   daylight-saving shifts. Background, content, and popup code share it.
@@ -487,9 +504,12 @@ are reflected in subsequent scans.
 Chart delivery supports the two HTTPS immunization paths declared in the
 manifest on `www.panorama.prod.ehealthontario.ca`,
 `panorama.prod.ehealthontario.ca`, and
-`trpanoramadhir.prod.ehealthontario.ca`. When tab metadata is unavailable,
-an existing integration can confirm a supported chart. Refresh an
-already-open chart if the integration is missing.
+`trpanoramadhir.prod.ehealthontario.ca`. Chrome grants tab address access at
+the host level. VaxLink filters those addresses to the declared chart paths
+and compares the addresses in worker memory as charts navigate. Automatic
+entry requires site access on all three hosts so the extension can account for
+tabs in each window. Refresh an already-open chart if the integration is
+missing.
 
 ## Workflows
 
@@ -498,12 +518,13 @@ opens Immunization. Inventory captures stay in Inventory, and a chart
 notice identifies that mode. Each of the two automatic chart options can
 be switched off independently.
 
-A ready single form can receive the live scan when single-form entry is on.
-A ready Multiple grid can receive the one vaccine just saved to the
-Immunization tray when grid entry is on. If no form can take an automatic
-scan, a safe scan stays in the tray. Opening a chart never uses a previously
-saved row. Staff can add a barcode as text and choose **Use** on an exact
-saved vaccine.
+An automatic scan needs one applicable Panorama page in the browser profile
+that the extension can inspect. A supported page counts even when it has no
+ready form. A ready Single form can receive the live scan when Single entry
+is on. A ready Multiple grid can receive the vaccine just saved to the
+Immunization tray when grid entry is on. The route checks use Chrome's IDs
+and the form anchor. Staff identify the patient by checking the visible chart.
+Staff can add a barcode as text and choose **Use** on an exact saved vaccine.
 
 Select saved rows to move them between Immunization and Inventory. Drag a row's
 reorder handle or use its Up and Down arrow keys. Selection stays attached to
@@ -536,10 +557,9 @@ confirmation before addition to Immunization for reference.
 
 VaxLink saves a direct single-form scan before sending it once to its original
 foreground chart. The worker checks the chart build, document context, focus,
-and workstation lock again after waits. The focus check lasts for the current
-browser session so a worker restart alone does not lose a grid assignment.
-Tab activation, browser window focus changes, and workstation lock retire the
-previous check.
+and workstation lock again after waits. Tab activation, browser window focus
+changes, and workstation lock retire the active write route. The browser
+session can retain the previously verified grid as a paused destination.
 
 A pending acknowledgement means the chart started handling the scan. VaxLink
 keeps the saved barcode and the original document's acknowledgement until
@@ -557,21 +577,48 @@ scans never replay automatically, including after unlock. Field verification
 reflects what the browser observed. Staff still verify and save the record in
 Panorama.
 
+## Resume on the original Multiple grid
+
+The worker associates an eligible live scanner capture with a paused grid only
+when it diverted the capture to the Immunization tray before attempting chart
+delivery. The association uses the tray row ID and receipt order. The browser
+session retains the verified destination. Staff can switch to another app,
+minimize Chrome or select an unrelated tab. A second applicable Panorama tab
+or an unverified destination prevents automatic entry. A second applicable
+tab retires the old offer even if it closes before staff return.
+
+On the original visible grid, **Resume** confirms the offered scan IDs up to
+the available capacity. **Review tray** opens the saved doses. The worker
+checks the destination again and reserves each dose through the same tray
+writer used by deliberate **Use**. A claim reserves the dose without deducting
+it. A replaced document, form or target row ends the offer. An acknowledged
+claim that never reached the chart can be released. A possible chart write
+follows the original-chart review workflow.
+
+The chart observes Agent on the same grid row, waits for a refreshed Date
+control when necessary, and reads back the complete expected Date if Date
+autofill is on. If the Date cannot be confirmed, the batch stops at that row.
+With Date autofill off, the chart can verify Agent alone. Carry to **Enter
+Details** requires a complete observed Date and verified row identity.
+Checking fields and releasing a tray reservation are local extension actions.
+Staff verify and save the clinical record in Panorama.
+
 While the workstation is locked, valid captures go straight to the selected
-workflow tray. Repeated physical scans are kept. Captures retain their
-original lock session even if a write finishes after unlock. At lock, the worker checks
-the previously verified document and form in the selected Chrome tab. A recent
-focus loss or a still-focused chart can supply evidence when Chrome already
-reports the window as unfocused. At unlock, the worker checks the foreground
-document and form again before reserving eligible doses in capture order. If
-Chrome is slow to report window focus, the Multiple grid briefly rechecks the
-same lock session while the original empty row and chart are still current. With
-the form's automatic entry setting on, VaxLink fills available rows on the original
-Multiple grid or fills the original Single form when exactly one eligible dose
-was captured during the lock. Choosing **Use** takes the dose out of automatic
-resume. Long-range arrivals stay in the tray for deliberate
-selection. Rejected captures and scans with uncertain delivery stay available
-as pending scans in **Recent Scans**.
+workflow tray. Repeated physical scans are kept, and captures retain their
+original lock session even if a write finishes after unlock. The worker
+checks the previously verified document and form. A ready Multiple grid can
+remain eligible while Chrome lacks window focus. After unlock, the worker
+checks the visible destination before automatically reserving an isolated
+eligible batch. The chart keeps the original target when Chrome regains focus.
+If an ordinary batch is already waiting for the same grid, later locked scans
+join its receipt order and wait for **Resume**. Single Immunization requires
+lock-time focus evidence and exactly one eligible capture. Its fill stays
+pending until the original chart verifies the fields.
+
+Unassigned tray doses remain available through **Use** on the intended form.
+Long-range arrivals stay in the tray for deliberate selection. Rejected
+captures and scans with uncertain delivery stay available as pending scans in
+**Recent Scans**.
 
 The pending inbox holds up to 250 scans and 1 MiB of JSON data. When either
 limit is reached, VaxLink keeps the existing scans and reports that the new scan

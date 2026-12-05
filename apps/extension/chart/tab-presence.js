@@ -4,6 +4,11 @@ let panoramaTabWarningRevision = 0;
 
 function applyPanoramaTabWarning(multiple) {
   if (typeof multiple !== 'boolean') return;
+  if (multiple && !multiplePanoramaTabs) {
+    retirePausedGrid();
+    if (panoramaAutofillOwner?.automatic)
+      cancelPanoramaAutofill({ focusOnly: true });
+  }
   multiplePanoramaTabs = multiple;
   if (!multiple) panoramaTabNoticeDismissed = false;
   updatePanoramaTabNotice();
@@ -63,11 +68,6 @@ function monitorChartTabPresence() {
 }
 
 function handleChartTabMessage(request, sender, sendResponse) {
-  if (request.action === 'isSupportedPanoramaTab') {
-    if (isScannerWorkerSender(sender))
-      sendResponse({ supported: isHandsFreeSupportedPage() });
-    return false;
-  }
   if (request.action === 'panoramaTabWarningChanged') {
     if (isScannerWorkerSender(sender)) {
       panoramaTabWarningRevision += 1;

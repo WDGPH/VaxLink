@@ -147,11 +147,13 @@ function setupMessageListener() {
     if (request.action === 'getLockedScanAnchor') {
       if (!isScannerWorkerSender(sender) || window.top !== window.self)
         return false;
-      const context = getLockedScanChart();
+      const ready = getLockedScanChart();
+      const context = ready || getLockedScanChart({ includeUnready: true });
       sendResponse({
         anchor: context?.anchor,
+        pauseAnchor: context && readCurrentPauseAnchor(context),
         kind: context?.kind,
-        ready: !!context,
+        ready: !!ready,
         focused: isPanoramaChartActive(),
         blurredAt:
           context && lockedScanChartBlur?.chart === context
@@ -164,6 +166,19 @@ function setupMessageListener() {
     if (request.action === 'getPanoramaIntegration') {
       const supported = isHandsFreeSupportedPage();
       const formContext = supported ? getPanoramaFormContext() : null;
+      if (request.forTrayAvailability === true) {
+        if (
+          sender.id !== chrome.runtime.id ||
+          sender.url !== chrome.runtime.getURL('popup.html')
+        )
+          return false;
+        // The popup only needs to display Use. It obtains an entry token when staff choose it.
+        const trayTakeovers = detailsTrayReservations(formContext?.kind).map(
+          ({ recordId }) => recordId
+        );
+        sendResponse({ trayTakeovers });
+        return false;
+      }
       const contextToken = supported
         ? getScannerDeliveryContext(
             formContext.kind,
@@ -176,6 +191,8 @@ function setupMessageListener() {
       };
       sendResponse({
         supported,
+        focused: isPanoramaChartActive(),
+        resumingGrid: resumeRunning && formContext?.kind === 'multiple_grid',
         contextToken,
         formContext,
         ready:
@@ -184,6 +201,11 @@ function setupMessageListener() {
           initialized.listener &&
           initialized.settings,
         initialized,
+        ...(request.forTrayUse === true && {
+          trayTakeovers: detailsTrayReservations(formContext?.kind).map(
+            ({ recordId }) => recordId
+          )
+        }),
         buildAtLoad: contentBuildAtLoad
       });
       return true;
@@ -243,7 +265,8 @@ function setupMessageListener() {
         !isScannerDeliveryContextCurrent(request.contextToken)
       )
         return false;
-      const { status, lot, expiry, recordId, vaccine } = request.feedback || {};
+      const { status, lot, expiry, recordId, vaccine, barcodeReason } =
+        request.feedback || {};
       if (
         ['catalogue_miss', 'product_review'].includes(status) &&
         typeof recordId === 'string'
@@ -277,7 +300,10 @@ function setupMessageListener() {
           _scannerResultSound: request.scannerResultSound === true
         });
       if (status === 'missing_lot' || status === 'parse_error')
-        showVaxlinkToast({ _barcodeFeedback: status });
+        showVaxlinkToast({
+          _barcodeFeedback: status,
+          _barcodeReason: barcodeReason
+        });
       return false;
     }
     if (request.action === 'vaxlinkScanCaptured') {
@@ -320,8 +346,13 @@ function setupMessageListener() {
         .then((result) => {
           const accepted = result?.accepted !== false;
           const activityRecording = chartActivity?.isCurrent(activity) === true;
-          if (accepted && activityRecording)
-            chartActivity.record(activity, 'scan', { decision: 'accepted' });
+          if (accepted && activityRecording) {
+            const outcome = globalThis.VaxLinkBarcodeDebug.scanOutcome(result);
+            chartActivity.record(activity, 'scan', {
+              decision: 'accepted',
+              ...(outcome && { outcome })
+            });
+          }
           sendResponse({
             accepted,
             activityRecording: accepted && activityRecording,
@@ -329,6 +360,9 @@ function setupMessageListener() {
             success: !!result?.success,
             pending: !!result?.pending,
             status: result?.status || (result?.success ? 'success' : 'failed'),
+            ...(result?.barcodeReason && {
+              barcodeReason: result.barcodeReason
+            }),
             missingCatalogueVersion: result?.missingCatalogueVersion,
             vaccine: result?.vaccine,
             error: result?.error || '',

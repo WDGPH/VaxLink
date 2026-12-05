@@ -323,6 +323,13 @@ export function createBackgroundHarness(bundle, options = {}) {
         offscreenExists = false;
       }
     },
+    permissions: {
+      async contains() {
+        return options.panoramaAccess !== false;
+      },
+      onAdded: { addListener() {} },
+      onRemoved: { addListener() {} }
+    },
     idle: {
       queryState(_intervalSeconds, callback) {
         queueMicrotask(() => {
@@ -350,7 +357,12 @@ export function createBackgroundHarness(bundle, options = {}) {
     tabs: {
       create: options.createTab,
       onActivated: { addListener: (fn) => tabActivatedListeners.push(fn) },
+      onAttached: { addListener() {} },
+      onCreated: { addListener() {} },
+      onDetached: { addListener() {} },
       onRemoved: { addListener: (fn) => tabRemovedListeners.push(fn) },
+      onReplaced: { addListener() {} },
+      onUpdated: { addListener() {} },
       async get(tabId) {
         const tab = options.tabs?.find(({ id }) => id === tabId);
         if (!tab) throw new Error('Tab not found');
@@ -361,6 +373,7 @@ export function createBackgroundHarness(bundle, options = {}) {
         if (queryInfo?.active) tabs = tabs.filter((tab) => tab.active === true);
         if (queryInfo?.currentWindow)
           tabs = tabs.filter((tab) => tab.currentWindow !== false);
+        if (!callback) return Promise.resolve(tabs);
         queueMicrotask(() => callback(tabs));
       },
       sendMessage(tabId, message, sendOptions, callback) {
@@ -404,9 +417,12 @@ export function createBackgroundHarness(bundle, options = {}) {
       session: {
         async get(key) {
           await options.beforeSessionGet?.(key);
-          return sessionData.has(key)
-            ? { [key]: structuredClone(sessionData.get(key)) }
-            : {};
+          const keys = Array.isArray(key) ? key : [key];
+          return Object.fromEntries(
+            keys
+              .filter((name) => sessionData.has(name))
+              .map((name) => [name, structuredClone(sessionData.get(name))])
+          );
         },
         async set(values) {
           await options.beforeSessionSet?.(values);
@@ -610,9 +626,10 @@ export function createBackgroundHarness(bundle, options = {}) {
     startup: () => startupListeners.forEach((fn) => fn()),
     install: (details) => installListeners.forEach((fn) => fn(details)),
     removeTab: (id) => tabRemovedListeners.forEach((fn) => fn(id)),
-    activateTab: (tabId) => {
+    activateTab: (tabId, windowId) => {
       for (const tab of options.tabs || []) tab.active = tab.id === tabId;
-      for (const listener of tabActivatedListeners) listener({ tabId });
+      for (const listener of tabActivatedListeners)
+        listener({ tabId, windowId });
     },
     storageData,
     alarms,

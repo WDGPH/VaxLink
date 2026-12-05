@@ -3,30 +3,28 @@ import { recordPopupEvent } from './activity.js';
 import { parseInputData } from '../popup-parser.js';
 import '../shared/scan-data.js';
 
-function showBarcodeHelp(status) {
-  const message =
-    status === 'missing_lot'
-      ? 'This barcode has no lot number.'
-      : 'This barcode could not be read.';
-  writeOutput(
-    `${message} Scan the 2D barcode with the lot number on the package, vial, or prefilled syringe.`,
-    'error'
+function showBarcodeHelp(status, reason) {
+  const { title, detail } = globalThis.VaxLinkScanData.barcodeHelp(
+    status,
+    reason
   );
+  writeOutput(`${title}. ${detail}`, 'error');
 }
 
 function parseImmunizationInput(raw, workflow, source) {
   let result;
+  let reason;
   try {
-    const parsed = globalThis.VaxLinkGS1Parser.isRetailBarcode(raw)
-      ? {}
-      : parseInputData(raw);
+    const parser = globalThis.VaxLinkGS1Parser;
+    const parsed = parser.isRetailBarcode(raw) ? {} : parseInputData(raw);
     if (String(parsed.lot || '').trim()) return parsed;
     result = 'missing_lot';
+    reason = parser.missingLotReason(raw, parsed);
   } catch (_) {
     result = 'malformed';
   }
   recordPopupEvent('barcode', { result }, { workflow, source });
-  showBarcodeHelp(result);
+  showBarcodeHelp(result, reason);
   return null;
 }
 

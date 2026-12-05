@@ -72,12 +72,12 @@ async function prepareScannerQueueRecord(scan, mode, options) {
     productOnly =
       !immunization && parser.isProductOnlyBarcode(scan.rawText, parsed);
     if (
-      review &&
+      (review || parsed.packagingComponent) &&
       !productOnly &&
       (retail || !String(parsed.lot || '').trim())
     ) {
       status = 'missing_lot';
-      invalid = diagnostics.barcode(scan.rawText, 'missing_lot');
+      invalid = diagnostics.barcode(scan.rawText, 'missing_lot', parsed);
     }
   } catch (error) {
     invalid = diagnostics.barcode(scan.rawText, 'malformed', null, error);
@@ -102,12 +102,18 @@ async function prepareScannerQueueRecord(scan, mode, options) {
       invalid,
       usage
     );
-  if (status && !options.fromReview) {
+  const rejection = status
+    ? {
+        status,
+        ...(status === 'missing_lot' && { barcodeReason: invalid.reason })
+      }
+    : null;
+  if (rejection && !options.fromReview) {
     recordLookup(null, status === 'missing_lot' ? 'no_lot' : 'not_attempted', {
       workflow: mode,
       source: scan.source
     });
-    return { rejection: { status } };
+    return { rejection };
   }
 
   parsed ??= {};
@@ -152,7 +158,7 @@ async function prepareScannerQueueRecord(scan, mode, options) {
   if (expiry) draft.expiry_flag = 'expired';
   return {
     record: draft,
-    ...(status && { rejection: { status } }),
+    ...(rejection && { rejection }),
     ...(immunization &&
       expiry && {
         rejection: {

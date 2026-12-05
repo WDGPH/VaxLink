@@ -19,6 +19,7 @@ const tab = {
   active: true,
   url: 'https://panorama.prod.ehealthontario.ca/phsdsm/ImmsWeb/pages/recordImms/recordImms.xhtml'
 };
+const otherTab = { id: 45, active: false, url: 'https://example.test/work' };
 const popup = {
   id: 'vaxlink-test',
   url: 'chrome-extension://vaxlink-test/popup.html'
@@ -363,6 +364,7 @@ test('a conflicting grid scan shows chart feedback and stays in the tray without
   const other = { code: 'trade-2', display: 'Other vaccine' };
   bundle.entry[0].resource.compose.include[0].concept.push(other);
   addTestGtin(bundle, other, '00012345600012', '00000002');
+  const feedback = Promise.withResolvers();
   const h = harness(
     {
       tabResponse: {
@@ -370,11 +372,16 @@ test('a conflicting grid scan shows chart feedback and stays in the tray without
         ready: true,
         contextToken: 'grid-document',
         formContext: { kind: 'multiple_grid', ready: true }
+      },
+      delayTabMessage(_tabId, message) {
+        if (message.action === 'showScannerBarcodeFeedback') feedback.resolve();
+        return false;
       }
     },
     bundle
   );
   const result = await capture(h, '010001234560001210CONFLICT');
+  await feedback.promise;
   assert.equal(result.routed, false);
   const [saved] = h.storageData.get(immunizationTray);
   assert.equal(saved.nvc_lot_status, 'conflict');
@@ -865,7 +872,7 @@ test('delivery stays held when the original tab loses focus, even if staff retur
   for (const returnToOriginal of [false, true]) {
     const save = gate();
     let held = false;
-    const tabs = [{ ...tab }, { ...tab, id: 45, active: false }];
+    const tabs = [{ ...tab }, { ...otherTab }];
     const h = harness({
       tabs,
       delayStorageSet(values, resume) {
@@ -1080,7 +1087,7 @@ test('a grid handoff keeps its route across restart until focus changes or the m
       worker.setIdleState('active');
     }
   ]) {
-    const tabs = [{ ...tab }, { ...tab, id: 45, active: false }];
+    const tabs = [{ ...tab }, { ...otherTab }];
     const sessionStorage = new Map();
     const first = harness({ sessionStorage, tabs });
     const { scannerRoute } = await first.sendMessage(

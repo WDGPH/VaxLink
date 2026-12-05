@@ -1,4 +1,5 @@
-const { getTrayRemainingDoses } = globalThis.VaxLinkTrayDoses;
+const { getTrayRemainingDoses, getTrayReservations: doseReservations } =
+  globalThis.VaxLinkTrayDoses;
 const [drainImmunizationTrayKey] =
   globalThis.VaxLinkWorkflow.AUTOFILL_PREFERENCES.drainImmunizationTray;
 
@@ -12,10 +13,6 @@ const DOSE_IN_USE = 'This dose is already in use in another chart.';
 const DOSE_REVIEW =
   'The chart may already contain this scan. Check the original chart before using it again.';
 const LEGACY_SHARED_HEPATITIS_DINS = new Set(['02229702', '02243676']);
-
-function doseReservations(row) {
-  return Array.isArray(row?.dose_reservations) ? row.dose_reservations : [];
-}
 
 function withDoseReservations(row, reservations) {
   const updated = { ...row };
@@ -187,6 +184,7 @@ async function changeTrayDose(
     ]);
     // A dose staff chose directly should not be offered by Resume later.
     delete rows[index].locked_resume_order;
+    delete rows[index].grid_pause;
     await setStorage({ [storageKey]: rows });
     return { record: current, reserved: true };
   }

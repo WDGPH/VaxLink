@@ -242,25 +242,33 @@ test('queue mutations require an authorized sender and a valid payload', async (
     tab: { id: 44, url }
   };
   const original = [row('saved')];
+  const confirmed = {
+    expectedRows: original.map(globalThis.VaxLinkTrayDoses.trayClearRow)
+  };
   const harness = createBackgroundHarness(makeTestNvcBundle());
   for (const [sender, operation, payload, accepted] of [
-    [{ ...popupSender, id: 'another-extension' }, 'clear', {}, false],
-    [{ id: 'vaxlink-test' }, 'clear', {}, false],
+    [{ ...popupSender, id: 'another-extension' }, 'clear', confirmed, false],
+    [{ id: 'vaxlink-test' }, 'clear', confirmed, false],
     [
       {
         ...popupSender,
         url: 'chrome-extension://vaxlink-test/scanner-daemon.html'
       },
       'clear',
-      {},
+      confirmed,
       false
     ],
-    [{ ...chartSender, frameId: 1 }, 'clear', {}, false],
-    [{ ...chartSender, url: 'https://example.org/chart' }, 'clear', {}, false],
+    [{ ...chartSender, frameId: 1 }, 'clear', confirmed, false],
+    [
+      { ...chartSender, url: 'https://example.org/chart' },
+      'clear',
+      confirmed,
+      false
+    ],
     [
       { ...chartSender, tab: { id: 44, url: 'https://example.org/chart' } },
       'clear',
-      {},
+      confirmed,
       false
     ],
     [popupSender, 'add', {}, false],
@@ -272,8 +280,8 @@ test('queue mutations require an authorized sender and a valid payload', async (
       false
     ],
     // A valid request must still work after a rejected mutation.
-    [popupSender, 'clear', {}, true],
-    [chartSender, 'clear', {}, true]
+    [popupSender, 'clear', confirmed, true],
+    [chartSender, 'clear', confirmed, true]
   ]) {
     harness.storageData.set(QUEUE_KEY, original);
     const result = await harness.sendMessage(
@@ -289,6 +297,68 @@ test('queue mutations require an authorized sender and a valid payload', async (
     const saved = harness.storageData.get(QUEUE_KEY);
     if (accepted) assert.equal(saved.length, 0);
     else assert.equal(saved, original);
+  }
+});
+
+test('Clear requires the same confirmed rows and dose counts in both trays', async () => {
+  const trayClearRow = globalThis.VaxLinkTrayDoses.trayClearRow;
+  const first = row('first', { dose_tracking: 'manual', remaining_doses: 1 });
+  const second = row('second');
+  const reserved = { ...first, dose_reservations: [{ token: 'held' }] };
+  const changed = { ...first, remaining_doses: 2 };
+  const pinned = { ...second, dose_tracking: 'retained' };
+  const clear = (sender, storageKey, rows, payload) => {
+    store.set(storageKey, rows);
+    return worker.sendMessage(
+      {
+        action: 'mutateQueue',
+        storageKey,
+        operation: 'clear',
+        payload
+      },
+      sender
+    );
+  };
+  for (const [sender, storageKey] of [
+    [chartSender, QUEUE_KEY],
+    [popupSender, QUEUE_KEY],
+    [popupSender, 'inventory_scan_batch_v1']
+  ]) {
+    for (const [rows, payload, error] of [
+      [[first], {}, /Refresh VaxLink and confirm/],
+      [[first], { expectedRows: [null] }, /Refresh VaxLink and confirm/],
+      [
+        [first, second],
+        { expectedRows: [trayClearRow(first)] },
+        /tray changed/
+      ],
+      [
+        [reserved],
+        { expectedRows: [trayClearRow(first)] },
+        /reserved doses.*original chart/
+      ],
+      [[changed], { expectedRows: [trayClearRow(first)] }, /tray changed/],
+      [[pinned], { expectedRows: [trayClearRow(second)] }, /tray changed/],
+      [
+        [second, first],
+        { expectedRows: [first, second].map(trayClearRow) },
+        /tray changed/
+      ]
+    ]) {
+      assert.match(
+        (await clear(sender, storageKey, rows, payload)).error,
+        error
+      );
+      assert.equal(store.get(storageKey), rows);
+    }
+    for (const rows of [[first], [first, second], []]) {
+      const result = await clear(sender, storageKey, rows, {
+        expectedRows: rows.map(trayClearRow)
+      });
+      assert.equal(result.success, true);
+      assert.equal(result.clearedCount, rows.length);
+      assert.equal(store.get(storageKey).length, 0);
+    }
   }
 });
 

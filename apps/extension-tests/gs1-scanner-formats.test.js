@@ -44,6 +44,17 @@ test('a GTIN can stand alone or precede a separator and expiry', () => {
   assert.equal(parseGS1Barcode(`${gtin}${GS}17251201`).expiry, '12/01/2025');
 });
 
+test('a scan with conflicting product identifiers is rejected', () => {
+  for (const scan of [
+    '(01)00012345600012(01)00012345600029(10)LOT',
+    '0100012345600012010001234560002910LOT'
+  ]) {
+    assert.throws(() => parseGS1Barcode(scan), {
+      barcodeReason: 'invalid_gtin'
+    });
+  }
+});
+
 test('lot-only scans parse even when the lot contains "01"', () => {
   // The 01 re-anchor heuristic used to fire on the "01" inside Y016312 and
   // truncate the payload to "016312" → "AI(01) GTIN incomplete".
@@ -77,6 +88,74 @@ test('a separator terminates an AI-like lot before a real serial or expiry', () 
       assert.equal(parsed.expiry, '08/27/2028');
       assert.equal(parsed.serial, 'SER123');
     }
+  }
+});
+
+test('a packaging component number never supplies lot, serial, or expiry', () => {
+  for (const component of [
+    'PART10LOT',
+    'PART17280827',
+    'PART21SERIAL',
+    'PART(10)LOT',
+    'PART(243)MORE(10)LOT'
+  ]) {
+    const parsed = parseInputData(`]d20100628451000020243${component}`);
+    assert.equal(parsed.gtin, '00628451000020');
+    assert.equal(parsed.packagingComponent, true);
+    assert.equal(parsed.lot, null);
+    assert.equal(parsed.serial, null);
+    assert.equal(parsed.expiry, null);
+  }
+});
+
+test('an unsupported field cannot supply a lot after packaging data', () => {
+  const parser = globalThis.VaxLinkGS1Parser;
+  for (const input of [
+    '(243)A(99)10FALSE',
+    '(01)00628451000020(243)A(99)10FALSE',
+    '243A' + GS + '9910FALSE',
+    '0100628451000020243A' + GS + '9910FALSE'
+  ]) {
+    for (const prefix of ['', ']d2']) {
+      const raw = prefix + input;
+      const parsed = parseInputData(raw);
+      assert.equal(parsed.lot, null, raw);
+      assert.equal(parsed.packagingComponent, true, raw);
+      assert.equal(parser.missingLotReason(raw, parsed), 'packaging_component');
+    }
+  }
+});
+
+test('lot and serial use their actual field boundaries', () => {
+  for (const [raw, lot, serial] of [
+    ['(10)LOT(21)SERIAL', 'LOT', 'SERIAL'],
+    ['(21)SERIAL10FALSE', null, 'SERIAL10FALSE'],
+    ['21SERIAL10FALSE', null, 'SERIAL10FALSE'],
+    ['21SERIAL10FALSE' + GS + '10REALLOT', 'REALLOT', 'SERIAL10FALSE'],
+    ['(100)10FALSE(21)SERIAL', null, 'SERIAL'],
+    ['(99)10FALSE=(10)REALLOT', 'REALLOT', null],
+    ['010062845100002099TEXT10FALSE', null, null]
+  ]) {
+    const parsed = parseInputData(raw);
+    assert.equal(parsed.lot, lot, raw);
+    assert.equal(parsed.serial, serial, raw);
+  }
+});
+
+test('explicit GS1 field boundaries preserve a real lot after packaging data', () => {
+  const inputs = [
+    '0100628451000020243PART' + GS + '9910FALSE' + GS + '10REALLOT',
+    '(01)00628451000020(243)PART(99)10FALSE(10)REALLOT',
+    `010062845100002021SERIAL${GS}243PART10FALSE${GS}10REALLOT`,
+    `0100628451000020240OTHER${GS}243PART10FALSE${GS}10REALLOT`,
+    '(01)00628451000020(21)SERIAL(243)PART10FALSE(10)REALLOT',
+    ']d2(01)00628451000020(243)PART10FALSE(10)REALLOT',
+    '(01)00628451000020(240)OTHER(243)PART10FALSE(10)REALLOT'
+  ];
+  for (const input of inputs) {
+    const parsed = parseInputData(input);
+    assert.equal(parsed.packagingComponent, true);
+    assert.equal(parsed.lot, 'REALLOT');
   }
 });
 

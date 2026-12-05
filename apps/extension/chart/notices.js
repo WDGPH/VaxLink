@@ -33,6 +33,7 @@ let toastPanoramaTabSlot = null;
 let toastCatalogueSlot = null;
 let toastDoseRecoverySlot = null;
 let toastResumeInterruptedSlot = null;
+let toastWaitingGridSlot = null;
 let toastDismissTimer = null;
 let detailLotNoticeObserver = null;
 
@@ -197,6 +198,7 @@ function ensureToastHost() {
   toastCaptureWarningSlot = appendSlot();
   toastPanoramaTabSlot = appendSlot();
   toastResumeInterruptedSlot = appendSlot();
+  toastWaitingGridSlot = appendSlot();
   toastRepeatedAgentSlot = appendSlot();
   toastSkippedDoseSlot = appendSlot();
   toastCarrySlot = appendSlot();
@@ -287,10 +289,37 @@ async function refreshScannerCaptureWarning() {
   });
 }
 
-function showLockedScanResumeInterruption() {
+function showWaitingGridScans({ count, total }, resume) {
+  ensureToastHost();
+  const slot = toastWaitingGridSlot;
+  const waiting = total === 1 ? '1 scan is' : `${total} scans are`;
+  const action =
+    count < total
+      ? `Resume ${count} of ${total}`
+      : `Resume ${count} ${count === 1 ? 'scan' : 'scans'}`;
+  slot.innerHTML = `<div class="vl-toast info persistent show" data-vl-notice="grid_resume_waiting">
+    <div role="status">${waiting} waiting for this grid. Check the open chart before resuming.</div>
+    <div class="vl-toast-actions">
+      ${count ? `<button type="button" class="vl-toast-action" data-resume-grid>${action}</button>` : ''}
+      <button type="button" class="vl-toast-action secondary" data-review-grid-tray>Review tray</button>
+    </div>
+  </div>`;
+  const button = slot.querySelector('[data-resume-grid]');
+  if (button)
+    button.onclick = (event) => {
+      if (event.isTrusted) resume();
+    };
+  const review = slot.querySelector('[data-review-grid-tray]');
+  if (review)
+    review.onclick = (event) => {
+      if (event.isTrusted && isPanoramaChartActive()) setHudHidden(false);
+    };
+}
+
+function showLockedScanResumeInterruption(row) {
   ensureToastHost();
   toastResumeInterruptedSlot.innerHTML = `<div class="vl-toast info persistent show" data-vl-notice="locked_resume_interrupted">
-    <div role="status">Check this chart and the Immunization tray before continuing.</div>
+    <div role="status">${row ? `Check the Agent and Date on row ${row}. Check the Immunization tray before continuing.` : 'Check this chart and the Immunization tray before continuing.'}</div>
     ${toastCloseButton}
   </div>`;
   bindToastClose(toastResumeInterruptedSlot, () =>

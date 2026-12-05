@@ -87,6 +87,8 @@ function handleTrayMessage(request, sender, sendResponse) {
       !record ||
       typeof record !== 'object' ||
       Array.isArray(record) ||
+      'grid_pause' in record ||
+      'locked_resume_order' in record ||
       'dose_reservations' in record ||
       'unused_dose_release' in record ||
       typeof record.id !== 'string' ||

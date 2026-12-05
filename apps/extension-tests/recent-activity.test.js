@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { LONG_RANGE_PROFILE_ID } from '../extension/scanner/scanner-daemon-shared.js';
+import '../extension/shared/tray-doses.js';
 import {
   addTestGtin,
   createBackgroundHarness,
@@ -629,6 +630,16 @@ test('Debug attributes committed tray changes to the worker and links their anon
       { storageKey: queue, operation, payload, ...extra },
       sender
     );
+  const clear = (sender) =>
+    change(
+      'clear',
+      {
+        expectedRows: worker.storageData
+          .get(queue)
+          .map(globalThis.VaxLinkTrayDoses.trayClearRow)
+      },
+      sender
+    );
   const archive = (scan, archiveSource) =>
     change(
       'remove_skipped_dose',
@@ -655,6 +666,9 @@ test('Debug attributes committed tray changes to the worker and links their anon
   );
   failWrite = true;
   assert.equal((await change('remove', { id: hud.id }, owner)).success, false);
+  const beforeFailedClear = worker.storageData.get(queue);
+  assert.equal((await clear(popup)).success, false);
+  assert.equal(worker.storageData.get(queue), beforeFailedClear);
   failWrite = false;
   const removedRows = await Promise.all([
     change('remove', { id: hud.id }, owner),
@@ -662,13 +676,13 @@ test('Debug attributes committed tray changes to the worker and links their anon
   ]);
   assert(removedRows.every(({ success }) => success));
   assert.equal((await change('remove', { id: hud.id }, owner)).success, true);
-  assert.equal((await change('clear', {}, popup)).success, true);
-  assert.equal((await change('clear', {}, popup)).success, true);
+  assert.equal((await clear(popup)).clearedCount, 1);
+  assert.equal((await clear(popup)).clearedCount, 0);
   assert.equal(
     (await change('restore_skipped_dose', { id: grid.id }, popup)).success,
     true
   );
-  assert.equal((await change('clear', {}, owner)).success, true);
+  assert.equal((await clear(owner)).clearedCount, 1);
 
   const exported = await worker.manage('exportRecentActivity');
   const mutations = exported.rows.filter(
@@ -689,6 +703,7 @@ test('Debug attributes committed tray changes to the worker and links their anon
       ['archive', 'grid', 'archived', references[0]],
       ['archive', 'detail', 'archived', references[1]],
       ['consume', 'verified_fill', 'removed', references[2]],
+      ['clear', 'popup', 'write_failed', undefined],
       ['remove', 'hud', 'removed', references[3]],
       ['remove', 'popup', 'removed', references[4]],
       ['clear', 'popup', 'cleared', undefined],
@@ -816,11 +831,23 @@ test('Debug accepts bounded Resume and tray actions through their supported send
     count: 2
   };
   const use = { ...base, event: 'tray_use', source: 'hud', result: 'selected' };
-  assert.equal((await worker.append(ticket, [resume, use])).success, true);
+  const clear = {
+    ...base,
+    event: 'tray_clear',
+    source: 'hud',
+    result: 'confirm_requested'
+  };
+  assert.equal(
+    (await worker.append(ticket, [resume, use, clear])).success,
+    true
+  );
   assert.equal(
     (await worker.append(ticket, [{ ...resume, trigger: 'unknown' }])).success,
     false
   );
+  const trayUse = { event: 'tray_use', mode: 'multiple' };
+  const record = (payload, sender) =>
+    worker.manage('recordPopupTrayAction', payload, sender);
   for (const [payload, sender] of [
     [{ result: 'selected' }, chart],
     [{ result: 'selected' }, { ...popup, url: `${popup.url}#carry-support` }],
@@ -828,13 +855,30 @@ test('Debug accepts bounded Resume and tray actions through their supported send
     [{ result: 'selected', recordId: 'FIXTURE' }, popup]
   ]) {
     assert.equal(
-      (await worker.manage('recordPopupTrayUse', payload, sender)).success,
+      (await record({ ...trayUse, ...payload }, sender)).success,
       false
     );
   }
+  assert.equal((await record({ ...trayUse, result: 'blocked' })).success, true);
   assert.equal(
-    (await worker.manage('recordPopupTrayUse', { result: 'blocked' })).success,
+    (
+      await record({
+        event: 'tray_clear',
+        mode: 'inventory',
+        result: 'confirm_requested'
+      })
+    ).success,
     true
+  );
+  assert.equal(
+    (
+      await record({
+        event: 'tray_clear',
+        mode: 'inventory',
+        result: 'cleared'
+      })
+    ).success,
+    false
   );
   const { rows } = await worker.manage('exportRecentActivity');
   assert.deepEqual(
@@ -847,12 +891,14 @@ test('Debug accepts bounded Resume and tray actions through their supported send
     [
       ['locked_resume', 'started', undefined, 'grid'],
       ['tray_use', 'selected', 'hud', 'grid'],
-      ['tray_use', 'blocked', 'popup', 'none']
+      ['tray_clear', 'confirm_requested', 'hud', 'grid'],
+      ['tray_use', 'blocked', 'popup', 'none'],
+      ['tray_clear', 'confirm_requested', 'popup', 'none']
     ]
   );
   await worker.manage('setRecentActivity', { enabled: false });
   assert.equal(
-    (await worker.manage('recordPopupTrayUse', { result: 'selected' })).success,
+    (await record({ ...trayUse, result: 'selected' })).success,
     true
   );
 });
@@ -1029,7 +1075,12 @@ test('Debug export includes popup tray observations requested before it', async 
       await wait.promise;
     }
   });
-  const record = (result) => worker.manage('recordPopupTrayUse', { result });
+  const record = (result) =>
+    worker.manage('recordPopupTrayAction', {
+      event: 'tray_use',
+      mode: 'multiple',
+      result
+    });
   const before = record('selected');
   await writing.promise;
   const exporting = worker.manage('exportRecentActivity');
@@ -1212,7 +1263,7 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
   };
 
   const malformed = ']d2(01)00012345600012(17)29SECRET';
-  const lotless = '(01)00012345600012(21)SECRET-SERIAL';
+  const lotless = ']d2(01)00012345600012(243)SAMPLE(99)SECRET10FALSE';
   for (const [enabled, lot] of [
     [false, 'TRAIN-OFF'],
     [true, 'TRAIN-ON']
@@ -1224,6 +1275,14 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
     ]) {
       const rejected = await deliverScannerScanToChart(integration, raw);
       assert.equal(rejected.status, status);
+      if (status === 'missing_lot') {
+        assert.equal(rejected.success, false);
+        assert.equal(rejected.barcodeReason, 'packaging_component');
+        assert.match(
+          vm.runInContext('toastRoutineSlot.innerHTML', context),
+          /This packaging barcode has no lot number/
+        );
+      }
     }
     const result = await deliverScannerScanToChart(
       integration,
@@ -1238,15 +1297,24 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
   for (const listener of windowListeners.get('pagehide')) listener();
   await Promise.all(requests);
   const exported = await worker.manage('exportRecentActivity');
-  const [badBarcode, noLookup, , missingLot, noLot, , ...funding] =
-    exported.rows;
+  const [
+    badBarcode,
+    noLookup,
+    badScan,
+    missingLot,
+    noLot,
+    lotlessScan,
+    ...funding
+  ] = exported.rows;
   assert.equal(badBarcode.reason, 'invalid_expiry');
   assert.equal(badBarcode.inputLength, malformed.length);
   assert.equal(badBarcode.identifiers.gtin, '00012345600012');
   assert.equal(noLookup.result, 'not_attempted');
-  assert.equal(missingLot.reason, 'missing_lot');
+  assert.equal(badScan.outcome, 'parse_error');
+  assert.equal(missingLot.reason, 'packaging_component');
   assert.equal(missingLot.inputLength, lotless.length);
   assert.equal(noLot.result, 'no_lot');
+  assert.equal(lotlessScan.outcome, 'missing_lot');
   assert.doesNotMatch(JSON.stringify(exported), /SECRET/);
   assert.deepEqual(
     Array.from(funding, (row) => row.event),
@@ -1256,6 +1324,7 @@ test('barcode problems and a funding prompt stay in Debug while Local Activity s
   assert.equal(funding[1].result, 'product_only');
   assert.equal(funding[1].nvc_lot_status, 'missing');
   assert.equal(funding[2].visible, 'missing');
+  assert.equal(funding.at(-1).outcome, 'awaiting_verification');
   assert.deepEqual(structuredClone(funding[0].identifiers), {
     gtin: '00123456789012',
     lot: 'TRAIN-ON',
@@ -1505,6 +1574,47 @@ test('an expired scan on the Multiple grid is traced before chart entry', async 
   assert.equal(stop.reason, 'expired');
   assert.equal(stop.mode, 'multiple');
   assert.equal(stop.stage, 'none');
+});
+
+test('a packaging scan reaches the Multiple grid only as missing lot feedback', async () => {
+  const logged = Promise.withResolvers();
+  const worker = productionFixture({
+    buildId: 'training-build',
+    tabs: [{ id: 4, active: true, url: chartUrl }],
+    tabResponse: {
+      supported: true,
+      contextToken: 'training-grid',
+      formContext: { kind: 'multiple_grid', ready: true }
+    },
+    beforeSessionSet(values) {
+      if (Object.values(values)[0].rows?.some(({ event }) => event === 'scan'))
+        logged.resolve();
+    }
+  });
+  const result = await worker.captureScannerScan({
+    rawText: '0100012345600012243SAMPLE\x1d99SECRET10FALSE'
+  });
+  assert.equal(result.response?.status, 'missing_lot');
+  assert.equal(result.response?.barcodeReason, 'packaging_component');
+  assert.equal(result.routed, false);
+  assert.equal(result.queuedToWorkflow, false);
+  assert.equal(
+    worker.tabMessages.some(
+      ({ message }) => message.action === 'vaxlinkGridScanCaptured'
+    ),
+    false
+  );
+  await logged.promise;
+  const { rows } = await worker.manage('exportRecentActivity');
+  assert.equal(
+    rows.find(({ event }) => event === 'scan').outcome,
+    'missing_lot'
+  );
+  assert.equal(
+    rows.find(({ event }) => event === 'nvc_lookup').result,
+    'no_lot'
+  );
+  assert.doesNotMatch(JSON.stringify(rows), /SAMPLE|FALSE/);
 });
 
 test('resetting Debug discards buffered chart events and keeps recording in the open production chart', async () => {

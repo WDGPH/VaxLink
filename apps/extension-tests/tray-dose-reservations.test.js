@@ -389,7 +389,7 @@ test('verified deductions restore exactly once, including while another chart ho
 });
 
 test('explicit tray changes supersede verified dose restoration', async () => {
-  const { change, get } = tray([
+  const { change, get, context } = tray([
     { id: 'one', lot: 'LOT1', dose_tracking: 'single_use' },
     { id: 'two', lot: 'LOT2', total_doses: 2, remaining_doses: 2 }
   ]);
@@ -448,7 +448,14 @@ test('explicit tray changes supersede verified dose restoration', async () => {
   );
   assert.equal(get('two').remaining_doses, 3);
 
-  assert.equal((await change(popup, 'clear')).success, true);
+  assert.equal(
+    (
+      await change(popup, 'clear', undefined, undefined, {
+        expectedRows: [context.VaxLinkTrayDoses.trayClearRow(get('two'))]
+      })
+    ).success,
+    true
+  );
   assert.equal(
     (await change(chart(1), 'restore_verified_dose', 'one', rescan)).restored,
     false
@@ -902,11 +909,11 @@ test('the chart tray can review a reserved dose and use any remaining dose', asy
     const controls = list.children[0].children;
     assert.deepEqual(
       controls.map(({ textContent }) => textContent),
-      ['Vaccine · LOT', 'Use', 'In progress']
+      ['Vaccine · LOT', 'Use', 'Reserved on chart']
     );
     assert.equal(catalogue.innerHTML, '');
     assert.equal(
-      controls.find((control) => control.textContent === 'In progress')
+      controls.find((control) => control.textContent === 'Reserved on chart')
         .disabled,
       true
     );
@@ -923,13 +930,13 @@ test('the chart tray can review a reserved dose and use any remaining dose', asy
     assert.equal(
       list.children
         .at(-1)
-        .children.some((control) => control.textContent === 'Use'),
-      remaining_doses === 2
+        .children.find((control) => control.textContent === 'Use').disabled,
+      remaining_doses !== 2
     );
     const use = controls.find((control) => control.textContent === 'Use');
-    assert.ok(use, 'a reservation cannot hide Use');
-    use.click({ isTrusted: true });
+    assert.equal(use.disabled, remaining_doses !== 2);
     if (remaining_doses === 2) {
+      use.click({ isTrusted: true });
       assert.equal((await pending).status, 'pending');
       assert.equal(writes, 1);
       assert.equal(worker.storageData.get(key)[0].dose_reservations.length, 2);
@@ -942,7 +949,7 @@ test('the chart tray can review a reserved dose and use any remaining dose', asy
       assert.equal(other.catalogue_notice_dismissed, undefined);
       assert.equal(catalogue.innerHTML, '');
     } else {
-      await assert.rejects(pending, /already in use in another chart/);
+      assert.equal(pending, undefined);
       assert.equal(writes, 0);
       assert.equal(worker.storageData.get(key)[0].dose_reservations.length, 1);
       assert.equal(catalogue.innerHTML, '');

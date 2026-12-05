@@ -68,6 +68,10 @@ async function renderHeldScannerScans() {
           product_review: 'Verify vaccine and lot',
           stale_chart: 'Chart needs refresh',
           inactive_chart: 'Chart unavailable',
+          panorama_missing: 'Open the intended Panorama chart',
+          panorama_multiple: 'Several Panorama tabs were open',
+          panorama_access: 'Check VaxLink’s access to Panorama',
+          panorama_changed: 'The Panorama tab changed',
           lock_unavailable: 'Lock check unavailable',
           lock_unknown: 'Lock state unknown',
           expired: extensionNotice
@@ -75,7 +79,9 @@ async function renderHeldScannerScans() {
               ? 'Barcode expiry date has passed'
               : 'Recorded expiry date has passed'
             : 'Expired vaccine',
-          missing_lot: 'No lot number',
+          missing_lot: parsed?.packagingComponent
+            ? 'Packaging barcode has no lot number'
+            : 'No lot number',
           parse_error: 'Unrecognized barcode',
           check_chart: 'Delivery unconfirmed',
           checking_chart: 'Awaiting verification'

@@ -56,6 +56,7 @@
       case 'funding_comparison':
         return event;
       case 'locked_resume':
+        if (fields.trigger === 'manual' || fields.result === 'pending') break;
         if (fields.result === 'started') return 'locked_batch_resumed';
         if (fields.result !== 'assigned') return 'locked_batch_interrupted';
         break;

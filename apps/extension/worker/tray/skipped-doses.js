@@ -88,7 +88,8 @@ async function changeSkippedDose(
       'lock_session_locked_at',
       'lock_session_tab_id',
       'lock_session_window_id',
-      'locked_resume_order'
+      'locked_resume_order',
+      'grid_pause'
     ])
       delete record[field];
     nextRows = rows.filter((row) => row !== current);

@@ -8,7 +8,8 @@ let hudCountEl = null;
 let hudContainer = null;
 let hudQueueWrap = null;
 let hudQueueListEl = null;
-let hudClearBtn = null;
+let hudClear;
+let hudTrayReservationTokens = [];
 let hudMiniEl = null;
 let hudUserHidden = false;
 let hudCurrentLeft = null;
@@ -271,26 +272,18 @@ function initHud() {
   hudCountEl.className = 'vl-hud-count';
   hudCountEl.textContent = '0';
 
-  hudClearBtn = document.createElement('button');
+  const hudClearBtn = document.createElement('button');
+  hudClearBtn.type = 'button';
   hudClearBtn.className = 'vl-hud-btn vl-hud-clear-btn';
-  hudClearBtn.textContent = 'Clear';
-  hudClearBtn.title = 'Clear the immunization tray';
-  hudClearBtn.addEventListener('click', () => {
-    // Two-step confirm so a stray click cannot wipe a clinic's scans.
-    if (hudClearBtn.dataset.confirming === 'true') {
-      delete hudClearBtn.dataset.confirming;
-      hudClearBtn.textContent = 'Clear';
-      void clearHudQueue().catch((error) =>
-        showVaxlinkToast({ _entryWarning: error.message })
-      );
-      return;
+  hudClear = globalThis.VaxLinkTrayClear.bindTrayClear(hudClearBtn, {
+    label: 'Immunization',
+    clear: clearHudQueue,
+    feedback: showHudClearFeedback,
+    observe: (result) => {
+      const trace = chartActivity?.begin('multiple', 'none');
+      if (trace)
+        chartActivity.record(trace, 'tray_clear', { source: 'hud', result });
     }
-    hudClearBtn.dataset.confirming = 'true';
-    hudClearBtn.textContent = 'Sure?';
-    setTimeout(() => {
-      delete hudClearBtn.dataset.confirming;
-      hudClearBtn.textContent = 'Clear';
-    }, 3000);
   });
 
   hudQueueWrap.appendChild(hudCountEl);
@@ -428,9 +421,9 @@ function initHud() {
     }
     updateChartCatalogueNotice(changes);
     if (SCANNER_LOCK_SESSION_KEY in changes) {
-      scannerLockedForResume =
-        changes[SCANNER_LOCK_SESSION_KEY].newValue?.state === 'locked';
-      if (scannerLockedForResume && resumeRunning) cancelPanoramaAutofill();
+      updateResumeLockState(
+        changes[SCANNER_LOCK_SESSION_KEY].newValue?.state === 'locked'
+      );
     }
     if (
       showDefaultHud ||
@@ -472,6 +465,7 @@ function applyMiniPosition() {
 
 function setHudHidden(hidden) {
   hudUserHidden = hidden;
+  if (hidden) hudClear?.dismiss();
   if (hudContainer) hudContainer.classList.toggle('hidden', hidden);
   if (hudMiniEl) {
     hudMiniEl.classList.toggle('visible', hidden);
@@ -507,6 +501,21 @@ function recordHudRender() {
   }
 }
 
+function updateHudTrayAvailability(doses) {
+  const tokens = doses.map(({ token }) => token);
+  if (
+    tokens.length === hudTrayReservationTokens.length &&
+    tokens.every((token, index) => token === hudTrayReservationTokens[index])
+  )
+    return;
+  hudTrayReservationTokens = tokens;
+  // The open popup can re-read availability when Details changes on this tab.
+  void chrome.runtime
+    .sendMessage({ action: 'trayAvailabilityChanged' })
+    ?.catch(() => {});
+  if (hudInitialized) updateHudState();
+}
+
 function updateHudState(savedRows) {
   updateLockedScanResume(true);
   const read = ++hudTrayRead;
@@ -536,6 +545,9 @@ function updateHudState(savedRows) {
     if (hudCountEl) {
       hudCountEl.textContent = String(count);
     }
+    if (!shouldShow || activeWorkflowMode !== 'immunization')
+      hudClear?.dismiss();
+    hudClear?.update(rows);
     renderHudQueueList(rows, showQueueControls);
     recordHudRender();
   }

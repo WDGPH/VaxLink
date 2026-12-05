@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import '../extension/shared/expiry-date.js';
-import { useTrayDose } from '../extension/popup/use-dose.js';
+import { ScanQueueManager } from '../extension/popup-inventory.js';
+import {
+  bindPopupTrayControls,
+  useTrayDose
+} from '../extension/popup/use-dose.js';
+import { popupSender } from './helpers/clinic-sim.js';
+import { multipleChart } from './helpers/panorama-multiple-fixture.js';
 
 const tabId = 17;
 const selected = { id: 'chosen-scan', lot: 'TRAINING-LOT' };
@@ -26,18 +33,32 @@ function popup(
   const queries = [];
   const messages = [];
   const output = { style: {} };
+  let tabActivated;
+  let messageReceived;
   globalThis.document = {
     getElementById: (id) => (id === 'output' ? output : null)
   };
   globalThis.chrome = {
     runtime: {
+      id: 'vaxlink-test',
+      onMessage: {
+        addListener: (listener) => {
+          messageReceived = listener;
+        }
+      },
       sendMessage(_message, done) {
         if (activityFails) this.lastError = { message: 'Worker unavailable' };
         done();
         delete this.lastError;
       }
     },
+    storage: { onChanged: { addListener() {} } },
     tabs: {
+      onActivated: {
+        addListener: (listener) => {
+          tabActivated = listener;
+        }
+      },
       async query(options) {
         queries.push(options);
         return tabs;
@@ -48,8 +69,114 @@ function popup(
       }
     }
   };
-  return { queries, messages, output };
+  return {
+    queries,
+    messages,
+    output,
+    activate: (id) => {
+      tabs[0] = { id };
+      return tabActivated();
+    },
+    chartChanged: () =>
+      messageReceived(
+        { action: 'trayAvailabilityChanged' },
+        {
+          id: 'vaxlink-test',
+          frameId: 0,
+          tab: { id: tabs[0].id, active: true }
+        }
+      )
+  };
 }
+
+test('popup Use tracks reserved doses and discards stale chart answers', async (t) => {
+  const probes = [];
+  const view = popup(t, {
+    reply(message) {
+      assert.deepEqual(message, {
+        action: 'getPanoramaIntegration',
+        forTrayAvailability: true
+      });
+      const probe = Promise.withResolvers();
+      probes.push(probe);
+      return probe.promise;
+    }
+  });
+  const list = { querySelectorAll: () => [] };
+  const manager = new ScanQueueManager({
+    storageKey: 'multiple_inject_queue_v1',
+    summaryEl: {},
+    listEl: list,
+    onUseRecord() {}
+  });
+  const useDisabled = () =>
+    /<button[^>]+data-use-id="chosen-scan"[^>]+ disabled/.test(list.innerHTML);
+  bindPopupTrayControls(manager, 'multiple', 'Immunization');
+  assert.equal(view.queries.length, 0);
+  const row = {
+    ...selected,
+    dose_tracking: 'manual',
+    remaining_doses: 2,
+    dose_reservations: [{ token: 'own-dose' }]
+  };
+  manager.setRows([row]);
+  await setImmediate();
+  assert.equal(useDisabled(), false);
+
+  const reserved = { ...row, remaining_doses: 1 };
+  manager.setRows([reserved]);
+  await setImmediate();
+  assert.equal(useDisabled(), true);
+  probes[0].resolve({ trayTakeovers: [row.id] });
+  await setImmediate();
+  assert.equal(useDisabled(), true, 'the older tray snapshot must be ignored');
+  probes[1].resolve({ trayTakeovers: [row.id] });
+  await setImmediate();
+  assert.equal(
+    useDisabled(),
+    false,
+    'the original detail may take over its dose'
+  );
+
+  view.chartChanged();
+  await setImmediate();
+  assert.equal(useDisabled(), true);
+  const refresh = view.activate(23);
+  await setImmediate();
+  probes[3].resolve({ trayTakeovers: [] });
+  await refresh;
+  probes[2].resolve({ trayTakeovers: [row.id] });
+  await setImmediate();
+  assert.equal(useDisabled(), true, 'the previous tab can no longer grant Use');
+});
+
+test('checking Use availability leaves the detail reservation and click token intact', async () => {
+  const { context, enterDetails, messageListeners, records, saved } =
+    await multipleChart({
+      agents: ['MMR'],
+      singleUse: [0]
+    });
+  await enterDetails();
+  context.chrome.runtime.getURL = (name) =>
+    'chrome-extension://vaxlink-test/' + name;
+  const original = context.getScannerDeliveryContext('multiple_detail', true);
+  const reserved = saved()[0].dose_reservations;
+  let availability;
+  messageListeners[0](
+    { action: 'getPanoramaIntegration', forTrayAvailability: true },
+    popupSender,
+    (reply) => {
+      availability = reply;
+    }
+  );
+  assert.deepEqual(Object.keys(availability), ['trayTakeovers']);
+  assert.deepEqual(Array.from(availability.trayTakeovers), [records[0].id]);
+  assert.equal(
+    context.isScannerDeliveryContextCurrent(original, 'multiple_detail', true),
+    true
+  );
+  assert.equal(saved()[0].dose_reservations, reserved);
+});
 
 test('tray Use does not contact a chart for Inventory, expired or reference-only rows', async (t) => {
   const view = popup(t);
@@ -127,5 +254,5 @@ test('tray Use sends the chosen scan to the ready top frame once while the fill 
     finish.resolve({ success: true });
     await first;
   }
-  assert.match(view.output.innerHTML, /Review the chart before saving/);
+  assert.match(view.output.innerHTML, /Review the entries in Panorama/);
 });

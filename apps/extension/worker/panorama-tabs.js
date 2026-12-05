@@ -1,123 +1,198 @@
-let panoramaTabIds;
+const PANORAMA_CHART_ORIGINS = PANORAMA_CHART_HOSTS.map(
+  (host) => `https://${host}/*`
+);
+let panoramaTabs;
 let panoramaTabUpdate = Promise.resolve();
+let panoramaTabChanges = 0;
+let savedPanoramaTabChanges = 0;
 
-function updatePanoramaTabs(update) {
+function isApplicablePanoramaTab(tab) {
+  return (
+    Number.isInteger(tab?.id) &&
+    (isSupportedChartUrl(tab.url) || isSupportedChartUrl(tab.pendingUrl))
+  );
+}
+
+function panoramaTabAddress(url) {
+  return isSupportedChartUrl(url) ? url.split('#', 1)[0] : undefined;
+}
+
+function updatePanoramaTabs() {
   const result = panoramaTabUpdate.then(async () => {
-    if (!panoramaTabIds) {
-      const stored = await chrome.storage.session.get(PANORAMA_TAB_IDS_KEY);
-      panoramaTabIds = new Set(stored[PANORAMA_TAB_IDS_KEY]);
-    }
-    const before = panoramaTabIds;
-    const wasMultiple = before.size > 1;
-    const after = new Set(before);
-    await update?.(after);
-    const multiple = after.size > 1;
+    const revision = panoramaTabChanges;
+    const [stored, allTabs, granted] = await Promise.all([
+      panoramaTabs
+        ? null
+        : chrome.storage.session.get([
+            PANORAMA_TAB_IDS_KEY,
+            PANORAMA_TAB_ROUTE_KEY
+          ]),
+      chrome.tabs.query({}).catch(() => null),
+      chrome.permissions
+        .contains({ origins: PANORAMA_CHART_ORIGINS })
+        .catch(() => false)
+    ]);
+    const before = panoramaTabs?.ids ?? new Set(stored?.[PANORAMA_TAB_IDS_KEY]);
+    const previous = panoramaTabs?.saved ?? stored?.[PANORAMA_TAB_ROUTE_KEY];
+    const tabs = (allTabs || []).filter(isApplicablePanoramaTab);
+    const ids = new Set(tabs.map(({ id }) => id));
+    const addresses = new Map(
+      tabs.map(({ id, url }) => [id, panoramaTabAddress(url)])
+    );
+    const access = granted && Array.isArray(allTabs);
+    const idsChanged =
+      ids.size !== before.size || [...before].some((id) => !ids.has(id));
+    const validRoute = isScannerChartRoute(previous?.route);
+    const eventChanged = revision !== savedPanoramaTabChanges;
     if (
-      before.size !== after.size ||
-      [...before].some((id) => !after.has(id))
+      validRoute &&
+      !eventChanged &&
+      (idsChanged || access !== previous.access)
+    )
+      void invalidateScannerChartRoute();
+
+    if (
+      !validRoute ||
+      eventChanged ||
+      idsChanged ||
+      access !== previous.access
     ) {
-      // Tab IDs survive a worker restart. Chart URLs and form state stay out
-      // of the registry, and the browser clears it at the end of the session.
-      await chrome.storage.session.set({
-        [PANORAMA_TAB_IDS_KEY]: [...after]
-      });
-      panoramaTabIds = after;
+      const route =
+        validRoute && previous.route.generation < Number.MAX_SAFE_INTEGER
+          ? {
+              epoch: previous.route.epoch,
+              generation: previous.route.generation + 1
+            }
+          : { epoch: newWorkerId(), generation: 0 };
+      const saved = { route, access };
+      try {
+        // Store only IDs and the route revision. Addresses stay in memory.
+        await chrome.storage.session.set({
+          [PANORAMA_TAB_IDS_KEY]: [...ids],
+          [PANORAMA_TAB_ROUTE_KEY]: saved
+        });
+      } catch (error) {
+        panoramaTabs = null;
+        await chrome.storage.session
+          .remove(PANORAMA_TAB_ROUTE_KEY)
+          .catch(() => {});
+        throw error;
+      }
+      panoramaTabs = { ids, saved, addresses };
+      savedPanoramaTabChanges = revision;
+    } else {
+      panoramaTabs = { ids, saved: previous, addresses };
     }
-    if (multiple !== wasMultiple) {
-      const notice = { action: 'panoramaTabWarningChanged', multiple };
-      for (const id of after) {
+
+    const multiple = ids.size > 1;
+    if (multiple !== before.size > 1) {
+      for (const id of ids) {
         chrome.tabs.sendMessage(
           id,
-          notice,
+          { action: 'panoramaTabWarningChanged', multiple },
           { frameId: 0 },
           () => void chrome.runtime.lastError
         );
       }
     }
-    return { multiple };
+    return {
+      multiple,
+      tabs,
+      access,
+      revision,
+      route: panoramaTabs.saved.route
+    };
   });
   panoramaTabUpdate = result.catch(() => {});
   return result;
 }
 
-function tabHasPanoramaContent(tabId) {
-  return new Promise((resolve) => {
-    const timeout = setTimeout(() => resolve(null), 1000);
-    chrome.tabs.sendMessage(
-      tabId,
-      { action: 'isSupportedPanoramaTab' },
-      { frameId: 0 },
-      (reply) => {
-        clearTimeout(timeout);
-        // A background tab can be frozen. Keep its last known state until
-        // Chrome reports a navigation or the content script reports again.
-        const error = chrome.runtime.lastError?.message;
-        resolve(
-          error && !/Receiving end does not exist|No tab with id/i.test(error)
-            ? null
-            : reply?.supported === true
-        );
-      }
-    );
-  });
-}
-
-async function refreshSupportedPanoramaTab(ids, id) {
-  const supported = await tabHasPanoramaContent(id);
-  if (supported === true) ids.add(id);
-  if (supported === false && ids.has(id)) {
-    // Let the close or replacement event handle a missing tab. A loading or
-    // discarded document may temporarily have no content script to answer.
-    const tab = await chrome.tabs.get(id).catch(() => null);
-    if (tab?.status === 'complete' && !tab.discarded) ids.delete(id);
+async function getExclusivePanoramaTab(tabId, expected) {
+  try {
+    const { access, tabs, revision, route } = await updatePanoramaTabs();
+    if (!access) return { success: false, reason: 'panorama_access' };
+    if (revision !== panoramaTabChanges)
+      return { success: false, reason: 'panorama_changed' };
+    if (tabs.length > 1) return { success: false, reason: 'panorama_multiple' };
+    const [tab] = tabs;
+    if (!tab) return { success: false, reason: 'panorama_missing' };
+    if (
+      (tabId !== undefined && tab.id !== tabId) ||
+      tab.status === 'loading' ||
+      (tab.pendingUrl && tab.pendingUrl !== tab.url) ||
+      (expected !== undefined && !sameScannerChartRoute(expected, route))
+    )
+      return { success: false, reason: 'panorama_changed' };
+    return { success: true, tab, panoramaRoute: route };
+  } catch (_) {
+    return { success: false, reason: 'panorama_access' };
   }
 }
 
+function reportPanoramaTabChange(id, tab, accessChanged = false) {
+  const relevant =
+    accessChanged || panoramaTabs?.ids.has(id) || isApplicablePanoramaTab(tab);
+  if (relevant) {
+    // Invalidate before any wait. A tab can open and close before the query.
+    panoramaTabChanges += 1;
+    void invalidateScannerChartRoute();
+  }
+  if (relevant || !panoramaTabs) void updatePanoramaTabs().catch(() => {});
+}
+
 function monitorPanoramaTabs() {
+  chrome.tabs.onCreated.addListener((tab) =>
+    reportPanoramaTabChange(tab.id, tab)
+  );
   chrome.tabs.onRemoved.addListener((id) => {
     discardVerifiedTrayDeductionsForTab(id);
-    void updatePanoramaTabs((ids) => ids.delete(id));
+    reportPanoramaTabChange(id);
   });
-  chrome.tabs.onUpdated?.addListener((id, change, tab) => {
-    if (change.status !== 'complete' || tab?.discarded) return;
-    void updatePanoramaTabs(async (ids) => {
-      // With the existing permissions Chrome hides non-extension tab URLs.
-      // Probe only the previously registered tab whose navigation finished.
-      if (ids.has(id)) await refreshSupportedPanoramaTab(ids, id);
-    });
+  chrome.tabs.onUpdated.addListener((id, change, tab) => {
+    const previousAddress = panoramaTabs?.addresses.get(id);
+    if (
+      (change.status === 'loading' &&
+        (change.url === undefined ||
+          (previousAddress &&
+            previousAddress !== panoramaTabAddress(change.url)))) ||
+      change.discarded
+    ) {
+      reportPanoramaTabChange(id, tab);
+      return;
+    }
+    if (change.status !== 'complete' && change.url === undefined) return;
+    // Chromium reports native fragment navigation as loading with a URL.
+    // The chart verifies the document, form and expected detail transition.
+    if (!panoramaTabs) void updatePanoramaTabs().catch(() => {});
+    else if (panoramaTabs.ids.has(id) !== isApplicablePanoramaTab(tab))
+      reportPanoramaTabChange(id, tab);
   });
-  chrome.tabs.onReplaced?.addListener((addedId, removedId) => {
+  chrome.tabs.onReplaced.addListener((addedId, removedId) => {
     discardVerifiedTrayDeductionsForTab(removedId);
-    void updatePanoramaTabs(async (ids) => {
-      if (!ids.delete(removedId)) return;
-      // Discarding swaps the tab ID without changing the page it points to.
-      const replacement = await chrome.tabs.get(addedId).catch(() => null);
-      if (
-        replacement?.discarded ||
-        (await tabHasPanoramaContent(addedId)) === true
-      )
-        ids.add(addedId);
-    });
+    reportPanoramaTabChange(removedId);
+    void chrome.tabs.get(addedId).then(
+      (tab) => reportPanoramaTabChange(addedId, tab),
+      () => {}
+    );
   });
+  chrome.tabs.onDetached.addListener((id) => reportPanoramaTabChange(id));
+  chrome.tabs.onAttached.addListener((id) => reportPanoramaTabChange(id));
+  for (const event of [
+    chrome.permissions.onAdded,
+    chrome.permissions.onRemoved
+  ])
+    event.addListener(() =>
+      reportPanoramaTabChange(undefined, undefined, true)
+    );
+  void updatePanoramaTabs().catch(() => {});
 }
 
 function handlePanoramaTabMessage(request, sender, sendResponse) {
   if (request.action !== 'getPanoramaTabWarning') return;
-  if (Object.keys(request).length !== 1) return false;
-  if (
-    sender.id !== chrome.runtime.id ||
-    sender.frameId !== 0 ||
-    !Number.isInteger(sender.tab?.id) ||
-    (sender.documentLifecycle && sender.documentLifecycle !== 'active')
-  )
+  if (Object.keys(request).length !== 1 || !isChartMessageSender(sender))
     return false;
-  const id = sender.tab.id;
   return sendAsyncReply(
     sendResponse,
-    updatePanoramaTabs(async (ids) => {
-      // A closed or replaced chart can have a message already in flight.
-      if (ids.has(id) || isChartMessageSender(sender))
-        await refreshSupportedPanoramaTab(ids, id);
-    })
+    updatePanoramaTabs().then(({ multiple }) => ({ multiple }))
   );
 }

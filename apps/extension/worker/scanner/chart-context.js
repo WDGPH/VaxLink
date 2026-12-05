@@ -81,10 +81,11 @@ function invalidateScannerChartRoute({ freshEpoch = false } = {}) {
 
 async function getActiveScannerChartRoute(tabId, route, windowId) {
   const snapshot = observeScannerChartRoute();
-  const [idle, tab, current] = await Promise.all([
+  const [idle, tab, current, destination] = await Promise.all([
     queryScannerIdleState(),
     getFocusedScannerTab(),
-    snapshot
+    snapshot,
+    getExclusivePanoramaTab(tabId)
   ]);
   if (idle === 'unknown' || idle === 'unavailable')
     return {
@@ -97,13 +98,20 @@ async function getActiveScannerChartRoute(tabId, route, windowId) {
     (windowId !== undefined && tab.windowId !== windowId)
   )
     return { success: false, reason: 'inactive_chart' };
+  if (!destination.success) return destination;
+  if (tab.windowId !== destination.tab.windowId)
+    return { success: false, reason: 'panorama_changed' };
   if (!current) return { success: false, reason: 'route_unavailable' };
   if (
     snapshot !== scannerChartRoute ||
     (route !== undefined && !sameScannerChartRoute(route, current))
   )
     return { success: false, reason: 'route_changed' };
-  return { success: true, scannerRoute: current };
+  return {
+    success: true,
+    scannerRoute: current,
+    panoramaRoute: destination.panoramaRoute
+  };
 }
 
 function matchesScannerChartBuild(build) {
@@ -130,6 +138,8 @@ function getScannerDestinationContext(tabId) {
           typeof reply.contextToken === 'string' ? reply.contextToken : null;
         resolve({
           contextToken,
+          focused: reply.focused,
+          resumingGrid: reply.resumingGrid === true,
           ready: !!contextToken && reply.ready === true,
           stale: !matchesScannerChartBuild(reply.buildAtLoad),
           formContext: reply.formContext
@@ -139,30 +149,38 @@ function getScannerDestinationContext(tabId) {
   });
 }
 
-function readLockedScanAnchor(target) {
+function probeLockedScanAnchor(target) {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), 1000);
+    const timer = setTimeout(
+      () => resolve({ success: false, reason: 'anchor_timeout' }),
+      1000
+    );
     chrome.tabs.sendMessage(
       target.tabId,
       { action: 'getLockedScanAnchor' },
       { documentId: target.documentId },
       (reply) => {
         clearTimeout(timer);
-        if (
-          chrome.runtime.lastError ||
-          reply?.anchor !== target.anchor ||
-          reply.kind !== target.kind ||
-          !matchesScannerChartBuild(reply.buildAtLoad)
-        )
-          return resolve(null);
-        resolve(reply);
+        if (chrome.runtime.lastError || !reply)
+          return resolve({ success: false, reason: 'anchor_unreachable' });
+        if (!matchesScannerChartBuild(reply.buildAtLoad))
+          return resolve({ success: false, reason: 'anchor_stale' });
+        if (reply.anchor !== target.anchor || reply.kind !== target.kind)
+          return resolve({ success: false, reason: 'anchor_changed' });
+        if (reply.ready !== true)
+          return resolve({
+            success: false,
+            reason: 'anchor_busy',
+            anchor: reply
+          });
+        resolve({ success: true, anchor: reply });
       }
     );
   });
 }
 
-async function matchesLockedScanAnchor(target) {
-  return (await readLockedScanAnchor(target))?.ready === true;
+async function readLockedScanAnchor(target) {
+  return (await probeLockedScanAnchor(target)).anchor ?? null;
 }
 
 function sendScanToTab(tabId, message) {

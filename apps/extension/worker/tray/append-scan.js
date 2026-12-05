@@ -68,6 +68,18 @@ async function appendQueueRecordNow(storageKey, record, options = {}) {
     }
   }
 
+  if (record.grid_pause) {
+    const id = record.grid_pause.id;
+    const order =
+      rows.reduce(
+        (last, row) =>
+          row?.grid_pause?.id === id
+            ? Math.max(last, row.grid_pause.order || 0)
+            : last,
+        0
+      ) + 1;
+    record.grid_pause = { ...record.grid_pause, order };
+  }
   // Long-range writes already run in frame order. Other lookups can finish
   // out of order, so use their receipt times to place records.
   const capturedAt = Date.parse(record.scanned_at);

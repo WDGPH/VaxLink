@@ -1,12 +1,16 @@
 # Check scanner capture and chart protection on a workstation
 
-Use training records, known sample barcodes and the clinic’s designated browser profile. Record the starting tray contents and held scans. Keep the browser running and the workstation awake.
+Use training records, known sample barcodes and the clinic’s designated browser profile. Record the starting tray contents and held scans. Keep the browser running. Use Windows lock and sleep in the steps that call for them.
 
 ## Prepare one training run
 
 1. Extract the ZIP for the release you are testing into a dedicated folder. In the designated training profile, open `chrome://extensions`, turn on Developer mode and choose **Load unpacked**. Select the folder containing `manifest.json`. Open a fresh fictional training chart. Keep additional VaxLink copies disabled until the two-installation check.
 2. Under **Settings → Workstation**, turn on **Record troubleshooting details**. Record the extension version, browser, scanner and cradle. Use fictional training samples for the run.
 3. Keep a short observation sheet with the test name, time, sample order, expected destination and what you saw. The log cannot establish which work Windows or the scanner missed, or whether Panorama saved a record.
+
+4. Scan a sample packaging code without a lot, then scan the product label with the lot. Check that the first scan asks for the vaccine label and does not fill a chart or add a vaccine row. Check the second scan against the printed lot.
+
+5. Assign a tray dose to a training grid without saving in Panorama. Try to clear the tray and check that VaxLink points you to the original chart. Reset the unsaved grid and check that Clear is available again. Add another sample after opening the confirmation to check that Clear preserves the newly arrived scan.
 
 ## Capture with Windows locked
 
@@ -17,8 +21,21 @@ Use training records, known sample barcodes and the clinic’s designated browse
 5. Repeat a lock with the cradle disconnected during the session. After unlocking, check the scanner status and reconcile the samples against the tray. Check that an empty lock does not show a summary card.
 6. Run a separate sleep and wake test. Record which samples arrived before sleep and after wake, and whether the reader needed reconnecting.
 7. Leave a Multiple Immunizations grid in the foreground with room for three doses. Lock Windows with Win+L and scan three samples, including two with the same Agent and different lots. Unlock to the same grid and leave the mouse and scanner alone. Each eligible dose should fill one row automatically. If a row stays blank, download Debug before choosing **Use** so the recording shows what happened without assistance. Check the repeated-Agent warning, select **Enter Details**, cancel once, then confirm and check the Agent and Lot at each step.
-8. Repeat after switching to another tab before locking, then again with the original chart replaced before resuming. In both cases the scans should stay in the tray for staff review.
+8. Repeat with a second supported Panorama tab open, then with only the original chart open but replaced before resuming. In both cases the scans should stay in the tray for staff review.
 9. Open a ready Single Immunization training form with Single automatic entry on. Lock Windows, scan one eligible sample and unlock to the same form. The chart should fill without a click. Repeat with Single automatic entry off and confirm the scan stays in the tray.
+
+## Resume live scans after stepping away
+
+1. Start with one supported training chart and a ready Multiple Immunizations grid. Turn grid and Date autofill on. Leave the grid for another application, an unrelated Chrome tab or a minimized browser. Repeat for each way of leaving.
+2. Scan two eligible sample doses while away. Return to the same chart. Check that both doses are in the Immunization tray and the grid remains empty until you choose **Resume 2 scans**. Use Tab and Enter for one attempt. Check the Agent and Date on each row in receipt order. Switch away without scanning and return again. Check that an empty pause shows no Resume notice.
+3. Scan three samples while away with room for two rows. Choose **Review tray**, then **Resume 2 of 3**. Check that the third dose remains available in the tray. Repeat with Date autofill off and check that the Agent fills while VaxLink leaves the Date for you to enter.
+4. Scan a sample while away, then lock Windows and scan a second sample. Unlock to the same grid. Check that both doses wait for one **Resume** click and that the earlier scan fills first.
+5. After a waiting scan arrives, open a second supported Panorama tab and close it before you return. Check that the original offer stays closed. Repeat after refreshing the original chart at the same URL and after using Back and Forward. Check the chart and tray before using any dose.
+6. If Panorama redraws a Date control, check that VaxLink waits on the original row and checks the Date before continuing. During a delayed fill, try leaving the form after Agent appears, including Back or Refresh. Check that later rows stay unchanged. If VaxLink asks you to review a possible write, check the original chart and tray or **Recent Scans** before reusing the dose.
+
+The isolated browser checks use sample forms and simulate the Windows lock
+signal. Record the scanner, focus, navigation and actual Windows lock results
+separately when you run the Training checks.
 
 ## Check the Zebra DS8178 setups
 
@@ -51,7 +68,7 @@ For the update check, record if the browser removed the old chart script. In tha
 
 Open the training scanner in a second browser profile and leave it connected there. In the designated profile, try connecting to the same scanner. Check that VaxLink explains how to release it. Disconnect in the second profile and verify the designated profile can connect and capture one sample.
 
-Open two supported training charts in the same profile, first in separate tabs and then in separate windows. Check the notice on the chart and in the Immunization popup. Select the intended ready chart and scan one sample with automatic entry on. Check both charts and verify only the selected chart received the scan. Close the extra chart, then repeat by navigating it away. In both cases the notice should clear.
+Open two supported training charts in the same profile, first in separate tabs and then in separate windows. Check the notice on the chart and in the Immunization popup. Select the intended ready chart and scan one sample with automatic entry on. Check that both charts stay unchanged and locate the scan in the tray or pending scans. Close the extra chart, then repeat by navigating it away. In both cases the notice should clear. Check that closing the second chart does not assign the earlier scan.
 
 Both installations in the conflict check must support conflict detection.
 When a production release that detects conflicts is unavailable, extract the Alpha

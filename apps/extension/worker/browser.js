@@ -2,7 +2,6 @@ const {
   WORKFLOW_MODE_KEY,
   SINGLE_SCAN_AUTOFILL_KEY,
   GRID_SCAN_AUTOFILL_KEY,
-  GRID_DETAIL_AUTOFILL_KEY,
   normalizeWorkflowMode
 } = globalThis.VaxLinkWorkflow;
 

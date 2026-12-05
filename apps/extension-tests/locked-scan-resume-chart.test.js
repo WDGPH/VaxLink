@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import vm from 'node:vm';
 import { createContentHarness } from './helpers/clinic-sim.js';
 
 function element() {
   const listeners = new Map();
   const attributes = new Map();
+  const buttons = new Map();
   const closeButton = {
     click() {
       this.onclick?.();
@@ -48,7 +50,17 @@ function element() {
         this.innerHTML.includes('data-vl-toast-close')
       )
         return closeButton;
-      return null;
+      const attribute = /^\[(data-(?:resume-grid|review-grid-tray))\]$/.exec(
+        selector
+      )?.[1];
+      if (!attribute || !this.innerHTML.includes(attribute)) return null;
+      if (!buttons.has(attribute))
+        buttons.set(attribute, {
+          click(isTrusted) {
+            this.onclick?.({ isTrusted });
+          }
+        });
+      return buttons.get(attribute);
     },
     getBoundingClientRect: () => ({ width: 100, height: 20 }),
     addEventListener(type, listener) {
@@ -60,7 +72,11 @@ function element() {
   };
 }
 
-function clinic(kind = 'multiple_grid', hudHidden = false) {
+function clinic(
+  kind = 'multiple_grid',
+  hudHidden = false,
+  { detailsEnabled = true, manual = false, rowCount = 3 } = {}
+) {
   const body = element();
   const notice = (type) =>
     body.children
@@ -76,6 +92,8 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     startBy: Date.now() + 10000
   };
   const fills = [];
+  const resumeResults = [];
+  let singleOwner;
   const newRow = (index) => ({
     ...element(),
     isConnected: true,
@@ -83,7 +101,7 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     getAttribute: () => String(index),
     querySelectorAll: () => []
   });
-  const rows = Array.from({ length: 3 }, (_, index) => newRow(index));
+  const rows = Array.from({ length: rowCount }, (_, index) => newRow(index));
   const newForm = () => ({
     isConnected: true,
     contains: () => true,
@@ -95,6 +113,9 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
   let formReady = true;
   const remaining =
     kind === 'multiple_grid' ? ['first', 'second', 'third'] : ['first'];
+  let manualReady = false;
+  let knownPauseAnchor;
+  let pendingOffer;
   let nextOfferSession;
   let freeRows = rows.length;
   let receiveGrant;
@@ -102,6 +123,7 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
   const rechecks = [];
   let focused = true;
   let pendingFill;
+  let pollDate;
   const tokens = new Map();
   const grant = () => {
     const arrived = Promise.withResolvers();
@@ -134,9 +156,11 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     storageReads,
     windowListeners
   } = createContentHarness({
-    setTimeout(callback) {
-      rechecks.push(callback);
+    setTimeout(callback, delay) {
+      if (delay === 150 && pollDate) pollDate(callback);
+      else rechecks.push(callback);
     },
+    clearTimeout() {},
     MutationObserver: class {
       observe() {}
     },
@@ -154,11 +178,15 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     }
   });
   Object.assign(context, {
+    observeResumeResult(_trace, event, fields) {
+      if (event === 'locked_resume') resumeResults.push(fields.result);
+    },
     getPanoramaAutofillForm: () => form,
     getPanoramaFormContext: () => ({ kind, ready: formReady }),
     getPanoramaMultiStepIndicatorKey: () => '',
     getPanoramaMultipleGridRows: () => rows,
     getPanoramaMultipleGridAgentField: () => control,
+    getPanoramaMultipleGridDate1Field: () => dateField,
     getPanoramaDetailAgentFields: () => [control],
     getPanoramaAdministeredDateTimeFields: () => ({ dateField }),
     getPanoramaMultipleGridRowState: (index) => ({
@@ -187,16 +215,40 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
       }
       if (!context.isPanoramaAutofillCurrent(data)) return { status: 'failed' };
       fills.push(recordId);
+      if (kind !== 'multiple_grid') singleOwner = data._vaxlinkOwner;
       assert.equal(recordId, remaining.shift());
       freeRows--;
       return kind === 'multiple_grid'
-        ? { status: 'grid_added', carryToDetails: true }
+        ? { status: 'grid_added', carryToDetails: detailsEnabled }
         : { status: 'pending' };
     }
   });
+  vm.runInContext('chartActivity.record = observeResumeResult', context);
   context.chrome.runtime.sendMessage = async (request, callback) => {
     if (request.action === 'getLockedScanResume') {
       requests.push(request);
+      if (manual) {
+        knownPauseAnchor ??= request.pauseAnchor;
+        if (manualReady && request.pauseAnchor === knownPauseAnchor) {
+          const count = Math.min(remaining.length, request.capacity);
+          const offer = {
+            success: true,
+            sessionId: 'ordinary-session',
+            manual: true,
+            ids: remaining.slice(0, count),
+            total: remaining.length,
+            count
+          };
+          if (pendingOffer) {
+            const { arrived, proceed } = pendingOffer;
+            pendingOffer = null;
+            arrived.resolve();
+            await proceed.promise;
+          }
+          return offer;
+        }
+        return { success: true, count: 0 };
+      }
       if (!routeReady)
         return { success: true, count: 0, retrySessionId: 'lock-session' };
       const sessionId = nextOfferSession || 'lock-session';
@@ -218,7 +270,9 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     }
     return { success: true };
   };
-  storageReads[0].callback({});
+  storageReads[0].callback({
+    vaxlink_grid_detail_autofill_v1: detailsEnabled
+  });
   context.initHud();
   for (const { callback } of storageReads.slice(1))
     callback({ vaxlink_hud_hidden_v1: hudHidden });
@@ -226,7 +280,45 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
   return {
     fills,
     grant,
+    resumeResults,
+    finishSingle(success) {
+      context.recordDeferredAutofillResult(
+        { _vaxlinkOwner: singleOwner },
+        success
+      );
+    },
     interruption: () => notice('locked_resume_interrupted'),
+    waiting: () => notice('grid_resume_waiting'),
+    queueWhileAway() {
+      manualReady = true;
+    },
+    addWaitingCapture(id) {
+      remaining.push(id);
+    },
+    pauseOffer() {
+      const arrived = Promise.withResolvers();
+      const proceed = Promise.withResolvers();
+      pendingOffer = { arrived, proceed };
+      return { arrived: arrived.promise, continue: () => proceed.resolve() };
+    },
+    pauseLiveGridUse() {
+      const arrived = Promise.withResolvers();
+      const response = Promise.withResolvers();
+      context.checkPanoramaScannerRoute = () => {
+        arrived.resolve();
+        return response.promise;
+      };
+      const token = context.getScannerDeliveryContext('multiple_grid');
+      const done = context.useTrayVaccine('incoming', token, route);
+      return {
+        arrived: arrived.promise,
+        continue: () => response.resolve(true),
+        done
+      };
+    },
+    leavePage() {
+      for (const listener of windowListeners.get('pagehide')) listener({});
+    },
     called: (action) => requests.filter((request) => request.action === action),
     active(token) {
       let reply;
@@ -273,12 +365,9 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     setFormReady(ready) {
       formReady = ready;
     },
-    disableSingleAutofill() {
+    disableAutofill(key) {
       for (const listener of storageListeners)
-        listener(
-          { vaxlink_single_scan_autofill_v1: { newValue: false } },
-          'local'
-        );
+        listener({ [key]: { newValue: false } }, 'local');
     },
     changeCohort() {
       nextOfferSession = 'new-lock-session';
@@ -321,6 +410,12 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
     },
     assignGridRowDuring(replacement) {
       const writes = [];
+      const reads = [];
+      let busy = false;
+      pollDate =
+        replacement === 'slow date control' || replacement === 'refresh'
+          ? (callback) => reads.push(callback)
+          : queueMicrotask;
       const newDate = () => ({
         isConnected: true,
         get value() {
@@ -344,27 +439,48 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
         getPanoramaMultipleGridAgentFocusField: () => null,
         getPanoramaMultipleGridDate1Field: () => dateField,
         getPanoramaAdministeredDateTimeValues: () => ({ date: '2026/06/12' }),
+        isPrimeFacesAjaxBusy: () => busy,
         getPanoramaMultipleGridRowState: () => ({
           agentField: control,
           agentText: control.value,
           dateField,
-          dateText: dateField.value
+          dateText: dateField?.value
         }),
         fillField(field, value) {
           field.value = value;
           if (replacement === 'row') rows[0] = newRow(0);
           if (replacement === 'date control') dateField = newDate();
+          if (['missing date', 'date off'].includes(replacement))
+            dateField = undefined;
+          if (replacement === 'partial date') dateField.value = '2026/06/__';
+          if (['slow date control', 'refresh'].includes(replacement))
+            busy = true;
           return true;
         }
       });
       const data = context.beginPanoramaAutofill({}, true, { automatic: true });
       data._vaxlinkOwner.lockedResumeGridTarget =
         context.getLockedResumeGridTarget();
-      const assign = () =>
-        context.runPanoramaAutofill(data, () =>
+      const assign = async () => {
+        const assignment = context.runPanoramaAutofill(data, () =>
           context.assignTrayVaccineToGrid(data)
         );
-      return { assign, writes };
+        if (!assignment) return null;
+        const status = await context.verifyTrayGridAssignment(assignment, data);
+        return { assignment, status };
+      };
+      return {
+        assign,
+        writes,
+        finishDateRedraw() {
+          busy = false;
+          dateField = newDate();
+          reads.shift()?.();
+        },
+        verifyDate() {
+          reads.shift()?.();
+        }
+      };
     },
     occupyRemainingRows() {
       freeRows = 1;
@@ -375,34 +491,40 @@ function clinic(kind = 'multiple_grid', hudHidden = false) {
 
 const settle = () => new Promise(setImmediate);
 
-test('an eligible Multiple grid assigns three scans of the same lock without a click', async () => {
-  const chart = clinic();
-  const anchor = chart.anchor();
-  let grant = chart.grant();
-  for (const [index, captureId] of ['first', 'second', 'third'].entries()) {
-    await settle();
-    chart.focus();
-    chart.focus();
-    assert.equal(chart.called('resumeLockedScan').length, index + 1, captureId);
-    const request = await grant.request;
-    assert.equal(request.anchor, anchor);
-    assert.equal(request.kind, 'multiple_grid');
-    assert.equal(request.sessionId, 'lock-session');
-    assert.equal(request.captureId, captureId);
-    assert.equal(chart.active(request.token), true);
-    const next = chart.grant();
-    grant.approve(captureId);
-    grant = next;
-  }
+for (const detailsEnabled of [true, false]) {
+  test(`an eligible Multiple grid assigns three locked scans with Details autofill ${detailsEnabled ? 'on' : 'off'}`, async () => {
+    const chart = clinic('multiple_grid', false, { detailsEnabled });
+    const anchor = chart.anchor();
+    let grant = chart.grant();
+    for (const [index, captureId] of ['first', 'second', 'third'].entries()) {
+      await settle();
+      chart.focus();
+      chart.focus();
+      assert.equal(
+        chart.called('resumeLockedScan').length,
+        index + 1,
+        captureId
+      );
+      const request = await grant.request;
+      assert.equal(request.anchor, anchor);
+      assert.equal(request.kind, 'multiple_grid');
+      assert.equal(request.sessionId, 'lock-session');
+      assert.equal(request.captureId, captureId);
+      assert.equal(chart.active(request.token), true);
+      const next = chart.grant();
+      grant.approve(captureId);
+      grant = next;
+    }
 
-  await settle();
-  assert.deepEqual(chart.fills, ['first', 'second', 'third']);
-  assert.equal(chart.called('resumeLockedScan').length, 3);
-  assert.deepEqual(
-    chart.called('getLockedScanResume').map(({ capacity }) => capacity),
-    [3, 2, 1, 0]
-  );
-});
+    await settle();
+    assert.deepEqual(chart.fills, ['first', 'second', 'third']);
+    assert.equal(chart.called('resumeLockedScan').length, 3);
+    assert.deepEqual(
+      chart.called('getLockedScanResume').map(({ capacity }) => capacity),
+      [3, 2, 1, 0]
+    );
+  });
+}
 
 for (const failure of [
   'grant denied',
@@ -410,6 +532,7 @@ for (const failure of [
   'row replaced',
   'staff edited the chart',
   'staff started using the tray',
+  'grid autofill disabled',
   'scanner relocked',
   'cohort changed',
   'rows filled'
@@ -422,6 +545,8 @@ for (const failure of [
     if (failure === 'row replaced') chart.replaceRow();
     if (failure === 'staff edited the chart') chart.edit();
     if (failure === 'staff started using the tray') chart.manualUse();
+    if (failure === 'grid autofill disabled')
+      chart.disableAutofill('vaxlink_grid_scan_autofill_v1');
     if (failure === 'scanner relocked') chart.scannerState('locked');
     if (failure === 'cohort changed') chart.changeCohort();
     if (failure === 'rows filled') chart.occupyRemainingRows();
@@ -511,20 +636,84 @@ test('a replaced row cannot receive a fill while the tray pipeline is waiting', 
   assert.equal(chart.called('resumeLockedScan').length, 1);
 });
 
-test('locked grid Date fill stays on the original controls through Panorama events', () => {
-  const unchanged = clinic().assignGridRowDuring();
-  assert.equal(unchanged.assign().date, '2026/06/12');
-  assert.deepEqual(unchanged.writes, ['', '2026/06/12']);
-
-  for (const replacement of ['row', 'date control']) {
-    const chart = clinic().assignGridRowDuring(replacement);
-    assert.equal(chart.assign(), null, replacement);
-    assert.deepEqual(chart.writes, []);
+test('the original grid row can verify a redrawn Date without repeating Agent', async () => {
+  for (const redraw of ['unchanged', 'date control', 'slow date control']) {
+    const { assign, finishDateRedraw, verifyDate, writes } =
+      clinic().assignGridRowDuring(redraw);
+    const assigned = assign();
+    if (redraw === 'slow date control') {
+      assert.deepEqual(writes, []);
+      finishDateRedraw();
+      await settle();
+      verifyDate();
+    }
+    const result = await assigned;
+    assert.equal(result.status, 'verified', redraw);
+    assert.equal(result.assignment.date, '2026/06/12', redraw);
+    assert.deepEqual(writes, ['', '2026/06/12'], redraw);
   }
+});
 
-  const duringDateWrite = clinic().assignGridRowDuring('date focus');
-  assert.throws(duringDateWrite.assign, /form changed/);
-  assert.deepEqual(duringDateWrite.writes, []);
+test('a missing Date or replaced row cannot be reported as a completed grid fill', async () => {
+  for (const replacement of [
+    'row',
+    'missing date',
+    'partial date',
+    'date focus',
+    'refresh'
+  ]) {
+    const chart = clinic();
+    const { assign, finishDateRedraw, writes } =
+      chart.assignGridRowDuring(replacement);
+    const assigned = assign();
+    if (replacement === 'refresh') {
+      chart.leavePage();
+      finishDateRedraw();
+    }
+    const result = await assigned;
+    assert.equal(
+      result?.status,
+      replacement === 'row'
+        ? undefined
+        : replacement === 'refresh'
+          ? 'row_changed'
+          : 'date_missing',
+      replacement
+    );
+    assert.deepEqual(
+      writes,
+      replacement === 'partial date' ? ['2026/06/__'] : [],
+      replacement
+    );
+  }
+});
+
+test('Date autofill off verifies the observed Agent and leaves the empty Date alone', async () => {
+  const chart = clinic();
+  chart.disableAutofill('vaxlink_administered_date_autofill_v1');
+  const { assign, writes } = chart.assignGridRowDuring('date off');
+  const result = await assign();
+  assert.equal(result.status, 'verified');
+  assert.equal(result.assignment.agent, 'mmr');
+  assert.equal(result.assignment.date, '');
+  assert.deepEqual(writes, []);
+});
+
+test('pending Single resume is counted as assigned only after field verification', async () => {
+  for (const verified of [true, false]) {
+    const chart = clinic('provider_single');
+    const grant = chart.grant();
+    await grant.request;
+    grant.approve('first');
+    await settle();
+    assert.deepEqual(chart.resumeResults, ['started', 'pending']);
+    chart.finishSingle(verified);
+    assert.deepEqual(chart.resumeResults, [
+      'started',
+      'pending',
+      verified ? 'assigned' : 'fill_stopped'
+    ]);
+  }
 });
 
 for (const kind of ['provider_single', 'non_provider_single']) {
@@ -552,7 +741,8 @@ test('Single autofill disabled or an unready form leaves the locked scan in the 
   for (const block of ['setting disabled', 'form not ready']) {
     const chart = clinic('provider_single');
     chart.scannerState('locked');
-    if (block === 'setting disabled') chart.disableSingleAutofill();
+    if (block === 'setting disabled')
+      chart.disableAutofill('vaxlink_single_scan_autofill_v1');
     else chart.setFormReady(false);
     chart.scannerState('active');
     await settle();
@@ -699,4 +889,116 @@ test('trusted chart focus loss belongs to the original controls and clears on re
 
   chart.replaceForm();
   assert.notEqual(chart.anchor(), replacement.anchor);
+});
+
+test('a trusted click confirms only the scans that fit on an unchanged returning grid', async () => {
+  const chart = clinic('multiple_grid', true, { manual: true, rowCount: 2 });
+  await settle();
+  const { pauseAnchor } = chart.anchorState();
+  assert.ok(pauseAnchor);
+  chart.blur();
+  assert.equal(chart.anchorState().pauseAnchor, pauseAnchor);
+  assert.equal(chart.waiting(), undefined);
+  chart.queueWhileAway();
+  chart.focus();
+  await settle();
+
+  const notice = chart.waiting();
+  assert.match(notice.innerHTML, /3 scans are waiting for this grid/);
+  assert.match(notice.innerHTML, /Resume 2 of 3/);
+  chart.addWaitingCapture('fourth');
+  chart.focus();
+  await settle();
+  assert.match(chart.waiting().innerHTML, /Resume 2 of 4/);
+  const resume = chart.waiting().querySelector('[data-resume-grid]');
+  resume.click(false);
+  assert.equal(chart.called('resumeLockedScan').length, 0);
+  let grant = chart.grant();
+  resume.click(true);
+  resume.click(true);
+  for (const id of ['first', 'second']) {
+    const request = await grant.request;
+    assert.equal(request.captureId, id);
+    assert.equal(request.pauseAnchor, pauseAnchor);
+    assert.equal(request.manual, true);
+    const next = chart.grant();
+    grant.approve(id);
+    grant = next;
+    await settle();
+  }
+  assert.deepEqual(chart.fills, ['first', 'second']);
+  assert.equal(chart.called('resumeLockedScan').length, 2);
+  assert.match(chart.waiting()?.innerHTML, /2 scans are waiting/);
+  assert.doesNotMatch(chart.waiting()?.innerHTML, /data-resume-grid/);
+});
+
+test('changing the intended row or leaving the document retires a manual Resume offer', async () => {
+  for (const change of ['row replaced', 'page left']) {
+    const chart = clinic('multiple_grid', false, { manual: true });
+    await settle();
+    const oldPause = chart.anchorState().pauseAnchor;
+    chart.blur();
+    chart.queueWhileAway();
+    chart.focus();
+    await settle();
+    const resume = chart.waiting().querySelector('[data-resume-grid]');
+    if (change === 'row replaced') chart.replaceRow();
+    else chart.leavePage();
+    assert.notEqual(chart.anchorState().pauseAnchor, oldPause);
+    resume.click(true);
+    chart.focus();
+    await settle();
+    assert.equal(chart.called('resumeLockedScan').length, 0, change);
+    assert.equal(chart.waiting(), undefined, change);
+  }
+});
+
+test('replacing the intended row during lock cannot redirect the unlock batch', async () => {
+  const chart = clinic();
+  const original = chart.anchorState().pauseAnchor;
+  assert.ok(original);
+  chart.scannerState('locked');
+  chart.blur();
+  chart.replaceRow();
+  chart.scannerState('active');
+  chart.focus();
+  await settle();
+  assert.notEqual(chart.anchorState().pauseAnchor, original);
+  assert.equal(chart.called('resumeLockedScan').length, 0);
+  assert.deepEqual(chart.fills, []);
+});
+
+test('an ordinary offer arriving after history traversal cannot revive the old grid', async () => {
+  const chart = clinic('multiple_grid', false, { manual: true });
+  await settle();
+  chart.blur();
+  chart.queueWhileAway();
+  const lateOffer = chart.pauseOffer();
+  chart.focus();
+  await lateOffer.arrived;
+  chart.leavePage();
+  chart.focus();
+  lateOffer.continue();
+  await settle();
+  assert.equal(chart.called('resumeLockedScan').length, 0);
+  assert.equal(chart.waiting(), undefined);
+});
+
+test('a live Grid dispatch waiting on the route cannot interrupt a confirmed Resume', async () => {
+  const chart = clinic('multiple_grid', false, { manual: true, rowCount: 1 });
+  await settle();
+  chart.blur();
+  chart.queueWhileAway();
+  chart.focus();
+  await settle();
+  const live = chart.pauseLiveGridUse();
+  await live.arrived;
+  const grant = chart.grant();
+  chart.waiting().querySelector('[data-resume-grid]').click(true);
+  assert.equal((await grant.request).captureId, 'first');
+  live.continue();
+  await assert.rejects(live.done, /vaccine remains in the tray/);
+  grant.approve('first');
+  await settle();
+  assert.deepEqual(chart.fills, ['first']);
 });

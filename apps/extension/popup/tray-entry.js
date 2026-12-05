@@ -219,11 +219,27 @@ export function bindTrayEntry(
     let lastRecord = null;
     const errors = [];
     const failedLines = [];
+    let malformedCount = 0;
 
     for (let index = 0; index < lines.length; index += 1) {
       const rawBarcode = lines[index];
       try {
         const baseData = parseInputData(rawBarcode);
+        if (baseData.packagingComponent && !String(baseData.lot || '').trim()) {
+          const usage = {
+            workflow: 'inventory',
+            source: 'popup_batch',
+            startedAt
+          };
+          recordPopupEvent('barcode', { result: 'missing_lot' }, usage);
+          const { title, detail } = globalThis.VaxLinkScanData.barcodeHelp(
+            'missing_lot',
+            'packaging_component'
+          );
+          errors.push(`Line ${index + 1}: ${title}. ${detail}`);
+          failedLines.push(rawBarcode);
+          continue;
+        }
         const enriched = await enrichParsedData(baseData, 'inventory', {
           startedAt,
           rawBarcode
@@ -231,6 +247,7 @@ export function bindTrayEntry(
         records.push(buildQueueRecord(enriched, rawBarcode));
         lastRecord = enriched;
       } catch (error) {
+        malformedCount += 1;
         errors.push(`Line ${index + 1}: ${error.message}`);
         failedLines.push(rawBarcode);
       }
@@ -258,6 +275,8 @@ export function bindTrayEntry(
       showQueueSaveFailure(
         `Inventory batch: ${errors.length} barcode(s) could not be added. ${errors.join('; ')}`
       );
+    }
+    if (malformedCount) {
       recordPopupEvent(
         'barcode',
         { result: 'malformed' },
@@ -265,7 +284,7 @@ export function bindTrayEntry(
           workflow: 'inventory',
           source: 'popup_batch',
           startedAt,
-          count: errors.length
+          count: malformedCount
         }
       );
     }

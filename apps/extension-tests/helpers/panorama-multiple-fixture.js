@@ -25,6 +25,12 @@ export function connectMultipleTray(
     storage: { [storageKey]: records }
   });
   const send = (message) => worker.sendMessage(message, sender);
+  const readStorage = context.chrome.storage.local.get;
+  context.chrome.storage.local.get = (keys, reply) => {
+    if (keys?.length === 1 && keys[0] === storageKey)
+      return reply({ [storageKey]: worker.storageData.get(storageKey) });
+    return readStorage(keys, reply);
+  };
   context.chrome.runtime.sendMessage = (message, reply) => {
     const result = intercept(message, send);
     if (reply) void result.then(reply);
