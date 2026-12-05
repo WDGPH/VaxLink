@@ -25,7 +25,7 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
         stats.autofill.success = count;
         return stats;
       };
-      await chrome.storage.local.set({
+      const fixture = {
         nvc_bundle_override: bundle,
         vaxlink_workflow_mode_v1: 'inventory',
         [INVENTORY_BATCH_KEY]: [
@@ -58,7 +58,9 @@ test('exports during an Inventory save', { timeout: 30000 }, async (t) => {
             }
           }
         }
-      });
+      };
+      // A startup catalogue refresh also writes analytics through this queue.
+      await analyticsStore.run(() => chrome.storage.local.set(fixture));
       return dates;
     },
     { bundle: makeTestNvcBundle(), firstSeenAt }
