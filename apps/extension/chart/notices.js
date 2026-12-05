@@ -143,15 +143,19 @@ function ensureToastHost() {
     .vl-toast.show .vl-toast-close { pointer-events: auto; }
     .vl-toast-countdown {
       position: absolute;
-      inset: auto 8px 2px;
-      height: 2px;
-      border-radius: 2px;
-      background: rgba(255,255,255,.65);
+      left: 16px;
+      bottom: 8px;
+      width: min(96px, 40%);
+      height: 6px;
+      border-radius: 3px;
+      background: linear-gradient(#fff, #fff) left / 100% 100% no-repeat rgba(255,255,255,.24);
       pointer-events: none;
-      transform-origin: left;
       animation: vl-countdown linear forwards;
     }
-    @keyframes vl-countdown { to { transform: scaleX(0); } }
+    @keyframes vl-countdown { to { background-size: 0% 100%; } }
+    @media (prefers-reduced-motion: no-preference) {
+      .vl-toast:has(> .vl-toast-countdown) { padding-bottom: 21px; }
+    }
     @media (prefers-reduced-motion: reduce) {
       .vl-toast-countdown { visibility: hidden; }
     }
