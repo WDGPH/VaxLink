@@ -15,16 +15,20 @@ on:
       - 'apps/extension-tests/catalogue-overlay*.test.js'
       - 'apps/extension-tests/helpers/clinic-sim.js'
       - 'apps/extension-tests/nvc-agent-audit.test.js'
+      - 'apps/extension-tests/nvc-presentation-audit.test.js'
       - 'apps/extension-tests/nvc-release-changes.test.js'
       - 'scripts/*nvc-agent-audit.js'
+      - 'scripts/nvc-dashboard-findings.js'
       - 'scripts/nvc-overlay-audit.js'
+      - 'scripts/nvc-package-audit.js'
       - 'scripts/nvc-release-changes.js'
       - 'scripts/fetch-nvc.sh'
       - '.github/workflows/nvc-agent-audit.yml'
   pull_request:
     paths: *audit-paths
   schedule:
-    - cron: '23 8 * * *'
+    # Usually released Thursday, with occasional Friday publications.
+    - cron: '23 18 * * 5'
   workflow_dispatch:
 
 permissions:
@@ -32,7 +36,7 @@ permissions:
 
 jobs:
   fixtures:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -46,13 +50,13 @@ jobs:
           apps/extension-tests/catalogue-overlay.test.js
           apps/extension-tests/catalogue-overlay-lot.test.js
           apps/extension-tests/nvc-agent-audit.test.js
+          apps/extension-tests/nvc-presentation-audit.test.js
           apps/extension-tests/nvc-release-changes.test.js
 
   publish:
     if: >-
       github.repository == 'WDGPH/VaxLink' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/alpha') ||
-      (github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
+      ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_dispatch' &&
       (github.ref == 'refs/heads/alpha' || github.ref == 'refs/heads/main')))
     runs-on: ubuntu-latest
@@ -106,10 +110,17 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           VAXLINK_AUDIT_COMMIT="$(git rev-parse HEAD)" node scripts/publish-nvc-agent-audit.js \
-            "$RUNNER_TEMP/nvc.json" "$RUNNER_TEMP/previous-nvc-audit/catalogue.json" "$RUNNER_TEMP/catalogue.json"
+            "$RUNNER_TEMP/nvc.json" "$RUNNER_TEMP/previous-nvc-audit/catalogue.json" "$RUNNER_TEMP/catalogue.json" "$RUNNER_TEMP/audit.json"
 
       - uses: actions/upload-artifact@v6
         with:
           name: nvc-agent-audit-alpha-${{ github.run_attempt }}
           path: ${{ runner.temp }}/catalogue.json
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
+        with:
+          name: nvc-catalogue-audit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/audit.json
+          if-no-files-found: ignore

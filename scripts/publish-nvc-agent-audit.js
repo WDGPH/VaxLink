@@ -6,13 +6,8 @@ import {
 } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import {
-  auditBundle,
-  catalogueLine,
-  findingLine,
-  formatReport,
-  sha256
-} from './nvc-agent-audit.js';
+import { auditBundle, formatReport, sha256 } from './nvc-agent-audit.js';
+import { formatCoverageIssue } from './format-nvc-agent-audit.js';
 import {
   compareNvcReleases,
   formatNvcReleaseChanges,
@@ -21,8 +16,8 @@ import {
 
 const ref = 'alpha';
 const marker = '<!-- vaxlink:nvc-agent-coverage:v1:alpha -->';
+const layout = '<!-- vaxlink:nvc-release-summary:v6 -->';
 const stamp = /^<!-- coverage ([a-f0-9]{64}) (\S+) ([a-f0-9]{64}) -->$/m;
-const title = 'NVC products missing VaxLink Agent mappings';
 
 function checkFreshCatalogue(current, previous) {
   if (!previous) return;
@@ -38,11 +33,14 @@ function checkFreshCatalogue(current, previous) {
   }
 }
 
-export async function publishCoverage(report, api, checkpoint) {
+export async function publishCoverage(report, api, checkpoint, issueContext) {
   if (!report.complete || report.ref !== ref || !report.counts.activeProducts) {
     throw new Error('Publishing requires a complete audit of alpha');
   }
   const { catalogue } = report;
+  if (!/^\d+(?:\.\d+)+$/.test(catalogue.releaseVersion))
+    throw new Error('Invalid catalogue release version');
+  const title = `NVC ${catalogue.releaseVersion} catalogue dashboard`;
   checkFreshCatalogue(catalogue, checkpoint);
   const owned = [];
   for (let page = 1; ; page++) {
@@ -68,36 +66,57 @@ export async function publishCoverage(report, api, checkpoint) {
     checkFreshCatalogue(catalogue, { updated: prior[2], hash: prior[3] });
 
   const gaps = report.findings.filter(({ status }) => status === 'active');
-  // Batch evidence and expiry counts can change while the same mappings are
-  // still missing. Keep the issue stable until an affected presentation changes.
+  // Only a changed set of active mapping gaps can reopen a closed issue.
   const fingerprint = sha256(
     gaps.map(({ code, presentations }) => [code, presentations]).sort()
   );
+  // The same catalogue and mappings should keep their issue even as lots age.
+  const assessment =
+    '<!-- assessment ' +
+    sha256([
+      report.productCoverage,
+      report.presentations,
+      report.overlay.version,
+      report.overlay.issues,
+      report.overlay.records,
+      issueContext?.delta
+    ]) +
+    ' -->';
   const body = [
     marker,
     `<!-- coverage ${fingerprint} ${catalogue.updated} ${catalogue.hash} -->`,
+    layout,
+    assessment,
     '',
-    ...(gaps.length
-      ? [
-          'These active NVC tradenames need a VaxLink Agent mapping review.',
-          '',
-          ...gaps.map(findingLine),
-          '',
-          'Verify the Agent in Panorama before adding or changing a rule.'
-        ]
-      : ['The complete audit found no active Agent mapping gaps.']),
-    '',
-    catalogueLine(report)
+    formatCoverageIssue(report, gaps, issueContext)
   ].join('\n');
 
   const head = await api('/git/ref/heads/alpha');
   if (head.object?.sha !== report.commit)
     throw new Error('Audited commit is no longer the alpha head');
-  if (prior?.[1] === fingerprint) return 'Findings unchanged';
-  if (!gaps.length && (!issue || issue.state === 'closed'))
-    return 'No active gaps';
+  const sameGaps = prior?.[1] === fingerprint;
+  if (issue && (sameGaps || (!gaps.length && issue.state === 'closed'))) {
+    const [, , previousLayout, previousAssessment] = issue.body.split('\n', 4);
+    if (
+      sameGaps &&
+      issue.title === title &&
+      prior[2] === catalogue.updated &&
+      prior[3] === catalogue.hash &&
+      previousLayout === layout &&
+      previousAssessment === assessment
+    ) {
+      return 'Findings unchanged';
+    }
+    // Refresh the report while preserving issue state.
+    await api(`/issues/${issue.number}`, 'PATCH', { title, body });
+    return `Updated release on #${issue.number}`;
+  }
   if (issue) {
-    await api(`/issues/${issue.number}`, 'PATCH', { body, state: 'open' });
+    await api(`/issues/${issue.number}`, 'PATCH', {
+      title,
+      body,
+      state: 'open'
+    });
     return `Updated #${issue.number}`;
   }
   const created = await api('/issues', 'POST', { title, body });
@@ -111,15 +130,16 @@ export function prepareReleaseComparison(bundle, checkpoint) {
     releaseSnapshot.releaseVersion
       ? checkpoint.previousRelease
       : checkpoint?.releaseSnapshot;
-  const summary = previousRelease
-    ? formatNvcReleaseChanges(
-        compareNvcReleases(previousRelease, releaseSnapshot)
-      )
+  const delta =
+    previousRelease &&
+    compareNvcReleases(previousRelease, releaseSnapshot, bundle);
+  const summary = delta
+    ? formatNvcReleaseChanges(delta)
     : `## NVC release changes\n\nNVC ${releaseSnapshot.releaseVersion} is the baseline. Counts will be available after the next distinct release is observed.\n`;
-  return { releaseSnapshot, previousRelease, summary };
+  return { releaseSnapshot, previousRelease, delta, summary };
 }
 
-async function publishFile(file, previous, next) {
+async function publishFile(file, previous, next, auditFile) {
   const {
     GITHUB_REPOSITORY,
     GITHUB_TOKEN,
@@ -139,7 +159,7 @@ async function publishFile(file, previous, next) {
   const checkpoint = existsSync(previous)
     ? JSON.parse(readFileSync(previous, 'utf8'))
     : undefined;
-  const { releaseSnapshot, previousRelease, summary } =
+  const { releaseSnapshot, previousRelease, delta, summary } =
     prepareReleaseComparison(bundle, checkpoint);
   // Publish the observed structural changes even if the Agent audit can no longer read the bundle.
   function writeSummary(markdown) {
@@ -154,6 +174,7 @@ async function publishFile(file, previous, next) {
     date: new Date().toISOString().slice(0, 10)
   });
   writeSummary(formatReport(report));
+  if (auditFile) writeFileSync(auditFile, JSON.stringify(report));
   const api = async (path, method = 'GET', body) => {
     const response = await fetch(
       `https://api.github.com/repos/${GITHUB_REPOSITORY}${path}`,
@@ -175,7 +196,12 @@ async function publishFile(file, previous, next) {
       );
     return response.json();
   };
-  console.log(await publishCoverage(report, api, checkpoint));
+  console.log(
+    await publishCoverage(report, api, checkpoint, {
+      delta,
+      runId: process.env.GITHUB_RUN_ID
+    })
+  );
   writeFileSync(
     next,
     JSON.stringify({ ...report.catalogue, releaseSnapshot, previousRelease })

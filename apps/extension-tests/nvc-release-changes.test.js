@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   compareNvcReleases,
   formatNvcReleaseChanges,
+  releaseChanges,
   snapshotNvcRelease
 } from '../../scripts/nvc-release-changes.js';
 
@@ -30,7 +31,8 @@ const bundle = (version, concepts, ...resources) => ({
 const compare = (previous, current) =>
   compareNvcReleases(
     JSON.parse(JSON.stringify(snapshotNvcRelease(previous))),
-    snapshotNvcRelease(current)
+    snapshotNvcRelease(current),
+    current
   );
 
 test('lot counts use concept.code and only retained concepts get expiry revisions', () => {
@@ -87,6 +89,37 @@ test('lot revisions and structure ignore object, property, and extension orderin
   assert.deepEqual(delta.structureChanges, []);
   second.extension[0].valueString = 'updated';
   assert.equal(compare(oldBundle, newBundle).counts.revised, 1);
+});
+
+test('dashboard compares observed releases and identifies added lots linked to active mapping gaps', () => {
+  const incoming = lot('LOT1_[new]');
+  incoming.extension = [
+    {
+      url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept',
+      valueCodeableConcept: { coding: [{ code: 'vaccine' }] }
+    }
+  ];
+  const previous = bundle('1.140', [lot('retained'), lot('removed')]);
+  const current = bundle('1.141', [
+    lot('retained', expiry('2026-12-31')),
+    incoming
+  ]);
+  const report = {
+    catalogue: { releaseVersion: '1.141' },
+    counts: { lotConcepts: 2 },
+    findings: [
+      { code: 'vaccine', status: 'active', label: 'Example vaccine' },
+      { code: 'another', status: 'inactive', label: 'Inactive vaccine' }
+    ]
+  };
+  assert.match(releaseChanges(report).join('\n'), /is the baseline/);
+  const body = releaseChanges(report, compare(previous, current)).join('\n');
+  assert.match(body, /1&#46;140 → 1&#46;141.*previous observed release/);
+  assert.match(body, /1 added · 1 removed · 1 revised\*\* lot records/);
+  assert.match(body, /Example vaccine \(lot BATCH\)/);
+  assert.doesNotMatch(body, /Inactive vaccine|LOT1_/);
+  assert.match(body, /retained · not provided → 2026/);
+  assert.match(body, /observed FHIR structure changes/);
 });
 
 test('reports resource, property definitions, extension values, and field types', () => {
