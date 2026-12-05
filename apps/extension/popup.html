@@ -885,8 +885,7 @@
       .setting-option > :first-child {
         flex: 1;
       }
-      .setting-option small,
-      .settings-section legend {
+      .setting-option small {
         color: var(--subtle);
         font-size: 11px;
         font-weight: 400;
@@ -915,10 +914,6 @@
       }
       .settings-section fieldset + fieldset {
         margin-top: 6px;
-      }
-      .settings-section legend {
-        padding: 0;
-        font-weight: 600;
       }
       #connectionStatus,
       #scannerActionNotice {
@@ -1590,8 +1585,7 @@
               aria-labelledby="autofillSettingsTitle"
             >
               <summary><h3 id="autofillSettingsTitle">Autofill</h3></summary>
-              <fieldset>
-                <legend>Scan workflow</legend>
+              <fieldset aria-label="Scan workflow">
                 <label class="setting-option">
                   <span>Fill an open single form from a scan</span>
                   <input id="singleScanAutofillToggle" type="checkbox" />
@@ -1619,8 +1613,7 @@
                   <input id="autoResolveFundingToggle" type="checkbox" />
                 </label>
               </fieldset>
-              <fieldset>
-                <legend>Chart field defaults</legend>
+              <fieldset aria-label="Chart field defaults">
                 <label class="setting-option">
                   <span>Administration date</span
                   ><small>Date of autofill</small>
