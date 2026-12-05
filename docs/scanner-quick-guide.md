@@ -38,7 +38,17 @@ With **Standard USB CDC**, the scanner controls its own beep.
 
 ## Where to check after a scan
 
-On a Panorama chart, look in the upper right for VaxLink notifications, even when the chart tray is collapsed. Routine scan messages display for up to 10 seconds. Timed autofill review messages and the tray removal **Undo** display for up to 20 seconds. A newer message can replace an earlier one. Warnings such as a missing catalogue lot have no timer. Use **×** to dismiss a notification. The Inventory mode notice stays hidden until the chart’s page address changes or you leave and return to Inventory mode. Dismissing a dose review leaves the dose reserved. Dismissing the funding choice stops that autofill.
+Scan notifications appear in the upper right of the Panorama chart, even when the tray is collapsed. In **Settings → Scan notifications**, choose a duration for each level. Changes apply to new notices on this workstation, including charts already open.
+
+| Level    | Examples                                                          | Default         |
+| -------- | ----------------------------------------------------------------- | --------------- |
+| Routine  | Scan confirmations and additions to the grid                      | 15 seconds      |
+| Review   | Unreadable barcodes, lots expiring soon, autofill review and Undo | 45 seconds      |
+| Critical | Expired vaccines and blocked chart entry                          | Until dismissed |
+
+Each level offers timed choices up to 300 seconds and **Until dismissed**. Use **×** to close a notice early. A newer scan message can replace an earlier one at the same level. Routine confirmations leave review and critical alerts visible.
+
+Prompts that require a decision or acknowledgement stay open while they apply. Dismissing a dose review leaves the dose reserved. Dismissing the funding choice stops that autofill. A missing catalogue lot warning has no timer. The Inventory mode notice stays hidden until the chart’s page address changes or you leave and return to Inventory mode.
 
 | Where you are working                                 | Where to look after a scan                                                                                                        |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |

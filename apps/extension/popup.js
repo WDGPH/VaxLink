@@ -34,6 +34,7 @@ import { bindTrayTransfer, bindTrayEntry } from './popup/tray-entry.js';
 import { bindPopupTrayControls, useTrayDose } from './popup/use-dose.js';
 import { watchPopupPanoramaTabs } from './popup/panorama-tabs.js';
 import './shared/workflow.js';
+import { bindNoticeSettings } from './popup/notice-settings.js';
 import './shared/vaccine-label.js';
 import { initializeScannerSettings } from './scanner-settings.js';
 import {
@@ -98,6 +99,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   globalThis.localStorage?.removeItem('vaxlink_session_batch_preview_v1');
   globalThis.localStorage?.removeItem('vaxlink_inventory_active_tab_v1');
   bindPopupNotices();
+  void bindNoticeSettings();
   const version = document.getElementById('extensionVersion');
   const manifest = chrome.runtime.getManifest();
   if (version)

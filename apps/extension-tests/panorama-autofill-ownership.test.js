@@ -1027,7 +1027,7 @@ test('a delayed funding choice rechecks the scanner route and the same form befo
       }
     });
     vm.runInContext(
-      'toastRoutineSlot = { querySelector: () => null }; toastFundingSlot = testSlot;',
+      'toastReviewSlot = {}; toastRoutineSlot = { querySelector: () => null }; toastFundingSlot = testSlot;',
       f.context
     );
     const data = f.beginPanoramaAutofill({ lot: 'LOT1' }, true, {

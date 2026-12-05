@@ -3,6 +3,21 @@
   const HUD_POSITION_KEY = 'vaxlink_hud_position_v1';
   const HUD_HIDDEN_KEY = 'vaxlink_hud_hidden_v1';
   const AUDIO_FEEDBACK_KEY = 'vaxlink_audio_feedback_enabled_v1';
+  const NOTICE_LEVELS = {
+    routine: { key: 'vaxlink_notice_routine_seconds_v1', seconds: 15 },
+    review: { key: 'vaxlink_notice_review_seconds_v1', seconds: 45 },
+    critical: { key: 'vaxlink_notice_critical_seconds_v1', seconds: 0 }
+  };
+  const NOTICE_STORAGE_KEYS = Object.values(NOTICE_LEVELS).map(
+    ({ key }) => key
+  );
+  const NOTICE_SECONDS = [15, 30, 45, 60, 120, 300, 0];
+
+  function noticeSeconds(level, stored) {
+    const { key, seconds } = NOTICE_LEVELS[level];
+    const saved = stored?.[key];
+    return NOTICE_SECONDS.includes(saved) ? saved : seconds;
+  }
   const SETTINGS_PANEL_OPEN_KEY = 'vaxlink_settings_panel_open_v1';
   const SINGLE_SCAN_AUTOFILL_KEY = 'vaxlink_single_scan_autofill_v1';
   const GRID_SCAN_AUTOFILL_KEY = 'vaxlink_grid_scan_autofill_v1';
@@ -52,6 +67,10 @@
     HUD_POSITION_KEY,
     HUD_HIDDEN_KEY,
     AUDIO_FEEDBACK_KEY,
+    NOTICE_LEVELS,
+    NOTICE_STORAGE_KEYS,
+    NOTICE_SECONDS,
+    noticeSeconds,
     SETTINGS_PANEL_OPEN_KEY,
     SINGLE_SCAN_AUTOFILL_KEY,
     GRID_SCAN_AUTOFILL_KEY,

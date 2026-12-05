@@ -2,8 +2,13 @@
 // In-page toast notifications
 // ---------------------------------------------------------------------------
 
-const routineNoticeMs = 10000;
-const reviewNoticeMs = 20000;
+function noticeTimeout(level, dismiss) {
+  const seconds = globalThis.VaxLinkWorkflow.noticeSeconds(
+    level,
+    autofillSettings
+  );
+  return seconds ? setTimeout(dismiss, seconds * 1000) : null;
+}
 const toastCloseButton =
   '<button class="vl-toast-close" type="button" data-vl-toast-close aria-label="Dismiss notification">×</button>';
 
@@ -25,6 +30,7 @@ let captureWarningRead = 0;
 let toastRepeatedAgentSlot = null;
 let toastCarrySlot = null;
 let toastRoutineSlot = null;
+let toastReviewSlot = null;
 let toastFundingSlot = null;
 let toastSkippedDoseSlot = null;
 let toastInventorySlot = null;
@@ -34,7 +40,7 @@ let toastCatalogueSlot = null;
 let toastDoseRecoverySlot = null;
 let toastResumeInterruptedSlot = null;
 let toastWaitingGridSlot = null;
-let toastDismissTimer = null;
+const toastDismissTimers = new WeakMap();
 let detailLotNoticeObserver = null;
 
 function observeToastActivity(root) {
@@ -205,6 +211,7 @@ function ensureToastHost() {
   toastCatalogueSlot = appendSlot();
   toastDoseRecoverySlot = appendSlot();
   toastFundingSlot = appendSlot();
+  toastReviewSlot = appendSlot();
   toastRoutineSlot = appendSlot();
   shadow.appendChild(toastRoot);
   document.body.appendChild(toastHost);
@@ -510,9 +517,12 @@ async function handleUnusedSkippedDose(
       notice.remove();
     });
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (notice === slot.firstElementChild) notice.remove();
-    }, reviewNoticeMs);
+    timer = noticeTimeout(
+      type === 'tray_unconfirmed' ? 'critical' : 'review',
+      () => {
+        if (notice === slot.firstElementChild) notice.remove();
+      }
+    );
   };
   const { id, lot, dose_tracking: tracking } = record;
   if (

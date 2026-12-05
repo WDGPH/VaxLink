@@ -234,7 +234,7 @@ async function clearHudQueue(expectedRows) {
 function showHudClearFeedback(message, tone) {
   if (tone === 'error') return showVaxlinkToast({ _entryWarning: message });
   ensureToastHost();
-  showRoutineToast(`<div class="vl-toast info show" role="status">
+  showScanNotice(`<div class="vl-toast info show" role="status">
     <div class="vl-toast-title">${escapeToastHtml(message)}</div>
     ${toastCloseButton}
   </div>`);

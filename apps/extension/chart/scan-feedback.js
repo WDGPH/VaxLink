@@ -20,20 +20,29 @@ function showVaxlinkToast(data) {
   showScanReceiptToast(data);
 }
 
-// Routine toasts share one slot and one auto-dismiss timer.
-function showRoutineToast(html, durationMs = routineNoticeMs) {
-  clearTimeout(toastDismissTimer);
-  toastRoutineSlot.innerHTML = html;
-  bindToastClose(toastRoutineSlot, () => {
-    clearTimeout(toastDismissTimer);
-    toastDismissTimer = null;
-    dismissToast(toastRoutineSlot);
+function bindScanNotice(slot, level) {
+  clearTimeout(toastDismissTimers.get(slot));
+  const notice = slot.firstElementChild;
+  const dismiss = () => {
+    if (slot.firstElementChild === notice) dismissToast(slot);
+  };
+  const timer = level && noticeTimeout(level, dismiss);
+  toastDismissTimers.set(slot, timer);
+  bindToastClose(slot, () => {
+    clearTimeout(timer);
+    dismiss();
   });
-  // A null duration keeps the notice until the workflow resolves it.
-  toastDismissTimer =
-    durationMs === null
-      ? null
-      : setTimeout(() => dismissToast(toastRoutineSlot), durationMs);
+}
+
+function showScanNotice(html, level = 'routine') {
+  const slot =
+    level === 'review'
+      ? toastReviewSlot
+      : level === 'critical'
+        ? toastWarningSlot
+        : toastRoutineSlot;
+  slot.innerHTML = html;
+  bindScanNotice(slot, level);
 }
 
 function showScanStatusToast(data) {
@@ -42,7 +51,7 @@ function showScanStatusToast(data) {
       data._fillProgress === 'checking_details'
         ? 'Checking vaccine details…'
         : 'Looking for the lot in Panorama…';
-    showRoutineToast(
+    showScanNotice(
       `<div class="vl-toast info show" role="status" data-vl-fill-progress data-vl-notice="fill_progress">
         <div class="vl-toast-title">${message}</div>
         ${toastCloseButton}
@@ -57,18 +66,19 @@ function showScanStatusToast(data) {
       data._barcodeFeedback,
       data._barcodeReason
     );
-    showRoutineToast(
+    showScanNotice(
       `<div class="vl-toast info show" data-vl-notice="barcode_feedback">
         <div class="vl-toast-title">${title}</div>
         <div class="vl-toast-detail">${detail}</div>
         ${toastCloseButton}
-      </div>`
+      </div>`,
+      'review'
     );
     return true;
   }
 
   if (data._gridAdded) {
-    showRoutineToast(
+    showScanNotice(
       `<div class="vl-toast info show" role="status" data-grid-added data-vl-notice="grid_added">
         <div class="vl-toast-title">Added to the grid</div>
         ${expiryExtensionMarkup(globalThis.VaxLinkScanData.expiryExtensionNotice(data))}
@@ -87,7 +97,7 @@ function showScanStatusToast(data) {
       data._commandSource === 'hud'
         ? 'Switched from VaxLink HUD'
         : 'Switched via scanner command';
-    showRoutineToast(
+    showScanNotice(
       `<div class="vl-toast info show" data-vl-notice="mode_changed">
       <div class="vl-toast-title">Mode: ${modeLabels[data._commandMode] || data._commandMode}</div>
       <div class="vl-toast-detail">${sourceDetail}</div>
@@ -145,7 +155,7 @@ function showScanReceiptToast(data) {
     .join(' \u2014 ');
 
   if (data._duplicateIgnored) {
-    showRoutineToast(
+    showScanNotice(
       `<div class="vl-toast duplicate show" data-vl-notice="duplicate_scan">
       <div class="vl-toast-title">Duplicate scan ignored</div>
       <div class="vl-toast-detail">${escapeToastHtml(label)} is already in the tray</div>
@@ -191,13 +201,12 @@ function showScanReceiptToast(data) {
     ${toastCloseButton}
   </div>`;
 
-  if (isExpired) {
-    // Keep the warning visible while routine feedback continues.
-    toastWarningSlot.innerHTML = toastHtml;
-    bindToastClose(toastWarningSlot);
-  } else {
-    showRoutineToast(toastHtml);
-  }
+  const severity = isExpired
+    ? 'critical'
+    : showExpiring || data.lookup_error
+      ? 'review'
+      : 'routine';
+  showScanNotice(toastHtml, severity);
   if (isExpired || showExpiring)
     logAnalyticsEvent('expiry_notice_shown', {
       workflow: data._vaxlinkQueueContext?.workflow || activeWorkflowMode
@@ -226,12 +235,15 @@ function showGridScanNotice(data, rowNumber) {
     .filter(Boolean)
     .join(' \u00b7 ');
   ensureToastHost();
-  showRoutineToast(`<div class="vl-toast expiring show" role="status" data-vl-notice="expiring">
+  showScanNotice(
+    `<div class="vl-toast expiring show" role="status" data-vl-notice="expiring">
     <div class="vl-toast-title">${title}</div>
     <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
     ${expiryExtensionMarkup(extension)}
     ${toastCloseButton}
-  </div>`);
+  </div>`,
+    'review'
+  );
   logAnalyticsEvent('expiry_notice_shown', { workflow: 'multiple' });
   return 'expiring';
 }
@@ -259,11 +271,10 @@ function showEntryWarningToast(data) {
       ${toastCloseButton}
     </div>`;
     attachDetailDelete(slot, deleteDetail);
-    bindToastClose(slot, () => {
-      if (data._detailLotProblem) clearPreviousDetailLotNotice();
-      else if (data._carrySupport) clearCarryProblem();
-      else dismissToast(slot);
-    });
+    if (data._detailLotProblem)
+      bindToastClose(slot, clearPreviousDetailLotNotice);
+    else if (data._carrySupport) bindToastClose(slot, clearCarryProblem);
+    else bindScanNotice(slot, 'critical');
     slot
       .querySelector('[data-clear-carry-lot]')
       ?.addEventListener('click', async (event) => {
@@ -368,7 +379,7 @@ function showAutofillReviewToast(data, row) {
       { ...target, deleteDetail: createDetailLotDelete(target) }
     );
   } else {
-    showRoutineToast(markup(), reviewNoticeMs);
+    showScanNotice(markup(), 'review');
   }
 }
 
