@@ -125,7 +125,9 @@ function catalogue() {
   return bundle;
 }
 
-test('unlock fills the original Multiple grid in scan order with detail autofill off', async (t) => {
+test('unlock fills the original Production grid in scan order with detail autofill off', async (t) => {
+  const productionUrl =
+    'https://www.panorama.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/workflow';
   const { worker, page } = await openExtensionProfile(t);
   await simulateUnlockedWorkstation(worker);
   await worker.evaluate(async (bundle) => {
@@ -138,10 +140,10 @@ test('unlock fills the original Multiple grid in scan order with detail autofill
     bundleLoadPromise = null;
     await loadNVCBundle();
   }, catalogue());
-  await page.route(url, (route) =>
+  await page.route(productionUrl, (route) =>
     route.fulfill({ contentType: 'text/html', body: chartPage(false) })
   );
-  await page.goto(url);
+  await page.goto(productionUrl);
   await page.bringToFront();
   await until('the original grid is available for locked scans', () =>
     worker.evaluate(

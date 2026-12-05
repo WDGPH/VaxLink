@@ -36,9 +36,9 @@ session storage. See the [architecture guide](../../docs/architecture.md)
 for storage keys and which part of VaxLink writes each one.
 
 Under **Settings → Workstation**, **Record troubleshooting details** enables
-session recording and shows the download and support controls. **Reset all
-data and settings** clears local activity, restores default preferences and
-forgets saved scanners after confirmation. The vaccine catalogue stays available.
+session recording and shows the download and support controls. Under **Reset**,
+select **Forget saved scanners** to clear the pairing. Choose **Scanner → Set up**
+to pair again. Selecting only the scanner keeps the trays and activity history.
 
 ## Dedicated Scanner Channel
 

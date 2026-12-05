@@ -135,7 +135,7 @@ test('selected sections clear only their own data, while a reserved tray blocks 
       vaxlink_serial_scanner_profile_v1: 'scanner'
     }
   });
-  const sections = ['trays', 'analytics', 'recent', 'hud', 'debug'];
+  const sections = ['trays', 'analytics', 'recent', 'hud', 'debug', 'scanner'];
   for (const invalid of [[], ['recent', 'recent'], ['all'], 'trays', Array(1)])
     assert.equal((await resetSections(worker, invalid)).success, false);
   const action = { action: 'resetSelectedData', confirmed: true, sections };
@@ -149,6 +149,10 @@ test('selected sections clear only their own data, while a reserved tray blocks 
   assert.ok(worker.storageData.has(position));
   assert.ok(sessionStorage.has(recent));
   assert.deepEqual(worker.storageData.get(inventory), data);
+  assert.equal(
+    worker.storageData.get('vaxlink_serial_scanner_profile_v1'),
+    'scanner'
+  );
   assert.equal(
     (await resetSections(worker, ['recent', 'hud', 'debug'])).success,
     true
@@ -168,6 +172,39 @@ test('selected sections clear only their own data, while a reserved tray blocks 
   assert.equal(
     worker.storageData.get('vaxlink_serial_scanner_profile_v1'),
     'scanner'
+  );
+});
+
+test('forgetting scanners preserves reserved doses and reports any remaining permissions', async () => {
+  const tray = [{ id: 'reserved', dose_reservations: [{ token: 'active' }] }];
+  const held = [{ captureId: 'held' }];
+  const warning = 'Could not remove all scanner permissions.';
+  const worker = createBackgroundHarness(makeTestNvcBundle(), {
+    storage: {
+      multiple_inject_queue_v1: tray,
+      vaxlink_pending_scan_inbox_v1: held,
+      vaxlink_serial_scanner_profile_v1: 'sample-profile'
+    },
+    runtimeSendMessage(message, reply) {
+      reply({
+        success: true,
+        ...(message.action === 'scannerDaemon.forgetAll' && {
+          permissionWarning: warning
+        })
+      });
+    }
+  });
+  const result = await resetSections(worker, ['scanner']);
+  assert.equal(result.success, true);
+  assert.equal(result.warning, warning);
+  assert.equal(
+    worker.storageData.has('vaxlink_serial_scanner_profile_v1'),
+    false
+  );
+  assert.deepEqual(worker.storageData.get('multiple_inject_queue_v1'), tray);
+  assert.deepEqual(
+    worker.storageData.get('vaxlink_pending_scan_inbox_v1'),
+    held
   );
 });
 

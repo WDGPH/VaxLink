@@ -332,17 +332,6 @@
         transform: none;
       }
 
-      #refreshNvcBtn,
-      #clearActivityBtn {
-        width: auto;
-        padding: 7px 10px;
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        color: var(--ink);
-        font-size: 12px;
-      }
-
       #nvcCatalogueDetails {
         overflow-wrap: anywhere;
       }
@@ -456,13 +445,22 @@
       }
 
       .inventory-item-title {
+        display: flex;
+        align-items: center;
+        gap: 4px;
         font-size: 12px;
         font-weight: 500;
+        line-height: 16px;
+      }
+
+      .inventory-item-title > .tray-tool {
+        flex: none;
+        margin-block: -3px;
       }
 
       .inventory-item-meta {
-        margin-top: 2px;
         font-size: 11px;
+        line-height: 14px;
         color: var(--subtle);
       }
 
@@ -587,7 +585,6 @@
       }
 
       .inventory-monograph {
-        vertical-align: middle;
         color: var(--tray-accent);
       }
       .inventory-monograph:hover,
@@ -596,7 +593,7 @@
       }
       .tray-attention {
         display: inline-flex;
-        vertical-align: middle;
+        flex: none;
         align-items: center;
         justify-content: center;
         color: #976000;
@@ -680,13 +677,6 @@
 
       .tray-tools .tray-menu {
         margin-left: 0;
-      }
-
-      .sticker-link {
-        padding: 6px 0;
-        color: var(--tray-accent);
-        font-size: 12px;
-        font-weight: 600;
       }
 
       .tray-menu {
@@ -777,10 +767,6 @@
       .queue-entry-actions button {
         background: var(--tray-accent);
         color: #fff;
-        width: auto;
-        padding: 8px 12px;
-        border-radius: 9px;
-        font-size: 11px;
       }
 
       #cancelQueueEntryBtn,
@@ -818,19 +804,34 @@
         align-items: center;
         gap: 8px;
       }
+      .settings-copy {
+        flex: 1;
+      }
       .settings-controls {
         display: flex;
         flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-inline-start: auto;
         gap: 6px;
       }
       .settings-controls[hidden] {
         display: none;
       }
-      .settings-controls button {
+      .settings-controls button,
+      .queue-entry-actions button,
+      #exportAllAnalyticsBtn {
         width: auto;
         padding: 6px 9px;
+        border: 1px solid transparent;
         border-radius: 6px;
         font-size: 12px;
+        line-height: 16px;
+      }
+      .settings-controls button,
+      #exportAllAnalyticsBtn {
+        border-color: var(--line);
+        background: #fff;
+        color: var(--ink);
       }
       .settings-row .settings-check {
         margin: 0;
@@ -841,9 +842,6 @@
         align-items: center;
         justify-content: space-between;
         gap: 6px 12px;
-      }
-      .settings-reset {
-        padding-block: 9px;
       }
       .reset-choices {
         display: grid;
@@ -903,17 +901,18 @@
       #requestPortBtn,
       #connectGrantedBtn {
         background: var(--tray-accent);
+        border-color: var(--tray-accent);
         color: #fff;
       }
 
       #connectGrantedBtn:not([hidden]) + #requestPortBtn {
         background: #fff;
-        border: 1px solid #bddadd;
+        border-color: #bddadd;
         color: #14505f;
       }
       #disconnectBtn {
         background: transparent;
-        border: 1px solid #f4cda5;
+        border-color: #f4cda5;
         color: #9a3412;
       }
 
@@ -955,18 +954,6 @@
       }
       .activity-table tbody tr:not(.activity-group):hover {
         background: #f1f8fa;
-      }
-
-      #exportAllAnalyticsBtn,
-      #exportRecentActivityBtn,
-      #emailRecentActivityBtn {
-        width: auto;
-        padding: 7px 10px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: #fff;
-        color: var(--ink);
-        font-size: 11px;
       }
 
       .settings-check {
@@ -1305,6 +1292,30 @@
               </div>
             </div>
             <div class="header-actions">
+              <a
+                class="header-icon-btn"
+                href="stickers/index.html"
+                target="_blank"
+                rel="noopener"
+                aria-label="Create barcode stickers"
+                title="Create barcode stickers"
+              >
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M5 21h14M4 17v-3a2 2 0 0 1 2-2h3c1-2 0-3-1-5a4 4 0 1 1 8 0c-1 2-2 3-1 5h3a2 2 0 0 1 2 2v3z"
+                  />
+                </svg>
+              </a>
               <button
                 id="analyticsToggleBtn"
                 class="header-icon-btn"
@@ -1377,16 +1388,7 @@
                 aria-labelledby="scannerSettingsTitle"
               >
                 <div class="settings-overview">
-                  <div>
-                    <h3 id="scannerSettingsTitle" tabindex="-1">Scanner</h3>
-                    <p
-                      id="connectionStatus"
-                      data-popup-notice="condition"
-                      role="status"
-                    >
-                      Checking scanner…
-                    </p>
-                  </div>
+                  <h3 id="scannerSettingsTitle" tabindex="-1">Scanner</h3>
                   <div class="settings-controls">
                     <button id="connectGrantedBtn" type="button" hidden>
                       Reconnect
@@ -1400,6 +1402,13 @@
                   </div>
                 </div>
                 <p
+                  id="connectionStatus"
+                  data-popup-notice="condition"
+                  role="status"
+                >
+                  Checking scanner…
+                </p>
+                <p
                   id="scannerActionNotice"
                   data-popup-notice="event"
                   role="status"
@@ -1412,7 +1421,7 @@
                 aria-labelledby="nvcSettingsTitle"
               >
                 <div class="settings-overview">
-                  <div>
+                  <div class="settings-copy">
                     <h3 id="nvcSettingsTitle">National Vaccine Catalogue</h3>
                     <p
                       id="nvcCatalogueDetails"
@@ -1467,9 +1476,25 @@
                   >Open email again</a
                 >
               </div>
-              <div class="settings-row settings-reset">
-                <div class="settings-controls">
-                  <button id="clearActivityBtn" type="button">Reset</button>
+              <div class="settings-row">
+                <div class="settings-overview">
+                  <div class="settings-copy">
+                    <h3>Reset VaxLink</h3>
+                    <p id="resetHint" class="settings-hint">
+                      Choose what to clear on this workstation, including saved
+                      scanners.
+                    </p>
+                  </div>
+                  <div class="settings-controls">
+                    <button
+                      id="clearActivityBtn"
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-describedby="resetHint"
+                    >
+                      Reset
+                    </button>
+                  </div>
                 </div>
                 <p
                   id="clearActivityStatus"
@@ -1678,14 +1703,6 @@
                     >0</span
                   >
                   <div class="tray-tools">
-                    <a
-                      class="sticker-link"
-                      href="stickers/index.html"
-                      target="_blank"
-                      rel="noopener"
-                      aria-label="Create barcode stickers"
-                      >Barcode stickers</a
-                    >
                     <details id="inventoryTrayMenu" class="tray-menu">
                       <summary
                         aria-label="Inventory Tray actions"
@@ -1862,6 +1879,10 @@
           <label class="settings-check"
             ><input type="checkbox" name="section" value="trays" /> Empty both
             trays</label
+          >
+          <label class="settings-check"
+            ><input type="checkbox" name="section" value="scanner" /> Forget
+            saved scanners</label
           >
           <label class="settings-check reset-all"
             ><input type="checkbox" name="all" /> Select all</label

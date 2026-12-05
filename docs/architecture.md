@@ -90,10 +90,9 @@ page-library variable may be unavailable even when the page is still updating.
 
 The integration records the extension's public ID on the chart document. When
 two copies are present, both stop filling. Disable the extra copy and refresh
-the chart after checking unsaved work. Packaged Alpha and production builds can
-fill supported training and production charts. Development copies fill training
-charts only. Scanner capture and local trays remain available while chart entry
-is blocked.
+the chart after checking unsaved work. Local development builds and packaged
+builds can fill supported Training and Production charts. Scanner capture
+and local trays remain available while chart entry is blocked.
 
 The worker checks tab addresses across the browser windows this extension can
 see. A supported immunization page counts even while loading or discarded.
@@ -138,7 +137,7 @@ and a close button that returns to the workflow.
 Settings groups Scanner, National Vaccine Catalogue, **Record troubleshooting
 details** and **Reset** under Workstation. Autofill keeps its own controls.
 
-**Create barcode stickers** beside the Inventory Tray heading opens
+The **Create barcode stickers** stamp beside Local Activity and Settings opens
 `stickers/index.html`. The editor searches the active catalogue by product name,
 DIN, GTIN or lot. Compare the offered GTIN with the source package. When several GTINs fit a
 product, choose the one on the package. The editor shows NVC package information
@@ -244,8 +243,9 @@ Local Activity uses local storage for daily totals. Packaged Alpha also uses loc
 storage for Debug rows. Production and development keep Debug in session storage.
 
 The **Reset** dialog lets staff choose Local Activity counts, the Debug log,
-HUD position, Recent Scans or both trays. **Select all** checks these five
-options. Clearing counts keeps the existing
+HUD position, Recent Scans, both trays or saved scanners. Forgetting scanners
+uses the same scanner shutdown and serial permission cleanup as a full reset.
+Clearing counts keeps the existing
 workstation identifier and label. Recent Scans includes held scans, reusable lots
 and removed-dose history. Clearing both trays removes their rows and the
 receipts used to restore a deducted dose. Staff must resolve any reserved
