@@ -22,15 +22,12 @@ export async function bindNoticeSettings() {
   }
   for (const field of fields) {
     const level = field.dataset.noticeLevel;
-    const { key, seconds: defaultSeconds } = NOTICE_LEVELS[level];
+    const { key } = NOTICE_LEVELS[level];
     for (const seconds of NOTICE_SECONDS) {
       const label = seconds ? `${seconds} seconds` : 'Until dismissed';
-      field.add(
-        new Option(
-          label + (seconds === defaultSeconds ? ' (default)' : ''),
-          String(seconds)
-        )
-      );
+      field.add(new Option(label, String(seconds)));
+      if (seconds === NOTICE_LEVELS[level].seconds)
+        field.title = `Default: ${label}`;
     }
     field.value = String(noticeSeconds(level, stored));
     field.disabled = false;
