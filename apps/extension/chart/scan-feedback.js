@@ -20,13 +20,28 @@ function showVaxlinkToast(data) {
   showScanReceiptToast(data);
 }
 
+const toastDismissTimers = new WeakMap();
+
+function noticeTimeout(level, notice, dismiss) {
+  const seconds = globalThis.VaxLinkWorkflow.noticeSeconds(
+    level,
+    autofillSettings
+  );
+  if (!seconds) return null;
+  notice?.insertAdjacentHTML(
+    'beforeend',
+    `<span class="vl-toast-countdown" style="animation-duration:${seconds}s" aria-hidden="true"></span>`
+  );
+  return setTimeout(dismiss, seconds * 1000);
+}
+
 function bindScanNotice(slot, level) {
   clearTimeout(toastDismissTimers.get(slot));
   const notice = slot.firstElementChild;
   const dismiss = () => {
     if (slot.firstElementChild === notice) dismissToast(slot);
   };
-  const timer = level && noticeTimeout(level, dismiss);
+  const timer = level && noticeTimeout(level, notice, dismiss);
   toastDismissTimers.set(slot, timer);
   bindToastClose(slot, () => {
     clearTimeout(timer);

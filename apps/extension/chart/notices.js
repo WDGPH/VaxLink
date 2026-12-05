@@ -2,24 +2,8 @@
 // In-page toast notifications
 // ---------------------------------------------------------------------------
 
-function noticeTimeout(level, dismiss) {
-  const seconds = globalThis.VaxLinkWorkflow.noticeSeconds(
-    level,
-    autofillSettings
-  );
-  return seconds ? setTimeout(dismiss, seconds * 1000) : null;
-}
 const toastCloseButton =
   '<button class="vl-toast-close" type="button" data-vl-toast-close aria-label="Dismiss notification">×</button>';
-
-function bindToastClose(container, onClose = () => dismissToast(container)) {
-  const button = container.querySelector?.('[data-vl-toast-close]');
-  if (!button) return;
-  button.onclick = (event) => {
-    if (button === container.querySelector('[data-vl-toast-close]'))
-      return onClose(event);
-  };
-}
 
 let toastHost = null;
 let toastRoot = null;
@@ -40,7 +24,6 @@ let toastCatalogueSlot = null;
 let toastDoseRecoverySlot = null;
 let toastResumeInterruptedSlot = null;
 let toastWaitingGridSlot = null;
-const toastDismissTimers = new WeakMap();
 let detailLotNoticeObserver = null;
 
 function observeToastActivity(root) {
@@ -158,6 +141,20 @@ function ensureToastHost() {
       pointer-events: none;
     }
     .vl-toast.show .vl-toast-close { pointer-events: auto; }
+    .vl-toast-countdown {
+      position: absolute;
+      inset: auto 8px 2px;
+      height: 2px;
+      border-radius: 2px;
+      background: rgba(255,255,255,.65);
+      pointer-events: none;
+      transform-origin: left;
+      animation: vl-countdown linear forwards;
+    }
+    @keyframes vl-countdown { to { transform: scaleX(0); } }
+    @media (prefers-reduced-motion: reduce) {
+      .vl-toast-countdown { visibility: hidden; }
+    }
     .vl-toast-close:hover:not(:disabled) { background: rgba(0,0,0,.25); }
     .vl-toast-close:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
     .vl-toast-close:disabled { opacity: .65; cursor: default; }
@@ -519,6 +516,7 @@ async function handleUnusedSkippedDose(
     clearTimeout(timer);
     timer = noticeTimeout(
       type === 'tray_unconfirmed' ? 'critical' : 'review',
+      notice,
       () => {
         if (notice === slot.firstElementChild) notice.remove();
       }
