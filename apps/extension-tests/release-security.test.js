@@ -149,7 +149,7 @@ test('successive Alpha prereleases have increasing Chrome versions and cannot sh
   }
 });
 
-test('the Alpha package allows chart entry in production and training Panorama', (t) => {
+test('local and packaged Alpha builds allow chart entry in production and training Panorama', (t) => {
   const root = packageProject(t);
   const version = '2.0.0-rc2';
   writeFileSync(join(root, 'package.json'), JSON.stringify({ version }));
@@ -171,15 +171,11 @@ test('the Alpha package allows chart entry in production and training Panorama',
     'trpanoramadhir.prod.ehealthontario.ca'
   ]) {
     const location = new URL(`https://${host}/ImmsWeb/pages/recordImms/form`);
-    const { context } = createContentHarness({ location }, extensionDir);
-    assert.equal(context.panoramaEntryBlockReason(), '', host);
+    for (const build of [undefined, extensionDir]) {
+      const { context } = createContentHarness({ location }, build);
+      assert.equal(context.panoramaEntryBlockReason(), '', host);
+    }
   }
-
-  const location = new URL(
-    'https://panorama.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/form'
-  );
-  const { context } = createContentHarness({ location });
-  assert.match(context.panoramaEntryBlockReason(), /training charts/);
 });
 
 test('Alpha automation targets alpha with advancing prerelease versions', () => {

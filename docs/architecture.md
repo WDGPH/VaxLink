@@ -90,10 +90,9 @@ page-library variable may be unavailable even when the page is still updating.
 
 The integration records the extension's public ID on the chart document. When
 two copies are present, both stop filling. Disable the extra copy and refresh
-the chart after checking unsaved work. Packaged Alpha and production builds can
-fill supported training and production charts. Development copies fill training
-charts only. Scanner capture and local trays remain available while chart entry
-is blocked.
+the chart after checking unsaved work. Local development builds and packaged
+builds can fill supported Training and Production charts. Scanner capture
+and local trays remain available while chart entry is blocked.
 
 The worker checks tab addresses across the browser windows this extension can
 see. A supported immunization page counts even while loading or discarded.

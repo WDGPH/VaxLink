@@ -30,12 +30,6 @@ function panoramaEntryBlockReason() {
   if (!ids.includes(chrome.runtime.id)) {
     return 'Refresh the chart to load VaxLink before filling.';
   }
-  const isPackagedBuild =
-    !!contentBuildAtLoad.fingerprint &&
-    ['VaxLink', 'VaxLink Alpha'].includes(contentBuildAtLoad.name);
-  if (!isPackagedBuild && location.hostname !== PANORAMA_TRAINING_HOST) {
-    return 'VaxLink development copies fill training charts only.';
-  }
   return '';
 }
 
