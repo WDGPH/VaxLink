@@ -1,6 +1,10 @@
 setupMessageListener();
 initHandsFreeScanner();
 registerPanoramaInstallation();
+window.addEventListener('focus', refreshNoticeCountdowns);
+window.addEventListener('blur', refreshNoticeCountdowns);
+document.addEventListener('visibilitychange', refreshNoticeCountdowns);
+
 function startChartDisplay() {
   if (isHandsFreeSupportedPage()) {
     watchRepeatedGridAgents();

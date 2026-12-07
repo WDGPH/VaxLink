@@ -110,9 +110,8 @@ test('confirmed Delete archives only the exact unused scan', async () => {
       id === oldTable.id ? overview : null;
     context.document.createElement = () => ({
       setAttribute() {},
-      insertAdjacentHTML(_position, html) {
-        notices[notices.length - 1] += html;
-      },
+      isConnected: true,
+      prepend() {},
       querySelector: () => null,
       set innerHTML(value) {
         notices.push(value);
