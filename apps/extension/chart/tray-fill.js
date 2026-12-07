@@ -304,6 +304,7 @@ async function fillReservedTrayRecord(
       dose
     };
     if (requiredKind === 'multiple_grid') {
+      owner.activity = chartActivity?.begin('multiple', 'grid');
       const assignment = runPanoramaAutofill(data, () =>
         assignTrayVaccineToGrid(data)
       );
@@ -315,8 +316,7 @@ async function fillReservedTrayRecord(
       const current = isPanoramaAutofillCurrent(data);
       if (observed !== 'verified' || !current) {
         const partialGridRow = Number(assignment.index) + 1;
-        const trace = chartActivity?.begin('multiple', 'grid');
-        chartActivity?.record(trace, 'grid_handoff', {
+        chartActivity?.record(owner.activity, 'grid_handoff', {
           ...(globalThis.VaxLinkRecentActivity?.validScanKey?.(record.id) && {
             scanKey: record.id
           }),

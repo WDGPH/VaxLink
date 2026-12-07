@@ -423,6 +423,8 @@ time. Existing USB CDC profiles keep their usual delivery behaviour.
 | `vaxlink_reason_autofill_v1`                | popup           | Reason for Immunization autofill preference        |
 | `vaxlink_consent_autofill_v1`               | popup           | Consent for Service autofill preference            |
 | `vaxlink_reason_consent_autofill_v1`        | legacy popup    | Default for unset reason and consent switches      |
+| `vaxlink_immunization_notes_enabled_v1`     | popup           | Opt-in for filling empty immunization notes        |
+| `vaxlink_immunization_notes_text_v1`        | popup           | Reusable note text for this browser profile        |
 | `vaxlink_workflow_mode_v1`                  | popup + content | Current workflow mode                              |
 | `vaxlink_analytics_v1`                      | background      | Local Activity daily totals                        |
 

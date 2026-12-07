@@ -147,6 +147,7 @@ function fillPanoramaImmunizationFields(data) {
     owner.kind === 'multiple_detail' ? 'multiple' : 'single',
     'detail'
   );
+  preserveExistingPanoramaNotes(owner);
   if (chartActivity?.isCurrent(owner.activity)) {
     observePanoramaAjax();
     observePanoramaDetail(data);

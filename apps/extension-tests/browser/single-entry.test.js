@@ -6,7 +6,7 @@ import {
   until
 } from './extension.js';
 import { addTestGtin, makeTestNvcBundle } from '../helpers/clinic-sim.js';
-import { lotField, siteField } from './multiple-chart.js';
+import { detailNotesField, lotField, siteField } from './multiple-chart.js';
 
 const url =
   'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/single';
@@ -115,6 +115,7 @@ function chartPage({
       }
       <label>Date <input id="immsDetailssection_dateAdministedDate:dateInput_input"></label>
       <label>Time <input id="immsDetailssection_dateAdministedDate:timeInput:timeInput" disabled></label>
+      <label>Comments: <textarea id="${detailNotesField}" maxlength="4000"></textarea></label>
       ${
         holdingPoint
           ? `<label>Site <select id="${siteField}_input">
@@ -249,6 +250,37 @@ function waitForRecentChartLot(worker, lot) {
     6000
   );
 }
+
+test('Single fills the configured notes after the current Lot is selected', async (t) => {
+  const { page, worker } = await openExtensionProfile(t);
+  const notes = 'Sample default note\nSecond line';
+  await prepareScanner(worker, lot, { withGtin: true });
+  await worker.evaluate(
+    (notes) =>
+      chrome.storage.local.set({
+        vaxlink_administered_date_autofill_v1: false,
+        vaxlink_administered_time_autofill_v1: false,
+        vaxlink_reason_autofill_v1: false,
+        vaxlink_consent_autofill_v1: false,
+        [VaxLinkWorkflow.IMMUNIZATION_NOTES_ENABLED_KEY]: true,
+        [VaxLinkWorkflow.IMMUNIZATION_NOTES_TEXT_KEY]: notes
+      }),
+    notes
+  );
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: chartPage() })
+  );
+  await page.goto(url);
+  await page.bringToFront();
+  const { result } = await scan(worker, lot, fictionalPackage);
+  assert.equal(result.routed, true, JSON.stringify(result));
+  await page.waitForFunction(() => !!window.refreshLot);
+  const field = page.locator(`[id="${detailNotesField}"]`);
+  assert.equal(await field.inputValue(), '');
+  await page.evaluate(() => window.refreshLot());
+  await waitForRecentChartLot(worker, lot);
+  assert.equal(await field.inputValue(), notes);
+});
 
 async function chartNotice(session, name) {
   const { root } = await session.send('DOM.getDocument', {

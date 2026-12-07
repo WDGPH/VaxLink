@@ -9,6 +9,10 @@ const detailAgent =
   fields + 'immsDetailssection_recordImms_agentiterm:selectOneMenu';
 export const lotField =
   fields + 'immsDetailssection_LotInfo:lotNumberSelect:selectOneMenu';
+export const gridNotesField =
+  fields + 'histwizsection_otherReactioninput:inputTextarea';
+export const detailNotesField =
+  fields + 'commentsection1_ImmsComment:commentText1';
 export const siteField =
   fields +
   'addimmsdetails_vaccDetailssection1createImms_siteSelOne:iTermSelectOneMenu';
@@ -52,6 +56,7 @@ function gridForm() {
   });
   return `<section id="${section}"><table><tbody id="${grid}dataTable_data">${rows.join('')}</tbody></table>
     <button type="button" id="${grid}addButtonId:commandButtonId">Add</button>
+    <label>Comments: <textarea id="${gridNotesField}" maxlength="4000"></textarea></label>
     ${button('_btnNextPage', 'Enter Details')}</section>`;
 }
 
@@ -59,7 +64,7 @@ export function detailForm(
   action,
   date,
   reordered,
-  { rejectedLot, blankLot } = {}
+  { rejectedLot, blankLot, carriedNotes = '' } = {}
 ) {
   const row = ['Enter Details', 'Next', 'Delete'].indexOf(action);
   const gridRow = reordered ? [1, 0, 2][row] : row;
@@ -77,6 +82,7 @@ export function detailForm(
     <input id="${fields}immsDetailssection_dateAdministedDate:dateInput_input" value="${date}">
     <input id="${fields}immsDetailssection_dateAdministedDate:timeInput:timeInput" value="09:30">
     ${menu(lotField, choices.map(lotText), selectedLot, '')}
+    <label>Comments: <textarea id="${detailNotesField}" maxlength="4000">${carriedNotes}</textarea></label>
     ${reordered ? menu(siteField, ['Left arm'], '', 'Select', rejected) : ''}
     ${rejected ? '<div role="alert">Site is a required field</div>' : ''}
     </div>

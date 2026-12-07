@@ -124,6 +124,7 @@ function schedulePanoramaLotOrTradeSelection(
       settle(now);
       return true;
     }
+    preserveExistingPanoramaNotes(owner);
     let hasResolvedAgent = panoramaDetailAgentMatches(data);
     if (!hasResolvedAgent) {
       if (hasLot) owner.consentReadyAt = undefined;
@@ -276,6 +277,10 @@ function schedulePanoramaLotOrTradeSelection(
     }
 
     const productVerified = resolved && readPanoramaVaccineMatch(data).product;
+    if (shouldTryLotOrTrade && productVerified && fillPanoramaNotes(data)) {
+      stableSince = null;
+      return false;
+    }
     if (!productVerified || !deferredResolved || isPrimeFacesAjaxBusy()) {
       stableSince = null;
       return productVerified;
@@ -311,7 +316,14 @@ function schedulePanoramaLotOrTradeSelection(
         const before = chartActivity?.isCurrent(trace) ? {} : null;
         const visibleBefore = observePanoramaDetail(data);
         if (before) hasPanoramaDeferredDetailFieldsFilled(data, before);
+        preserveExistingPanoramaNotes(owner);
         const repaired = fillPanoramaDeferredDetailFields(data);
+        if (
+          immunizationNotes &&
+          shouldTryLotOrTrade &&
+          readPanoramaVaccineMatch(data).product
+        )
+          fillPanoramaNotes(data);
         if (!before) return;
         if (!isPanoramaAutofillCurrent(data)) return report('detail_changed');
         const visibleAfter = observePanoramaDetail(data);

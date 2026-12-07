@@ -222,6 +222,7 @@ function assignTrayVaccineToGrid(data) {
     !before.agentField.value &&
     before.dates.every(({ value }) => !panoramaDateTimeHasValue(value));
   owner.gridAssignment = assignment;
+  preserveExistingPanoramaNotes(owner);
   fillPanoramaMultipleGridRow(index, data, { agentOnly: true });
   if (!isPanoramaAutofillCurrent(data)) return null;
   const state = getPanoramaMultipleGridRowState(index);
@@ -259,22 +260,46 @@ function isCompleteGridDate(value) {
 async function verifyTrayGridAssignment(assignment, data) {
   const { row, index, expectedDate, requestDate } = assignment;
   const owner = data._vaxlinkOwner;
+  const hasAssignedAgent = ({ agentField, agentText }) =>
+    agentField === assignment.agentField &&
+    panoramaAgentIdentity(agentText) === assignment.agent;
   let didWait = false;
   let dateAttempted = false;
   // An Agent change can redraw Date asynchronously. Wait on the original
   // row and Agent, then write the current Date control at most once.
   for (let attempt = 0; attempt <= 12; attempt += 1) {
     if (!isPanoramaAutofillCurrent(data)) return 'row_changed';
-    const { agentField, agentText, dateField, dateText } =
-      getPanoramaMultipleGridRowState(index);
-    if (
-      agentField !== assignment.agentField ||
-      panoramaAgentIdentity(agentText) !== assignment.agent
-    )
-      return 'row_changed';
+    const state = getPanoramaMultipleGridRowState(index);
+    if (!hasAssignedAgent(state)) return 'row_changed';
+    const { dateField, dateText } = state;
     const validDate = isCompleteGridDate(dateText);
     if (!isPrimeFacesAjaxBusy()) {
       if (!requestDate || (validDate && sameGridDate(expectedDate, dateText))) {
+        if (getPanoramaNotesFieldToFill(data)) {
+          if (
+            didWait &&
+            owner.scannerRoute &&
+            !(await checkPanoramaScannerRoute({
+              scannerRoute: owner.scannerRoute
+            }))
+          )
+            return 'route_changed';
+          if (!isPanoramaAutofillCurrent(data)) return 'row_changed';
+          const current = getPanoramaMultipleGridRowState(index);
+          if (!hasAssignedAgent(current)) return 'row_changed';
+          if (
+            isPrimeFacesAjaxBusy() ||
+            current.dateField !== dateField ||
+            current.dateText !== dateText
+          )
+            continue;
+          if (runPanoramaAutofill(data, () => fillPanoramaNotes(data))) {
+            if (!isPanoramaAutofillCurrent(data)) return 'row_changed';
+            const after = getPanoramaMultipleGridRowState(index);
+            if (!hasAssignedAgent(after)) return 'row_changed';
+            if (after.dateText !== dateText || isPrimeFacesAjaxBusy()) continue;
+          }
+        }
         assignment.date = validDate ? dateText : '';
         const controls =
           assignment.before && readGridRemovalControls(row, index);
@@ -307,11 +332,11 @@ async function verifyTrayGridAssignment(assignment, data) {
         if (
           current.dateField === dateField &&
           !isPrimeFacesAjaxBusy() &&
-          current.agentField === assignment.agentField &&
-          panoramaAgentIdentity(current.agentText) === assignment.agent &&
+          hasAssignedAgent(current) &&
           !panoramaDateTimeHasValue(current.dateText)
         ) {
           dateAttempted = true;
+          preserveExistingPanoramaNotes(owner);
           runPanoramaAutofill(data, () =>
             fillPanoramaMultipleGridDate1(index, data)
           );
@@ -337,7 +362,7 @@ async function readGridAssignmentRoute() {
 
 function rememberGridAssignment(assignment, dose, record, source) {
   const { owner } = dose;
-  const trace = chartActivity?.begin('multiple', 'grid');
+  const trace = owner.activity;
   const expiryNoticeShown = assignment.scanNotice === 'expiring';
   const log = (result, step = 0, expiryNoticeShown = false) =>
     chartActivity?.record(trace, 'grid_handoff', {

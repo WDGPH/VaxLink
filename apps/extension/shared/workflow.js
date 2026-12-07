@@ -23,6 +23,9 @@
   const GRID_SCAN_AUTOFILL_KEY = 'vaxlink_grid_scan_autofill_v1';
   const GRID_DETAIL_AUTOFILL_KEY = 'vaxlink_grid_detail_autofill_v1';
   const AUTO_RESOLVE_FUNDING_KEY = 'vaxlink_auto_resolve_funding_v1';
+  const IMMUNIZATION_NOTES_ENABLED_KEY =
+    'vaxlink_immunization_notes_enabled_v1';
+  const IMMUNIZATION_NOTES_TEXT_KEY = 'vaxlink_immunization_notes_text_v1';
   const legacyDateTime = 'vaxlink_administered_datetime_autofill_v1';
   const legacyReasonConsent = 'vaxlink_reason_consent_autofill_v1';
   const AUTOFILL_PREFERENCES = {
@@ -39,11 +42,13 @@
     ],
     routineReason: ['vaxlink_reason_autofill_v1', legacyReasonConsent],
     consentObtained: ['vaxlink_consent_autofill_v1', legacyReasonConsent],
+    immunizationNotes: [IMMUNIZATION_NOTES_ENABLED_KEY],
     autoResolveFunding: [AUTO_RESOLVE_FUNDING_KEY],
     drainImmunizationTray: ['vaxlink_drain_immunization_tray_v1']
   };
   const AUTOFILL_STORAGE_KEYS = [
-    ...new Set(Object.values(AUTOFILL_PREFERENCES).flat())
+    ...new Set(Object.values(AUTOFILL_PREFERENCES).flat()),
+    IMMUNIZATION_NOTES_TEXT_KEY
   ];
 
   // The combined settings supply the default until each field is set separately.
@@ -51,7 +56,9 @@
     return Object.fromEntries(
       Object.entries(AUTOFILL_PREFERENCES).map(([name, [key, legacyKey]]) => [
         name,
-        (stored?.[key] ?? (legacyKey && stored?.[legacyKey])) !== false
+        key === IMMUNIZATION_NOTES_ENABLED_KEY
+          ? stored?.[key] === true
+          : (stored?.[key] ?? (legacyKey && stored?.[legacyKey])) !== false
       ])
     );
   }
@@ -76,6 +83,8 @@
     GRID_SCAN_AUTOFILL_KEY,
     GRID_DETAIL_AUTOFILL_KEY,
     AUTO_RESOLVE_FUNDING_KEY,
+    IMMUNIZATION_NOTES_ENABLED_KEY,
+    IMMUNIZATION_NOTES_TEXT_KEY,
     AUTOFILL_PREFERENCES,
     AUTOFILL_STORAGE_KEYS,
     readAutofillPreferences,

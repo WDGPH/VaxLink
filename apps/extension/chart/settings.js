@@ -31,6 +31,7 @@ const {
   GRID_SCAN_AUTOFILL_KEY,
   GRID_DETAIL_AUTOFILL_KEY,
   AUTO_RESOLVE_FUNDING_KEY,
+  IMMUNIZATION_NOTES_TEXT_KEY,
   AUTOFILL_STORAGE_KEYS,
   readAutofillPreferences,
   normalizeWorkflowMode
@@ -47,6 +48,7 @@ let adminDateAutofillEnabled = true;
 let adminTimeAutofillEnabled = true;
 let reasonAutofillEnabled = true;
 let consentAutofillEnabled = true;
+let immunizationNotes = '';
 let autofillSettings = {};
 let audioFeedbackEnabled = true;
 let hudInitialized = false;
@@ -59,12 +61,18 @@ let lastHandledScanOwner = null;
 
 function applyAutofillSettings(stored) {
   autofillSettings = stored || {};
+  const preferences = readAutofillPreferences(stored);
   ({
     administrationDate: adminDateAutofillEnabled,
     administrationTime: adminTimeAutofillEnabled,
     routineReason: reasonAutofillEnabled,
     consentObtained: consentAutofillEnabled
-  } = readAutofillPreferences(stored));
+  } = preferences);
+  const notes = stored?.[IMMUNIZATION_NOTES_TEXT_KEY];
+  immunizationNotes =
+    preferences.immunizationNotes && typeof notes === 'string' && notes.trim()
+      ? notes.replace(/\r\n?/g, '\n')
+      : '';
 }
 
 function normalizeAudioFeedbackSetting(stored) {
