@@ -737,7 +737,14 @@
         background: #edf7f6;
       }
 
-      .tray-menu-options button:last-child:not(:disabled):hover {
+      /* Name the clear buttons directly so no other hover rule can leave the
+         text unreadable against a pale background. */
+      .tray-menu-options
+        :is(#clearMultipleBtn, #clearInventoryBtn):is(
+          :hover,
+          [data-confirming-clear]
+        ):not(:disabled) {
+        background: #fdecea;
         color: #a52b27;
       }
 
