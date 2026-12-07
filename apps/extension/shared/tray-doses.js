@@ -36,6 +36,8 @@
     'The tray contains reserved doses. Review them on the original chart before clearing the tray.';
   const clearChangedMessage =
     'The tray changed. Review the scans and try again.';
+  const formNotReadyMessage =
+    'VaxLink supports only Provider Recorded and Non-Provider Recorded single immunizations, and the Multiple Immunizations form. Select Use when the form is ready for entry.';
 
   function trayHasReservations(rows) {
     return rows.some((row) => getTrayReservations(row).length > 0);
@@ -83,6 +85,7 @@
     trayDoseUseIssue,
     clearReservedMessage,
     clearChangedMessage,
+    formNotReadyMessage,
     trayHasReservations,
     matchesTrayRows,
     trayClearRow,

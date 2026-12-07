@@ -199,7 +199,7 @@ test('tray Use requires an active, supported chart and a ready form token', asyn
     [
       'form not ready',
       { ...readyChart, formContext: { ready: false } },
-      /ready for entry/
+      /Provider Recorded and Non-Provider Recorded single immunizations.*Multiple Immunizations form.*ready for entry/
     ],
     ['no form token', { ...readyChart, contextToken: null }, /ready for entry/]
   ]) {
