@@ -99,6 +99,7 @@
       )
     },
     notice_change: { notice: noticeType, previous: noticeType },
+    immunization_notes: { result: choices('filled', 'preserved') },
     tray_mutation: {
       action: choices(
         'add',
@@ -577,7 +578,6 @@
       )
     );
   }
-
   function validScanKey(id) {
     return (
       typeof id === 'string' &&

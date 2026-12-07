@@ -768,6 +768,29 @@ for (const scenario of [
         await page.locator(`[id="${detailNotesField}"]`).inputValue(),
         carriedNotes || notes
       );
+      const noteEvents = (await events()).filter(
+        ({ event }) => event === 'immunization_notes'
+      );
+      assert.deepEqual(
+        [
+          ...new Set(
+            noteEvents.map(
+              ({ mode, stage, result }) => `${mode}/${stage}/${result}`
+            )
+          )
+        ],
+        notes || carriedNotes
+          ? [
+              'multiple/grid/filled',
+              'multiple/grid/preserved',
+              'multiple/detail/' + (carriedNotes ? 'preserved' : 'filled')
+            ]
+          : []
+      );
+      assert.doesNotMatch(
+        JSON.stringify(noteEvents),
+        /Sample (default|carried) note/
+      );
       const lotSelect = page.locator('[id="' + lotField + '_input"]');
       const selectedLot = () =>
         lotSelect.evaluate((el) => el.selectedOptions[0]?.text);

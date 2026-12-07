@@ -28,17 +28,21 @@ function getPanoramaNotesField(owner) {
 function preserveExistingPanoramaNotes(owner) {
   // A product or date refresh may replace the textarea with a blank one.
   if (!immunizationNotes || owner.preserveNotes) return;
-  const value = getPanoramaNotesField(owner)?.value;
-  owner.preserveNotes = !!value && value !== owner.writtenNotes;
+  const field = getPanoramaNotesField(owner);
+  if (field?.value && field.value !== owner.writtenNotes) {
+    owner.preserveNotes = true;
+    chartActivity?.record(owner.activity, 'immunization_notes', {
+      result: 'preserved'
+    });
+  }
+  return field;
 }
 
 function getPanoramaNotesFieldToFill(data) {
   const owner = data._vaxlinkOwner;
   if (!immunizationNotes || owner.preserveNotes || owner.detailReadOnly)
     return null;
-  const field = getPanoramaNotesField(owner);
-  if (field?.value && field.value !== owner.writtenNotes)
-    owner.preserveNotes = true;
+  const field = preserveExistingPanoramaNotes(owner);
   if (
     !field?.isConnected ||
     field.value ||
@@ -60,6 +64,9 @@ function fillPanoramaNotes(data) {
   const owner = data._vaxlinkOwner;
   owner.writtenNotes = immunizationNotes;
   field.value = immunizationNotes;
+  chartActivity?.record(owner.activity, 'immunization_notes', {
+    result: 'filled'
+  });
   field.dispatchEvent(new Event('input', { bubbles: true }));
   // PrimeFaces updates the remaining character count on keyup.
   for (const type of ['keyup', 'change']) {

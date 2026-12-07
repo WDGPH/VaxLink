@@ -362,7 +362,7 @@ async function readGridAssignmentRoute() {
 
 function rememberGridAssignment(assignment, dose, record, source) {
   const { owner } = dose;
-  const trace = chartActivity?.begin('multiple', 'grid');
+  const trace = owner.activity;
   const expiryNoticeShown = assignment.scanNotice === 'expiring';
   const log = (result, step = 0, expiryNoticeShown = false) =>
     chartActivity?.record(trace, 'grid_handoff', {
