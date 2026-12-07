@@ -85,7 +85,7 @@ async function useTrayVaccine(
   const current = () =>
     isScannerDeliveryContextCurrent(contextToken, context.kind, !scannerRoute);
   if (!current() || !context.ready || document.visibilityState !== 'visible')
-    throw new Error('Open a supported Panorama form that is ready for entry.');
+    throw new Error(globalThis.VaxLinkTrayDoses.formNotReadyMessage);
   // A live scan can reach this route check as staff confirm Resume.
   if (
     scannerRoute &&

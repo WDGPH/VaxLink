@@ -101,9 +101,7 @@ async function useTrayDose(record, mode) {
         'Open a supported Panorama immunization page. If it’s already open, refresh it and try again.'
       );
     if (!chart?.ready || !chart.formContext?.ready || !chart.contextToken) {
-      throw new Error(
-        'Open a supported Panorama form that is ready for entry.'
-      );
+      throw new Error(globalThis.VaxLinkTrayDoses.formNotReadyMessage);
     }
     const currentIssue = globalThis.VaxLinkTrayDoses.trayDoseUseIssue(
       record,
