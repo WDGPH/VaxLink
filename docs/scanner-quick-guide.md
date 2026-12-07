@@ -46,7 +46,9 @@ Scan notifications appear in the upper right of the Panorama chart, even when th
 | Review   | Unreadable barcodes, lots expiring soon, autofill review and Undo | 45 seconds      |
 | Critical | Expired vaccines and blocked chart entry                          | Until dismissed |
 
-Each level offers timed choices up to 300 seconds and **Until dismissed**. A short countdown bar beneath the message shows how much display time remains. The bar is hidden when reduced motion is enabled. Use **×** to close a notice early. A newer scan message can replace an earlier one at the same level. Routine confirmations leave review and critical alerts visible.
+Choose **5 seconds**, **15 seconds**, **45 seconds** or **Until dismissed**. For routine confirmations and review warnings, **Off (0 seconds)** hides new notices at that level. Previously saved durations still apply until you change them.
+
+The countdown beside **×** shows how long a notice will stay open. It runs only while the Panorama page is visible and has focus. Opening VaxLink or switching away pauses it. Return to Panorama to resume, or use **×** to close the notice early. A newer scan message can replace an earlier one at the same level.
 
 Prompts that require a decision or acknowledgement stay open while they apply. Dismissing a dose review leaves the dose reserved. Dismissing the funding choice stops that autofill. A missing catalogue lot warning has no timer. The Inventory mode notice stays hidden until the chart’s page address changes or you leave and return to Inventory mode.
 

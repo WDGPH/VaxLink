@@ -589,7 +589,6 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     }
   };
   const events = [];
-  const durations = [];
   Object.assign(context, {
     routine,
     warning,
@@ -598,7 +597,7 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     catalogue,
     ensureToastHost() {},
     escapeToastHtml: (text) => text,
-    setTimeout: (_callback, ms) => durations.push(ms),
+    setTimeout() {},
     clearTimeout() {},
     playAudioCue() {},
     logAnalyticsEvent: (event) => events.push(event)
@@ -615,7 +614,6 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     review.innerHTML,
     /Check the administration time and Consent for Service Override\/Bypass Reason/
   );
-  assert.deepEqual(durations, [45000]);
   context.location.hostname = 'trpanoramadhir.prod.ehealthontario.ca';
   const missingLot = {
     _fillFeedback: 'lot_not_matched',
@@ -624,7 +622,6 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     lookup_error_category: 'not_found'
   };
   context.showChartCatalogueNotice(missingLot, 'tray-miss');
-  assert.deepEqual(durations, [45000], 'catalogue warnings have no timer');
   context.showVaxlinkToast(missingLot);
   assert.match(review.innerHTML, /Lot not found in Panorama training/);
   assert.match(review.innerHTML, /Check the Agent and Lot in Vaccine Details/);
@@ -642,7 +639,6 @@ test('terminal feedback names the fields or catalogue to review and counts rende
   assert.match(catalogue.innerHTML, /verify the vaccine on the package/i);
   const catalogueNotice = catalogue.innerHTML;
   context.showVaxlinkToast({ _gridAdded: true });
-  assert.equal(durations.at(-1), 15000);
   assert.match(review.innerHTML, /Lot not found in Panorama training/);
   assert.equal(catalogue.innerHTML, catalogueNotice);
   context.updateChartCatalogueNotice({

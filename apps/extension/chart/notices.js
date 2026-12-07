@@ -142,22 +142,16 @@ function ensureToastHost() {
     }
     .vl-toast.show .vl-toast-close { pointer-events: auto; }
     .vl-toast-countdown {
-      position: absolute;
-      left: 16px;
-      bottom: 8px;
-      width: min(96px, 40%);
-      height: 6px;
-      border-radius: 3px;
-      background: linear-gradient(#fff, #fff) left / 100% 100% no-repeat rgba(255,255,255,.24);
-      pointer-events: none;
-      animation: vl-countdown linear forwards;
+      float: right;
+      margin: 0 -3px 2px 12px;
+      font-size: 12px;
+      line-height: 17px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
-    @keyframes vl-countdown { to { background-size: 0% 100%; } }
-    @media (prefers-reduced-motion: no-preference) {
-      .vl-toast:has(> .vl-toast-countdown) { padding-bottom: 21px; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .vl-toast-countdown { visibility: hidden; }
+    .vl-toast-undo .vl-toast-countdown {
+      order: 1;
+      margin: 0 0 0 auto;
     }
     .vl-toast-close:hover:not(:disabled) { background: rgba(0,0,0,.25); }
     .vl-toast-close:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
@@ -499,9 +493,15 @@ async function handleUnusedSkippedDose(
   if (notice) slot.replaceChildren(notice);
   const currentNotice = () =>
     notice && notice === slot.firstElementChild && currentChart();
-  let timer;
   const show = (type, title, detail = '', undo = false) => {
     if (!currentNotice()) return;
+    const level = type === 'tray_unconfirmed' ? 'critical' : 'review';
+    const duration = VaxLinkWorkflow.noticeDuration(level, autofillSettings);
+    if (duration === 'off') {
+      stopNoticeCountdown(slot);
+      notice.remove();
+      return;
+    }
     notice.className = `vl-toast info persistent show${undo ? ' vl-toast-undo' : ''}`;
     notice.setAttribute('role', 'status');
     notice.setAttribute('data-vl-notice', type);
@@ -513,18 +513,7 @@ async function handleUnusedSkippedDose(
       ${detail ? `<div class="vl-toast-detail">${detail}</div>` : ''}
       ${toastCloseButton}
       `;
-    bindToastClose(notice, () => {
-      clearTimeout(timer);
-      notice.remove();
-    });
-    clearTimeout(timer);
-    timer = noticeTimeout(
-      type === 'tray_unconfirmed' ? 'critical' : 'review',
-      notice,
-      () => {
-        if (notice === slot.firstElementChild) notice.remove();
-      }
-    );
+    bindScanNotice(slot, duration, () => notice.remove());
   };
   const { id, lot, dose_tracking: tracking } = record;
   if (
@@ -585,8 +574,10 @@ async function handleUnusedSkippedDose(
             'restore_skipped_dose',
             { id }
           );
-          clearTimeout(timer);
-          if (notice === slot.firstElementChild) notice.remove();
+          if (notice === slot.firstElementChild) {
+            stopNoticeCountdown(slot);
+            notice.remove();
+          }
         } catch (_) {
           showUnconfirmed();
         }

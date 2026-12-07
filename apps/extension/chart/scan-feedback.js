@@ -20,33 +20,68 @@ function showVaxlinkToast(data) {
   showScanReceiptToast(data);
 }
 
-const toastDismissTimers = new WeakMap();
+const noticeCountdowns = new Map();
 
-function noticeTimeout(level, notice, dismiss) {
-  const seconds = globalThis.VaxLinkWorkflow.noticeSeconds(
-    level,
-    autofillSettings
-  );
-  if (!seconds) return null;
-  notice?.insertAdjacentHTML(
-    'beforeend',
-    `<span class="vl-toast-countdown" style="animation-duration:${seconds}s" aria-hidden="true"></span>`
-  );
-  return setTimeout(dismiss, seconds * 1000);
+function stopNoticeCountdown(slot) {
+  const countdown = noticeCountdowns.get(slot);
+  if (!countdown) return;
+  clearTimeout(countdown.timer);
+  noticeCountdowns.delete(slot);
 }
 
-function bindScanNotice(slot, level) {
-  clearTimeout(toastDismissTimers.get(slot));
-  const notice = slot.firstElementChild;
-  const dismiss = () => {
-    if (slot.firstElementChild === notice) dismissToast(slot);
-  };
-  const timer = level && noticeTimeout(level, notice, dismiss);
-  toastDismissTimers.set(slot, timer);
+function updateNoticeCountdown(slot, countdown) {
+  if (noticeCountdowns.get(slot) !== countdown) return;
+  const { notice, label, dismiss } = countdown;
+  if (!notice.isConnected || slot.firstElementChild !== notice)
+    return stopNoticeCountdown(slot);
+
+  clearTimeout(countdown.timer);
+  const now = performance.now();
+  if (countdown.started !== null)
+    countdown.remaining -= now - countdown.started;
+  const active = isPanoramaChartActive();
+  countdown.started = active ? now : null;
+  if (active && countdown.remaining <= 0) {
+    stopNoticeCountdown(slot);
+    dismiss();
+    return;
+  }
+  const seconds = Math.max(1, Math.ceil(countdown.remaining / 1000));
+  label.textContent = active ? `Closes in ${seconds}s` : `Paused · ${seconds}s`;
+  if (active)
+    countdown.timer = setTimeout(
+      () => updateNoticeCountdown(slot, countdown),
+      countdown.remaining - (seconds - 1) * 1000
+    );
+}
+
+function refreshNoticeCountdowns() {
+  for (const [slot, countdown] of noticeCountdowns)
+    updateNoticeCountdown(slot, countdown);
+}
+
+function bindScanNotice(slot, duration, dismiss = () => dismissToast(slot)) {
+  stopNoticeCountdown(slot);
   bindToastClose(slot, () => {
-    clearTimeout(timer);
+    stopNoticeCountdown(slot);
     dismiss();
   });
+  const notice = slot.firstElementChild;
+  if (!notice || !duration) return;
+  const label = document.createElement('span');
+  label.className = 'vl-toast-countdown';
+  label.setAttribute('role', 'timer');
+  label.setAttribute('aria-live', 'off');
+  notice.prepend(label);
+  const countdown = {
+    notice,
+    label,
+    dismiss,
+    remaining: duration * 1000,
+    started: null
+  };
+  noticeCountdowns.set(slot, countdown);
+  updateNoticeCountdown(slot, countdown);
 }
 
 function showScanNotice(html, level = 'routine') {
@@ -56,8 +91,18 @@ function showScanNotice(html, level = 'routine') {
       : level === 'critical'
         ? toastWarningSlot
         : toastRoutineSlot;
+  const duration = VaxLinkWorkflow.noticeDuration(
+    level || 'routine',
+    autofillSettings
+  );
+  if (duration === 'off') {
+    stopNoticeCountdown(slot);
+    slot.replaceChildren();
+    return false;
+  }
   slot.innerHTML = html;
-  bindScanNotice(slot, level);
+  bindScanNotice(slot, level && duration);
+  return true;
 }
 
 function showScanStatusToast(data) {
@@ -221,8 +266,8 @@ function showScanReceiptToast(data) {
     : showExpiring || data.lookup_error
       ? 'review'
       : 'routine';
-  showScanNotice(toastHtml, severity);
-  if (isExpired || showExpiring)
+  const shown = showScanNotice(toastHtml, severity);
+  if (shown && (isExpired || showExpiring))
     logAnalyticsEvent('expiry_notice_shown', {
       workflow: data._vaxlinkQueueContext?.workflow || activeWorkflowMode
     });
@@ -250,7 +295,7 @@ function showGridScanNotice(data, rowNumber) {
     .filter(Boolean)
     .join(' \u00b7 ');
   ensureToastHost();
-  showScanNotice(
+  const shown = showScanNotice(
     `<div class="vl-toast expiring show" role="status" data-vl-notice="expiring">
     <div class="vl-toast-title">${title}</div>
     <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
@@ -259,7 +304,7 @@ function showGridScanNotice(data, rowNumber) {
   </div>`,
     'review'
   );
-  logAnalyticsEvent('expiry_notice_shown', { workflow: 'multiple' });
+  if (shown) logAnalyticsEvent('expiry_notice_shown', { workflow: 'multiple' });
   return 'expiring';
 }
 
@@ -289,7 +334,11 @@ function showEntryWarningToast(data) {
     if (data._detailLotProblem)
       bindToastClose(slot, clearPreviousDetailLotNotice);
     else if (data._carrySupport) bindToastClose(slot, clearCarryProblem);
-    else bindScanNotice(slot, 'critical');
+    else
+      bindScanNotice(
+        slot,
+        VaxLinkWorkflow.noticeDuration('critical', autofillSettings)
+      );
     slot
       .querySelector('[data-clear-carry-lot]')
       ?.addEventListener('click', async (event) => {

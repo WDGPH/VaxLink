@@ -1,8 +1,30 @@
 import '../shared/workflow.js';
 import { getLocalStorage, setLocalStorage } from './browser.js';
 
-const { NOTICE_LEVELS, NOTICE_SECONDS, NOTICE_STORAGE_KEYS, noticeSeconds } =
+const { NOTICE_LEVELS, NOTICE_SECONDS, NOTICE_STORAGE_KEYS, noticeDuration } =
   globalThis.VaxLinkWorkflow;
+
+function renderDuration(field, stored) {
+  const level = field.dataset.noticeLevel;
+  const selected = noticeDuration(level, stored);
+  const durations = [...NOTICE_SECONDS];
+  if (selected > 0 && !durations.includes(selected))
+    durations.splice(-1, 0, selected);
+  if (level !== 'critical') durations.unshift('off');
+  field.replaceChildren();
+  for (const duration of durations) {
+    const label =
+      duration === 'off'
+        ? 'Off (0 seconds)'
+        : duration === 0
+          ? 'Until dismissed'
+          : `${duration} seconds`;
+    field.add(new Option(label, String(duration)));
+    if (duration === NOTICE_LEVELS[level].seconds)
+      field.title = `Default: ${label}`;
+  }
+  field.value = String(selected);
+}
 
 export async function bindNoticeSettings() {
   const fields = document.querySelectorAll('select[data-notice-level]');
@@ -23,23 +45,17 @@ export async function bindNoticeSettings() {
   for (const field of fields) {
     const level = field.dataset.noticeLevel;
     const { key } = NOTICE_LEVELS[level];
-    for (const seconds of NOTICE_SECONDS) {
-      const label = seconds ? `${seconds} seconds` : 'Until dismissed';
-      field.add(new Option(label, String(seconds)));
-      if (seconds === NOTICE_LEVELS[level].seconds)
-        field.title = `Default: ${label}`;
-    }
-    field.value = String(noticeSeconds(level, stored));
+    renderDuration(field, stored);
     field.disabled = false;
     field.addEventListener('change', async () => {
-      const seconds = Number(field.value);
+      const seconds = field.value === 'off' ? 'off' : Number(field.value);
       field.disabled = true;
       try {
         await setLocalStorage({ [key]: seconds });
         stored[key] = seconds;
         showError('');
       } catch {
-        field.value = String(noticeSeconds(level, stored));
+        renderDuration(field, stored);
         showError('Could not save the notification duration. Try again.');
       } finally {
         field.disabled = false;
@@ -53,7 +69,7 @@ export async function bindNoticeSettings() {
       const { key } = NOTICE_LEVELS[level];
       if (!(key in changes)) continue;
       stored[key] = changes[key].newValue;
-      field.value = String(noticeSeconds(level, stored));
+      renderDuration(field, stored);
     }
   });
 }

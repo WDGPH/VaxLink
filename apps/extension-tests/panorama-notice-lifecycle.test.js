@@ -4,9 +4,9 @@ import vm from 'node:vm';
 import { createContentHarness } from './helpers/clinic-sim.js';
 
 test('charts use saved durations and pick up changes for the next scan', () => {
-  const delays = [];
   const { context, storageReads, storageListeners } = createContentHarness({
-    setTimeout: (_, ms) => delays.push(ms),
+    document: { createElement: () => ({ setAttribute() {} }) },
+    setTimeout() {},
     clearTimeout() {}
   });
   const { routine, review, critical } = context.VaxLinkWorkflow.NOTICE_LEVELS;
@@ -20,28 +20,114 @@ test('charts use saved durations and pick up changes for the next scan', () => {
   context.ensureToastHost = () => {};
   context.escapeToastHtml = (text) => text;
   context.playAudioCue = () => {};
+  const slot = () => ({
+    firstElementChild: {
+      isConnected: true,
+      prepend(label) {
+        this.label = label;
+      }
+    },
+    replaceChildren() {
+      this.innerHTML = '';
+    }
+  });
+  context.slots = [slot(), slot(), slot()];
   vm.runInContext(
-    'toastRoutineSlot = {}; toastReviewSlot = {}; toastWarningSlot = {};',
+    '[toastRoutineSlot, toastReviewSlot, toastWarningSlot] = slots',
     context
   );
   context.showVaxlinkToast({ _gridAdded: true });
   context.showVaxlinkToast({ _barcodeFeedback: 'parse_error' });
   context.showVaxlinkToast({ expiry_flag: 'expired' });
-  assert.deepEqual(delays, [120000, 300000]);
+  const [receipt, warning, alert] = context.slots;
+  assert.equal(receipt.firstElementChild.label.textContent, 'Closes in 120s');
+  assert.match(warning.innerHTML, /barcode_feedback/);
+  assert.equal(warning.firstElementChild.label, undefined);
+  assert.equal(alert.firstElementChild.label.textContent, 'Closes in 300s');
 
   for (const listener of storageListeners)
     listener(
       {
-        [routine.key]: { newValue: 0 },
-        [review.key]: { newValue: -1 },
-        [critical.key]: {}
+        [routine.key]: { newValue: 'off' },
+        [review.key]: { newValue: 'off' },
+        [critical.key]: { newValue: 'off' }
       },
       'local'
     );
   context.showVaxlinkToast({ _gridAdded: true });
   context.showVaxlinkToast({ _barcodeFeedback: 'parse_error' });
   context.showVaxlinkToast({ expiry_flag: 'expired' });
-  assert.deepEqual(delays, [120000, 300000, 45000]);
+  assert.equal(receipt.innerHTML, '');
+  assert.equal(warning.innerHTML, '');
+  assert.match(alert.innerHTML, /Expired vaccine/);
+  assert.equal(
+    context.VaxLinkWorkflow.noticeDuration('critical', {
+      [critical.key]: 'off'
+    }),
+    0
+  );
+});
+
+test('dismissal counts only visible, focused time, including partial seconds', () => {
+  let now = 0;
+  let focused = false;
+  let tick;
+  let delay;
+  let dismissals = 0;
+  const { context, windowListeners, documentListeners } = createContentHarness({
+    performance: { now: () => now },
+    document: {
+      hasFocus: () => focused,
+      createElement: () => ({ setAttribute() {} })
+    },
+    setTimeout(callback, ms) {
+      tick = callback;
+      delay = ms;
+    },
+    clearTimeout() {
+      tick = undefined;
+    }
+  });
+  const labelHost = {
+    isConnected: true,
+    prepend(node) {
+      this.label = node;
+    }
+  };
+  context.bindScanNotice(
+    { firstElementChild: labelHost },
+    5,
+    () => dismissals++
+  );
+  assert.equal(tick, undefined);
+  assert.equal(labelHost.label.textContent, 'Paused · 5s');
+  now = 10000;
+  focused = true;
+  const refresh = (listeners, type) =>
+    listeners.get(type).find((fn) => fn === context.refreshNoticeCountdowns)();
+  refresh(windowListeners, 'focus');
+  assert.equal(labelHost.label.textContent, 'Closes in 5s');
+  now += 1400;
+  focused = false;
+  refresh(windowListeners, 'blur');
+  assert.equal(labelHost.label.textContent, 'Paused · 4s');
+  assert.equal(tick, undefined);
+  now += 30000;
+  focused = true;
+  context.document.visibilityState = 'hidden';
+  refresh(windowListeners, 'focus');
+  assert.equal(tick, undefined);
+  context.document.visibilityState = 'visible';
+  refresh(documentListeners, 'visibilitychange');
+  assert.equal(delay, 600);
+  now += delay;
+  tick();
+  assert.equal(labelHost.label.textContent, 'Closes in 3s');
+  assert.equal(dismissals, 0);
+  now += 3000;
+  tick();
+  assert.equal(dismissals, 1);
+  assert.equal(tick, undefined);
 });
 
 test('a detail Lot notice follows equivalent controls on the same detail', async () => {
