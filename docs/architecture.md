@@ -153,6 +153,8 @@ GTIN for Inventory identification. Immunization still requires an original
 scanned lot. A date entered separately in the tray stays distinct from a date
 encoded in the barcode or found in the catalogue.
 
+![VaxLink barcode sticker editor with a catalogue-matched GARDASIL 9 lot, a label preview and print settings for ten stickers](images/barcode-stickers.png)
+
 `scanner-settings.js` provides connection controls directly within the Scanner
 section. It shows the saved device and gets current connection status from the
 reader. When the reader does not reply, Settings shows the last known capture

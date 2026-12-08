@@ -41,6 +41,8 @@ check your autofill choices before scanning. Existing Panorama records and downl
 
 Existing USB CDC scanners keep their saved setup. Use the Zebra options only with the DS8178 and its USB cradle.
 
+![Scanner setup with Zebra DS8178 live feedback selected and the programming instructions expanded](images/scanner-setup.png){ width="500" }
+
 ### Program the Zebra DS8178
 
 1. Upload any stored scans. Choose **Disconnect** in **VaxLink → Settings → Workstation → Scanner** before programming.
@@ -77,6 +79,8 @@ For workstation checks, see [Check the Zebra DS8178 setups](scanner-acceptance.m
 ## Before clinical use
 
 Confirm the station’s workflow and autofill settings with the clinical and privacy leads. Check the saved choices on the installed profile. The [privacy assessment guide](privacy-assessment.md) describes each switch and both diagnostic downloads.
+
+![VaxLink Settings with Autofill open, showing workflow choices and chart field defaults](images/settings.png){ width="440" }
 
 Start in Inventory with representative products, formulations and package sizes. VaxLink recognizes nirsevimab as the Panorama agent RSVAb. Check each presentation against its label and the catalogue. In training, use fictional records to try a single entry, several immunizations, an interrupted scan and a missing lot. Verify scan recovery after locking and unlocking the station. Ask an authorized Panorama administrator to confirm production lots and funding choices before clinical rollout.
 
