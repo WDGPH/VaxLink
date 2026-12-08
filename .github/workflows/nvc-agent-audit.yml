@@ -3,7 +3,11 @@ name: NVC Agent coverage
 on:
   push:
     branches: [alpha]
-    paths: &audit-paths
+    paths:
+      - 'apps/extension/worker/catalogue/catalogue-overlay.json'
+  pull_request:
+    branches: [alpha]
+    paths:
       - 'apps/extension/panorama-agent-rules.js'
       - 'apps/extension/chart/field-entry.js'
       - 'apps/extension/chart/vaccine-selection.js'
@@ -24,11 +28,9 @@ on:
       - 'scripts/nvc-release-changes.js'
       - 'scripts/fetch-nvc.sh'
       - '.github/workflows/nvc-agent-audit.yml'
-  pull_request:
-    paths: *audit-paths
   schedule:
-    # Usually released Thursday, with occasional Friday publications.
-    - cron: '23 18 * * 5'
+    - cron: '23 8 * * 1'
+      timezone: America/Toronto
   workflow_dispatch:
 
 permissions:
@@ -57,8 +59,8 @@ jobs:
     if: >-
       github.repository == 'WDGPH/VaxLink' &&
       ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' &&
-      (github.ref == 'refs/heads/alpha' || github.ref == 'refs/heads/main')))
+      ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/alpha'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
