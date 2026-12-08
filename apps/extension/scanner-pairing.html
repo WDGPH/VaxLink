@@ -128,44 +128,51 @@
           <summary>Program your Zebra DS8178</summary>
           <p>
             Upload any stored scans, then choose <strong>Disconnect</strong> in
-            VaxLink Settings before programming. Keep the scanner near its
-            powered, paired cradle.
+            VaxLink Settings. If the handheld needs pairing, scan the pairing
+            barcode on this workstation’s powered cradle. Wait for the low-high
+            connection beep.
           </p>
           <p>
-            <a
-              href="scanner/vaxlink-ds8178-setup-barcodes.pdf"
-              target="_blank"
-              rel="noopener"
-              >Open the single-scan setup sheet (PDF)</a
-            >. Print at 100% scale. Scan only the barcode for the setup you
-            selected.
-          </p>
-          <p>
-            Each barcode clears custom defaults and settings, then applies the
-            chosen setup. Wait for the USB port to return before connecting.
-            Test on a training workstation while hardware validation is pending.
+            Scan the barcode on the setup sheet to clear custom defaults and
+            apply this mode. If printing, use 100% scale.
           </p>
           <div id="basicSetup">
             <p>
-              To reset and program a DS8178, scan
-              <strong>Standard USB CDC</strong> on page 3. If your scanner
-              already uses USB CDC, choose <strong>Connect scanner</strong>.
+              <a href="scanner/vaxlink-ds8178-standard-usb-cdc.pdf" download
+                >Download Standard USB CDC setup (PDF)</a
+              >
             </p>
+            <p>If your scanner already uses USB CDC, skip programming.</p>
           </div>
           <div id="liveSetup" hidden>
             <p>
-              Scan <strong>Live feedback</strong> on page 1. Connect the
-              scanner, reopen setup and choose
-              <strong>Test saved scanner</strong> to test the three sounds.
+              <a href="scanner/vaxlink-ds8178-live-feedback.pdf" download
+                >Download Live feedback setup (PDF)</a
+              >
+            </p>
+            <p>
+              To check the three sounds after connecting, choose
+              <strong>Disconnect</strong>, then
+              <strong>Change scanner → Test saved scanner</strong>.
             </p>
           </div>
           <div id="longRangeSetup" hidden>
             <p>
-              Scan <strong>Long range</strong> on page 2. Connect the scanner
-              and choose the workflow before docking to upload. Review the tray
-              and any held scans after upload.
+              <a href="scanner/vaxlink-ds8178-long-range.pdf" download
+                >Download Long range setup (PDF)</a
+              >
+            </p>
+            <p>
+              Choose the workflow before docking to upload stored scans. Check
+              the tray and <strong>Recent Scans</strong> after upload.
             </p>
           </div>
+          <p>
+            Wait for the USB port to return, then choose
+            <strong>Connect scanner</strong>. If the port stays missing, ask IT
+            to check whether USB device controls allow the cradle in its new
+            mode.
+          </p>
         </details>
       </div>
       <p id="setupHint" hidden>
