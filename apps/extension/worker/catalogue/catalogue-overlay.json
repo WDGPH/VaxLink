@@ -9,7 +9,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-gtin",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-gtin",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "name": "VaxLinkGtin",
         "title": "VaxLink GTIN associations",
         "status": "active",
@@ -535,8 +535,8 @@
           },
           {
             "code": "03664798076585",
-            "display": "Beyfortus 50 mg/0.5 mL, outer carton",
-            "definition": "WDGPH confirmed the 50 mg/0.5 mL strength and DIN on the carton. The barcode matches the tracker. The number of syringes in the carton was not recorded.",
+            "display": "Beyfortus 50 mg/0.5 mL, prefilled syringe and carton of one",
+            "definition": "The tracker records one prefilled syringe per carton. The Data Matrix on the carton and the one on the 50 mg/0.5 mL syringe encode the same GTIN, lot and expiry.",
             "property": [
               {
                 "code": "drugIdentificationNumber",
@@ -551,7 +551,11 @@
               },
               {
                 "code": "shortDescriptionEnglish",
-                "valueString": "Beyfortus 50 mg/0.5 mL, outer carton"
+                "valueString": "Beyfortus 50 mg/0.5 mL, prefilled syringe and carton of one"
+              },
+              {
+                "code": "totalUnits",
+                "valueString": "1"
               },
               {
                 "code": "intent",
@@ -567,7 +571,7 @@
               },
               {
                 "code": "evidenceReference",
-                "valueString": "WDGPH Beyfortus packaging photos"
+                "valueString": "WDGPH GTIN collection tracker, Barcode tracker rows 3 and 4 (Beyfortus carton and syringe photos)"
               },
               {
                 "code": "evidenceReference",
@@ -575,7 +579,11 @@
               },
               {
                 "code": "reviewedNvcVersion",
-                "valueString": "1.140"
+                "valueString": "1.141"
+              },
+              {
+                "code": "verifiedOn",
+                "valueDateTime": "2026-12-08"
               }
             ]
           },
@@ -740,6 +748,60 @@
                 "valueString": "1.140"
               }
             ]
+          },
+          {
+            "code": "00313533004415",
+            "display": "HyperRAB 300 IU/1 mL, vial and carton of one",
+            "definition": "The tracker records one 1 mL vial per carton. The carton Data Matrix and the vial DataBar encode the same GTIN. The vial label prints the same lot and expiry as the carton. DIN 02486571 identifies the 300 IU/mL HyperRAB presentation in the NVC.",
+            "property": [
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02486571"
+                }
+              },
+              {
+                "code": "brand",
+                "valueString": "HYPERRAB"
+              },
+              {
+                "code": "shortDescriptionEnglish",
+                "valueString": "HyperRAB 300 IU/1 mL, vial and carton of one"
+              },
+              {
+                "code": "totalUnits",
+                "valueString": "1"
+              },
+              {
+                "code": "intent",
+                "valueCode": "addition"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "WDGPH package collection tracker and embedded GS1 Data Matrix and DataBar"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "WDGPH GTIN collection tracker, Barcode tracker rows 8 and 9 (HyperRAB carton and vial photos)"
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://health-products.canada.ca/dpd-bdpp/info?code=97677&lang=eng"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.141"
+              },
+              {
+                "code": "verifiedOn",
+                "valueDateTime": "2026-12-08"
+              }
+            ]
           }
         ]
       }
@@ -750,7 +812,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-lot-associations",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-lot-associations",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "name": "VaxLinkLotAssociations",
         "title": "VaxLink lot association corrections",
         "status": "active",
