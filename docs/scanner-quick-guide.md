@@ -50,6 +50,8 @@ Choose **5 seconds**, **15 seconds**, **45 seconds** or **Until dismissed**. For
 
 The countdown beside **×** shows how long a notice will stay open. It runs only while the Panorama page is visible and has focus. Opening VaxLink or switching away pauses it. Return to Panorama to resume, or use **×** to close the notice early. A newer scan message can replace an earlier one at the same level.
 
+![VaxLink scan confirmation for NIMENRIX showing the lot, expiry, tray count and time before the notice closes](images/notification-countdown.png){ width="416" }
+
 Prompts that require a decision or acknowledgement stay open while they apply. Dismissing a dose review leaves the dose reserved. Dismissing the funding choice stops that autofill. A missing catalogue lot warning has no timer. The Inventory mode notice stays hidden until the chart’s page address changes or you leave and return to Inventory mode.
 
 | Where you are working                                 | Where to look after a scan                                                                                                        |
@@ -105,7 +107,7 @@ form.
 
 The Inventory tray shows captured lots and recent scans.
 
-![Inventory tray with two sample vaccines and Recent Scans](images/inventory-tray.png)
+![Inventory with 10 doses of GARDASIL 9 and five of NIMENRIX. Recent Scans lists the lots and expiry dates.](images/inventory-tray.png){ width="440" }
 
 ## Choose the product barcode
 
@@ -182,7 +184,7 @@ lot and funding are available, VaxLink can reselect the lot. If Panorama clears
 the field and the refreshed list excludes the scanned lot, VaxLink shows a
 notice. **Add back to tray** appears when VaxLink previously deducted that dose.
 
-![VaxLink tray on a sample chart with Use beside the available lot](images/chart-tray.png)
+![VaxLink floating tray with a Use button beside each of two available vaccine lots](images/chart-tray.png){ width="292" }
 
 Select rows to move them between trays. Drag a reorder handle or use its Up
 and Down arrow keys to change the order. To add a recent lot from a tray scan
@@ -198,7 +200,7 @@ chart** in the chart tray to open the review controls. Choose **Remove one
 from tray** if the chart accounts for that dose, or **Keep in tray** if the
 dose is still available. Use **×** if you still need to check.
 
-![Immunization tray showing Reserved on chart for one sample lot and Check original chart for another](images/immunization-tray.png)
+![Immunization tray showing Reserved on chart for GARDASIL 9 and Check original chart for NIMENRIX](images/immunization-tray.png){ width="440" }
 
 ## Download troubleshooting details
 
@@ -236,7 +238,7 @@ Choose **Request Support** there for a message about the issue.
 
 For support, start with the software version, scanner model, training or production environment, package type, printed lot, catalogue status and exact message. Use a sample record for screenshots. Review any barcode, email recipients and Debug download before sharing through an approved private channel. [Privacy assessment guide](privacy-assessment.md)
 
-![Local Activity showing today’s and all-time counts for scanning, charting, funding and tray use](images/local-activity.png)
+![Local Activity with example workstation totals for scanning, charting, funding and tray use](images/local-activity.png){ width="440" }
 
 ## Reset workstation items
 
