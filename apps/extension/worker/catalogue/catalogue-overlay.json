@@ -9,7 +9,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-gtin",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-gtin",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "name": "VaxLinkGtin",
         "title": "VaxLink GTIN associations",
         "status": "active",
@@ -535,8 +535,8 @@
           },
           {
             "code": "03664798076585",
-            "display": "Beyfortus 50 mg/0.5 mL, outer carton",
-            "definition": "WDGPH confirmed the 50 mg/0.5 mL strength and DIN on the carton. The barcode matches the tracker. The number of syringes in the carton was not recorded.",
+            "display": "Beyfortus 50 mg/0.5 mL, prefilled syringe and carton of one",
+            "definition": "The prefilled syringe and its carton of one share this GTIN.",
             "property": [
               {
                 "code": "drugIdentificationNumber",
@@ -551,7 +551,11 @@
               },
               {
                 "code": "shortDescriptionEnglish",
-                "valueString": "Beyfortus 50 mg/0.5 mL, outer carton"
+                "valueString": "Beyfortus 50 mg/0.5 mL, prefilled syringe and carton of one"
+              },
+              {
+                "code": "totalUnits",
+                "valueString": "1"
               },
               {
                 "code": "intent",
@@ -563,11 +567,7 @@
               },
               {
                 "code": "evidenceSource",
-                "valueString": "WDGPH package collection tracker and embedded GS1 Data Matrix"
-              },
-              {
-                "code": "evidenceReference",
-                "valueString": "WDGPH Beyfortus packaging photos"
+                "valueString": "Confirmed against physical stock by the WDGPH Vaccine & Medication Administrator."
               },
               {
                 "code": "evidenceReference",
@@ -575,14 +575,18 @@
               },
               {
                 "code": "reviewedNvcVersion",
-                "valueString": "1.140"
+                "valueString": "1.141"
+              },
+              {
+                "code": "verifiedOn",
+                "valueDateTime": "2026-12-08"
               }
             ]
           },
           {
             "code": "00349281574153",
             "display": "Beyfortus 100 mg/1 mL, U.S. carton of five prefilled syringes",
-            "definition": "WDGPH recorded this five-syringe carton as U.S.-labelled stock. The package barcode agrees with the tracker. Health Canada listed the matching 100 mg/1 mL U.S. carton under NDC 49281-574-15.",
+            "definition": "U.S.-labelled carton of five prefilled syringes (NDC 49281-574-15).",
             "property": [
               {
                 "code": "drugIdentificationNumber",
@@ -613,11 +617,7 @@
               },
               {
                 "code": "evidenceSource",
-                "valueString": "WDGPH package collection tracker and embedded GS1 Data Matrix"
-              },
-              {
-                "code": "evidenceReference",
-                "valueString": "WDGPH Beyfortus packaging photos"
+                "valueString": "Confirmed against physical stock by the WDGPH Vaccine & Medication Administrator."
               },
               {
                 "code": "evidenceReference",
@@ -640,7 +640,7 @@
           {
             "code": "00349281574887",
             "display": "Beyfortus 100 mg/1 mL, U.S. single-syringe package",
-            "definition": "The tracker records one syringe from the U.S.-labelled supply. Its barcode and the five-syringe carton carry the same lot and expiry. The U.S. label associates NDC 49281-574-88 with the single-syringe presentation.",
+            "definition": "U.S.-labelled single-syringe package (NDC 49281-574-88).",
             "property": [
               {
                 "code": "drugIdentificationNumber",
@@ -671,11 +671,7 @@
               },
               {
                 "code": "evidenceSource",
-                "valueString": "WDGPH package collection tracker and embedded GS1 Data Matrix"
-              },
-              {
-                "code": "evidenceReference",
-                "valueString": "WDGPH Beyfortus packaging photos"
+                "valueString": "Confirmed against physical stock by the WDGPH Vaccine & Medication Administrator."
               },
               {
                 "code": "evidenceReference",
@@ -694,7 +690,7 @@
           {
             "code": "03664798076592",
             "display": "Beyfortus 100 mg/1 mL, carton of one prefilled syringe",
-            "definition": "The tracker records one 100 mg/1 mL syringe in this carton. Its barcode and printed GTIN agree with the tracker and the DIN identifies one NVC presentation.",
+            "definition": "Carton of one 100 mg/1 mL prefilled syringe.",
             "property": [
               {
                 "code": "drugIdentificationNumber",
@@ -725,11 +721,7 @@
               },
               {
                 "code": "evidenceSource",
-                "valueString": "WDGPH package collection tracker and embedded GS1 Data Matrix"
-              },
-              {
-                "code": "evidenceReference",
-                "valueString": "WDGPH Beyfortus packaging photos"
+                "valueString": "Confirmed against physical stock by the WDGPH Vaccine & Medication Administrator."
               },
               {
                 "code": "evidenceReference",
@@ -738,6 +730,56 @@
               {
                 "code": "reviewedNvcVersion",
                 "valueString": "1.140"
+              }
+            ]
+          },
+          {
+            "code": "00313533004415",
+            "display": "HyperRAB 300 IU/1 mL, vial and carton of one",
+            "definition": "The 1 mL vial and its carton of one share this GTIN. Only the carton barcode includes the lot and expiry.",
+            "property": [
+              {
+                "code": "drugIdentificationNumber",
+                "valueCoding": {
+                  "system": "http://hl7.org/fhir/NamingSystem/ca-hc-din",
+                  "code": "02486571"
+                }
+              },
+              {
+                "code": "brand",
+                "valueString": "HYPERRAB"
+              },
+              {
+                "code": "shortDescriptionEnglish",
+                "valueString": "HyperRAB 300 IU/1 mL, vial and carton of one"
+              },
+              {
+                "code": "totalUnits",
+                "valueString": "1"
+              },
+              {
+                "code": "intent",
+                "valueCode": "addition"
+              },
+              {
+                "code": "reviewStatus",
+                "valueCode": "reviewed"
+              },
+              {
+                "code": "evidenceSource",
+                "valueString": "Confirmed against physical stock by the WDGPH Vaccine & Medication Administrator."
+              },
+              {
+                "code": "evidenceReference",
+                "valueString": "https://health-products.canada.ca/dpd-bdpp/info?code=97677&lang=eng"
+              },
+              {
+                "code": "reviewedNvcVersion",
+                "valueString": "1.141"
+              },
+              {
+                "code": "verifiedOn",
+                "valueDateTime": "2026-12-08"
               }
             ]
           }
@@ -750,7 +792,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-lot-associations",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-lot-associations",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "name": "VaxLinkLotAssociations",
         "title": "VaxLink lot association corrections",
         "status": "active",
