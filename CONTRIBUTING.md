@@ -157,9 +157,11 @@ for the FHIR properties, packaging levels and evidence requirements.
 
 ### Publishing the report
 
-Relevant pull requests and pushes to `alpha` run offline fixtures. The live
-audit checks `alpha` on Fridays at 18:23 UTC and supports manual dispatch for
-an off-cycle release. It updates the [catalogue dashboard](https://github.com/WDGPH/VaxLink/issues/150)
+Relevant pull requests against `alpha` run offline fixtures. The live audit checks
+`alpha` on Mondays at 8:23 a.m. Toronto time and when a push to `alpha` changes
+`apps/extension/worker/catalogue/catalogue-overlay.json`. GitHub starts the Monday
+schedule from `main` and checks out `alpha`. For an off-cycle run, dispatch the
+workflow on `alpha`. It updates the [catalogue dashboard](https://github.com/WDGPH/VaxLink/issues/150)
 with release changes, flagged package records and a count of reviewed local
 mappings still needed. A mapping becomes a candidate for removal when the
 official lookup reproduces the reviewed result on its own. Check older
