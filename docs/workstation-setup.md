@@ -43,12 +43,36 @@ Existing USB CDC scanners keep their saved setup. Use the Zebra options only wit
 
 ### Program the Zebra DS8178
 
-1. Finish uploading any stored scans. Then choose **Disconnect** in **VaxLink → Settings → Workstation → Scanner** before changing the scanner’s settings. Keep the scanner near its powered, paired cradle.
-2. Under **VaxLink → Settings → Workstation → Scanner**, choose **Set up** or **Change scanner**. Select the Zebra setup you want. Open **Program your Zebra DS8178** and print the single-scan sheet at 100% scale.
-3. Scan **Live feedback** on page 1, **Long range** on page 2, or **Standard USB CDC** on page 3. Each barcode clears custom defaults and settings, then applies the chosen setup. Wait for the USB port to return. The browser may ask you to choose the scanner again.
-4. Return to setup and choose **Connect scanner**. For live feedback, choose **Disconnect**, then **Change scanner → Test saved scanner**. Listen for each of the three sounds, finish the test and choose **Reconnect**. For long range, choose the workflow before docking the scanner to upload, then check the tray and any pending scans in **Recent Scans**. Finish any scanner test before uploading stored scans.
+1. Upload any stored scans. Choose **Disconnect** in **VaxLink → Settings → Workstation → Scanner** before programming.
+2. Connect the cradle to the workstation by USB. If the handheld needs pairing, scan the pairing barcode printed on that cradle. Wait for the low-high connection beep. Keep the handheld near the cradle while programming.
+3. Choose **Set up** or **Change scanner** in VaxLink and select the mode you want. Open the matching barcode below and scan it once. Each barcode clears custom defaults and settings before applying its mode. For a printed copy, download the mode’s PDF here or under **Program your Zebra DS8178** in the extension and print at 100% scale.
+4. Wait for the USB port to return, then choose **Connect scanner** and select the device. If the port stays missing, ask IT to check whether the workstation’s USB device controls allow the cradle in its new mode.
 
-The combined barcodes have passed software decoding checks. Use them on a training workstation and complete the [scanner acceptance checks](scanner-acceptance.md#check-the-zebra-ds8178-setups) on the intended scanner and cradle before clinical use. [Zebra DS8178 Product Reference Guide](https://www.zebra.com/content/dam/support-dam/en/documentation/unrestricted/guide/product/ds8178-prg-en.pdf)
+??? info "Standard USB CDC"
+
+    If the scanner already uses USB CDC, skip programming and connect it in VaxLink. After connecting, scan a sample and check the selected tray.
+
+    ![DS8178 Standard USB CDC programming barcode](images/ds8178-standard-usb-cdc.png){ width="240" }
+
+    [Download Standard USB CDC setup (PDF)](downloads/vaxlink-ds8178-standard-usb-cdc.pdf)
+
+??? info "Live feedback"
+
+    To check the three result sounds after connecting, choose **Disconnect**, then **Change scanner → Test saved scanner**. Test each sound, choose **Finish test**, then **Reconnect**.
+
+    ![DS8178 Live feedback programming barcode](images/ds8178-live-feedback.png){ width="266" }
+
+    [Download Live feedback setup (PDF)](downloads/vaxlink-ds8178-live-feedback.pdf)
+
+??? info "Long range"
+
+    Finish any scanner test and choose the workflow before docking to upload stored scans. Check the tray and any pending scans in **Recent Scans**.
+
+    ![DS8178 Long range programming barcode](images/ds8178-long-range.png){ width="266" }
+
+    [Download Long range setup (PDF)](downloads/vaxlink-ds8178-long-range.pdf)
+
+For workstation checks, see [Check the Zebra DS8178 setups](scanner-acceptance.md#check-the-zebra-ds8178-setups). For cradle settings and pairing sounds, see the [Zebra DS8178 Product Reference Guide](https://www.zebra.com/content/dam/support-dam/en/documentation/unrestricted/guide/product/ds8178-prg-en.pdf).
 
 ## Before clinical use
 
