@@ -8,6 +8,20 @@ Channels: **Alpha** (`dev` branch, "VaxLink Alpha" Web Store listing) and **Prod
 
 ---
 
+## [2.0.0-rc9](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc8...v2.0.0-rc9) (2026-12-08)
+
+
+### Added
+
+* count down scan notices while Panorama has focus ([#170](https://github.com/WDGPH/VaxLink/issues/170)) ([6cb1153](https://github.com/WDGPH/VaxLink/commit/6cb1153c613c69e0fb90abb55f0353cdabe3483a))
+* provide a scanner setup sheet for each DS8178 mode ([#173](https://github.com/WDGPH/VaxLink/issues/173)) ([cf337cd](https://github.com/WDGPH/VaxLink/commit/cf337cd3eb92f3b95f09eccaaee1cb22689db4cd))
+
+
+### Fixed
+
+* keep Clear tray text readable on hover ([#172](https://github.com/WDGPH/VaxLink/issues/172)) ([ef29e27](https://github.com/WDGPH/VaxLink/commit/ef29e27dcf32c4c2bfd519b238f9abcebb5cb5bd))
+* name the supported Panorama forms in the tray warning ([#169](https://github.com/WDGPH/VaxLink/issues/169)) ([46102d1](https://github.com/WDGPH/VaxLink/commit/46102d1109e9cba7702f33f54d2132fc9152b00e))
+
 ## [2.0.0-rc8](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc7...v2.0.0-rc8) (2026-12-07)
 
 
