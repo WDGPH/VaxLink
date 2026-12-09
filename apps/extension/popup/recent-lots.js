@@ -13,6 +13,25 @@ import { logAnalyticsEvent } from './activity.js';
 
 const RECENT_CHART_LOTS_KEY = 'vaxlink_recent_chart_lots_v1';
 const SKIPPED_DOSE_HISTORY_KEY = 'vaxlink_skipped_dose_history_v1';
+
+export function recentScanExpiry(vaccine) {
+  const { date, flag } =
+    globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(vaccine);
+  const expiry = globalThis.VaxLinkExpiryDate.parseDateToLocal(date);
+  if (!expiry) return { text: 'Unknown', warning: '' };
+  const year = String(expiry.getFullYear()).padStart(4, '0');
+  const month = String(expiry.getMonth() + 1).padStart(2, '0');
+  const day = String(expiry.getDate()).padStart(2, '0');
+  return {
+    text: `${year}-${month}-${day}`,
+    warning:
+      flag === 'expired'
+        ? date === vaccine.barcode_expiry
+          ? 'Past barcode expiry'
+          : 'Expired'
+        : ''
+  };
+}
 async function loadRecentChartLots(currentMode) {
   const [recent, skipped] = await Promise.allSettled([
     chrome.storage.session?.get(RECENT_CHART_LOTS_KEY),
@@ -28,7 +47,7 @@ async function loadRecentChartLots(currentMode) {
 function renderRecentChartLots(history, skippedHistory, currentMode) {
   const recent = Array.isArray(history) ? history : [];
   const skipped = Array.isArray(skippedHistory) ? skippedHistory : [];
-  const list = document.getElementById('recentChartLots');
+  const list = document.getElementById('recentLotRows');
   if (!list) return;
   const rows = [
     ...skipped.map((row) => ({ row, restore: true })),
@@ -39,31 +58,21 @@ function renderRecentChartLots(history, skippedHistory, currentMode) {
       )
       .map((row) => ({ row, restore: false }))
   ];
-  list.hidden = !rows.length;
   document.getElementById('recentScansEmpty').hidden = Boolean(rows.length);
-  list.tBodies[0].replaceChildren(
+  list.replaceChildren(
     ...rows.map(({ row, restore }) => {
       const item = document.createElement('tr');
       const name = row.tradename || row.generic_name || row.name || 'Unknown';
       item.insertCell().textContent = name;
       item.insertCell().textContent = row.lot || 'Unknown';
       const expiryCell = item.insertCell();
-      const { date, flag } =
-        globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(row);
-      const expiry = globalThis.VaxLinkExpiryDate.parseDateToLocal(date);
-      expiryCell.textContent = 'Unknown';
-      if (expiry) {
-        const year = String(expiry.getFullYear()).padStart(4, '0');
-        const month = String(expiry.getMonth() + 1).padStart(2, '0');
-        const day = String(expiry.getDate()).padStart(2, '0');
-        expiryCell.textContent = `${year}-${month}-${day}`;
-        if (flag === 'expired') {
-          const warning = document.createElement('b');
-          warning.className = 'expiry-warning';
-          warning.textContent =
-            date === row.barcode_expiry ? 'Past barcode expiry' : 'Expired';
-          expiryCell.append(warning);
-        }
+      const expiry = recentScanExpiry(row);
+      expiryCell.textContent = expiry.text;
+      if (expiry.warning) {
+        const warning = document.createElement('b');
+        warning.className = 'expiry-warning';
+        warning.textContent = expiry.warning;
+        expiryCell.append(warning);
       }
       const add = document.createElement('button');
       add.type = 'button';

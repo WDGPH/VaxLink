@@ -1,6 +1,111 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openExtensionProfile } from './extension.js';
+import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
+
+test('one held scan can show its actions without scrolling the list', async (t) => {
+  const { page, worker } = await openExtensionProfile(t);
+  await worker.evaluate(() =>
+    enqueuePendingScan({
+      captureId: 'sample',
+      rawText: '1720013110C27YR',
+      reviewState: 'expired'
+    })
+  );
+  await page.setViewportSize({ width: 440, height: 360 });
+  await page.goto(new URL('popup.html', worker.url()).href);
+  await page.locator('#continueWithoutScannerBtn').click();
+  await page.locator('#recentScansSummary').click();
+  const trigger = page.getByRole('button', { name: /^Actions for Lot C27YR/ });
+  await trigger.waitFor();
+  const row = page
+    .getByRole('table', { name: 'Recent scans' })
+    .getByRole('row')
+    .filter({ has: trigger });
+  assert.deepEqual(
+    await row
+      .getByRole('cell')
+      .allTextContents()
+      .then((cells) => cells.slice(0, 3)),
+    ['!Unknown', 'C27YR', '2020-01-31']
+  );
+  assert.match(await row.getAttribute('title'), /^Expired vaccine/);
+  await trigger.press('Enter');
+  await row.getByText('Expired vaccine', { exact: true }).waitFor();
+  const discard = page.getByRole('button', { name: 'Discard scan' });
+  await discard.waitFor();
+  assert.ok(
+    await discard.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return (
+        document.elementFromPoint(x + width / 2, y + height / 2) === button
+      );
+    })
+  );
+  assert.ok(
+    await page
+      .locator('#recentScanLists')
+      .evaluate((list) => list.scrollHeight === list.clientHeight)
+  );
+  await discard.focus();
+  await page.keyboard.press('Escape');
+  await discard.waitFor({ state: 'hidden' });
+  assert.ok(
+    await trigger.evaluate((button) => document.activeElement === button)
+  );
+  await worker.evaluate(() =>
+    chrome.storage.session.set({
+      [RECENT_CHART_LOTS_KEY]: [
+        {
+          tradename: 'BEYFORTUS 50 mg/0.5 mL',
+          lot: '6CA23C1',
+          barcode_expiry: '2029-07-31'
+        },
+        { tradename: 'RABAVERT', lot: 'FDP00437', barcode_expiry: '2027-04-30' }
+      ]
+    })
+  );
+  await page.getByText('FDP00437', { exact: true }).waitFor();
+  const heights = await page
+    .locator('#recentChartLots tbody tr')
+    .evaluateAll((rows) =>
+      rows.map((row) => row.getBoundingClientRect().height)
+    );
+  assert.ok(
+    Math.max(...heights) - Math.min(...heights) <= 0.5,
+    String(heights)
+  );
+  await worker.evaluate(async (bundle) => {
+    await chrome.storage.local.set({ nvc_bundle_override: bundle });
+    bundleLoadPromise = null;
+    await loadNVCBundle();
+    await enqueuePendingScan({
+      captureId: 'catalogue',
+      rawText: '10FROMNVC',
+      reviewState: 'expired',
+      expiryAtCapture: '2001-01-31'
+    });
+    await enqueuePendingScan({
+      captureId: 'legacy',
+      rawText: '10LEGACY',
+      reviewState: 'expired'
+    });
+  }, makeTestNvcBundle('FROMNVC'));
+  const held = page.locator('#heldScannerScans');
+  await held
+    .getByRole('button', { name: /^Actions for Test vaccine · Lot FROMNVC/ })
+    .waitFor();
+  await held
+    .getByRole('row')
+    .filter({ hasText: 'FROMNVC' })
+    .getByRole('cell', { name: '2001-01-31' })
+    .waitFor();
+  const legacy = held.getByRole('row').filter({ hasText: 'LEGACY' });
+  assert.match(
+    await legacy.getAttribute('title'),
+    /Flagged as expired when scanned. Expiry date unavailable/
+  );
+});
 
 test('opening populated Recent Scans keeps tray and history scrolling separate', async (t) => {
   const { page, worker } = await openExtensionProfile(t);

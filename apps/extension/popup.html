@@ -688,7 +688,8 @@
         min-height: 184px;
       }
 
-      .tray-menu summary {
+      .tray-menu summary,
+      .held-menu-trigger {
         display: grid;
         place-items: center;
         width: 32px;
@@ -700,6 +701,14 @@
         line-height: 1;
       }
 
+      .held-menu-trigger {
+        padding: 0;
+        background: transparent;
+        color: var(--subtle);
+      }
+
+      .held-menu-trigger:hover,
+      .tray-menu:has(:popover-open) .held-menu-trigger,
       .tray-menu summary:hover,
       .tray-menu[open] summary {
         background: #f1f6f8;
@@ -731,6 +740,25 @@
         text-align: left;
         text-decoration: none;
         white-space: nowrap;
+      }
+
+      .tray-menu-options[popover] {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: max-content;
+        max-height: calc(100vh - 8px);
+      }
+
+      @supports (position-area: bottom span-left) {
+        .tray-menu-options[popover] {
+          inset: auto;
+          position-area: bottom span-left;
+          position-try-fallbacks: flip-block;
+          justify-self: end;
+          margin: 3px 0;
+          max-height: 100%;
+        }
       }
 
       .tray-menu-options :is(button, a):hover:not(:disabled) {
@@ -1079,28 +1107,44 @@
       #heldScannerNotice:empty {
         display: none;
       }
-      #heldScannerScanList li {
-        flex-wrap: wrap;
+      #heldScannerScans tr {
+        background: #fff6df;
       }
-      #heldScannerScanList li:has(input:checked) {
+      #heldScannerScans tr:has(input:checked) {
         background: #e8f5f6;
       }
-      #heldScannerScanList input[readonly] {
-        flex-basis: 100%;
-        min-width: 0;
+      #heldScannerScans input[type='checkbox'] {
+        vertical-align: middle;
+        margin-right: 4px;
       }
-      #heldScannerScanList .inventory-lot-report {
-        flex-basis: 100%;
+      .review-indicator {
+        display: inline-grid;
+        place-items: center;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        margin-inline: 3px 4px;
+        color: #fff;
+        background: #895300;
+        font-weight: 700;
+        font-size: 10px;
       }
-      #heldScannerScanList input[type='checkbox'] {
-        flex: 0 0 14px;
+      #heldScannerScans .tray-menu {
+        display: inline-block;
+        vertical-align: middle;
       }
-      #heldScannerScanList .held-scan-name {
+      #heldScannerScans .tray-menu-options {
+        max-width: min(260px, 95vw);
+        text-align: left;
+        white-space: normal;
+      }
+      #heldScannerScans .tray-menu-options > strong {
         display: block;
-        color: var(--ink);
+        padding: 5px 9px;
+        color: #784600;
       }
-      #heldScannerScanList .tray-menu {
-        margin-left: 0;
+      #heldScannerScans .inventory-lot-report a {
+        white-space: normal;
       }
 
       @media (max-height: 480px) {
@@ -1143,11 +1187,6 @@
 
       :is(.tray-history, .settings-section)[open] > summary::before {
         transform: rotate(45deg);
-      }
-      .tray-history ul {
-        list-style: none;
-        margin: 0;
-        padding: 0;
       }
 
       #mainWorkflowPanel:has(> #recentScans[open]) .inventory-list {
@@ -1202,21 +1241,10 @@
         }
       }
 
-      #heldScannerScans:not([hidden]) ~ #recentScansEmpty {
+      #recentChartLots:not(:has(tbody tr)),
+      #recentChartLots:has(tbody tr) ~ #recentScansEmpty,
+      #recentScanLists:has(#heldScannerScans[hidden]) #heldScanControls {
         display: none;
-      }
-      .tray-history li {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 3px 0;
-        border-top: 1px solid var(--tray-line);
-      }
-      .tray-history li > div {
-        flex: 1;
-        min-width: 0;
-        overflow-wrap: anywhere;
       }
 
       #recentChartLots {
@@ -1248,17 +1276,21 @@
         width: 22%;
       }
       #recentChartLots th:nth-child(3) {
-        width: 29%;
+        width: 7em;
       }
       #recentChartLots th:last-child {
         width: 40px;
+      }
+      #recentChartLots:has(#heldScannerScans tr) th:last-child {
+        width: 72px;
       }
       #recentChartLots td {
         border-top: 1px solid var(--tray-line);
       }
       #recentChartLots td:last-child {
         padding: 0;
-        text-align: right;
+        text-align: left;
+        white-space: nowrap;
       }
       #recentChartLots .expiry-warning {
         display: block;
@@ -1266,8 +1298,13 @@
         color: #953c19;
       }
 
-      .tray-history li > button,
-      #recentChartLots button {
+      #recentChartLots :is(td > button, .held-menu-trigger) {
+        height: auto;
+        min-height: 25px;
+        vertical-align: middle;
+      }
+
+      #recentChartLots td > button {
         width: auto;
         padding: 4px 7px;
         border-radius: 5px;
@@ -1276,8 +1313,7 @@
         white-space: nowrap;
       }
 
-      .tray-history li > button:hover,
-      #recentChartLots button:hover {
+      #recentChartLots td > button:hover {
         background: #edf7f6;
       }
 
@@ -1895,7 +1931,7 @@
                 Recent Scans<span id="recentScanAttention"></span>
               </summary>
               <div id="recentScanLists">
-                <div id="heldScannerScans" hidden>
+                <div id="heldScanControls">
                   <div class="held-actions" id="pendingBulkActions">
                     <label
                       ><input id="selectHeldScans" type="checkbox" /> Select
@@ -1916,7 +1952,6 @@
                     data-popup-notice="event"
                     role="status"
                   ></p>
-                  <ul id="heldScannerScanList"></ul>
                 </div>
                 <table id="recentChartLots" aria-label="Recent scans">
                   <thead>
@@ -1927,7 +1962,12 @@
                       <th scope="col" aria-label="Action"></th>
                     </tr>
                   </thead>
-                  <tbody></tbody>
+                  <tbody
+                    id="heldScannerScans"
+                    aria-label="Needs review"
+                    hidden
+                  ></tbody>
+                  <tbody id="recentLotRows" aria-label="Lot history"></tbody>
                 </table>
                 <p id="recentScansEmpty" class="settings-hint" hidden>
                   No recent scans.
