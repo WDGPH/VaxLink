@@ -1,6 +1,6 @@
 {
   "name": "vaxlink",
-  "version": "2.0.0-rc9",
+  "version": "2.0.0-rc10",
   "private": true,
   "type": "module",
   "scripts": {
