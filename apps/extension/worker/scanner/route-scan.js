@@ -83,6 +83,9 @@ async function saveScannerScanForReview(
       ...scan,
       ...buildLockedScanQueueContext(lockSession),
       pending_workflow: workflow,
+      ...(saved.rejection.status === 'expired' && {
+        expiryAtCapture: saved.rejection.expiry
+      }),
       ...(saved.rejection.vaccine && { vaccine: saved.rejection.vaccine }),
       reviewState: saved.rejection.status
     });

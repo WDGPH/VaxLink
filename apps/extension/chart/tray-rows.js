@@ -116,9 +116,10 @@ function renderHudQueueList(rows, visible) {
             record('applied');
           } else {
             record('blocked');
-            warnPanoramaEntryBlocked(
-              result.error || 'Check the chart before trying again.'
-            );
+            if (result.status !== 'unknown_agent')
+              warnPanoramaEntryBlocked(
+                result.error || 'Check the chart before trying again.'
+              );
           }
         })
         .catch((error) => {

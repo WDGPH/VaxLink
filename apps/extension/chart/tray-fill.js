@@ -240,6 +240,14 @@ async function fillReservedTrayRecord(
       if (!matchesGridDetail(owner.gridDetail))
         throw new Error('The matching Enter Details step is no longer open.');
     }
+    if (requiredKind === 'multiple_grid') {
+      const error = showAgentMappingRequest(
+        record,
+        record.raw_barcode,
+        'The dose is in the Immunization tray.'
+      );
+      if (error) return createAutofillResult('unknown_agent', { error });
+    }
     if (source === 'queue')
       showChartCatalogueNotice(record, recordId, { explicitOwner: owner });
     if (

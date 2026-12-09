@@ -165,7 +165,8 @@ async function prepareScannerQueueRecord(scan, mode, options) {
           status: 'expired',
           lot: draft.lot,
           expiry,
-          ...(expiryExtensionNotice(draft) && {
+          ...((draft.nvc_product_status === 'resolved' ||
+            expiryExtensionNotice(draft)) && {
             vaccine: verifiedVaccineFields(draft)
           })
         }

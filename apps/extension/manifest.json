@@ -27,9 +27,11 @@
     "default_popup": "popup.html",
     "default_title": "VaxLink Development",
     "default_icon": {
-      "16": "assets/icon-16.png",
-      "24": "assets/icon-24.png",
-      "32": "assets/icon-32.png"
+      "16": "assets/toolbar-16.png",
+      "20": "assets/toolbar-20.png",
+      "24": "assets/toolbar-24.png",
+      "32": "assets/toolbar-32.png",
+      "48": "assets/toolbar-48.png"
     }
   },
   "content_scripts": [

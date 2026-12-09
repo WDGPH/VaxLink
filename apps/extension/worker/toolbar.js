@@ -1,8 +1,4 @@
-const ACTION_ICON_SIZES = [16, 32, 48, 128];
-const ACTION_ICON_PATH = 'assets/vaxlink-icon.svg';
 const SCANNER_CAPTURE_ERROR_KEY = 'vaxlink_scanner_capture_error_v1';
-
-let iconInitPromise = null;
 
 const BADGE_COLOR = '#0891b2';
 
@@ -11,44 +7,6 @@ let queueBadgeRead = 0;
 let scannerCaptureWarning = null;
 let captureWarningGeneration = 0;
 let captureWarningWrites = Promise.resolve();
-
-function ensureActionIcon() {
-  if (iconInitPromise) {
-    return iconInitPromise;
-  }
-
-  iconInitPromise = (async () => {
-    try {
-      const iconUrl = chrome.runtime.getURL(ACTION_ICON_PATH);
-      const response = await fetch(iconUrl, { cache: 'force-cache' });
-      if (!response.ok) {
-        throw new Error(`Icon fetch failed: HTTP ${response.status}`);
-      }
-
-      const svgText = await response.text();
-      const svgBlob = new Blob([svgText], { type: 'image/svg+xml' });
-      const bitmap = await createImageBitmap(svgBlob);
-      const imageData = {};
-
-      for (const size of ACTION_ICON_SIZES) {
-        const canvas = new OffscreenCanvas(size, size);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          throw new Error('OffscreenCanvas 2D context unavailable');
-        }
-        ctx.clearRect(0, 0, size, size);
-        ctx.drawImage(bitmap, 0, 0, size, size);
-        imageData[size] = ctx.getImageData(0, 0, size, size);
-      }
-
-      chrome.action.setIcon({ imageData });
-    } catch (error) {
-      console.warn('Failed to set custom action icon from SVG:', error);
-    }
-  })();
-
-  return iconInitPromise;
-}
 
 function renderQueueBadge() {
   chrome.action.setBadgeText({

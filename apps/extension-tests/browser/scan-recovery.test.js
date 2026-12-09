@@ -58,7 +58,7 @@ test('shared Recent Scans adds held scans and archived doses to the active tray'
   await popup.getByRole('button', { name: 'Continue without scanner' }).click();
   await popup.locator('#recentScansSummary').click();
   const history = popup.locator('#recentChartLots');
-  const heldList = popup.locator('#heldScannerScanList');
+  const heldList = history.locator('#heldScannerScans');
   const archived = (lot) =>
     history.getByRole('button', {
       name: `Add Sample vaccine, lot ${lot} to tray`

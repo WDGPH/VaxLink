@@ -515,6 +515,7 @@ test(
     await popup.goto(new URL('popup.html', worker.url()).href);
     await popup.locator('#recentScansSummary').click();
     const review = popup.locator('#heldScannerScans');
+    await review.getByRole('button', { name: /^Actions for/ }).click();
     const report = review.getByRole('link', { name: 'Draft catalogue report' });
     const draft = new URL(await report.getAttribute('href'));
     assert.match(draft.searchParams.get('body'), /Lot number: HELDTRAINING/);
@@ -582,6 +583,7 @@ test('an unidentified GTIN offers VaxLink support without filling the chart', as
   await popup.goto(new URL('popup.html', worker.url()).href);
   await popup.locator('#recentScansSummary').click();
   const review = popup.locator('#heldScannerScans');
+  await review.getByRole('button', { name: /^Actions for/ }).click();
   const support = review.getByRole('link', contact);
   assert.equal(
     new URL(await support.getAttribute('href')).pathname,
@@ -616,7 +618,11 @@ test('a held Agent gap offers a support draft before chart ownership and after r
   popup.setDefaultTimeout(6000);
   await popup.goto(new URL('popup.html', worker.url()).href);
   await popup.locator('#recentScansSummary').click();
-  const linkName = 'Draft email to VaxLink support';
+  const linkName = 'Ask VaxLink support to add the Agent mapping';
+  await popup
+    .locator('#heldScannerScans')
+    .getByRole('button', { name: /^Actions for/ })
+    .click();
   const heldLink = popup.locator('#heldScannerScans').getByRole('link', {
     name: linkName
   });
@@ -628,6 +634,7 @@ test('a held Agent gap offers a support draft before chart ownership and after r
     urlDraft.searchParams.get('body'),
     /Catalogue lot:|https?:\/\//
   );
+  await popup.keyboard.press('Escape');
   await popup
     .locator('#heldScannerScans')
     .getByRole('button', {

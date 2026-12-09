@@ -127,10 +127,15 @@ function catalogue() {
   return bundle;
 }
 
-test('unlock fills the original Production grid in scan order with detail autofill off', async (t) => {
+test('unlock fills two grid rows in order and offers support for a third scan with no Agent mapping', async (t) => {
   const productionUrl =
     'https://www.panorama.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/workflow';
-  const { worker, page } = await openExtensionProfile(t);
+  const { context, worker, page } = await openExtensionProfile(t);
+  const bundle = catalogue();
+  const third = bundle.entry[0].resource.compose.include[0].concept[2];
+  third.display = 'VAXCHORA';
+  third.extension[0].valueCodeableConcept.coding[0].display =
+    '[Chol-O] Cholera live attenuated oral vaccine';
   await simulateUnlockedWorkstation(worker);
   await worker.evaluate(async (bundle) => {
     await loadNVCBundle();
@@ -141,7 +146,7 @@ test('unlock fills the original Production grid in scan order with detail autofi
     });
     bundleLoadPromise = null;
     await loadNVCBundle();
-  }, catalogue());
+  }, bundle);
   await page.route(productionUrl, (route) =>
     route.fulfill({ contentType: 'text/html', body: chartPage(false) })
   );
@@ -163,7 +168,7 @@ test('unlock fills the original Production grid in scan order with detail autofi
     saveScannerResumeWitness(null, Date.now() - 5000)
   );
   await idle('locked');
-  for (const lot of lots.slice(0, 2)) {
+  for (const lot of lots) {
     const result = await worker.evaluate(
       (lot) =>
         routePhysicalScannerCapture({
@@ -186,7 +191,52 @@ test('unlock fills the original Production grid in scan order with detail autofi
     ),
     agents.slice(0, 2)
   );
+  const session = await context.newCDPSession(page);
+  const link = await until('Agent mapping support email', () =>
+    findChartNode(
+      session,
+      (node) =>
+        node.nodeName === 'A' &&
+        node.attributes?.some((value) =>
+          value.startsWith('mailto:innovation@wdgpublichealth.ca')
+        )
+    )
+  );
+  const draft = new URL(link.attributes[link.attributes.indexOf('href') + 1]);
+  assert.equal(
+    draft.searchParams.get('subject'),
+    'VaxLink Agent mapping request'
+  );
+  assert.match(draft.searchParams.get('body'), /VAXCHORA/i);
+  const dose = await until('the unassigned dose returns to the tray', () =>
+    worker.evaluate(async (lot) => {
+      const stored = await chrome.storage.local.get(MULTIPLE_INJECT_QUEUE_KEY);
+      return stored[MULTIPLE_INJECT_QUEUE_KEY]?.find(
+        (row) => row.lot === lot && !row.dose_reservations?.length
+      );
+    }, lots[2])
+  );
+  await clickNotice(
+    page,
+    session,
+    'aria-label',
+    `Use ${dose.tradename} · ${dose.lot}`
+  );
+  await until('retry shows the mapping request again', () =>
+    findChartNode(
+      session,
+      (node) =>
+        node.nodeName === 'A' &&
+        node.backendNodeId !== link.backendNodeId &&
+        hasAttribute(node, 'href', draft.href)
+    )
+  );
   assert.equal(await rows.nth(2).inputValue(), '');
+  assert.ok(
+    !(await findChartNode(session, (node) =>
+      hasAttribute(node, 'data-vl-notice', 'locked_resume_interrupted')
+    ))
+  );
 });
 
 async function queueScansOnUnrelatedTab(t, count, capacity = 2) {

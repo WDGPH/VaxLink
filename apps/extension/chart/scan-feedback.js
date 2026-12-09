@@ -314,6 +314,28 @@ function expiryExtensionMarkup(notice) {
     : '';
 }
 
+function showAgentMappingRequest(data, rawBarcode, locationMessage) {
+  if (data.nvc_product_status !== 'resolved') return '';
+  const draft = globalThis.VaxLinkNvcLotReport.makeAgentMappingDraft(
+    data,
+    globalThis.VaxLinkGS1Parser.readBarcodeInput(rawBarcode)
+  );
+  if (!draft) return '';
+  const title = `No Panorama Agent mapping for ${data.tradename || data.generic_name}`;
+  ensureToastHost();
+  toastWarningSlot.innerHTML = `<div class="vl-toast info persistent show" role="alert" data-vl-notice="entry_warning">
+    <div class="vl-toast-title">${escapeToastHtml(title)}</div>
+    <div class="vl-toast-detail">${escapeToastHtml(locationMessage)} Ask VaxLink support to add the mapping.</div>
+    <a class="vl-toast-action vl-toast-report" href="${escapeToastHtml(draft)}">Email VaxLink support</a>
+    ${toastCloseButton}
+  </div>`;
+  bindScanNotice(
+    toastWarningSlot,
+    VaxLinkWorkflow.noticeDuration('critical', autofillSettings)
+  );
+  return title;
+}
+
 function showEntryWarningToast(data) {
   const slot = data._carrySupport ? toastCarrySlot : toastWarningSlot;
   const render = ({ clearLot, retryLot, deleteDetail } = {}) => {

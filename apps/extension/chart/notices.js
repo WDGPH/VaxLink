@@ -151,7 +151,8 @@ function ensureToastHost() {
     }
     .vl-toast-undo .vl-toast-countdown {
       order: 1;
-      margin: 0 0 0 auto;
+      margin: 0;
+      opacity: .9;
     }
     .vl-toast-close:hover:not(:disabled) { background: rgba(0,0,0,.25); }
     .vl-toast-close:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
@@ -159,10 +160,15 @@ function ensureToastHost() {
     .vl-toast-title { font-weight: 600; margin-bottom: 2px; }
     .vl-toast-detail { opacity: .9; font-size: 12px; }
     .vl-toast-undo {
-      display: flex;
+      display: grid;
+      grid-template-columns: auto 1fr;
       align-items: center;
-      gap: 8px;
-      padding: 5px 40px 5px 12px;
+      gap: 6px 12px;
+    }
+    .vl-toast-undo .vl-toast-detail { grid-column: 1 / -1; }
+    .vl-toast-undo .vl-toast-action {
+      justify-self: start;
+      white-space: nowrap;
     }
     .vl-repeated-lot { margin-top: 8px; }
     .vl-repeated-lot .vl-toast-actions { margin-top: 4px; }

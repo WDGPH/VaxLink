@@ -448,6 +448,23 @@ test('an expired scanner capture stays out of Immunization but Inventory can ret
     assert.equal(stock.raw_barcode, expired);
   }
 });
+test('a held lot-only scan retains its resolved product and the catalogue expiry that blocked it', async () => {
+  const bundle = makeTestNvcBundle('TRAINING');
+  bundle.entry[1].resource.concept[0].property.push({
+    code: 'expiryDate',
+    valueDateTime: '2001-01-31'
+  });
+  const harness = createBackgroundHarness(bundle, {
+    idleState: 'locked',
+    storage: { vaxlink_workflow_mode_v1: 'multiple' }
+  });
+  await captured(harness, '10TRAINING');
+  const [held] = harness.storageData.get(pending);
+  assert.equal(held.reviewState, 'expired');
+  assert.equal(held.expiryAtCapture, '2001-01-31');
+  assert.equal(held.vaccine.tradename, 'Test vaccine');
+});
+
 test('the tray keeps capture order when a scan finishes processing later', async () => {
   const harness = createBackgroundHarness(makeTestNvcBundle());
   await harness.captureScannerScan({
