@@ -8,6 +8,22 @@ Channels: **Alpha** (`dev` branch, "VaxLink Alpha" Web Store listing) and **Prod
 
 ---
 
+## [2.0.0-rc10](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc9...v2.0.0-rc10) (2026-12-09)
+
+
+### Added
+
+* add HyperRAB and confirm the Beyfortus syringe barcode ([#175](https://github.com/WDGPH/VaxLink/issues/175)) ([1ff7d20](https://github.com/WDGPH/VaxLink/commit/1ff7d2012b5a27900b1acca091d241fe13694c2f))
+* use a checked vial icon sized for the Chrome toolbar ([c197cc9](https://github.com/WDGPH/VaxLink/commit/c197cc9c684cc5691668be191aff5b555a4ec54e))
+
+
+### Fixed
+
+* clarify scan review and missing Agent mappings ([589d728](https://github.com/WDGPH/VaxLink/commit/589d728f109294762e566bc00e52521aadc26633))
+* keep Undo readable in the removal notice ([18916c1](https://github.com/WDGPH/VaxLink/commit/18916c1dac9eadbe4f52ad16ee2b3dd850dcbc01))
+* offer VaxLink support for missing Panorama Agent mappings ([6efca92](https://github.com/WDGPH/VaxLink/commit/6efca92e0e4b833ee6b6dfcc55434c80d137ee96))
+* show held scans with vaccine and expiry in Recent Scans ([9d0c2aa](https://github.com/WDGPH/VaxLink/commit/9d0c2aa4190726b605640daad4f84e3ed05d1207))
+
 ## [2.0.0-rc9](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc8...v2.0.0-rc9) (2026-12-08)
 
 
