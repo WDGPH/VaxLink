@@ -64,7 +64,6 @@ importScripts(
 );
 
 function startForBrowserEvent(trigger) {
-  ensureActionIcon();
   initializeNVCSync();
   synchronizeScannerLockState();
   void Promise.resolve(upgradeScannerGrantCleanup)
@@ -104,6 +103,5 @@ initializeScannerLockMonitoring();
 if (globalThis.VaxLinkRecentActivity.isPackagedAlpha())
   void recentActivity.observeSessionStart().catch(() => {});
 
-ensureActionIcon();
 watchQueueBadge();
 initQueueBadge();
