@@ -467,6 +467,7 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
   let stopReason = 'chart_changed';
   let waitingDose;
   let partialGridRow;
+  let mappingRequestShown = false;
   let singlePending = false;
   let route;
   toastResumeInterruptedSlot?.replaceChildren();
@@ -545,6 +546,7 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
       }
       if (grid ? result.status !== 'grid_added' : !isAutofillSuccess(result)) {
         partialGridRow = result.partialGridRow;
+        mappingRequestShown = result.status === 'unknown_agent';
         stopReason = 'fill_stopped';
         break;
       }
@@ -581,7 +583,7 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
     resumeRunning = false;
     const complete = filled === count;
     report(singlePending ? 'pending' : complete ? 'assigned' : stopReason);
-    if (!singlePending && !complete && current())
+    if (!singlePending && !complete && !mappingRequestShown && current())
       showLockedScanResumeInterruption(partialGridRow);
     updateLockedScanResume(true);
   }

@@ -284,14 +284,19 @@ async function handleHandsFreeScan(
   const blocked = blockIneligibleChartUse(parsed);
   if (blocked) return { accepted: true, ...catalogueMiss, ...blocked, vaccine };
 
-  showChartCatalogueNotice(parsed, scannerDelivery.captureId, notice);
+  const hasAgent = getPanoramaAgentCandidates(parsed).length > 0;
+  const mappingRequest =
+    !hasAgent &&
+    showAgentMappingRequest(parsed, trimmed, 'The scan is in Recent Scans.');
+  if (!mappingRequest)
+    showChartCatalogueNotice(parsed, scannerDelivery.captureId, notice);
 
-  if (!getPanoramaAgentCandidates(parsed).length) {
+  if (!hasAgent) {
     const warning =
       parsed.nvc_product_status === 'resolved'
         ? 'VaxLink identified the product but could not match its presentation to a Panorama Agent. The scan was held. Verify the vaccine before entering it.'
         : 'VaxLink could not identify the Agent for this lot. The scan was held. Verify the vaccine before entering it.';
-    if (parsed.lookup_error_category !== 'not_found')
+    if (!mappingRequest && parsed.lookup_error_category !== 'not_found')
       warnPanoramaEntryBlocked(warning);
     return {
       accepted: false,
@@ -299,7 +304,7 @@ async function handleHandsFreeScan(
       status: 'unknown_agent',
       ...catalogueMiss,
       vaccine,
-      error: warning
+      error: mappingRequest || warning
     };
   }
   if (
