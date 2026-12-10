@@ -183,15 +183,21 @@ async function reviewMultipleDetail(session, detail, match, controls) {
   const deleteDetail =
     decision.uniqueExactIdentity && createDetailLotDelete({ row });
   const retryLot = allowsGridDetailLotRetry(selection, expectedLot);
+  const listedLot =
+    lotProblem &&
+    decision.uniqueExactIdentity &&
+    isMatchingPanoramaLotListed({ lot: expectedLot });
   session.reportedPosition = position;
   showCarryProblem(
     selection
       ? `Panorama shows ${selection.text}. The scan needs lot ${expectedLot}. ${retryLot ? 'Clear the selected Lot to retry.' : 'The scanned Lot is unavailable in the current list.'} Choose Delete to skip this immunization.`
       : decision.lotEvidence === 'conflicting_selection'
         ? DIFFERENT_GRID_DETAIL_LOT
-        : lotProblem && decision.lotEvidence === 'native_no_match'
-          ? 'The scanned Lot is unavailable in the current list. Choose Delete in Panorama to skip this immunization.'
-          : 'Autofill paused for this dose. Check the Agent and date, then choose the matching dose from the Immunization tray.',
+        : listedLot
+          ? PANORAMA_LISTED_LOT_INSTRUCTION
+          : lotProblem && decision.lotEvidence === 'native_no_match'
+            ? 'The scanned Lot is unavailable in the current list. Choose Delete in Panorama to skip this immunization.'
+            : 'Autofill paused for this dose. Check the Agent and date, then choose the matching dose from the Immunization tray.',
     selection ? clearLot : null,
     {
       lotProblem,

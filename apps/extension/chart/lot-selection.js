@@ -241,13 +241,8 @@ function fillPanoramaLotFromSelect(widget, lotValue, canSelect = () => true) {
   if (fundingChoices.length !== 1) return false;
   const [funding] = fundingChoices;
   const options = panoramaLotSelectOptions(field);
-  const matched = findPanoramaLotChoice(
-    options,
-    (option) => option.text,
-    lotValue,
-    funding
-  );
-  if (!matched || matched.disabled) return false;
+  const matched = findPanoramaNativeLotChoice(options, lotValue, funding);
+  if (!matched) return false;
 
   assertPanoramaAutofillWrite();
   field.focus();
@@ -258,18 +253,17 @@ function fillPanoramaLotFromSelect(widget, lotValue, canSelect = () => true) {
     !field.isConnected ||
     afterFocus?.select !== field ||
     !hasOnlyPanoramaLotFunding(afterFocus, lotValue, funding) ||
-    findPanoramaLotChoice(
+    findPanoramaNativeLotChoice(
       panoramaLotSelectOptions(field),
-      (option) => option.text,
       lotValue,
       funding
     ) !== matched ||
-    matched.disabled ||
     !canSelect(afterFocus, matched)
   )
     return false;
   if (panoramaWritingData?._vaxlinkOwner)
     panoramaWritingData._vaxlinkOwner.lotSelectionWidgetId = widget.id;
+  const beforeLabel = afterFocus.label?.textContent;
   field.value = matched.value;
   field.dispatchEvent(new Event('input', { bubbles: true }));
   assertPanoramaAutofillWrite();
@@ -281,16 +275,18 @@ function fillPanoramaLotFromSelect(widget, lotValue, canSelect = () => true) {
 
   const current = getPanoramaLotWidget();
   if (
-    current?.id !== widget.id ||
-    !panoramaLotSelectionMatches(current, lotValue)
-  )
-    return false;
-  if (current.select === field && current.label) {
+    current?.select === field &&
+    field.options[field.selectedIndex] === matched &&
+    current.label &&
+    current.label.textContent === beforeLabel
+  ) {
     // The native value proves the match. Keep the visible label in sync while
     // Panorama processes the change and refreshes the dependent fields.
     current.label.textContent = readPanoramaLotSelection(current);
   }
-  return true;
+  return (
+    current?.id === widget.id && panoramaLotSelectionMatches(current, lotValue)
+  );
 }
 
 function setPanoramaFundedRadioValue(value) {
@@ -476,12 +472,12 @@ function fillPanoramaLotFromPanelItems(widget, lotValue) {
     items,
     panoramaLotPanelItemText,
     lotValue,
-    funding
+    funding,
+    isPanoramaPanelLotEnabled
   );
   const available =
     matched &&
     !matched.classList.contains('ui-helper-hidden') &&
-    matched.getAttribute('aria-disabled') !== 'true' &&
     isVisible(matched);
   if (!available) return false;
   const options = panoramaLotSelectOptions(widget.select);
@@ -490,12 +486,7 @@ function fillPanoramaLotFromPanelItems(widget, lotValue) {
       panoramaLotLabelMatches(option.text, lotValue, funding)
     )
   ) {
-    const nativeMatch = findPanoramaLotChoice(
-      options,
-      (option) => option.text,
-      lotValue,
-      funding
-    );
+    const nativeMatch = findPanoramaNativeLotChoice(options, lotValue, funding);
     if (
       !nativeMatch ||
       getPanoramaLotText(nativeMatch.text) !==
@@ -521,7 +512,8 @@ function fillPanoramaLotFromPanelItems(widget, lotValue) {
       panoramaLotPanelItems(panel),
       panoramaLotPanelItemText,
       lotValue,
-      funding
+      funding,
+      isPanoramaPanelLotEnabled
     ) !== matched
   )
     return false;

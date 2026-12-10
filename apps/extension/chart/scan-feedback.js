@@ -428,6 +428,9 @@ function showAutofillReviewToast(data, row) {
       : 'Check the lot and funding in Panorama.';
     if (data._fillFeedback === 'funding_exhausted' && !trainingMiss)
       title = 'Lot not found in either funding category';
+  } else if (data._fillFeedback === 'lot_listed') {
+    title = 'Autofill needs review';
+    detail = PANORAMA_LISTED_LOT_INSTRUCTION;
   } else if (data._fillFeedback === 'deadline_details') {
     detail = data._reviewFields?.length
       ? `Check the ${new Intl.ListFormat('en').format(data._reviewFields.map((field) => PANORAMA_DETAIL_FIELD_LABELS[field]))} in Panorama.`

@@ -276,6 +276,53 @@ test('an exact Lot wins over another spelling and ambiguous fallbacks are refuse
   assert.equal(select.value, 'lot-option');
 });
 
+test('only a unique enabled exact Lot is selectable and verified on the refreshed control', () => {
+  const f = fixture();
+  const target = '94-SAMPLE';
+  const select = f.select(target);
+  select.options.unshift({ text: target, value: 'disabled', disabled: true });
+  f.state.controls = [f.root, select];
+  assert.equal(f.run(target), true);
+  assert.equal(select.value, 'lot-option');
+  const replacement = f.select(target, 'lot-option');
+  f.state.controls = [f.root, replacement];
+  f.label.textContent = 'OTHER';
+  assert.equal(f.context.hasPanoramaLotSelection(target), false);
+  f.label.textContent = target;
+  assert.equal(f.context.hasPanoramaLotSelection(target), true);
+  replacement.options.push({ text: target, value: 'second' });
+  assert.equal(f.context.hasPanoramaLotSelection(target), false);
+  replacement.options.pop();
+  replacement.options[1].disabled = true;
+  assert.equal(f.context.hasPanoramaLotSelection(target), false);
+});
+
+test('Single and Multiple Details keep a listed, unverified Lot for staff review', () => {
+  for (const kind of ['provider_single', 'multiple_detail']) {
+    const f = fixture();
+    f.context.getPanoramaFormContext = () => ({ kind });
+    f.context.getPanoramaCurrentAgentSelectionText = () => 'Sample Agent';
+    const target = '94-SAMPLE';
+    const select = f.select('DIFFERENT');
+    select.options.push({ text: target, value: 'disabled', disabled: true });
+    f.state.controls = [f.root, select];
+    const data = f.context.beginPanoramaAutofill({ lot: target });
+    let notice;
+    f.context.showVaxlinkToast = (feedback) => (notice = feedback);
+    let stopped;
+    f.context.runPanoramaAutofill(data, () =>
+      f.context.finishLotMiss(
+        data,
+        () => assert.fail('Already stopped'),
+        (reason) => (stopped = reason)
+      )
+    );
+    assert.equal(stopped, 'lot_listed');
+    assert.equal(notice._fillFeedback, 'lot_listed');
+    assert.equal(select.value, '');
+  }
+});
+
 test('an older Trade-only row waits for the current select to retain its choice', () => {
   const f = fixture();
   const field = f.select('Priorix');
