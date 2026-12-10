@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { replayDetailExport } from '../../../scripts/replay-detail.js';
@@ -55,7 +56,8 @@ async function clickNotice(page, debuggerSession, attribute, value = '') {
     const node = await findChartNode(
       debuggerSession,
       (node) =>
-        node.nodeName === 'BUTTON' && hasAttribute(node, attribute, value)
+        ['BUTTON', 'INPUT'].includes(node.nodeName) &&
+        hasAttribute(node, attribute, value)
     );
     if (!node) {
       previous = undefined;
@@ -127,7 +129,7 @@ function catalogue() {
   return bundle;
 }
 
-test('unlock fills two grid rows in order and offers support for a third scan with no Agent mapping', async (t) => {
+test('lock review rejects a same-address record change and fills the confirmed grid scans in order', async (t) => {
   const productionUrl =
     'https://www.panorama.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/workflow';
   const { context, worker, page } = await openExtensionProfile(t);
@@ -148,7 +150,13 @@ test('unlock fills two grid rows in order and offers support for a third scan wi
     await loadNVCBundle();
   }, bundle);
   await page.route(productionUrl, (route) =>
-    route.fulfill({ contentType: 'text/html', body: chartPage(false) })
+    route.fulfill({
+      contentType: 'text/html',
+      body: chartPage(false).replace(
+        '<div id="topPageAnchor"></div>',
+        '<header id="topPageAnchor"><h1>Training record A</h1></header>'
+      )
+    })
   );
   await page.goto(productionUrl);
   await page.bringToFront();
@@ -182,6 +190,38 @@ test('unlock fills two grid rows in order and offers support for a third scan wi
   const rows = page.locator('select[id*=":immsAgentMenu:"]');
   assert.equal(await rows.nth(0).inputValue(), '');
   await idle('active');
+  const session = await context.newCDPSession(page);
+  await clickNotice(page, session, 'data-review-locked-tray');
+  await clickNotice(page, session, 'data-review-dose', '0');
+  await page
+    .getByRole('heading', { name: 'Training record A' })
+    .evaluate((heading) => {
+      heading.textContent = 'Training record B';
+    });
+  assert.equal(page.url(), productionUrl);
+  await clickNotice(page, session, 'data-confirm-locked-tray');
+  await until('the old checklist stops on the changed record', () =>
+    findChartNode(session, (node) =>
+      hasAttribute(node, 'data-vl-notice', 'locked_resume_interrupted')
+    )
+  );
+  assert.equal(await rows.nth(0).inputValue(), '');
+  await page
+    .getByRole('heading', { name: 'Training record B' })
+    .evaluate((heading) => {
+      heading.textContent = 'Training record A';
+    });
+  await clickNotice(page, session, 'data-review-locked-tray');
+  for (const index of ['0', '1', '2'])
+    await clickNotice(page, session, 'data-review-dose', index);
+  if (process.env.VAXLINK_LOCK_REVIEW_SCREENSHOT) {
+    const { data } = await session.send('Page.captureScreenshot');
+    await writeFile(
+      process.env.VAXLINK_LOCK_REVIEW_SCREENSHOT,
+      Buffer.from(data, 'base64')
+    );
+  }
+  await clickNotice(page, session, 'data-confirm-locked-tray');
   await until('both captured doses reach separate grid rows', () =>
     rows.nth(1).inputValue().then(Boolean)
   );
@@ -191,7 +231,6 @@ test('unlock fills two grid rows in order and offers support for a third scan wi
     ),
     agents.slice(0, 2)
   );
-  const session = await context.newCDPSession(page);
   const link = await until('Agent mapping support email', () =>
     findChartNode(
       session,

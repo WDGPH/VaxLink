@@ -190,6 +190,7 @@ function ensureToastHost() {
       cursor: pointer;
     }
     .vl-toast-action:hover { background: rgba(255,255,255,.22); }
+    ${lockedTrayReviewStyles}
     .vl-toast-report { pointer-events: auto; display: inline-block; margin-top: 6px; color: #fff; }
     .vl-toast-action.secondary {
       background: rgba(0,0,0,.22);

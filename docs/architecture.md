@@ -613,15 +613,19 @@ Staff verify and save the clinical record in Panorama.
 
 While the workstation is locked, valid captures go straight to the selected
 workflow tray. Repeated physical scans are kept, and captures retain their
-original lock session even if a write finishes after unlock. The worker
-checks the previously verified document and form. A ready Multiple grid can
-remain eligible while Chrome lacks window focus. After unlock, the worker
-checks the visible destination before automatically reserving an isolated
-eligible batch. The chart keeps the original target when Chrome regains focus.
-If an ordinary batch is already waiting for the same grid, later locked scans
-join its receipt order and wait for **Resume**. Single Immunization requires
-lock-time focus evidence and exactly one eligible capture. Its fill stays
-pending until the original chart verifies the fields.
+original lock session even if a write finishes after unlock. The worker and
+content script can check the tab, document and form controls. Panorama may
+reuse the page address across records, so these checks do not establish
+patient identity.
+
+On unlock, **Review tray scans** lists unattempted live lock captures younger
+than 30 minutes. Staff check the open chart and select doses before the worker
+checks the route and age again and reserves each selection. A Single form
+takes one dose and can stay pending while Panorama updates. Multiple uses
+the empty rows captured for that checklist. A visible page change invalidates
+the open checklist even if Panorama reuses its address and controls. Lock
+captures use the checklist when other scans are waiting for **Resume** on
+the same grid.
 
 Unassigned tray doses remain available through **Use** on the intended form.
 Long-range arrivals stay in the tray for deliberate selection. Rejected

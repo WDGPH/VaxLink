@@ -902,10 +902,10 @@ test('a held Agent gap offers a support draft before chart ownership and after r
 
 for (const kind of ['provider_single', 'non_provider_single'])
   test(
-    `unlock on ${kind} waits for required consent before consuming the dose`,
+    `lock review on ${kind} waits for required consent before consuming the dose`,
     { timeout: 25_000 },
     async (t) => {
-      const { worker, page } = await openExtensionProfile(t);
+      const { context, worker, page } = await openExtensionProfile(t);
       page.setDefaultTimeout(6000);
       await page.route(url, (route) =>
         route.fulfill({
@@ -954,6 +954,18 @@ for (const kind of ['provider_single', 'non_provider_single'])
       const unlocked = await idle('active');
       assert.equal(unlocked.id, locked.id);
       assert.equal(unlocked.resumeCaptureCount, 1);
+      const session = await context.newCDPSession(page);
+      for (const name of [
+        'data-review-locked-tray',
+        'data-review-dose',
+        'data-confirm-locked-tray'
+      ]) {
+        const { backendNodeId } = await until(name, () =>
+          chartNotice(session, name)
+        );
+        await session.send('DOM.focus', { backendNodeId });
+        await page.keyboard.press('Space');
+      }
       await page.waitForFunction(() => !!window.refreshLot, null, {
         timeout: 8000
       });
