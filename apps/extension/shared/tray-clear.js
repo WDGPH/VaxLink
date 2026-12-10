@@ -14,7 +14,7 @@
     let busy = false;
 
     function render() {
-      if (menu) button.toggleAttribute('data-confirming-clear', !!confirmation);
+      button.toggleAttribute('data-confirming-clear', !!confirmation);
       button.textContent = confirmation ? 'Confirm clear' : 'Clear tray';
       button.setAttribute(
         'aria-label',

@@ -147,12 +147,6 @@ function initHud() {
       flex-shrink: 0;
     }
     .vl-hud-item-remove:hover { background: rgba(248, 113, 113, .25); color: #fff; }
-    .vl-hud-clear-btn {
-      background: transparent;
-      color: rgba(232, 249, 253, .75);
-      box-shadow: inset 0 0 0 1px rgba(232, 249, 253, .25);
-    }
-    .vl-hud-clear-btn:hover { background: rgba(248, 113, 113, .2); color: #fff; }
     .vl-hud-btn {
       background: #ecfeff;
       color: #0f4357;
@@ -173,6 +167,16 @@ function initHud() {
     }
     .vl-hud-btn:disabled { opacity: .5; cursor: default; }
     .vl-hud-btn:active { transform: translateY(0); }
+    .vl-hud-clear-btn {
+      background: transparent;
+      color: #f4fbff;
+      box-shadow: inset 0 0 0 1px rgba(232, 249, 253, .5);
+    }
+    .vl-hud-clear-btn:is(:hover, [data-confirming-clear]):not(:disabled) {
+      background: #fdecea;
+      color: #852520;
+    }
+    .vl-hud-clear-btn:focus-visible { outline: 2px solid #9fe9ed; outline-offset: 2px; }
     .vl-hud-label {
       font-size: 11px;
       letter-spacing: .03em;
