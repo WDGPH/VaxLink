@@ -70,6 +70,7 @@ function chartPage({
   nonProvider = false,
   delayedConsent = false,
   missingLot = false,
+  listedLotUnavailable = false,
   holdingPoint = false,
   holdingPointAlternative = false
 } = {}) {
@@ -91,7 +92,7 @@ function chartPage({
         <option value="staff">Staff-selected Agent</option>
       </select></label>
       <div id="lot-widget">
-        ${missingLot ? '' : lotWidget(`<option value="sample">${lot} - Exp. 2099/12/31</option>`, 'Select')}
+        ${missingLot ? '' : lotWidget(`<option value="sample" ${listedLotUnavailable ? 'disabled' : ''}>${lot} - Exp. 2099/12/31</option>${listedLotUnavailable ? '<option value="different">SAMPLE-OTHER</option>' : ''}`, 'Select')}
       </div>
       ${holdingPointAlternative ? `<input type="radio" id="${lotField}:fundedRadio:selectOneRadio:0" value="PUBLICLY_FUNDED">` : ''}
       ${
@@ -282,13 +283,18 @@ test('Single fills the configured notes after the current Lot is selected', asyn
   assert.equal(await field.inputValue(), notes);
 });
 
-async function chartNotice(session, name) {
+async function chartNotice(session, name, value) {
   const { root } = await session.send('DOM.getDocument', {
     depth: -1,
     pierce: true
   });
   function find(node) {
-    if (node.attributes?.includes(name)) return node;
+    const index = node.attributes?.indexOf(name) ?? -1;
+    if (
+      index >= 0 &&
+      (value === undefined || node.attributes[index + 1] === value)
+    )
+      return node;
     for (const child of [
       ...(node.children || []),
       ...(node.shadowRoots || [])
@@ -299,6 +305,35 @@ async function chartNotice(session, name) {
   }
   return find(root);
 }
+
+test('Single identifies a Lot that remains listed but disabled after the Agent refresh', async (t) => {
+  const { context, page, worker } = await openExtensionProfile(t);
+  await prepareScanner(worker, lot, { withGtin: true });
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: chartPage({ listedLotUnavailable: true })
+    })
+  );
+  await page.goto(url);
+  await page.bringToFront();
+  assert.equal((await scan(worker, lot, fictionalPackage)).result.routed, true);
+  await page.waitForFunction(() => !!window.refreshLot);
+  await page.evaluate(() => window.refreshLot());
+  const session = await context.newCDPSession(page);
+  await until('listed Lot instruction', async () =>
+    (
+      JSON.stringify(
+        await chartNotice(session, 'data-vl-notice', 'autofill_review')
+      ) ?? ''
+    ).includes('Select it in Panorama and check the selection.')
+  );
+  assert.equal(await page.locator(`[id="${lotField}_input"]`).inputValue(), '');
+  assert.equal(
+    await page.locator('select[id*="agentiterm"]').inputValue(),
+    'mmr'
+  );
+});
 
 async function openHoldingPointChart(t, holdingPointAlternative = false) {
   const { context, worker, page } = await openExtensionProfile(t);

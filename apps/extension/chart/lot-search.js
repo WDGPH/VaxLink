@@ -1,5 +1,8 @@
+const PANORAMA_LISTED_LOT_INSTRUCTION =
+  'Lot is listed. Select it in Panorama and check the selection.';
+
 function readLotSearchOptions(lot, widget, currentFunding) {
-  const list = readPanoramaLotList();
+  const list = readPanoramaLotList(widget);
   const selectedFunding = isExplicitPanoramaFundingValue(currentFunding)
     ? currentFunding
     : undefined;
@@ -21,6 +24,20 @@ function readLotSearchOptions(lot, widget, currentFunding) {
   };
 }
 
+function isMatchingPanoramaLotListed(data) {
+  if (isPrimeFacesAjaxBusy() || isPanoramaLotListAwaitingRefresh(data))
+    return false;
+  const widget = getPanoramaLotWidget();
+  const radio = getPanoramaFundedRadioValue();
+  const funding = isExplicitPanoramaFundingValue(radio) ? radio : undefined;
+  const choice = data._fundedRadioChoice;
+  if (funding && choice && funding !== choice) return false;
+  return [
+    ...panoramaLotSelectOptions(widget?.select).map((option) => option.text),
+    ...panoramaLotPanelItems(widget?.panel).map(panoramaLotPanelItemText)
+  ].some((text) => panoramaLotLabelMatches(text, data.lot, funding || choice));
+}
+
 function recordLotSearchEnd(data, unreadable) {
   const trace = data._vaxlinkOwner.activity;
   if (!chartActivity?.isCurrent(trace)) return;
@@ -31,10 +48,10 @@ function recordLotSearchEnd(data, unreadable) {
   );
   chartActivity.record(trace, 'lot_search_end', {
     ...list,
-    result: unreadable
-      ? 'unreadable'
-      : target
-        ? 'target_listed'
+    result: isMatchingPanoramaLotListed(data)
+      ? 'target_listed'
+      : unreadable
+        ? 'unreadable'
         : 'target_absent'
   });
 }
@@ -148,12 +165,30 @@ function warnAboutInterruptedLotSearch(data) {
 function finishLotMiss(data, stop, stopUnverified, unreadable = false) {
   const trace = data._vaxlinkOwner.activity;
   recordLotSearchEnd(data, unreadable);
+  const owner = data._vaxlinkOwner;
+  if (isMatchingPanoramaLotListed(data)) {
+    // A listed Lot requires staff input. Keep the fill's Agent and any
+    // reservation for the existing uncertain-dose review instead of clearing.
+    closePanoramaLotSearch(data);
+    if (isPanoramaAutofillCurrent(data)) {
+      recordDeferredAutofillResult(data, false);
+      const doseNeedsReview =
+        owner.trayDose?.reserved && owner.writeAttempted === true;
+      owner.lotMissNotice = !!doseNeedsReview;
+      showVaxlinkToast({
+        ...data,
+        _fillFeedback: 'lot_listed',
+        _doseNeedsReview: doseNeedsReview
+      });
+    }
+    stopUnverified('lot_listed');
+    return;
+  }
   if (
     !unreadable &&
     !getPanoramaLotFundingChoices(getPanoramaLotWidget(), data.lot).length
   )
     recordFundingComparison(data, 'unmatched');
-  const owner = data._vaxlinkOwner;
   const choice = data._fundedRadioChoice;
   if (choice && !unreadable) {
     owner.fundingBucketsChecked.add(choice);

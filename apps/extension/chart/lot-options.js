@@ -87,7 +87,18 @@ function panoramaLotLabelMatches(optionText, lotValue, funding) {
   );
 }
 
-function findPanoramaLotChoice(items, textOf, lotValue, funding) {
+function isPanoramaNativeLotEnabled(option) {
+  return !option.disabled && !option.matches?.(':disabled');
+}
+
+function isPanoramaPanelLotEnabled(item) {
+  return (
+    !item.classList.contains('ui-state-disabled') &&
+    item.getAttribute('aria-disabled') !== 'true'
+  );
+}
+
+function findPanoramaLotChoice(items, textOf, lotValue, funding, isEnabled) {
   const exact = String(lotValue || '')
     .trim()
     .toUpperCase();
@@ -95,16 +106,33 @@ function findPanoramaLotChoice(items, textOf, lotValue, funding) {
   const exactMatches = items.filter(
     (item) => getPanoramaManufacturerLotText(textOf(item), funding) === exact
   );
-  if (exactMatches.length)
-    return exactMatches.length === 1 ? exactMatches[0] : null;
-  const similar = items.filter((item) =>
-    panoramaLotLabelMatches(textOf(item), lotValue, funding)
-  );
-  return similar.length === 1 ? similar[0] : null;
+  // A disabled exact match cannot authorize choosing a similar spelling.
+  const eligible = (
+    exactMatches.length
+      ? exactMatches
+      : items.filter((item) =>
+          panoramaLotLabelMatches(textOf(item), lotValue, funding)
+        )
+  ).filter(isEnabled);
+  return eligible.length === 1 ? eligible[0] : null;
 }
 
 function panoramaLotSelectOptions(field) {
   return Array.from(field?.options || []).filter((option) => option.value);
+}
+
+function findPanoramaNativeLotChoice(options, lotValue, funding) {
+  const match = findPanoramaLotChoice(
+    options,
+    (option) => option.text,
+    lotValue,
+    funding,
+    isPanoramaNativeLotEnabled
+  );
+  return match &&
+    options.every((option) => option === match || option.value !== match.value)
+    ? match
+    : null;
 }
 
 function panoramaLotPanelItemText(item) {
@@ -150,13 +178,13 @@ function panoramaLotSelectionMatches(widget, lotValue) {
   const [funding] = fundingChoices;
   const options = panoramaLotSelectOptions(widget.select);
   if (options.length) {
-    const matched = findPanoramaLotChoice(
-      options,
-      (option) => option.text,
-      lotValue,
-      funding
+    const matched = findPanoramaNativeLotChoice(options, lotValue, funding);
+    const visible = getPanoramaNonemptyLotLabel(widget.label?.textContent);
+    return (
+      !!matched &&
+      widget.select.options[widget.select.selectedIndex] === matched &&
+      (!visible || visible === getPanoramaLotText(matched.text))
     );
-    return !!matched && widget.select.value === matched.value;
   }
   const selected = getPanoramaManufacturerLotText(
     readPanoramaLotSelection(widget),
@@ -175,7 +203,8 @@ function panoramaLotSelectionMatches(widget, lotValue) {
     items,
     panoramaLotPanelItemText,
     lotValue,
-    funding
+    funding,
+    isPanoramaPanelLotEnabled
   );
   return (
     !!matched &&

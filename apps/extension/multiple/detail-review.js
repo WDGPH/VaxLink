@@ -153,10 +153,16 @@ async function reviewMultipleDetail(session, detail, match, controls) {
     await clearLot();
     return;
   }
+  const expectedLot = row?.entry?.lot;
+  const lotProblem = decision.matchReason === 'detail_lot_unconfirmed';
+  const listedLot =
+    decision.uniqueExactIdentity &&
+    isMatchingPanoramaLotListed({ lot: expectedLot });
   // After clearing a default, let Panorama finish replacing the Lot choices.
   // Training can also open with a blank Lot and an already populated list.
   const clearedLot = !!row?.entry && session.clearedLotEntry === row.entry;
   if (
+    !listedLot &&
     decision.uniqueExactIdentity &&
     decision.lotEvidence === 'native_no_match' &&
     (clearedLot
@@ -178,20 +184,24 @@ async function reviewMultipleDetail(session, detail, match, controls) {
     return;
   }
   if (decision.action !== 'review') return;
-  const expectedLot = row?.entry?.lot;
-  const lotProblem = decision.matchReason === 'detail_lot_unconfirmed';
   const deleteDetail =
     decision.uniqueExactIdentity && createDetailLotDelete({ row });
   const retryLot = allowsGridDetailLotRetry(selection, expectedLot);
+  const lotInstruction =
+    lotProblem && listedLot
+      ? PANORAMA_LISTED_LOT_INSTRUCTION
+      : 'The scanned Lot is unavailable in the current list.';
   session.reportedPosition = position;
   showCarryProblem(
     selection
-      ? `Panorama shows ${selection.text}. The scan needs lot ${expectedLot}. ${retryLot ? 'Clear the selected Lot to retry.' : 'The scanned Lot is unavailable in the current list.'} Choose Delete to skip this immunization.`
+      ? `Panorama shows ${selection.text}. The scan needs lot ${expectedLot}. ${retryLot ? 'Clear the selected Lot to retry.' : lotInstruction} Choose Delete to skip this immunization.`
       : decision.lotEvidence === 'conflicting_selection'
         ? DIFFERENT_GRID_DETAIL_LOT
-        : lotProblem && decision.lotEvidence === 'native_no_match'
-          ? 'The scanned Lot is unavailable in the current list. Choose Delete in Panorama to skip this immunization.'
-          : 'Autofill paused for this dose. Check the Agent and date, then choose the matching dose from the Immunization tray.',
+        : lotProblem && listedLot
+          ? PANORAMA_LISTED_LOT_INSTRUCTION
+          : lotProblem && decision.lotEvidence === 'native_no_match'
+            ? 'The scanned Lot is unavailable in the current list. Choose Delete in Panorama to skip this immunization.'
+            : 'Autofill paused for this dose. Check the Agent and date, then choose the matching dose from the Immunization tray.',
     selection ? clearLot : null,
     {
       lotProblem,
