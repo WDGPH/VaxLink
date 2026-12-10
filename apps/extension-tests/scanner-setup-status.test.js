@@ -12,6 +12,7 @@ test('scanner settings show only relevant controls and rely on live status after
     [
       'requestPortBtn',
       'connectGrantedBtn',
+      'testSavedScannerBtn',
       'disconnectBtn',
       'connectionStatus',
       'scannerActionNotice'
@@ -104,6 +105,7 @@ test('scanner settings show only relevant controls and rely on live status after
     initializeScannerSettings();
     await Promise.resolve();
     assert.equal(nodes.connectionStatus.textContent, 'Connection unknown');
+    assert.equal(nodes.testSavedScannerBtn.hidden, false);
     assert.match(nodes.connectionStatus.title, /Last scan received/);
     assert.deepEqual(controls(), ['Change scanner', 'Reconnect']);
     for (const [state, fields, label, actions] of [
@@ -130,6 +132,11 @@ test('scanner settings show only relevant controls and rely on live status after
       await report(state, fields);
       assert.equal(nodes.connectionStatus.textContent, label, state);
       assert.deepEqual(controls(), actions, state);
+      assert.equal(
+        nodes.testSavedScannerBtn.hidden,
+        fields.profileId === '',
+        state
+      );
     }
     await report('error', { lastError: 'Cable unavailable' });
     assert.equal(nodes.connectionStatus.textContent, 'Cable unavailable');
@@ -163,9 +170,14 @@ test('scanner settings show only relevant controls and rely on live status after
     await reconnect;
     assert.equal(nodes.connectionStatus.textContent, 'Disconnected');
     await report('connected');
-    assert.equal(nodes.connectionStatus.className, 'status success');
-    assert.equal(nodes.connectionStatus.textContent, 'Connected');
+    assert.equal(nodes.connectionStatus.className, 'status info');
+    assert.equal(nodes.connectionStatus.textContent, 'Serial port open.');
     assert.deepEqual(controls(), ['Disconnect']);
+    await nodes.testSavedScannerBtn.listeners.click();
+    assert.deepEqual(pairingRequests.at(-1), {
+      action: 'scannerPairing.open',
+      test: true
+    });
     for (const [info, label] of [
       [null, ''],
       [{ usbVendorId: 0x05e0 }, 'Zebra'],
@@ -174,7 +186,7 @@ test('scanner settings show only relevant controls and rely on live status after
       [{ usbVendorId: 0x10000, usbProductId: -1 }, '']
     ]) {
       await report('connected', { portInfo: info });
-      assert.equal(nodes.connectionStatus.textContent, 'Connected');
+      assert.equal(nodes.connectionStatus.textContent, 'Serial port open.');
       assert.equal(nodes.connectionStatus.title, label);
     }
 
@@ -183,7 +195,7 @@ test('scanner settings show only relevant controls and rely on live status after
     await report('connected');
     releaseStatus();
     await Promise.resolve();
-    assert.equal(nodes.connectionStatus.textContent, 'Connected');
+    assert.equal(nodes.connectionStatus.textContent, 'Serial port open.');
 
     const disconnect = nodes.disconnectBtn.listeners.click();
     assert.deepEqual(pendingCommand.message, {

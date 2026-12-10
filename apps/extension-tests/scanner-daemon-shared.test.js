@@ -109,6 +109,23 @@ test('scanner status banner describes setup and connection problems in every wor
       .bannerText,
     ''
   );
+  const live = { state: 'connected', profileId: 'zebra-ds8178-ssi-live' };
+  assert.match(
+    buildScannerStatusDescriptor({ ...live, ssiControl: 'unconfirmed' })
+      .bannerText,
+    /No Live feedback reply/
+  );
+  for (const fields of [
+    { ssiControl: 'checking' },
+    { ssiControl: 'not_checked' },
+    { ssiControl: 'verified' },
+    { ssiControl: 'unconfirmed', ssiScanReceived: true }
+  ]) {
+    assert.equal(
+      buildScannerStatusDescriptor({ ...live, ...fields }).bannerText,
+      ''
+    );
+  }
 });
 
 test('scanner reconnect delay backs off and then caps', () => {

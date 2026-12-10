@@ -237,10 +237,18 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
 
     assert.equal(nodes.testScannerBtn.hidden, false);
     liveStatus = { ...openFailure, testing: true };
-    const begin = nodes.testScannerBtn.click();
+    let shortcutReply;
+    statusNotice(
+      { action: 'scannerPairing.startTest' },
+      { id: 'vaxlink-test' },
+      (reply) => {
+        shortcutReply = reply;
+      }
+    );
+    assert.deepEqual(shortcutReply, { accepted: true });
     assert.equal(commands.at(-1).action, 'scannerDaemon.startTest');
     releaseCommand({ success: true });
-    await begin;
+    await new Promise(setImmediate);
     assert.equal(nodes.closePairingBtn.textContent, 'Finish test');
     assert.equal(nodes.pairingStatus.textContent, openFailure.lastError);
     assert.equal(nodes.pairingStatus.dataset.error, 'true');
@@ -251,12 +259,27 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
     };
     statusNotice({ action: 'scannerDaemon.statusChanged' });
     await Promise.resolve();
-    assert.match(nodes.pairingStatus.textContent, /Test scans stay out/);
+    assert.match(nodes.pairingStatus.textContent, /Scan a sample/);
+    assert.equal(nodes.setupHint.hidden, false);
     assert.equal(nodes.testFeedbackPanel.hidden, true);
     liveStatus.profileId = 'zebra-ds8178-ssi-live';
+    liveStatus.ssiControl = 'unconfirmed';
     statusNotice({ action: 'scannerDaemon.statusChanged' });
     await Promise.resolve();
+    assert.match(nodes.pairingStatus.textContent, /No SSI reply/);
+    assert.equal(nodes.testFeedbackPanel.hidden, true);
+    liveStatus.ssiControl = 'verified';
+    statusNotice({ action: 'scannerDaemon.statusChanged' });
+    await Promise.resolve();
+    assert.match(nodes.pairingStatus.textContent, /Scan a sample to confirm/);
     assert.equal(nodes.testFeedbackPanel.hidden, false);
+    liveStatus.ssiScanReceived = liveStatus.sampleReceived = true;
+    statusNotice({ action: 'scannerDaemon.statusChanged' });
+    await Promise.resolve();
+    assert.match(
+      nodes.pairingStatus.textContent,
+      /arrived in SSI packet format/
+    );
     const sounding = feedbackButtons[1].click();
     assert.deepEqual(commands.at(-1), {
       action: 'scannerDaemon.testFeedback',
@@ -328,6 +351,40 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
     statusNotice({ action: 'scannerDaemon.statusChanged' });
     await Promise.resolve();
     assert.equal(closeCount, 3);
+
+    nodes.scannerProfile.value = 'zebra-ds8178-ssi-live';
+    for (const verifiedBy of ['control reply', 'packet scan']) {
+      const beforeVerification = closeCount;
+      const accepted = Promise.withResolvers();
+      commandStarted = accepted.resolve;
+      const liveSelection = nodes.chooseScannerBtn.click();
+      await accepted.promise;
+      liveStatus = {
+        state: 'connected',
+        profileId: 'zebra-ds8178-ssi-live',
+        ssiControl: 'checking'
+      };
+      releaseCommand({ success: true, accepted: true });
+      await liveSelection;
+      assert.match(nodes.pairingStatus.textContent, /Checking live feedback/);
+      assert.equal(nodes.testScannerBtn.hidden, false);
+      assert.equal(nodes.testScannerBtn.disabled, false);
+      assert.equal(closeCount, beforeVerification);
+
+      liveStatus.ssiControl = 'unconfirmed';
+      statusNotice({ action: 'scannerDaemon.statusChanged' });
+      await Promise.resolve();
+      assert.match(nodes.pairingStatus.textContent, /No SSI reply/);
+      assert.equal(nodes.chooseScannerBtn.disabled, false);
+      assert.equal(nodes.closePairingBtn.disabled, false);
+      assert.equal(closeCount, beforeVerification);
+
+      if (verifiedBy === 'control reply') liveStatus.ssiControl = 'verified';
+      else liveStatus.ssiScanReceived = true;
+      statusNotice({ action: 'scannerDaemon.statusChanged' });
+      await Promise.resolve();
+      assert.equal(closeCount, beforeVerification + 1);
+    }
   } finally {
     for (const key of ['document', 'window', 'navigator', 'chrome']) {
       if (saved[key]) Object.defineProperty(globalThis, key, saved[key]);
@@ -345,6 +402,7 @@ test('Scanner setup shares an in-flight window and restores the same open page a
   let observeLoad;
   let closeOnFocus = false;
   let created = 0;
+  const testRequests = [];
   let releaseCreate;
   let observeCreate;
   const creating = new Promise((resolve) => {
@@ -376,8 +434,12 @@ test('Scanner setup shares an in-flight window and restores the same open page a
         return tab;
       },
       async sendMessage(id, message) {
-        assert.equal(message.action, 'scannerPairing.isOpen');
         if (!tabs.get(id)?.pairing) throw new Error('No receiver');
+        if (message.action === 'scannerPairing.startTest') {
+          testRequests.push(id);
+          return { accepted: true };
+        }
+        assert.equal(message.action, 'scannerPairing.isOpen');
         return { pairing: true };
       },
       async update(id, details) {
@@ -443,6 +505,12 @@ test('Scanner setup shares an in-flight window and restores the same open page a
   assert.equal((await restarted.sendMessage(request, sender)).success, true);
   assert.equal(created, 1);
   assert.deepEqual(updates.at(-1), { id: 101, focused: true, state: 'normal' });
+  assert.equal(
+    (await restarted.sendMessage({ ...request, test: true }, sender)).success,
+    true
+  );
+  assert.deepEqual(testRequests, [1]);
+  assert.equal(created, 1);
   tabs.get(1).pairing = false;
   tabs.get(1).status = 'loading';
   const waiting = new Promise((resolve) => {
@@ -452,7 +520,7 @@ test('Scanner setup shares an in-flight window and restores the same open page a
   await waiting;
   assert.equal(
     updates.length,
-    1,
+    2,
     'do not focus a tab while its page is unknown'
   );
   assert.equal(created, 1);

@@ -73,7 +73,7 @@ async function showScannerPairingWindow() {
     // A window can survive closing the pairing tab if it contains other tabs.
     if (await getScannerPairingTab(tabId)) {
       if (focusError) throw focusError;
-      return;
+      return tabId;
     }
   }
 
@@ -86,6 +86,7 @@ async function showScannerPairingWindow() {
     focused: true
   });
   await session.set({ [SCANNER_PAIRING_TAB_KEY]: tabs[0].id });
+  return tabs[0].id;
 }
 
 function handleScannerPairingMessage(request, sender, sendResponse) {
@@ -103,7 +104,21 @@ function handleScannerPairingMessage(request, sender, sendResponse) {
     });
     return sendAsyncReply(
       sendResponse,
-      scannerPairingRequest.then(() => ({ success: true }))
+      scannerPairingRequest.then(async (tabId) => {
+        if (request.test === true) {
+          const tab = await getScannerPairingTab(tabId);
+          const result =
+            tab &&
+            (await chrome.tabs.sendMessage(tabId, {
+              action: 'scannerPairing.startTest'
+            }));
+          if (!result?.accepted)
+            throw new Error(
+              result?.error || 'Open the scanner window to start a test.'
+            );
+        }
+        return { success: true };
+      })
     );
   }
 }

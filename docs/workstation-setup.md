@@ -27,7 +27,7 @@ check your autofill choices before scanning. Existing Panorama records and downl
 
 1. Install the clinic channel in the designated profile. Keep training and development installations identifiable. Ordinary browser sync can install VaxLink on another computer. Tray items, held scans and pairing choices stay local to the installation.
 2. Choose a scanner setup below. Use USB serial capture and disable keyboard output. Scan a training barcode into a focused blank text editor. Characters appearing there indicate keyboard output is still enabled.
-3. Open **VaxLink → Settings → Workstation → Scanner → Set up**. Choose the setup, then select **Connect scanner** and choose the device. Wait for Settings to show **Connected**. Then scan into Inventory and confirm that the sample reaches this station’s tray.
+3. Open **VaxLink → Settings → Workstation → Scanner → Set up**. Choose the setup, select **Connect scanner**, then choose the device. Scan into Inventory and confirm that the sample reaches this station’s tray.
 4. Close the popup and run the lock procedure below on an awake workstation. Record the results against the actual model, cradle, browser and profile. Test sleep and wake separately.
 5. If the clinic copies browser profiles, test a copied profile on its destination workstation, including the contents present immediately after the copy. If it uses remote desktops, verify where the USB device is attached, where the browser runs and where the scan is saved. Record each combination separately.
 
@@ -60,7 +60,11 @@ Existing USB CDC scanners keep their saved setup. Use the Zebra options only wit
 
 ??? info "Live feedback"
 
-    To check the three result sounds after connecting, choose **Disconnect**, then **Change scanner → Test saved scanner**. Test each sound, choose **Finish test**, then **Reconnect**.
+    In Settings, choose **Test scanner** and scan a sample. Test scans stay out of charts and trays. When SSI has replied or a sample has arrived in SSI packet format, test the three result sounds. Choose **Finish test** to restore the previous capture setting.
+
+    VaxLink checks for an SSI reply when it opens an explicitly selected Zebra USB port in Live feedback. If there is no reply, check that the scanner uses **SSI over USB CDC**, then scan a sample. A reply confirms SSI commands reach the scanner. A sample in SSI packet format confirms barcode delivery. If Settings asks you to choose the scanner again, use **Change scanner** to enable the connection check on that workstation.
+
+    During setup, VaxLink keeps the window open while the check runs or if it cannot confirm Live feedback. You can retry setup, choose **Test scanner**, or close the window.
 
     ![DS8178 Live feedback programming barcode](images/ds8178-live-feedback.png){ width="266" }
 

@@ -3,6 +3,7 @@ import {
   LONG_RANGE_PROFILE_ID,
   SCANNER_DAEMON_ACTIONS,
   SCANNER_STATUS_STATES,
+  describeLiveSsiMode,
   normalizeScannerStatusSnapshot
 } from './scanner/scanner-daemon-shared.js';
 import { formatUsbId, ZEBRA_USB_VENDOR_ID } from './scanner/serial-profiles.js';
@@ -16,6 +17,7 @@ export function initializeScannerSettings() {
     return;
   [
     'requestPortBtn',
+    'testSavedScannerBtn',
     'connectGrantedBtn',
     'disconnectBtn',
     'scannerActionNotice',
@@ -46,7 +48,10 @@ export function initializeScannerSettings() {
 }
 
 function bindEvents() {
-  els.requestPortBtn?.addEventListener('click', openPairingWindow);
+  els.requestPortBtn?.addEventListener('click', () => openPairingWindow());
+  els.testSavedScannerBtn?.addEventListener('click', () =>
+    openPairingWindow({ test: true })
+  );
   els.connectGrantedBtn?.addEventListener('click', () =>
     changeConnection(SCANNER_DAEMON_ACTIONS.CONNECT_GRANTED, 'Connecting…', {
       enableAutostart: true
@@ -77,7 +82,7 @@ function applyDaemonStatus(status, source = 'live') {
   const snapshot = normalizeScannerStatusSnapshot(status);
   const view = describeScanner(snapshot, source === 'live');
   setStatus(els.connectionStatus, view.message, view.tone);
-  setButtons(view);
+  setButtons({ ...view, test: Boolean(snapshot.profileId) });
   els.connectionStatus.title = scannerDetails(snapshot, source);
 }
 
@@ -120,8 +125,19 @@ function describeScanner(snapshot, live) {
     };
 
   switch (state) {
-    case states.CONNECTED:
-      return { message: 'Connected', tone: 'success', disconnect: true };
+    case states.CONNECTED: {
+      const mode = describeLiveSsiMode(snapshot);
+      return {
+        message: mode?.detail || 'Serial port open.',
+        tone: mode?.tone || 'info',
+        setup: Boolean(
+          mode &&
+          !snapshot.ssiScanReceived &&
+          ['not_checked', 'unconfirmed'].includes(snapshot.ssiControl)
+        ),
+        disconnect: true
+      };
+    }
     case states.STARTING:
       return { message: 'Connecting…', disconnect: true };
     case states.RECOVERING:
@@ -201,10 +217,10 @@ async function refreshStatus() {
   }
 }
 
-async function openPairingWindow() {
+async function openPairingWindow(payload) {
   setStatus(els.scannerActionNotice, '');
   try {
-    await sendScannerDaemonCommand('scannerPairing.open');
+    await sendScannerDaemonCommand('scannerPairing.open', payload);
   } catch (error) {
     setStatus(els.scannerActionNotice, error.message, 'error');
   }
@@ -229,14 +245,17 @@ async function changeConnection(action, pendingMessage, payload) {
 function setButtons({
   setup = false,
   reconnect = false,
-  disconnect = false
+  disconnect = false,
+  test = false
 } = {}) {
   if (setup && els.requestPortBtn)
-    els.requestPortBtn.textContent = reconnect ? 'Change scanner' : 'Set up';
+    els.requestPortBtn.textContent =
+      reconnect || disconnect ? 'Change scanner' : 'Set up';
   for (const [button, visible] of [
     [els.requestPortBtn, setup],
     [els.connectGrantedBtn, reconnect],
-    [els.disconnectBtn, disconnect]
+    [els.disconnectBtn, disconnect],
+    [els.testSavedScannerBtn, test]
   ]) {
     if (button) button.hidden = button.disabled = !visible;
   }

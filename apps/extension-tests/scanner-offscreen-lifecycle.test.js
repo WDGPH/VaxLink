@@ -196,6 +196,7 @@ for (const event of ['startup', 'install']) {
 test('selecting a replacement waits for the old reader before saving and starting normal capture', async () => {
   const profileKey = 'vaxlink_serial_scanner_profile_v1';
   const portKey = 'vaxlink_serial_scanner_port_info_v1';
+  const checkPortKey = 'vaxlink_serial_scanner_ssi_check_port_v1';
   const enabledKey = 'vaxlink_scanner_daemon_enabled_v1';
   const oldPort = { usbVendorId: 1504, usbProductId: 1 };
   const nextPort = { usbVendorId: 1504, usbProductId: 2 };
@@ -230,7 +231,7 @@ test('selecting a replacement waits for the old reader before saving and startin
     harness.sendMessage(
       {
         action: 'scannerDaemon.select',
-        profileId: 'zebra-ds8178-usb-cdc',
+        profileId: 'zebra-ds8178-ssi-live',
         preferredPortInfo: nextPort
       },
       {
@@ -241,6 +242,7 @@ test('selecting a replacement waits for the old reader before saving and startin
   const failed = select();
   await stopping;
   assert.deepEqual(harness.storageData.get(portKey), oldPort);
+  assert.equal(harness.storageData.has(checkPortKey), false);
   stop({ success: false, error: 'Close failed' });
   assert.equal((await failed).success, false);
   assert.equal(readerCalls.length, 1);
@@ -255,6 +257,8 @@ test('selecting a replacement waits for the old reader before saving and startin
   assert.equal((await replacement).success, true);
   assert.equal(readerCalls.length, 3);
   assert.equal(readerCalls.at(-1).action, 'scannerDaemon.connectGranted');
+  assert.deepEqual({ ...harness.storageData.get(checkPortKey) }, nextPort);
+  assert.deepEqual({ ...readerCalls.at(-1).ssiCheckPort }, nextPort);
   assert.equal(harness.storageData.get(enabledKey), true);
   assert.equal(harness.storageData.has('inventory_scan_batch_v1'), false);
 

@@ -155,6 +155,7 @@ function requestConnect(message = {}) {
   desiredConnection = {
     profileId: String(message.profileId || '').trim(),
     preferredPortInfo: normalizeScannerPortInfo(message.preferredPortInfo),
+    ssiCheckPort: normalizeScannerPortInfo(message.ssiCheckPort),
     trigger: message.trigger || 'manual',
     testing: message.testing === true
   };

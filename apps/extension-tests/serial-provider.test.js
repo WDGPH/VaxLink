@@ -102,9 +102,10 @@ test('all CDC profiles receive scans without writing commands', async () => {
   ]) {
     const { port, writes, receive } = fakeSerialPort();
     const scans = [];
-    const connection = await openSerialScanner(port, profileId, (scan) =>
-      scans.push(scan)
-    );
+    const connection = await openSerialScanner(port, profileId, {
+      onScan: (scan) => scans.push(scan),
+      checkSsiOnOpen: true
+    });
     receive(Buffer.from('LOT1\r\nLOT'));
     receive(Buffer.from('1\r\n'));
     await settle();
@@ -119,6 +120,86 @@ test('all CDC profiles receive scans without writing commands', async () => {
     assert.equal(connection.playFeedback, undefined);
     assert.deepEqual(writes, []);
   }
+});
+
+test('SSI startup routes the first scan and verifies only an intact capabilities reply', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const { port, writes, receive } = fakeSerialPort();
+  const scans = [];
+  const results = [];
+  const connection = await openSerialScanner(port, 'zebra-ds8178-ssi-live', {
+    checkSsiOnOpen: true,
+    onScan: (scan) => scans.push(scan.rawText),
+    onStatus: (event) => {
+      if (event.ssiControl) results.push(event.ssiControl);
+    }
+  });
+  await settle();
+  assert.deepEqual(writes, [[0]]);
+  t.mock.timers.tick(100);
+  await settle();
+  assert.deepEqual(writes[1], [0x04, 0xd3, 0x04, 0, 0xff, 0x25]);
+
+  const capabilities = [0, 0x20, 0x24, 1, 0xe6];
+  receive(scannerPacket(0xd0));
+  receive(scannerPacket(0xd4, 0, capabilities.slice(0, -1)));
+  receive(scannerPacket(0xd4, 2, capabilities));
+  const damaged = scannerPacket(0xd4, 0, capabilities);
+  damaged[damaged.length - 1] ^= 1;
+  receive(damaged);
+  receive(decodePacket('FIRST'));
+  await settle();
+  assert.deepEqual(scans, ['FIRST']);
+  assert.deepEqual(results, []);
+  assert.deepEqual(writes[2], [4, 0xd0, 4, 0, 0xff, 0x28]);
+
+  receive(scannerPacket(0xd4, 0, capabilities));
+  await settle();
+  assert.deepEqual(results, ['verified']);
+  assert.equal(writes.length, 3, 'D4 needs no host ACK');
+  await connection.close();
+});
+
+test('an SSI probe timeout is advisory and its late NAK cannot fail first scan feedback', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const { port, writes, receive } = fakeSerialPort();
+  const scans = [];
+  const results = [];
+  const connection = await openSerialScanner(port, 'zebra-ds8178-ssi-live', {
+    checkSsiOnOpen: true,
+    onScan: (scan) => scans.push(scan.rawText),
+    onStatus: (event) => {
+      if (event.ssiControl) results.push(event.ssiControl);
+    }
+  });
+  await settle();
+  t.mock.timers.tick(100);
+  await settle();
+  receive(decodePacket('DURING'));
+  await settle();
+  const feedback = connection.playFeedback('works', Date.now() + 3000);
+  assert.deepEqual(scans, ['DURING']);
+  assert.equal(
+    writes.some((bytes) => bytes[1] === 0xe6),
+    false
+  );
+
+  t.mock.timers.tick(2000);
+  await settle();
+  assert.deepEqual(results, ['unconfirmed']);
+  t.mock.timers.tick(100);
+  await settle();
+  assert.equal(writes.at(-1)[1], 0xe6);
+  receive(scannerPacket(0xd1, 0, [6]));
+  receive(scannerPacket(0xd4, 0, [0, 0x20, 0x24, 1, 0xe6]));
+  receive(scannerPacket(0xd0));
+  receive(decodePacket('AFTER'));
+  assert.deepEqual(await feedback, { success: true });
+  await settle();
+  assert.deepEqual(results, ['unconfirmed']);
+  assert.deepEqual(scans, ['DURING', 'AFTER']);
+  assert.equal(writes.filter((bytes) => bytes[1] === 0xe6).length, 1);
+  await connection.close();
 });
 
 test('SSI ACKs a capture while a feedback command waits and uses only the three fixed BEEP packets', async (t) => {

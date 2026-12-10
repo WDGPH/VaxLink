@@ -32,7 +32,7 @@ export async function openSerialScanner(port, profileConfig, handlers = {}) {
     typeof handlers.onStatus === 'function' ? handlers.onStatus : () => {};
   const onError =
     typeof handlers.onError === 'function' ? handlers.onError : () => {};
-  const { signal } = handlers;
+  const { signal, checkSsiOnOpen = false } = handlers;
   const decoder =
     profile.protocol === 'ssi'
       ? null
@@ -144,6 +144,17 @@ export async function openSerialScanner(port, profileConfig, handlers = {}) {
       onStatus({ state: 'disconnected', profile, portInfo: port.getInfo() });
     }
   })();
+
+  if (ssi && checkSsiOnOpen) {
+    // The live reader handles both the reply and any scans that arrive first.
+    void ssi.checkCapabilities().then((verified) => {
+      if (keepReading && !signal?.aborted)
+        onStatus({
+          state: 'ssi_control',
+          ssiControl: verified ? 'verified' : 'unconfirmed'
+        });
+    });
+  }
 
   return {
     profile,

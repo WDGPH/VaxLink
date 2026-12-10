@@ -29,6 +29,7 @@ async function startConfiguredScanner(trigger) {
     action: SCANNER_DAEMON_ACTIONS.CONNECT_GRANTED,
     profileId: bootstrap.profileId,
     preferredPortInfo: bootstrap.portInfo,
+    ssiCheckPort: bootstrap.ssiCheckPort,
     trigger
   });
   return {
@@ -73,6 +74,7 @@ function forgetSavedScanners() {
           SCANNER_DAEMON_ENABLED_KEY,
           SCANNER_PROFILE_STORAGE_KEY,
           SCANNER_PORT_INFO_STORAGE_KEY,
+          SCANNER_SSI_CHECK_PORT_KEY,
           SCANNER_STATUS_SNAPSHOT_KEY
         ]);
         scannerDaemonStatusCache = createScannerStatusSnapshot();
@@ -108,7 +110,8 @@ async function requireRegularScannerControls() {
 
 async function startScannerTest(tabId) {
   await requireRegularScannerControls();
-  const { profileId, portInfo } = await getScannerBootstrapState();
+  const { profileId, portInfo, ssiCheckPort } =
+    await getScannerBootstrapState();
   if (!profileId) throw new Error('Connect a scanner before testing it.');
   await chrome.tabs.get(tabId);
   await chrome.storage.session.set({ [SCANNER_TEST_OWNER_KEY]: tabId });
@@ -123,6 +126,7 @@ async function startScannerTest(tabId) {
       action: SCANNER_DAEMON_ACTIONS.CONNECT_GRANTED,
       profileId,
       preferredPortInfo: portInfo,
+      ssiCheckPort,
       testing: true
     });
     if (!reply?.success)
@@ -182,11 +186,18 @@ async function connectConfiguredScanner(request) {
     [SCANNER_DAEMON_ENABLED_KEY]:
       selected || request.enableAutostart === true || bootstrap.enabled
   };
+  const ssiCheckPort = selected
+    ? profileId === LIVE_SSI_PROFILE_ID
+      ? portInfo
+      : null
+    : bootstrap.ssiCheckPort;
+  if (selected) values[SCANNER_SSI_CHECK_PORT_KEY] = ssiCheckPort;
   if (selected) await setStorage(values);
   const reply = await sendScannerDaemonMessage({
     action: SCANNER_DAEMON_ACTIONS.CONNECT_GRANTED,
     profileId,
-    preferredPortInfo: portInfo
+    preferredPortInfo: portInfo,
+    ssiCheckPort
   });
   if (!reply?.success)
     throw new Error(reply?.error || 'Scanner reconnect failed.');
@@ -311,7 +322,8 @@ function handleScannerConnectionMessage(request, sender, sendResponse) {
         await scannerStatusWriteQueue.catch(() => undefined);
         await setStorage({
           [SCANNER_PROFILE_STORAGE_KEY]: '',
-          [SCANNER_PORT_INFO_STORAGE_KEY]: null
+          [SCANNER_PORT_INFO_STORAGE_KEY]: null,
+          [SCANNER_SSI_CHECK_PORT_KEY]: null
         });
       }
       return reply;
