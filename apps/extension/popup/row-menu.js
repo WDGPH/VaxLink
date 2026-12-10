@@ -1,5 +1,18 @@
 ﻿import { writeOutput } from './browser.js';
 
+let lastCopiedBarcode;
+const barcodesByMenu = new WeakMap();
+
+export function wasBarcodeCopied(raw) {
+  return raw === lastCopiedBarcode;
+}
+
+export function hasSavedBarcode(raw) {
+  return [...document.querySelectorAll('.tray-menu-options[popover]')].some(
+    (menu) => barcodesByMenu.get(menu) === raw
+  );
+}
+
 export function savedBarcode(row) {
   const raw = row.raw_barcode;
   const parser = globalThis.VaxLinkGS1Parser;
@@ -30,6 +43,7 @@ export function appendCopyBarcode(options, trigger, rawBarcode) {
     options.append(unavailable);
     return;
   }
+  barcodesByMenu.set(options, rawBarcode);
   const copy = document.createElement('button');
   copy.type = 'button';
   copy.textContent = 'Copy barcode';
@@ -37,6 +51,7 @@ export function appendCopyBarcode(options, trigger, rawBarcode) {
     let copied = false;
     try {
       await navigator.clipboard.writeText(rawBarcode);
+      lastCopiedBarcode = rawBarcode;
       copied = true;
     } catch {
       // Keep the result visible when browser clipboard access is unavailable.

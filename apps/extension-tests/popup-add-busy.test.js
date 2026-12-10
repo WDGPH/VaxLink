@@ -63,6 +63,7 @@ async function popup(failSave = false, mode = 'inventory') {
       id,
       {
         value: barcode('TESTLOT'),
+        readOnly: false,
         textContent: 'Add',
         innerHTML: '',
         hidden: [
@@ -136,6 +137,8 @@ test('switching modes cannot cancel an in-flight save or replace the new draft',
   const adding = p.click('addBatchBtn');
   await p.pending;
   await p.click('immunizationModeBtn');
+  assert.equal(p.nodes.inventoryBarcodeInput.readOnly, true);
+  assert.equal(p.nodes.queueBarcodeInput.readOnly, false);
   p.nodes.queueBarcodeInput.value = barcode('NEXTLOT');
   p.release();
   await adding;
@@ -155,6 +158,7 @@ test('new input survives completion and Add recovers after success or failure', 
       const adding = p.click(add);
       await p.pending;
       assert.equal(p.nodes[add].disabled, true);
+      assert.equal(p.nodes[input].readOnly, true);
       p.nodes[input].value = barcode('NEXTLOT');
       p.nodes.output.innerHTML = 'Current preview';
       if (fail) await p.click(switchMode);
@@ -164,6 +168,7 @@ test('new input survives completion and Add recovers after success or failure', 
       assert.equal(p.nodes[panel].hidden, false);
       assert.equal(p.nodes.output.innerHTML, 'Current preview');
       assert.equal(p.nodes[add].disabled, false);
+      assert.equal(p.nodes[input].readOnly, false);
       assert.equal(p.nodes[add].textContent, 'Add');
       assert.equal(p.nodes.queueSaveNotice.hidden, !fail);
       if (fail) {
