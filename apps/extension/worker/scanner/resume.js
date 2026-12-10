@@ -1,4 +1,30 @@
 const resumeActivity = new Map();
+const TRAY_SCAN_REVIEW_MS = 30 * 60 * 1000;
+
+function isRecentTrayScan(row, now = Date.now()) {
+  const age = now - Date.parse(row?.scanned_at);
+  return age >= 0 && age < TRAY_SCAN_REVIEW_MS;
+}
+
+function isUnattemptedLockCapture(row) {
+  return (
+    row?.captured_while_locked === true &&
+    (Number.isSafeInteger(row.locked_resume_order) ||
+      (row.grid_pause && !row.grid_pause.dispatch))
+  );
+}
+
+function recentLockedTrayScans(rows) {
+  const now = Date.now();
+  return (Array.isArray(rows) ? rows : [])
+    .filter(
+      (row) =>
+        isUnattemptedLockCapture(row) &&
+        isRecentTrayScan(row, now) &&
+        eligibleResumeDose(row)
+    )
+    .sort((a, b) => Date.parse(a.scanned_at) - Date.parse(b.scanned_at));
+}
 
 const LOCKED_SCAN_SETTINGS = [
   WORKFLOW_MODE_KEY,
@@ -87,6 +113,7 @@ function eligibleResumeScans(rows, id, manual) {
     .filter(
       (row) =>
         eligibleResumeDose(row) &&
+        isRecentTrayScan(row) &&
         (manual
           ? row.grid_pause?.id === id && !row.grid_pause.dispatch
           : row.captured_while_locked === true &&
@@ -130,14 +157,14 @@ async function waitForLockedScannerWrites() {
   ];
   await Promise.allSettled(writes);
   await scannerLockStateWrites;
-  return writes;
 }
 
 async function getLockedScanResume(
   target,
   capacity,
   retrySessionId,
-  pauseAnchor
+  pauseAnchor,
+  review
 ) {
   const empty = { success: true, sessionId: null, captureId: null, count: 0 };
   const foreground = scannerForegroundChanges;
@@ -239,6 +266,19 @@ async function getLockedScanResume(
   );
 
   if (!current()) return reportFocusLoss('foreground_changed');
+  if (review && capacity && lastScannerIdleState !== 'locked') {
+    const recent = recentLockedTrayScans(rows);
+    if (recent.length)
+      return {
+        ...empty,
+        review: recent.map((row) => ({
+          id: row.id,
+          label: globalThis.vaxlinkVaccineLabel(row) || row.din,
+          lot: row.lot,
+          expiresAt: Date.parse(row.scanned_at) + TRAY_SCAN_REVIEW_MS
+        }))
+      };
+  }
   const waiting = grid && eligibleResumeScans(rows, grid.id, true);
   if (waiting?.length) {
     const count = Math.min(waiting.length, capacity);
@@ -263,6 +303,7 @@ async function getLockedScanResume(
       count
     };
   }
+  if (review) return empty;
   if (!session || (retrySessionId && retrySessionId !== session.id))
     return empty;
   const blocked = lockedScanSessionBlock(target, session, route.panoramaRoute);
@@ -293,23 +334,14 @@ async function lockedRetryBlocked(target, session) {
 
 async function resumeLockedScan(
   target,
-  { sessionId, captureId, token, manual = false, pauseAnchor }
+  { sessionId, captureId, token, manual = false, pauseAnchor, review = false }
 ) {
   const unavailable = {
     success: false,
     reason: 'resume_unavailable',
     error: 'The chart or tray changed. Check the tray before continuing.'
   };
-  const [captures, uploads, statuses, workflows] =
-    await waitForLockedScannerWrites();
-  // A click confirms particular IDs. A new scanner frame can join the tray
-  // without changing that choice. Automatic unlock still needs the whole batch.
-  const automaticBatchChanged = () =>
-    !manual &&
-    (captures !== lockedScannerCaptureWrites ||
-      uploads !== longRangeScanWrites ||
-      statuses !== scannerStatusWriteQueue ||
-      workflows !== scannerWorkflowReceipts);
+  await waitForLockedScannerWrites();
   const route = await getActiveScannerChartRoute(
     target.tabId,
     undefined,
@@ -329,9 +361,9 @@ async function resumeLockedScan(
   // Resume and ordinary Use reserve the same existing tray dose. Holding the
   // tray writer here prevents either action from claiming it twice.
   return queueTrayWrite(() =>
-    withScannerLockSession(async (session) => {
+    withScannerLockSession(async () => {
       const snapshot = scannerChartRoute;
-      const [active, probe, stored, grid] = await Promise.all([
+      const [active, probe, stored, grid, witness] = await Promise.all([
         getActiveScannerChartRoute(
           target.tabId,
           route.scannerRoute,
@@ -339,7 +371,8 @@ async function resumeLockedScan(
         ),
         probeLockedScanAnchor(target),
         getStorage([MULTIPLE_INJECT_QUEUE_KEY, ...LOCKED_SCAN_SETTINGS]),
-        readWaitingGrid()
+        readWaitingGrid(),
+        review && readScannerResumeWitness()
       ]);
       const report = (result) => {
         recordResumeDecision(sessionId, target, 'locked_resume_claim', result, {
@@ -355,8 +388,6 @@ async function resumeLockedScan(
         probe.anchor.focused === false
       )
         return report(probe.reason || 'anchor_unavailable');
-      if (automaticBatchChanged() || (!manual && session?.id !== sessionId))
-        return report('capture_changed');
       if (lastScannerIdleState === 'locked') return report('lock_active');
       if (!lockedScanEnabled(target, stored))
         return report('autofill_disabled');
@@ -368,15 +399,16 @@ async function resumeLockedScan(
         )
           return report('destination_changed');
       } else {
-        const blocked = lockedScanSessionBlock(
-          target,
-          session,
-          active.panoramaRoute
-        );
-        if (blocked) return report(blocked);
+        if (
+          !sameResumeTarget(target, witness) ||
+          !sameScannerChartRoute(witness.panoramaRoute, active.panoramaRoute)
+        )
+          return report('destination_changed');
       }
       const tray = stored[MULTIPLE_INJECT_QUEUE_KEY] || [];
-      const next = eligibleResumeScans(tray, sessionId, manual)[0];
+      const next = review
+        ? recentLockedTrayScans(tray).find((row) => row.id === captureId)
+        : eligibleResumeScans(tray, sessionId, manual)[0];
       if (
         next?.id !== captureId ||
         tray.filter((row) => row?.id === captureId).length !== 1
@@ -387,8 +419,8 @@ async function resumeLockedScan(
       if (manual && (await readWaitingGrid())?.id !== sessionId)
         return report('destination_changed');
       if (snapshot !== scannerChartRoute) return report('route_unavailable');
-      if (automaticBatchChanged()) return report('capture_changed');
       if (lastScannerIdleState === 'locked') return report('lock_active');
+      if (!isRecentTrayScan(next)) return report('scan_unavailable');
       const blockedUse =
         globalThis.VaxLinkScanData.productUseIssue(updated) ||
         globalThis.VaxLinkExpiryDate.blocksChartUse(updated);
@@ -438,6 +470,11 @@ function handleScannerResumeMessage(request, sender, sendResponse) {
           !/^[a-f0-9-]{36}$/.test(request.pauseAnchor))) ||
       (request.manual !== undefined &&
         (offer || request.manual !== true || !request.pauseAnchor)) ||
+      (request.review !== undefined &&
+        (request.review !== true ||
+          (!offer &&
+            (request.manual || request.sessionId !== 'recent-tray')))) ||
+      (!offer && !request.manual && !request.review) ||
       (offer
         ? !Number.isSafeInteger(request.capacity) ||
           request.capacity < 0 ||
@@ -456,7 +493,8 @@ function handleScannerResumeMessage(request, sender, sendResponse) {
           target,
           request.capacity,
           request.retrySessionId,
-          request.pauseAnchor
+          request.pauseAnchor,
+          request.review
         )
       : resumeLockedScan(target, request);
     result.then(sendResponse, () =>

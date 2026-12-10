@@ -88,6 +88,7 @@ async function gridWaitingAtReceipt(witness, chartAtReceipt, workflow, lock) {
     (row) =>
       row?.grid_pause?.id === grid.id &&
       eligibleResumeDose(row) &&
+      isRecentTrayScan(row) &&
       (!row.grid_pause.dispatch ||
         (lockSession && undispatchedGridScans.has(row.id)))
   );

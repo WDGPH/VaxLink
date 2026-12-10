@@ -297,7 +297,7 @@ function resumeFixture(kind = 'multiple_grid', extra = {}) {
     sender,
     capture: (data = {}) =>
       worker.captureScannerScan({ ...makeScan(), ...data }),
-    offer: (capacity = 3, from = sender, retrySessionId) =>
+    offer: (capacity = 3, from = sender, retrySessionId, review) =>
       worker.sendMessage(
         {
           action: 'getLockedScanResume',
@@ -305,6 +305,7 @@ function resumeFixture(kind = 'multiple_grid', extra = {}) {
           kind,
           capacity,
           retrySessionId,
+          ...(review && { review }),
           ...(reply.pauseAnchor && { pauseAnchor: reply.pauseAnchor })
         },
         from
@@ -315,8 +316,9 @@ function resumeFixture(kind = 'multiple_grid', extra = {}) {
           action: 'resumeLockedScan',
           anchor,
           kind,
-          sessionId,
+          sessionId: manual ? sessionId : 'recent-tray',
           captureId,
+          ...(!manual && { review: true }),
           ...(manual && { manual, pauseAnchor: reply.pauseAnchor }),
           token: crypto.randomUUID()
         },
@@ -324,6 +326,62 @@ function resumeFixture(kind = 'multiple_grid', extra = {}) {
       )
   };
 }
+
+test('unwitnessed lock scans can be selected for review for 30 minutes after capture', async () => {
+  const tabs = [];
+  const { worker, sender, capture, offer, claim, reply } = resumeFixture(
+    'multiple_grid',
+    { tabs }
+  );
+  tabs.push(sender.tab);
+  worker.setIdleState('locked');
+  await capture({
+    capturedAt: new Date(Date.now() - 31 * 60_000).toISOString()
+  });
+  await capture();
+  await capture();
+  worker.setIdleState('active');
+  const { review } = await offer(2, sender, undefined, true);
+  const tray = worker.storageData.get(MULTIPLE_KEY);
+  assert.deepEqual(
+    Array.from(review, ({ id }) => id),
+    [tray[1].id, tray[2].id]
+  );
+  assert.ok(review.every(({ lot, label }) => lot && label));
+
+  assert.equal(
+    (
+      await worker.sendMessage(
+        {
+          action: 'resumeLockedScan',
+          anchor: reply.anchor,
+          kind: reply.kind,
+          sessionId: tray[2].lock_session_id,
+          captureId: tray[2].id,
+          token: crypto.randomUUID()
+        },
+        sender
+      )
+    ).success,
+    false
+  );
+  const confirm = (captureId) => claim({ captureId });
+  tabs.push({ ...sender.tab, id: sender.tab.id + 1, active: false });
+  assert.equal((await confirm(tray[2].id)).success, false);
+  tabs.pop();
+  await offer(2, sender, undefined, true);
+  const afterTabClose = await offer(2, sender, undefined, true);
+  assert.equal(afterTabClose.review.length, 2);
+
+  // The first selection expires while the checklist is open.
+  tray[1].scanned_at = new Date(Date.now() - 30 * 60_000).toISOString();
+  assert.equal((await confirm(tray[1].id)).success, false);
+  assert.equal((await confirm(tray[2].id)).success, true);
+  const saved = worker.storageData.get(MULTIPLE_KEY);
+  assert.equal(saved[1].dose_reservations, undefined);
+  assert.equal(saved[1].remaining_doses, 1);
+  assert.equal(saved[2].dose_reservations.length, 1);
+});
 
 test('scans from an ordinary pause and a later lock wait together for one confirmed grid', async () => {
   let focused = true;
@@ -428,7 +486,9 @@ test('a scan arriving during a manual claim stays outside the confirmed batch', 
   fixture.reply.pauseAnchor = crypto.randomUUID();
   await fixture.offer();
   focused = false;
-  await fixture.capture({ capturedAt: '2026-07-28T12:20:00Z' });
+  await fixture.capture({
+    capturedAt: new Date(Date.now() - 10_000).toISOString()
+  });
   focused = true;
   const confirmed = await fixture.offer();
   holdClaim = true;
@@ -440,7 +500,7 @@ test('a scan arriving during a manual claim stays outside the confirmed batch', 
     contextToken: 'original',
     formContext: { kind: 'multiple_grid', ready: true }
   });
-  const later = fixture.capture({ capturedAt: '2026-07-28T12:20:10Z' });
+  const later = fixture.capture();
   releaseAnchor();
   assert.equal((await claim).success, true);
   assert.equal((await later).queued, true);

@@ -116,7 +116,7 @@ function clinic(
   let manualReady = false;
   let knownPauseAnchor;
   let pendingOffer;
-  let nextOfferSession;
+  let reviewCallbacks;
   let freeRows = rows.length;
   let receiveGrant;
   let routeReady = true;
@@ -163,6 +163,10 @@ function clinic(
     clearTimeout() {},
     MutationObserver: class {
       observe() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
     },
     document: {
       body,
@@ -178,6 +182,9 @@ function clinic(
     }
   });
   Object.assign(context, {
+    showLockedTrayReview(_scans, _capacity, callbacks) {
+      reviewCallbacks = callbacks;
+    },
     observeResumeResult(_trace, event, fields) {
       if (event === 'locked_resume') resumeResults.push(fields.result);
     },
@@ -251,13 +258,9 @@ function clinic(
       }
       if (!routeReady)
         return { success: true, count: 0, retrySessionId: 'lock-session' };
-      const sessionId = nextOfferSession || 'lock-session';
-      nextOfferSession = null;
       return {
         success: true,
-        sessionId,
-        captureId: remaining[0],
-        count: Math.min(remaining.length, request.capacity)
+        review: remaining.map((id) => ({ id, label: id, lot: id }))
       };
     }
     if (request.action === 'resumeLockedScan') {
@@ -281,6 +284,9 @@ function clinic(
     fills,
     grant,
     resumeResults,
+    confirmReview(ids = remaining.slice(0, freeRows)) {
+      if (reviewCallbacks?.open()) reviewCallbacks.confirm(ids);
+    },
     finishSingle(success) {
       context.recordDeferredAutofillResult(
         { _vaxlinkOwner: singleOwner },
@@ -368,9 +374,6 @@ function clinic(
     disableAutofill(key) {
       for (const listener of storageListeners)
         listener({ [key]: { newValue: false } }, 'local');
-    },
-    changeCohort() {
-      nextOfferSession = 'new-lock-session';
     },
     replaceRow() {
       rows[0] = newRow(0);
@@ -492,10 +495,13 @@ function clinic(
 const settle = () => new Promise(setImmediate);
 
 for (const detailsEnabled of [true, false]) {
-  test(`an eligible Multiple grid assigns three locked scans with Details autofill ${detailsEnabled ? 'on' : 'off'}`, async () => {
+  test(`a staff-confirmed Multiple review assigns three locked scans with Details autofill ${detailsEnabled ? 'on' : 'off'}`, async () => {
     const chart = clinic('multiple_grid', false, { detailsEnabled });
     const anchor = chart.anchor();
     let grant = chart.grant();
+    await settle();
+    assert.equal(chart.called('resumeLockedScan').length, 0);
+    chart.confirmReview();
     for (const [index, captureId] of ['first', 'second', 'third'].entries()) {
       await settle();
       chart.focus();
@@ -508,7 +514,7 @@ for (const detailsEnabled of [true, false]) {
       const request = await grant.request;
       assert.equal(request.anchor, anchor);
       assert.equal(request.kind, 'multiple_grid');
-      assert.equal(request.sessionId, 'lock-session');
+      assert.equal(request.sessionId, 'recent-tray');
       assert.equal(request.captureId, captureId);
       assert.equal(chart.active(request.token), true);
       const next = chart.grant();
@@ -521,7 +527,7 @@ for (const detailsEnabled of [true, false]) {
     assert.equal(chart.called('resumeLockedScan').length, 3);
     assert.deepEqual(
       chart.called('getLockedScanResume').map(({ capacity }) => capacity),
-      [3, 2, 1, 0]
+      [3, 0]
     );
   });
 }
@@ -534,12 +540,13 @@ for (const failure of [
   'staff started using the tray',
   'grid autofill disabled',
   'scanner relocked',
-  'cohort changed',
   'rows filled'
 ]) {
-  test(`automatic resume makes no second grant request when ${failure}`, async () => {
+  test(`a confirmed review makes no second grant request when ${failure}`, async () => {
     const chart = clinic();
     const grant = chart.grant();
+    await settle();
+    chart.confirmReview();
     const { token } = await grant.request;
     if (failure === 'form replaced') chart.replaceForm();
     if (failure === 'row replaced') chart.replaceRow();
@@ -548,7 +555,6 @@ for (const failure of [
     if (failure === 'grid autofill disabled')
       chart.disableAutofill('vaxlink_grid_scan_autofill_v1');
     if (failure === 'scanner relocked') chart.scannerState('locked');
-    if (failure === 'cohort changed') chart.changeCohort();
     if (failure === 'rows filled') chart.occupyRemainingRows();
     if (failure === 'grant denied') grant.deny();
     else grant.approve('first');
@@ -556,10 +562,7 @@ for (const failure of [
     chart.focus();
     await settle();
 
-    assert.deepEqual(
-      chart.fills,
-      failure === 'cohort changed' ? ['first'] : []
-    );
+    assert.deepEqual(chart.fills, []);
     assert.equal(chart.called('resumeLockedScan').length, 1);
     assert.deepEqual(
       chart
@@ -570,18 +573,9 @@ for (const failure of [
           payload.token,
           payload.written
         ]),
-      ['grant denied', 'cohort changed'].includes(failure)
-        ? []
-        : [['stop_dose', 'first', token, false]]
+      failure === 'grant denied' ? [] : [['stop_dose', 'first', token, false]]
     );
-    if (
-      [
-        'grant denied',
-        'row replaced',
-        'cohort changed',
-        'rows filled'
-      ].includes(failure)
-    ) {
+    if (['grant denied', 'row replaced', 'rows filled'].includes(failure)) {
       assert.match(chart.interruption()?.innerHTML, /Immunization tray/);
     } else {
       assert.equal(chart.interruption(), undefined);
@@ -597,6 +591,9 @@ test('lock state prevents a pending offer from filling until unlock', async () =
   assert.equal(chart.called('resumeLockedScan').length, 0);
 
   chart.scannerState('active');
+  await settle();
+  assert.equal(chart.called('resumeLockedScan').length, 0);
+  chart.confirmReview();
   const request = await grant.request;
   assert.equal(request.captureId, 'first');
   grant.deny();
@@ -607,6 +604,8 @@ test('lock state prevents a pending offer from filling until unlock', async () =
 test('a changed scanner route releases the next reserved dose without filling it', async () => {
   const chart = clinic();
   const first = chart.grant();
+  await settle();
+  chart.confirmReview();
   await first.request;
   const second = chart.grant();
   first.approve('first');
@@ -626,6 +625,8 @@ test('a replaced row cannot receive a fill while the tray pipeline is waiting', 
   const chart = clinic();
   const grant = chart.grant();
   const fill = chart.pauseFill();
+  await settle();
+  chart.confirmReview();
   await grant.request;
   grant.approve('first');
   await fill.arrived;
@@ -703,6 +704,8 @@ test('pending Single resume is counted as assigned only after field verification
   for (const verified of [true, false]) {
     const chart = clinic('provider_single');
     const grant = chart.grant();
+    await settle();
+    chart.confirmReview();
     await grant.request;
     grant.approve('first');
     await settle();
@@ -717,13 +720,16 @@ test('pending Single resume is counted as assigned only after field verification
 });
 
 for (const kind of ['provider_single', 'non_provider_single']) {
-  test(`${kind} resumes the one eligible scan without a click, with the HUD hidden`, async () => {
+  test(`${kind} reviews the one eligible scan with the HUD hidden`, async () => {
     const chart = clinic(kind, true);
     const grant = chart.grant();
     chart.scannerState('locked');
     await settle();
     assert.equal(chart.called('resumeLockedScan').length, 0);
     chart.scannerState('active');
+    await settle();
+    assert.equal(chart.called('resumeLockedScan').length, 0);
+    chart.confirmReview();
 
     const request = await grant.request;
     assert.equal(request.kind, kind);
@@ -767,14 +773,15 @@ test('a grid waits for delayed window focus only while its original empty row is
     chart.setRouteReady(true);
     chart.recheckOffer();
     await settle();
-    assert.equal(chart.called('resumeLockedScan').length, changedRow ? 0 : 1);
+    assert.equal(chart.called('resumeLockedScan').length, 0);
     if (changedRow) {
       chart.occupyRemainingRows();
       await settle();
       assert.equal(chart.called('resumeLockedScan').length, 0);
     }
     if (!changedRow) {
-      assert.equal((await grant.request).sessionId, 'lock-session');
+      chart.confirmReview();
+      assert.equal((await grant.request).sessionId, 'recent-tray');
       grant.deny();
       await settle();
     }
@@ -818,8 +825,9 @@ test('Single unlock rechecks an unavailable route once on the original chart', a
       transition
     );
     if (transition === 'route ready') {
+      chart.confirmReview();
       const request = await grant.request;
-      assert.equal(request.sessionId, 'lock-session');
+      assert.equal(request.sessionId, 'recent-tray');
       grant.approve('first');
       await settle();
       assert.deepEqual(chart.fills, ['first']);
@@ -835,6 +843,8 @@ test('a changed Single date control cannot receive a locked scan while the tray 
   const chart = clinic('provider_single');
   const grant = chart.grant();
   const fill = chart.pauseFill();
+  await settle();
+  chart.confirmReview();
   await grant.request;
   grant.approve('first');
   await fill.arrived;
@@ -848,6 +858,8 @@ test('a changed Single date control cannot receive a locked scan while the tray 
 test('dismissing a resume interruption leaves the scan for staff to use from the tray', async () => {
   const chart = clinic('provider_single');
   const grant = chart.grant();
+  await settle();
+  chart.confirmReview();
   await grant.request;
   grant.deny();
   await settle();

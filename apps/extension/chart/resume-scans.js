@@ -1,9 +1,6 @@
 let lockedScanChart = null;
 let resumeRead = 0;
 let resumeRunning = false;
-let automaticResumeSessionId;
-let delayedGridOffer;
-let declinedResume;
 let scannerLockedForResume = false;
 let lastResumeProbe;
 let lastResumeCapacity;
@@ -11,6 +8,7 @@ let lockedScanChartBlur;
 let pausedGrid;
 let gridAtLock;
 let waitingGridOffer;
+let lockedTrayReview;
 
 const GRID_UNLOCK_RECHECK_MS = [500, 1000, 2000, 4000, 4000];
 
@@ -23,12 +21,16 @@ function clearLockedScanResumeNotices() {
 
 function clearWaitingGridOffer() {
   waitingGridOffer = undefined;
+  clearTimeout(lockedTrayReview?.expiry);
+  lockedTrayReview?.observer?.disconnect();
+  lockedTrayReview = undefined;
   toastWaitingGridSlot?.replaceChildren();
 }
 
 function updateResumeLockState(locked) {
   if (locked && !scannerLockedForResume) gridAtLock = pausedGrid;
   scannerLockedForResume = locked;
+  if (locked) clearWaitingGridOffer();
   if (locked && resumeRunning) cancelPanoramaAutofill();
 }
 
@@ -85,6 +87,7 @@ function offerWaitingGridScans(offer, chart, generation, pause) {
     ids.every((id, index) => id === shown.ids[index])
   )
     return;
+  clearWaitingGridOffer();
   const snapshot = {
     pause,
     sessionId,
@@ -303,22 +306,10 @@ function readLockedScanOffer(
     anchor: chart.anchor,
     kind: chart.kind,
     capacity,
+    review: true,
     ...(pauseAnchor && { pauseAnchor }),
     ...(retrySessionId && { retrySessionId })
   });
-}
-
-function recordDeclinedLockedResume(sessionId, kind, reason) {
-  if (!declinedResume || declinedResume.sessionId !== sessionId)
-    declinedResume = { sessionId, reasons: new Set() };
-  if (declinedResume.reasons.has(reason)) return;
-  declinedResume.reasons.add(reason);
-  const grid = kind === 'multiple_grid';
-  const trace = chartActivity?.begin(
-    grid ? 'multiple' : 'single',
-    grid ? 'grid' : 'detail'
-  );
-  chartActivity?.record(trace, 'locked_resume_declined', { reason });
 }
 
 function updateLockedScanResume(refresh = false) {
@@ -361,15 +352,6 @@ function updateLockedScanResume(refresh = false) {
   void readLockedScanOffer(chart, capacity)
     .then(async (offer) => {
       const retrySession = offer?.retrySessionId;
-      if (
-        grid &&
-        retrySession &&
-        read === resumeRead &&
-        delayedGridOffer?.sessionId !== retrySession
-      )
-        // A capacity change can start a fresh probe while Chrome regains
-        // focus. Keep that probe tied to the row we saw at unlock.
-        delayedGridOffer = { sessionId: retrySession, generation, gridTarget };
       for (const delay of grid ? GRID_UNLOCK_RECHECK_MS : [500]) {
         if (
           !retrySession ||
@@ -403,43 +385,7 @@ function updateLockedScanResume(refresh = false) {
           return clearWaitingGridOffer();
         return offerWaitingGridScans(offer, chart, generation, pause);
       }
-      clearWaitingGridOffer();
-      if (
-        !offer?.success ||
-        !offer.count ||
-        automaticResumeSessionId === offer.sessionId
-      )
-        return;
-      const sameChart =
-        isPanoramaChartActive() && getLockedScanChart() === chart;
-      const original =
-        grid && delayedGridOffer?.sessionId === offer.sessionId
-          ? delayedGridOffer
-          : { generation, gridTarget };
-      const current =
-        sameChart &&
-        original.generation === panoramaContextGeneration &&
-        generation === panoramaContextGeneration;
-      let reason = '';
-      if (!sameChart) reason = 'chart_changed';
-      else if (
-        !panoramaAutofillOwner?.cancelled &&
-        panoramaAutofillOwner?.trayDose
-      )
-        reason = 'tray_in_progress';
-      else if (!current) reason = 'chart_changed';
-      else if (
-        grid &&
-        ((pinned && pinned !== pausedGrid) ||
-          !original.gridTarget ||
-          !isLockedResumeGridTargetCurrent(original.gridTarget))
-      )
-        reason = 'row_changed';
-      if (reason) {
-        if (!grid) automaticResumeSessionId = offer.sessionId;
-        return recordDeclinedLockedResume(offer.sessionId, chart.kind, reason);
-      }
-      void resumeLockedScans(offer, chart, gridTarget);
+      offerLockedTrayReview(offer?.review, chart, generation, capacity);
     })
     .catch(() => {});
 }
@@ -451,13 +397,10 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
   const current = () =>
     generation === panoramaContextGeneration &&
     !scannerLockedForResume &&
-    (!manual || pausedGrid === manual.pause) &&
+    (manual.review || pausedGrid === manual.pause) &&
     isPanoramaChartActive() &&
     getLockedScanChart() === chart;
-  // Claim the session before waiting for its first dose. A focus, storage or
-  // DOM update must not restart an attempt after staff take over.
-  if (!manual) automaticResumeSessionId = sessionId;
-  const trigger = manual ? 'manual' : 'automatic';
+  const trigger = 'manual';
   resumeRunning = true;
   const trace = chartActivity?.begin(
     grid ? 'multiple' : 'single',
@@ -480,7 +423,11 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
     );
   report('started');
   try {
-    while (filled < count && current() && offer?.sessionId === sessionId) {
+    while (
+      filled < count &&
+      current() &&
+      (!manual.review || manual.reviewCurrent())
+    ) {
       if (grid && !isLockedResumeGridTargetCurrent(gridTarget)) break;
       // Claim the token before the worker can expose the reserved tray row.
       waitingDose = {
@@ -496,7 +443,9 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
         sessionId,
         captureId: offer.captureId,
         token: waitingDose.token,
-        ...(manual && { manual: true, pauseAnchor: manual.pause.anchor })
+        ...(manual.review
+          ? { review: true }
+          : { manual: true, pauseAnchor: manual.pause.anchor })
       });
       if (!moved?.success) {
         stopReason = moved?.reason || 'resume_unavailable';
@@ -504,6 +453,7 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
       }
       if (
         !current() ||
+        (manual.review && !manual.reviewCurrent()) ||
         moved.recordId !== waitingDose.recordId ||
         moved.token !== waitingDose.token ||
         !moved.scannerRoute ||
@@ -524,6 +474,15 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
       });
       generation = panoramaContextGeneration;
       data._vaxlinkOwner.scannerRoute = route;
+      if (manual.review) {
+        const owner = data._vaxlinkOwner;
+        const row = gridTarget?.row;
+        owner.isCarryCurrent = () => {
+          if (row && owner.writeAttempted) manual.writtenRows.add(row);
+          if (!row && owner.writeAttempted) return true;
+          return manual.reviewCurrent();
+        };
+      }
       if (grid) data._vaxlinkOwner.lockedResumeGridTarget = gridTarget;
       else data._vaxlinkOwner.lockedResumeSingleChart = chart;
       const dose = waitingDose;
@@ -551,7 +510,7 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
         break;
       }
       filled += 1;
-      if (manual && pausedGrid === manual.pause) {
+      if (!manual.review && pausedGrid === manual.pause) {
         if (
           filled < count &&
           !isLockedResumeGridTargetCurrent(manual.targets[filled])
@@ -563,22 +522,19 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
       }
       if (filled < count && current()) {
         if (grid) {
-          gridTarget = manual
-            ? manual.targets[filled]
-            : getLockedResumeGridTarget();
+          gridTarget = manual.targets[filled];
           if (!gridTarget) {
             stopReason = 'no_grid_rows';
             break;
           }
         }
-        offer = manual
-          ? { sessionId, captureId: manual.ids[filled] }
-          : await readLockedScanOffer(chart);
+        offer = { sessionId, captureId: manual.ids[filled] };
       }
     }
   } catch (error) {
     stopReason = 'error';
   } finally {
+    manual.observer?.disconnect();
     if (waitingDose) activeTrayReservations.delete(waitingDose.token);
     resumeRunning = false;
     const complete = filled === count;
