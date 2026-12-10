@@ -11,7 +11,7 @@ With **Zebra DS8178 live feedback**, VaxLink checks the barcode and available ca
 | Sound                | Meaning                                                                                             |
 | -------------------- | --------------------------------------------------------------------------------------------------- |
 | One short high beep  | VaxLink identified the product, read a lot number and found no expiry issue in the available dates. |
-| Two short low beeps  | The scan needs attention. Check the message in VaxLink for the reason.                              |
+| Low then high        | The scan needs attention. Check the message in VaxLink for the reason.                              |
 | Three long low beeps | A barcode or catalogue expiry date has passed. Check the scan message.                              |
 
 The recognized sound can still require a funding choice. Review the product, lot and expiry and follow the workflow to save your work. With the normal decode beep off, you need a working VaxLink connection to hear a result. Scanner programming, connection and error sounds still operate.
