@@ -51,7 +51,12 @@ function handleTrayMessage(request, sender, sendResponse) {
       });
       return false;
     }
-    if (DOSE_RESERVATION_OPERATIONS.includes(request.operation) && popup) {
+    const review = request.operation === 'review_dose';
+    if (
+      DOSE_RESERVATION_OPERATIONS.includes(request.operation) &&
+      popup &&
+      !review
+    ) {
       sendResponse({
         success: false,
         error: 'Dose reservations require a supported chart.'
@@ -69,7 +74,7 @@ function handleTrayMessage(request, sender, sendResponse) {
         archiveSource
       );
     const changed =
-      request.operation === 'review_dose'
+      review && !popup
         ? findInactiveDoseDocument(request.storageKey, request.payload).then(
             change
           )

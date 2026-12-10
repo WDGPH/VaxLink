@@ -4,6 +4,7 @@ import {
   savedBarcode
 } from './popup/row-menu.js';
 import { trayIssueMarkup } from './popup/tray-issues.js';
+import { bindPopupDoseReview } from './popup/dose-review.js';
 import './shared/tray-doses.js';
 import './shared/tray-clear.js';
 import { buildLegacyQueueRecord } from './queue-record.js';
@@ -68,6 +69,7 @@ export class ScanQueueManager {
     storageKey,
     summaryEl,
     listEl,
+    doseReviewEl,
     reportMenuEl,
     clearButton,
     transferButton = null,
@@ -94,6 +96,7 @@ export class ScanQueueManager {
     this.rowRevision = 0;
     this.activeUseId = '';
     this.trayTakeoverIds = new Set();
+    this.reviewDose = doseReviewEl && bindPopupDoseReview(doseReviewEl, this);
     this.handleStorageChanged = this.handleStorageChanged.bind(this);
     chrome.storage.onChanged.addListener(this.handleStorageChanged);
   }
@@ -180,6 +183,7 @@ export class ScanQueueManager {
         label,
         feedback,
         observe,
+        reviewReserved: this.reviewDose,
         clear: async (expectedRows) => {
           const clearedCount = await this.clear(expectedRows);
           if (clearedCount) onCleared();
@@ -551,7 +555,7 @@ function buildQueueItemMarkup(row, index, options) {
         ${held ? '' : `<button class="tray-tool tray-remove" type="button" data-remove-id="${id}" aria-label="Remove ${doseLabel}" title="Remove">×</button>`}
       </div>
       ${row.reference_only ? '<div class="inventory-lot-report">Reference only</div>' : ''}
-      ${held ? `<div class="inventory-lot-report">${reservations.some((dose) => dose?.review) ? 'Check original chart' : 'Reserved on chart'}</div>` : ''}
+      ${held ? `<div class="inventory-lot-report">${reservations.some((dose) => dose?.review) ? `<button type="button" data-dose-review-id="${id}" aria-label="Check original chart for ${doseLabel}">Check original chart</button>` : 'Reserved on chart'}</div>` : ''}
       ${extensionNotice ? `<details class="tray-expiry-details"><summary>Catalogue expiry extended</summary><div class="dismissible-notice">${escapeHtml(extensionNotice)}<button type="button" class="notice-close" data-close-expiry aria-label="Close expiry details for lot ${lot}">&times;</button></div></details>` : ''}
     </div>
   `;

@@ -33,7 +33,9 @@
   }
 
   const clearReservedMessage =
-    'The tray contains reserved doses. Review them on the original chart before clearing the tray.';
+    'The tray contains reserved doses. Finish them on the original chart. For Multiple Immunizations, finish Enter Details or remove the dose assignment from the Multiple grid.';
+  const doseReviewQuestion =
+    'Does the original immunization record include this vaccine and lot?';
   const clearChangedMessage =
     'The tray changed. Review the scans and try again.';
   const formNotReadyMessage =
@@ -84,6 +86,7 @@
     getTrayReservations,
     trayDoseUseIssue,
     clearReservedMessage,
+    doseReviewQuestion,
     clearChangedMessage,
     formNotReadyMessage,
     trayHasReservations,

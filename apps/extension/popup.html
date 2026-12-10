@@ -645,6 +645,16 @@
         font-size: inherit;
       }
 
+      .inventory-lot-report [data-dose-review-id] {
+        border: 1px solid #b8d5db;
+        background: #f4fafb;
+        color: var(--tray-accent);
+      }
+
+      .inventory-lot-report [data-dose-review-id]:hover {
+        background: #e5f3f5;
+      }
+
       .queue-heading {
         display: flex;
         flex-wrap: wrap;
@@ -817,6 +827,16 @@
         margin-top: 12px;
       }
 
+      #multipleDoseReview {
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+      }
+
+      #multipleDoseReview p {
+        margin: 6px 0;
+      }
+
       .barcode-entry-hint {
         margin: 2px 0 6px;
         color: var(--subtle);
@@ -837,7 +857,8 @@
       }
 
       #cancelQueueEntryBtn,
-      #cancelInventoryEntryBtn {
+      #cancelInventoryEntryBtn,
+      #multipleDoseReview [data-close-dose-review] {
         background: transparent;
         color: #597081;
       }
@@ -1879,6 +1900,12 @@
                     </button>
                   </div>
                 </div>
+                <section
+                  id="multipleDoseReview"
+                  class="queue-entry"
+                  aria-label="Check original chart"
+                  hidden
+                ></section>
                 <div id="multipleQueueList" class="inventory-list"></div>
               </div>
             </div>

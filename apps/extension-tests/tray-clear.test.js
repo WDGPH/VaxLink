@@ -13,6 +13,7 @@ test('tray clear reports what closes each armed confirmation', async (t) => {
   const messages = [];
   const observations = [];
   const clears = [];
+  const offeredReviews = [];
   const { trayClearRow } = globalThis.VaxLinkTrayDoses;
   const { update, dismiss } = globalThis.VaxLinkTrayClear.bindTrayClear(
     button,
@@ -21,7 +22,13 @@ test('tray clear reports what closes each armed confirmation', async (t) => {
       label: 'Immunization',
       clear: async (expected) => clears.push(expected),
       feedback: (message) => messages.push(message),
-      observe: (result) => observations.push(result)
+      observe: (result) => observations.push(result),
+      reviewReserved: (rows) =>
+        rows.some((row) =>
+          row.dose_reservations?.some(
+            (dose) => dose.review && offeredReviews.push(dose.token)
+          )
+        )
     }
   );
   const click = () => button.dispatchEvent(new Event('click'));
@@ -52,6 +59,20 @@ test('tray clear reports what closes each armed confirmation', async (t) => {
   assert.equal(button.textContent, 'Clear tray');
   assert.equal(observations.at(-1), 'blocked_reserved');
   assert.match(messages.at(-1), /original chart/);
+
+  const notices = messages.length;
+  update([
+    { ...first, dose_reservations: [{ token: 'review', review: true }] },
+    second
+  ]);
+  click();
+  click();
+  assert.deepEqual(offeredReviews, ['review', 'review']);
+  assert.equal(
+    messages.length,
+    notices,
+    'Clear leaves review feedback to the dose question'
+  );
 
   menu.open = true;
   update([first, second]);
