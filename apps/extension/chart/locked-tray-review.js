@@ -47,14 +47,16 @@ function offerLockedTrayReview(scans, chart, generation, capacity) {
     sameChart() &&
     (!targets.length || isLockedResumeGridTargetCurrent(targets[0]));
   let invalidated = false;
+  let singleOwner;
   const writtenRows = new Set();
-  // Panorama can switch patients at the same address. Invalidate an open
-  // checklist if its underlying page changes, even if controls are reused.
+  // Panorama can switch records at the same address and reuse the controls.
+  // After a Single write starts, let its form redraw but check outside changes.
   const pageChanged = (changes) =>
     changes.some(
       ({ target }) =>
         target !== toastHost &&
         target !== hudHost &&
+        !(singleOwner?.writeAttempted && chart.form.contains(target)) &&
         ![...writtenRows].some((row) => row.contains(target))
     );
   showLockedTrayReview(scans, capacity, {
@@ -63,7 +65,10 @@ function offerLockedTrayReview(scans, chart, generation, capacity) {
       toastResumeInterruptedSlot?.replaceChildren();
       invalidated = false;
       review.observer = new MutationObserver((changes) => {
-        if (pageChanged(changes)) invalidated = true;
+        if (!pageChanged(changes)) return;
+        invalidated = true;
+        if (singleOwner)
+          isPanoramaAutofillCurrent({ _vaxlinkOwner: singleOwner });
       });
       review.observer.observe(document.body, {
         attributes: true,
@@ -93,7 +98,17 @@ function offerLockedTrayReview(scans, chart, generation, capacity) {
         { sessionId: 'recent-tray', count: ids.length, captureId: ids[0] },
         chart,
         targets[0],
-        { review: true, targets, ids, reviewCurrent, observer, writtenRows }
+        {
+          review: true,
+          targets,
+          ids,
+          reviewCurrent,
+          observer,
+          writtenRows,
+          observeSingleOwner(owner) {
+            singleOwner = owner;
+          }
+        }
       );
     },
     cancel() {

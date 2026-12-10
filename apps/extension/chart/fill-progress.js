@@ -87,7 +87,11 @@ function schedulePanoramaLotOrTradeSelection(
     if (finalizeOnResolved) void finalizeDeferredPanoramaAutofill(data);
     // Panorama's dependent refreshes can still clear a value we set. These
     // late passes repair eligible values while the fill still owns them.
-    if (!data._vaxlinkOwner.detailReadOnly) {
+    // A confirmed locked Single stops writing when its review settles.
+    if (
+      !data._vaxlinkOwner.detailReadOnly &&
+      !data._vaxlinkOwner.lockedResumeSingleChart
+    ) {
       for (const delay of [1500, 3500])
         setTimeout(() => runDeferredPass(delay), delay);
     }

@@ -478,9 +478,9 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
       if (manual.review) {
         const owner = data._vaxlinkOwner;
         const row = gridTarget?.row;
+        if (!row) manual.observeSingleOwner(owner);
         owner.isCarryCurrent = () => {
           if (row && owner.writeAttempted) manual.writtenRows.add(row);
-          if (!row && owner.writeAttempted) return true;
           return manual.reviewCurrent();
         };
       }
@@ -500,6 +500,8 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
         const owner = data._vaxlinkOwner;
         owner.onLockedResumeSettled = (verified) => {
           delete owner.onLockedResumeSettled;
+          manual.observer?.disconnect();
+          if (manual.review) delete owner.isCarryCurrent;
           report(verified ? 'assigned' : 'fill_stopped', verified ? 1 : 0);
         };
         break;
@@ -535,7 +537,8 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
   } catch (error) {
     stopReason = 'error';
   } finally {
-    manual.observer?.disconnect();
+    // A pending Single still has Lot and detail fields to verify.
+    if (!singlePending) manual.observer?.disconnect();
     if (waitingDose) activeTrayReservations.delete(waitingDose.token);
     resumeRunning = false;
     const complete = filled === count;
