@@ -84,13 +84,15 @@ function bindScanNotice(slot, duration, dismiss = () => dismissToast(slot)) {
   updateNoticeCountdown(slot, countdown);
 }
 
-function showScanNotice(html, level = 'routine') {
-  const slot =
-    level === 'review'
-      ? toastReviewSlot
-      : level === 'critical'
-        ? toastWarningSlot
-        : toastRoutineSlot;
+function showScanNotice(
+  html,
+  level = 'routine',
+  slot = level === 'review'
+    ? toastReviewSlot
+    : level === 'critical'
+      ? toastWarningSlot
+      : toastRoutineSlot
+) {
   const duration = VaxLinkWorkflow.noticeDuration(
     level || 'routine',
     autofillSettings

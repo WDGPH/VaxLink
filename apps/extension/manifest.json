@@ -8,7 +8,8 @@
     "storage",
     "alarms",
     "offscreen",
-    "idle"
+    "idle",
+    "notifications"
   ],
   "minimum_chrome_version": "114",
   "host_permissions": [
