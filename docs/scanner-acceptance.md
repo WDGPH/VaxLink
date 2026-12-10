@@ -20,16 +20,16 @@ Use training records, known sample barcodes and the clinic’s designated browse
 4. Repeat in Inventory. Account for five new Inventory tray entries in the same order. Confirm that neither workflow filled the chart.
 5. Repeat a lock with the cradle disconnected during the session. After unlocking, check the scanner status and reconcile the samples against the tray. Check that an empty lock does not show a summary card.
 6. Run a separate sleep and wake test. Record which samples arrived before sleep and after wake, and whether the reader needed reconnecting.
-7. Leave a Multiple Immunizations grid in the foreground with room for three doses. Lock Windows with Win+L and scan three samples, including two with the same Agent and different lots. Unlock to the same grid and leave the mouse and scanner alone. Each eligible dose should fill one row automatically. If a row stays blank, download Debug before choosing **Use** so the recording shows what happened without assistance. Check the repeated-Agent warning, select **Enter Details**, cancel once, then confirm and check the Agent and Lot at each step.
-8. Repeat with a second supported Panorama tab open, then with only the original chart open but replaced before resuming. In both cases the scans should stay in the tray for staff review.
-9. Open a ready Single Immunization training form with Single automatic entry on. Lock Windows, scan one eligible sample and unlock to the same form. The chart should fill without a click. Repeat with Single automatic entry off and confirm the scan stays in the tray.
+7. Leave a Multiple Immunizations grid in the foreground with room for three doses. Lock Windows and scan three samples, including two with the same Agent and different lots. Unlock to the same grid and check that it stays empty. Choose **Review tray scans**, select the two same-Agent doses and choose **Fill selected doses**. Check that they fill in capture order and the unselected dose stays available. Check the repeated-Agent warning, select **Enter Details**, cancel once, then confirm and check the Agent and Lot at each step.
+8. Repeat with a second supported Panorama tab open. Confirm there is no lock review checklist and the scans stay in the tray. Repeat with one chart, open the checklist, then switch to another sample record or replace the form. Confirm the old checklist cannot fill the changed chart.
+9. Open a ready Single Immunization training form with Single automatic entry on. Lock Windows, scan two eligible samples and unlock. Check that the form stays unchanged until **Fill selected doses** and that you can select only one dose. Repeat with automatic entry off. After 30 minutes from a scan, check that it drops out of the checklist and remains available through **Use**.
 
 ## Resume live scans after stepping away
 
 1. Start with one supported training chart and a ready Multiple Immunizations grid. Turn grid and Date autofill on. Leave the grid for another application, an unrelated Chrome tab or a minimized browser. Repeat for each way of leaving.
 2. Scan two eligible sample doses while away. Return to the same chart. Check that both doses are in the Immunization tray and the grid remains empty until you choose **Resume 2 scans**. Use Tab and Enter for one attempt. Check the Agent and Date on each row in receipt order. Switch away without scanning and return again. Check that an empty pause shows no Resume notice.
 3. Scan three samples while away with room for two rows. Choose **Review tray**, then **Resume 2 of 3**. Check that the third dose remains available in the tray. Repeat with Date autofill off and check that the Agent fills while VaxLink leaves the Date for you to enter.
-4. Scan a sample while away, then lock Windows and scan a second sample. Unlock to the same grid. Check that both doses wait for one **Resume** click and that the earlier scan fills first.
+4. Scan a sample while away, then lock Windows and scan a second sample. Unlock to the same grid. Check that neither dose fills automatically. Use **Review tray scans** for the dose scanned while locked and check for **Resume** separately for a scan waiting on the original grid.
 5. After a waiting scan arrives, open a second supported Panorama tab and close it before you return. Check that the original offer stays closed. Repeat after refreshing the original chart at the same URL and after using Back and Forward. Check the chart and tray before using any dose.
 6. If Panorama redraws a Date control, check that VaxLink waits on the original row and checks the Date before continuing. During a delayed fill, try leaving the form after Agent appears, including Back or Refresh. Check that later rows stay unchanged. If VaxLink asks you to review a possible write, check the original chart and tray or **Recent Scans** before reusing the dose.
 
@@ -65,6 +65,36 @@ For SSI, check the cradle’s USB serial control signals (DTR and RTS) and confi
 | Update VaxLink while a training chart stays open                      | If the old chart script still responds, verify that the scan is held and the message says to check unsaved work before refreshing.                        |
 
 For the update check, record if the browser removed the old chart script. In that case, confirm that the chart received no new fields.
+
+In both trays, paste a mixed batch through **Add barcodes**, using commas,
+line breaks and a quoted barcode with a comma. Check that successful entries
+stay in order and only failed entries remain to correct. Copy a barcode from a
+tray and from **Recent Scans**. Compare the copied text with the original and
+check that the tray count and chart stay unchanged. Paste a copied barcode
+whose lot includes a comma into an empty entry and check that the saved lot
+still includes the comma. Reopen the popup and paste it again. Cancel the
+choice once, then paste it as one barcode and check the lot.
+
+With an Immunization dose awaiting original-chart review, click **Clear tray**
+twice and check that the same question stays open. Answer it and check that
+only that dose changes. With two doses awaiting review, open the first
+question, then choose **Check original chart** on the second row. Check the
+vaccine and lot in the question before answering. Verify the first dose still
+awaits review. Repeat with a dose still assigned to the Multiple grid.
+Check the guidance to finish or release it. With no reservations, change the
+tray during **Confirm clear** and check that the changed tray stays intact.
+
+Scan while an open Single form already contains a vaccine. Confirm the saved
+tray receipt explains how to continue and the chart stays unchanged. With
+desktop notifications allowed, repeat away from Panorama and check the quiet
+notification and the receipt in the popup. Test with review notices off and
+confirm the scan still saves to the tray.
+
+On a Single form, scan a retail barcode without a lot and check for the 2D
+package barcode instruction. With a sample that fills only some fields,
+check that the notice says what to finish and that the record remains for
+staff to save. For a sample with differing known expiry dates, check the
+source labels and confirm that the earliest date determines expiry status.
 
 Open the training scanner in a second browser profile and leave it connected there. In the designated profile, try connecting to the same scanner. Check that VaxLink explains how to release it. Disconnect in the second profile and verify the designated profile can connect and capture one sample.
 

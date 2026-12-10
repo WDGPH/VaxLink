@@ -115,7 +115,7 @@ With **Autofill vaccine details after Enter Details** enabled, the grid holds th
 
 **Matching the open detail.** The expected row can follow grid order when count, Agent and date agree, including after Delete. Repeated Agents can follow scan order when supported, with a notice to check the Lot. An out-of-order detail or Agent alias needs Lot evidence. The last remaining exact Agent and date can search a blank Lot. When several assignments still fit, the tray lets staff choose. Unvisited assignments remain available.
 
-**Correcting a Lot.** Panorama can preselect its only Lot. VaxLink can clear a conflicting default when one row matches the Agent and date and the native selection and visible label agree. The scan stays pending. Staff selecting a Lot ends automatic correction. A blank field with an exact available Lot can lead to a funding choice. A confirmed miss closes the Lot search and offers Delete on the current detail. If the local catalogue recognizes a missing Lot, Training explains the gap in its Lot list. Production offers a draft email to the Panorama Resolution Coordinator.
+**Correcting a Lot.** Panorama can preselect its only Lot. VaxLink can clear a conflicting default when one row matches the Agent and date and the native selection and visible label agree. The scan stays pending. Staff selecting a Lot ends automatic correction. A blank field with an exact available Lot can lead to a funding choice. When VaxLink cannot verify a listed Lot, it asks staff to select and check it. A confirmed miss closes the Lot search and offers Delete on the current detail. If the local catalogue recognizes a missing Lot, Training explains the gap in its Lot list. Production offers a draft email to the Panorama Resolution Coordinator.
 
 **Following Next and Delete.** Both stop the outgoing fill. Panorama may move to `#topPageAnchor` while replacing the table. VaxLink recognizes that navigation on the original active form, then checks the replacement controls, position, dose identity and worker route. The notice's Delete button rechecks the current detail and native button before submitting. The last Delete may return to the overview.
 
@@ -318,21 +318,18 @@ excluded from these additions.
 
 Immunization and Inventory show **Set up scanner** when no scanner is
 configured or permission needs to be granted again. It opens Settings,
-expands Workstation and focuses Scanner. The small close button allows manual
-input and saved queues without scanner setup. This choice lasts for the current
-popup and does not change scanner capture or routing.
+expands Workstation and focuses Scanner. **Continue without scanner** allows
+manual input and access to saved queues for the current popup.
 
-In either tray, **⋯ → Add barcode** opens barcode text entry. The tray header
-shows **Empty tray** when there are no rows. With rows it shows **Tray** and
-the count. Barcode entry uses the existing parser, catalogue
-lookup, and background queue writer. Inventory accepts one barcode per line and
-keeps CSV export. Entry closes after a confirmed save when the input has not
-changed; failed saves and newly typed text keep the entry open. After a partial
-Inventory batch save, only the failed lines remain for correction. New
-Immunization entries require a lot number. If any recorded expiry date has
-passed locally, VaxLink blocks chart entry. Staff can confirm adding an expired
-lot by hand for reference in the tray. Inventory keeps expired lots for stock
-checks.
+In either tray, **Add barcodes** opens batch entry. Both trays accept commas
+or line breaks as separators and retain commas in quoted barcodes. The parser,
+catalogue lookup and background queue writer preserve entry order. After a
+partial save, the failed entries remain for correction. An unconfirmed save
+leaves the draft open. Each row's **Copy barcode** action puts
+the original text on the clipboard when available. New Immunization entries
+require a lot number. VaxLink checks the earliest available expiry for chart
+entry. Staff can confirm adding an expired lot for reference. Inventory keeps
+expired lots for stock checks and supports CSV export.
 
 A newly saved chart-tray row with no explicit quantity has one use. Older rows
 without a count keep their existing reuse behaviour. Staff can pin an
@@ -349,12 +346,15 @@ The background can reserve a counted dose for one chart document. It accepts
 another reservation only when the saved quantity still covers it. A chart
 can release its own reservation before it touches any fields. If a field may
 have changed, staff check the original chart before returning the dose or
-recording it as used. A missing response leaves the dose held. The chart tray shows **In progress** for an active reservation.
+recording it as used. A missing response leaves the dose held. The tray shows
+**Reserved on chart** for an active reservation.
 **Check original chart** lets staff remove one dose from the tray or keep it
 after checking the saved record. The popup and chart tray can answer a dose
 marked for review. The chart tray can also offer review after the worker
 confirms the original document is inactive. Each answer applies to the shown
-reservation only.
+reservation only. **Clear tray** can open the dose question and leaves it open
+on a repeat click. An active assignment blocks Clear until it is resolved.
+The worker checks the remaining rows again when staff confirm a clear.
 An uninterrupted Multiple detail Lot miss can release a counted dose after
 confirming an empty Lot and no prior target selection. A verified fill updates
 the tray count. Panorama save confirmation is separate.
@@ -618,9 +618,10 @@ content script can check the tab, document and form controls. Panorama may
 reuse the page address across records, so these checks do not establish
 patient identity.
 
-On unlock, **Review tray scans** lists unattempted live lock captures younger
-than 30 minutes. Staff check the open chart and select doses before the worker
-checks the route and age again and reserves each selection. A Single form
+Unlocking leaves the chart unchanged. **Review tray scans** lists eligible
+unattempted live lock captures younger than 30 minutes. Staff check the open
+chart and choose **Fill selected doses**. The worker checks the route and age
+again before reserving each selection. A Single form
 takes one dose and can stay pending while Panorama updates. Multiple uses
 the empty rows captured for that checklist. A visible page change invalidates
 the open checklist even if Panorama reuses its address and controls. Lock
@@ -631,6 +632,12 @@ Unassigned tray doses remain available through **Use** on the intended form.
 Long-range arrivals stay in the tray for deliberate selection. Rejected
 captures and scans with uncertain delivery stay available as pending scans in
 **Recent Scans**.
+
+An eligible live scan saved only to Immunization can show a receipt on the
+active chart or in the popup while its row remains in the tray. The extension's
+Chrome `notifications` permission allows a silent desktop receipt when the
+chart cannot show it and desktop notifications are allowed. The desktop
+message gives the destination and next step, without vaccine or client details.
 
 The pending inbox holds up to 250 scans and 1 MiB of JSON data. When either
 limit is reached, VaxLink keeps the existing scans and reports that the new scan
