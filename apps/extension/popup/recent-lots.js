@@ -10,6 +10,7 @@ import {
 } from './browser.js';
 import { escapeHtml } from '../popup-ui.js';
 import { logAnalyticsEvent } from './activity.js';
+import { appendCopyBarcode, createRowMenu, savedBarcode } from './row-menu.js';
 
 const RECENT_CHART_LOTS_KEY = 'vaxlink_recent_chart_lots_v1';
 const SKIPPED_DOSE_HISTORY_KEY = 'vaxlink_skipped_dose_history_v1';
@@ -86,7 +87,11 @@ function renderRecentChartLots(history, skippedHistory, currentMode) {
         'click',
         () => void addRecentChartLot(row, currentMode(), restore)
       );
-      item.insertCell().append(add);
+      const { menu, trigger, options } = createRowMenu(
+        `${name}, lot ${row.lot || 'Unknown'}`
+      );
+      appendCopyBarcode(options, trigger, savedBarcode(row));
+      item.insertCell().append(add, menu);
       return item;
     })
   );

@@ -227,36 +227,39 @@ test('both queues keep entry drafts and close only after a confirmed save', asyn
   }
 });
 
-test('inventory batch saves valid lines and keeps only failed lines for correction', async () => {
-  const p = await popup();
-  p.click('inventoryEntryToggleBtn');
-  p.nodes.inventoryBarcodeInput.value = `${barcode('TESTLOT')}\n{}\n${barcode('NEXTLOT')}`;
-  const adding = p.click('addBatchBtn');
-  await p.pending;
-  p.release();
-  await adding;
-  assert.deepEqual(
-    Array.from(
-      p.background.storageData.get('inventory_scan_batch_v1'),
-      (row) => row.lot
-    ),
-    ['TESTLOT', 'NEXTLOT']
-  );
-  assert.equal(
-    p.background.storageData.get('multiple_inject_queue_v1'),
-    undefined
-  );
-  assert.equal(p.nodes.inventoryBarcodeInput.value, '{}');
-  assert.equal(p.nodes.inventoryEntryPanel.hidden, false);
-  assert.equal(p.nodes.queueSaveNotice.hidden, false);
-  p.nodes.inventoryBarcodeInput.value = barcode('FIXEDLOT');
-  await p.click('addBatchBtn');
-  assert.equal(
-    p.background.storageData.get('inventory_scan_batch_v1').length,
-    3
-  );
-  assert.equal(p.nodes.inventoryEntryPanel.hidden, true);
-  assert.equal(p.nodes.queueSaveNotice.hidden, true);
+test('both trays save mixed batches in order and keep only failed entries for retry', async () => {
+  for (const { mode, toggle, add, input, panel } of trayEntries) {
+    const p = await popup(false, mode);
+    const storageKey =
+      mode === 'multiple'
+        ? 'multiple_inject_queue_v1'
+        : 'inventory_scan_batch_v1';
+    p.click(toggle);
+    const quoted = barcode('LOT,WITH,COMMA') + '\x1d21CASE01';
+    p.nodes[input].value =
+      `${barcode('TESTLOT')},"bad,entry"\n"${quoted}",${barcode('NEXTLOT')}`;
+    const adding = p.click(add);
+    await p.pending;
+    p.release();
+    await adding;
+    const records = p.background.storageData.get(storageKey);
+    assert.deepEqual(
+      Array.from(records, (row) => row.lot),
+      ['TESTLOT', 'LOT,WITH,COMMA', 'NEXTLOT']
+    );
+    assert.equal(records[1].raw_barcode, quoted);
+    assert.equal(p.nodes[input].value, '"bad,entry"');
+    assert.equal(p.nodes[panel].hidden, false);
+    assert.match(p.nodes.queueSaveNoticeText.textContent, /Barcode 2: /);
+    p.nodes[input].value = barcode('FIXEDLOT');
+    await p.click(add);
+    assert.deepEqual(
+      Array.from(p.background.storageData.get(storageKey), (row) => row.lot),
+      ['TESTLOT', 'LOT,WITH,COMMA', 'NEXTLOT', 'FIXEDLOT']
+    );
+    assert.equal(p.nodes[panel].hidden, true);
+    assert.equal(p.nodes.queueSaveNotice.hidden, true);
+  }
 });
 
 test('packaging barcode feedback keeps the draft and adds no tray row', async () => {

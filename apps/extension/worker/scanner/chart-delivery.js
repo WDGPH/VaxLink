@@ -52,6 +52,7 @@ function updateScannerDelivery(
       )
         return false;
     }
+    const rawText = rows[index].rawText;
     if (reviewState === 'verified') {
       rows.splice(index, 1);
     } else {
@@ -67,7 +68,7 @@ function updateScannerDelivery(
       }
     }
     await setStorage({ [PENDING_SCAN_INBOX_KEY]: rows });
-    return true;
+    return reviewState === 'verified' ? { rawText } : true;
   });
 }
 
@@ -162,13 +163,17 @@ async function verifyScannerChartFields(request, sender) {
       check.delivery,
       request.verified ? 'verified' : 'check_chart'
     );
-  if (!request.verified || !request.vaccine) return update();
+  if (!request.verified || !request.vaccine) return Boolean(await update());
   // Removing the held scan and remembering its lot must stay on the same
   // side of a clear, or its lot could reappear after the inbox is cleared.
   return queueTrayWrite(async () => {
     const saved = await update();
-    if (saved) await rememberVerifiedChartLot(request.vaccine).catch(() => {});
-    return saved;
+    if (saved)
+      await rememberVerifiedChartLot({
+        ...request.vaccine,
+        raw_barcode: saved.rawText
+      }).catch(() => {});
+    return Boolean(saved);
   });
 }
 

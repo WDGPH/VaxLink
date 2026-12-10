@@ -1012,7 +1012,8 @@ test('a restarted worker finalizes an acknowledged scan only for its original do
       return true;
     }
   });
-  const captured = capture(h, 'pending');
+  const original = ']d21799010110LOT1\x1d21CASE01';
+  const captured = capture(h, original);
   await delivery.started;
   const { scan, contextToken, scannerRoute } = h.tabMessages[1].message;
   const claim = { captureId: scan.captureId, contextToken, scannerRoute };
@@ -1072,7 +1073,7 @@ test('a restarted worker finalizes an acknowledged scan only for its original do
   assert.equal(replacement.storageData.get(inbox).length, 0);
   assert.equal(sessionStorage.get(recent).length, 1);
   assert.equal(sessionStorage.get(recent)[0].lot, 'LOT1');
-  assert.equal('raw_barcode' in sessionStorage.get(recent)[0], false);
+  assert.equal(sessionStorage.get(recent)[0].raw_barcode, original);
   assert.deepEqual(replacement.tabMessages, []);
 });
 

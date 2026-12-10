@@ -675,6 +675,32 @@
         margin-left: auto;
       }
 
+      .tray-entry-toggle {
+        padding: 5px 8px;
+        border: 1px solid var(--tray-line);
+        border-radius: 5px;
+        background: var(--panel);
+        color: var(--tray-accent);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .tray-entry-toggle:hover:not(:disabled) {
+        background: #edf7f6;
+      }
+
+      .inventory-item-actions .row-menu-trigger {
+        width: 23px;
+        height: 27px;
+      }
+
+      .tray-menu-options .barcode-unavailable {
+        display: block;
+        padding: 5px 9px;
+        color: var(--subtle);
+        font-size: 12px;
+      }
+
       .tray-tools .tray-menu {
         margin-left: 0;
       }
@@ -689,7 +715,7 @@
       }
 
       .tray-menu summary,
-      .held-menu-trigger {
+      .row-menu-trigger {
         display: grid;
         place-items: center;
         width: 32px;
@@ -701,14 +727,14 @@
         line-height: 1;
       }
 
-      .held-menu-trigger {
+      .row-menu-trigger {
         padding: 0;
         background: transparent;
         color: var(--subtle);
       }
 
-      .held-menu-trigger:hover,
-      .tray-menu:has(:popover-open) .held-menu-trigger,
+      .row-menu-trigger:hover,
+      .tray-menu:has(:popover-open) .row-menu-trigger,
       .tray-menu summary:hover,
       .tray-menu[open] summary {
         background: #f1f6f8;
@@ -789,6 +815,12 @@
 
       .queue-entry {
         margin-top: 12px;
+      }
+
+      .barcode-entry-hint {
+        margin: 2px 0 6px;
+        color: var(--subtle);
+        font-size: 12px;
       }
 
       .queue-entry-actions {
@@ -1129,7 +1161,7 @@
         font-weight: 700;
         font-size: 10px;
       }
-      #heldScannerScans .tray-menu {
+      #recentChartLots .tray-menu {
         display: inline-block;
         vertical-align: middle;
       }
@@ -1279,9 +1311,6 @@
         width: 7em;
       }
       #recentChartLots th:last-child {
-        width: 40px;
-      }
-      #recentChartLots:has(#heldScannerScans tr) th:last-child {
         width: 72px;
       }
       #recentChartLots td {
@@ -1298,7 +1327,7 @@
         color: #953c19;
       }
 
-      #recentChartLots :is(td > button, .held-menu-trigger) {
+      #recentChartLots :is(td > button, .row-menu-trigger) {
         height: auto;
         min-height: 25px;
         vertical-align: middle;
@@ -1792,6 +1821,16 @@
                     >0</span
                   >
                   <div class="tray-tools">
+                    <button
+                      id="queueEntryToggleBtn"
+                      class="tray-entry-toggle"
+                      type="button"
+                      aria-expanded="false"
+                      aria-controls="queueEntryPanel"
+                      disabled
+                    >
+                      Add barcodes
+                    </button>
                     <details id="immunizationTrayMenu" class="tray-menu">
                       <summary
                         aria-label="Immunization Tray actions"
@@ -1800,15 +1839,6 @@
                         ⋯
                       </summary>
                       <div class="tray-menu-options">
-                        <button
-                          id="queueEntryToggleBtn"
-                          type="button"
-                          aria-expanded="false"
-                          aria-controls="queueEntryPanel"
-                          disabled
-                        >
-                          Add barcode
-                        </button>
                         <button id="moveToInventoryBtn" type="button" disabled>
                           Move selected to Inventory
                         </button>
@@ -1826,12 +1856,16 @@
                   </div>
                 </div>
                 <div id="queueEntryPanel" class="queue-entry" hidden>
-                  <label for="queueBarcodeInput">Barcode</label>
+                  <label for="queueBarcodeInput">Barcodes</label>
                   <textarea
                     id="queueBarcodeInput"
-                    rows="1"
-                    placeholder="Paste barcode text here..."
+                    rows="2"
+                    aria-describedby="queueBarcodeHint"
                   ></textarea>
+                  <p id="queueBarcodeHint" class="barcode-entry-hint">
+                    Separate barcodes with commas or new lines. Put barcodes
+                    containing commas in double quotes.
+                  </p>
                   <div class="queue-entry-actions">
                     <button id="cancelQueueEntryBtn" type="button">
                       Cancel
@@ -1863,6 +1897,16 @@
                     >0</span
                   >
                   <div class="tray-tools">
+                    <button
+                      id="inventoryEntryToggleBtn"
+                      class="tray-entry-toggle"
+                      type="button"
+                      aria-expanded="false"
+                      aria-controls="inventoryEntryPanel"
+                      disabled
+                    >
+                      Add barcodes
+                    </button>
                     <details id="inventoryTrayMenu" class="tray-menu">
                       <summary
                         aria-label="Inventory Tray actions"
@@ -1871,15 +1915,6 @@
                         ⋯
                       </summary>
                       <div class="tray-menu-options">
-                        <button
-                          id="inventoryEntryToggleBtn"
-                          type="button"
-                          aria-expanded="false"
-                          aria-controls="inventoryEntryPanel"
-                          disabled
-                        >
-                          Add barcode
-                        </button>
                         <button
                           id="moveToImmunizationBtn"
                           type="button"
@@ -1904,12 +1939,16 @@
                   </div>
                 </div>
                 <div id="inventoryEntryPanel" class="queue-entry" hidden>
-                  <label for="inventoryBarcodeInput">Barcode</label>
+                  <label for="inventoryBarcodeInput">Barcodes</label>
                   <textarea
                     id="inventoryBarcodeInput"
-                    rows="1"
-                    placeholder="Paste one barcode per line..."
+                    rows="2"
+                    aria-describedby="inventoryBarcodeHint"
                   ></textarea>
+                  <p id="inventoryBarcodeHint" class="barcode-entry-hint">
+                    Separate barcodes with commas or new lines. Put barcodes
+                    containing commas in double quotes.
+                  </p>
                   <div class="queue-entry-actions">
                     <button id="cancelInventoryEntryBtn" type="button">
                       Cancel
