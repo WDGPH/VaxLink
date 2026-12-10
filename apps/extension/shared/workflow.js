@@ -5,8 +5,10 @@
   function trayReceiptMessage(reason) {
     if (reason === 'loading')
       return 'No chart was filled. When the form is ready, choose Use beside the scan.';
+    if (reason === 'unready')
+      return 'No chart was filled. Check the intended form is ready for a vaccine, then choose Use beside the scan.';
     if (reason === 'occupied')
-      return 'No chart was filled. This form already has a vaccine. Open the intended empty form, then choose Use beside the scan.';
+      return 'No chart was filled. The form open when you scanned already had a vaccine. Open the intended empty form, then choose Use beside the scan.';
     return 'No chart was filled. Open a Provider Recorded or Non-Provider Recorded single form, or the Multiple Immunizations grid, then choose Use beside the scan.';
   }
   const HUD_POSITION_KEY = 'vaxlink_hud_position_v1';

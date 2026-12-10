@@ -24,9 +24,11 @@ async function notifyScannerTrayDestination(
   const reason =
     form?.blockedBy === 'already_has_vaccine'
       ? 'occupied'
-      : isSingle || isGrid
+      : form?.blockedBy === 'panorama_busy'
         ? 'loading'
-        : 'no_form';
+        : isSingle || isGrid
+          ? 'unready'
+          : 'no_form';
   await chrome.storage.session.set({
     [TRAY_RECEIPT_KEY]: { recordId: record.id, reason, savedAt: Date.now() }
   });

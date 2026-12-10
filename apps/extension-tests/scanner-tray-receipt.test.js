@@ -63,6 +63,7 @@ test('a scan away from a form gets a private receipt only after the dose is save
 test('show a receipt on the active chart and distinguish loading, occupied and unsupported forms', async () => {
   for (const [kind, blockedBy, reason] of [
     ['provider_single', 'panorama_busy', 'loading'],
+    ['multiple_grid', 'no_grid_rows', 'unready'],
     ['non_provider_single', 'already_has_vaccine', 'occupied'],
     ['unknown', 'unrecognized_title', 'no_form']
   ]) {
