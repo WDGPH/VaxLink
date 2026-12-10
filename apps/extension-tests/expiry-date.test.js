@@ -60,6 +60,20 @@ test('counts calendar days across daylight saving time', () => {
   );
 });
 
+test('expiry displays use the written calendar day in every date format', () => {
+  const { formatExpiryDate } = globalThis.VaxLinkExpiryDate;
+  for (const [value, expected] of [
+    ['04/05/2030', '2030-04-05'],
+    ['2030-04-05T00:00:00+11:00', '2030-04-05'],
+    [formatDate('300400'), '2030-04-30'],
+    ['2030-04-30T23:59:59-08:00', '2030-04-30'],
+    ['2030-04-31', ''],
+    [null, '']
+  ]) {
+    assert.equal(formatExpiryDate(value), expected);
+  }
+});
+
 test('the written expiry day remains valid until the local calendar moves past it', () => {
   const { expiredVaccineDate } = globalThis.VaxLinkExpiryDate;
   const vaccine = { nvc_lot_expiry: '2026-11-23T01:00:00Z' };

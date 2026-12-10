@@ -173,19 +173,13 @@ function showScanReceiptToast(data) {
   const label = data.tradename || data.generic_name || data.name || 'Vaccine';
   const lot = data.lot || '';
   const gridDetail = data._vaxlinkOwner?.gridDetail;
-  const currentExpiry =
-    gridDetail && VaxLinkExpiryDate.getVaccineExpiryStatus(data);
-  const expiry =
-    currentExpiry?.date ||
-    data.inventory_expiry ||
-    data.expiry ||
-    data.nvc_lot_expiry ||
-    '';
+  const { date: expiry, flag: currentFlag } =
+    VaxLinkExpiryDate.getVaccineExpiryStatus(data);
   const flag =
     (data.expiry_flag === 'expired' && 'expired') ||
-    (currentExpiry?.date && currentExpiry.flag) ||
+    (expiry && currentFlag) ||
     data.expiry_flag ||
-    VaxLinkExpiryDate.getExpiryStatus(expiry).flag;
+    currentFlag;
   const showExpiring =
     flag === 'expiring_soon' && gridDetail?.scanNotice !== 'expiring';
   const isExpired = flag === 'expired';
@@ -198,17 +192,21 @@ function showScanReceiptToast(data) {
     extension &&
     VaxLinkExpiryDate.getExpiryStatus(data.barcode_expiry).flag === 'expired';
 
+  const expiryDate = VaxLinkExpiryDate.formatExpiryDate(expiry);
   let expiryText = '';
   if (expiredBarcodeWithExtension) {
-    expiryText = `Barcode expiry ${data.barcode_expiry.slice(0, 10)}`;
-  } else if (expiry && (flag !== 'expiring_soon' || showExpiring)) {
-    const friendlyDate = expiry.length > 10 ? expiry.slice(0, 10) : expiry;
+    expiryText = `Barcode expiry ${VaxLinkExpiryDate.formatExpiryDate(data.barcode_expiry)}`;
+  } else if (!expiryDate) {
+    expiryText = 'Expiry · Unknown';
+  } else if (flag !== 'expiring_soon' || showExpiring) {
     const flagLabels = {
       valid: 'Valid',
       expiring_soon: 'Expiring soon',
       expired: 'Expired'
     };
-    expiryText = `${flagLabels[flag] || 'Unknown'} (exp ${friendlyDate})`;
+    const evidence =
+      !extension && globalThis.VaxLinkScanData.conflictingExpiryDates(data);
+    expiryText = `${flagLabels[flag] || 'Unknown'} (${evidence || `exp ${expiryDate}`})`;
   }
   const detail = [lot ? `Lot ${lot}` : '', expiryText]
     .filter(Boolean)
@@ -276,7 +274,7 @@ function showScanReceiptToast(data) {
 }
 
 function showGridScanNotice(data, rowNumber) {
-  const { flag, daysRemaining } =
+  const { flag, daysRemaining, date } =
     VaxLinkExpiryDate.getVaccineExpiryStatus(data);
   const extension = globalThis.VaxLinkScanData.expiryExtensionNotice(data);
   if (flag !== 'expiring_soon') {
@@ -291,7 +289,8 @@ function showGridScanNotice(data, rowNumber) {
   const detail = [
     data.tradename || data.generic_name || data.name,
     data.lot && `Lot ${data.lot}`,
-    `Row ${rowNumber}`
+    `Row ${rowNumber}`,
+    `Expiry ${VaxLinkExpiryDate.formatExpiryDate(date)}`
   ]
     .filter(Boolean)
     .join(' \u00b7 ');

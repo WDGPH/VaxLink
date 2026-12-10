@@ -269,14 +269,14 @@ test('matched lots use the current NVC expiry and distinguish an approved extens
     assert.equal(result.lot_expiry, current, lot);
     const { applyScannerLookup, expiryExtensionNotice } =
       worker.context.VaxLinkScanData;
-    const scan = { lot };
+    const scan = { lot, barcode_expiry: '04/05/2027' };
     applyScannerLookup(scan, result);
     const today = new Date(2026, 11, 1);
     const notice = expiryExtensionNotice(scan, today);
     if (lot === 'LP5417') {
       assert.match(
         notice,
-        /National Vaccine Catalogue 1\.140 listed an approved expiry extension for lot LP5417 from June 30, 2026 to June 30, 2027/
+        /National Vaccine Catalogue 1\.140 listed an approved expiry extension for lot LP5417\. Original catalogue expiry 2026-06-30\. Revised catalogue expiry 2027-06-30\. Barcode expiry 2027-04-05\./
       );
       assert.equal(expiryExtensionNotice(scan, new Date(2027, 6, 1)), '');
       applyScannerLookup(scan, { nvc_lot_status: 'conflict' });
@@ -284,7 +284,7 @@ test('matched lots use the current NVC expiry and distinguish an approved extens
     } else if (lot === 'E5N74') {
       assert.match(
         notice,
-        /1\.140 listed May 31, 2027 as the revised expiry for lot E5N74/
+        /1\.140 listed a revised expiry for lot E5N74\. Original catalogue expiry [\d-]+\. Revised catalogue expiry 2027-05-31\./
       );
       assert.doesNotMatch(notice, /approved/);
     } else assert.equal(notice, '');
