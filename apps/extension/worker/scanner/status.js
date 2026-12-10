@@ -4,12 +4,14 @@ let scannerDaemonStatusCache = createScannerStatusSnapshot();
 
 const SCANNER_PROFILE_STORAGE_KEY = 'vaxlink_serial_scanner_profile_v1';
 const SCANNER_PORT_INFO_STORAGE_KEY = 'vaxlink_serial_scanner_port_info_v1';
+const SCANNER_SSI_CHECK_PORT_KEY = 'vaxlink_serial_scanner_ssi_check_port_v1';
 
 async function getScannerBootstrapState() {
   const stored = await getStorage([
     SCANNER_DAEMON_ENABLED_KEY,
     SCANNER_PROFILE_STORAGE_KEY,
     SCANNER_PORT_INFO_STORAGE_KEY,
+    SCANNER_SSI_CHECK_PORT_KEY,
     SCANNER_STATUS_SNAPSHOT_KEY
   ]);
   const enabled = stored[SCANNER_DAEMON_ENABLED_KEY] === true;
@@ -20,7 +22,10 @@ async function getScannerBootstrapState() {
   const status = stored[SCANNER_STATUS_SNAPSHOT_KEY]
     ? normalizeScannerStatusSnapshot(stored[SCANNER_STATUS_SNAPSHOT_KEY])
     : buildDefaultScannerStatus({ enabled, profileId, portInfo });
-  return { enabled, profileId, portInfo, status };
+  const ssiCheckPort = normalizeScannerPortInfo(
+    stored[SCANNER_SSI_CHECK_PORT_KEY]
+  );
+  return { enabled, profileId, portInfo, ssiCheckPort, status };
 }
 
 function persistScannerStatusSnapshot(snapshot) {

@@ -3,6 +3,8 @@ import { bytesToHex } from './serial-decoder.js';
 
 const ACK = 0xd0;
 const NAK = 0xd1;
+const CAPABILITIES_REQUEST = 0xd3;
+const CAPABILITIES_REPLY = 0xd4;
 const BEEP = 0xe6;
 const DECODE_DATA = 0xf3;
 const EVENT = 0xf6;
@@ -12,6 +14,8 @@ const RETRANSMIT = 1;
 const CONTINUATION = 2;
 const HOST_SOURCE = 4;
 const HEADER_LENGTH = 4;
+// Two baud-rate bytes, two capability bytes, then the decoder command list.
+const CAPABILITIES_MIN_BYTES = 5;
 
 const RESPONSE_TIMEOUT_MS = 2000;
 const RETRIES = 2;
@@ -50,10 +54,11 @@ export function createSsiTransport(writer, onFrame) {
   let lastDecodePacket = null;
   let rejectedFirstAt = -Infinity;
   let cancelledDecodePacket = null;
-  let feedbackTail = Promise.resolve();
+  let commandTail = Promise.resolve();
   let pendingFeedback = 0;
   let onCommandReply = null;
   let cancelCommand = null;
+  let probeMayStillNak = false;
   let feedbackAvailable = true;
   let closed = false;
 
@@ -167,9 +172,21 @@ export function createSsiTransport(writer, onFrame) {
 
     lastScannerPacketAt = now;
     if (opcode === ACK && length === HEADER_LENGTH) {
-      onCommandReply?.('ack');
+      if (onCommandReply?.('ack')) probeMayStillNak = false;
     } else if (opcode === NAK && length === HEADER_LENGTH + 1) {
-      onCommandReply?.(message[HEADER_LENGTH] === RESEND ? 'resend' : 'denied');
+      if (probeMayStillNak) probeMayStillNak = false;
+      else
+        onCommandReply?.(
+          message[HEADER_LENGTH] === RESEND ? 'resend' : 'denied'
+        );
+    } else if (
+      opcode === CAPABILITIES_REPLY &&
+      !(status & CONTINUATION) &&
+      length >= HEADER_LENGTH + CAPABILITIES_MIN_BYTES
+    ) {
+      // A natural reply to CAPABILITIES_REQUEST gets no host ACK.
+      probeMayStillNak = false;
+      onCommandReply?.('capabilities');
     } else if (opcode === DECODE_DATA) {
       decodeBarcode(message.slice(HEADER_LENGTH, length), status, now);
     } else if (opcode === EVENT) {
@@ -177,9 +194,11 @@ export function createSsiTransport(writer, onFrame) {
     }
   }
 
-  function beepAttempt(result, attempt, expiresAt) {
+  function commandAttempt(opcode, data, attempt, expiresAt) {
+    const capabilities = opcode === CAPABILITIES_REQUEST;
     return new Promise((resolve) => {
       let finished = false;
+      let sent = false;
       let wakeTimer;
       let timer = setTimeout(() => finish('writeFailed'), RESPONSE_TIMEOUT_MS);
 
@@ -190,6 +209,14 @@ export function createSsiTransport(writer, onFrame) {
         clearTimeout(wakeTimer);
         onCommandReply = null;
         cancelCommand = null;
+        // A delayed NAK for this query has no command ID. Do not let the
+        // first ambiguous NAK reject the next feedback command.
+        if (
+          capabilities &&
+          sent &&
+          (reply === 'timeout' || reply === 'writeFailed')
+        )
+          probeMayStillNak = true;
         resolve(reply);
       }
 
@@ -199,18 +226,30 @@ export function createSsiTransport(writer, onFrame) {
           finish('expired');
           return;
         }
-        onCommandReply = finish;
-        void write(
-          hostPacket(BEEP, attempt ? RETRANSMIT : 0, [BEEP_CODES[result]])
-        ).then((written) => {
-          if (finished) return;
-          if (!written) {
-            finish('writeFailed');
+        onCommandReply = (reply) => {
+          if (
+            (capabilities && reply === 'ack') ||
+            (!capabilities && reply === 'capabilities')
+          )
             return;
+          finish(reply);
+          return true;
+        };
+        sent = true;
+        void write(hostPacket(opcode, attempt ? RETRANSMIT : 0, data)).then(
+          (written) => {
+            if (finished) return;
+            if (!written) {
+              finish('writeFailed');
+              return;
+            }
+            clearTimeout(timer);
+            const remaining = capabilities
+              ? expiresAt - Date.now()
+              : RESPONSE_TIMEOUT_MS;
+            timer = setTimeout(() => finish('timeout'), Math.max(0, remaining));
           }
-          clearTimeout(timer);
-          timer = setTimeout(() => finish('timeout'), RESPONSE_TIMEOUT_MS);
-        });
+        );
       }
 
       cancelCommand = () => finish('closed');
@@ -242,7 +281,12 @@ export function createSsiTransport(writer, onFrame) {
     let timedOut = false;
     for (let attempt = 0; attempt <= RETRIES; attempt++) {
       if (Date.now() >= expiresAt) break;
-      reply = await beepAttempt(result, attempt, expiresAt);
+      reply = await commandAttempt(
+        BEEP,
+        [BEEP_CODES[result]],
+        attempt,
+        expiresAt
+      );
       timedOut ||= reply === 'timeout';
       if (reply !== 'timeout' && reply !== 'resend') break;
     }
@@ -258,6 +302,22 @@ export function createSsiTransport(writer, onFrame) {
   }
 
   return {
+    checkCapabilities() {
+      const expiresAt = Date.now() + RESPONSE_TIMEOUT_MS + WAKE_SETTLE_MS;
+      const check = commandTail.then(async () => {
+        if (closed) return false;
+        const reply = await commandAttempt(
+          CAPABILITIES_REQUEST,
+          [],
+          0,
+          expiresAt
+        );
+        return reply === 'capabilities';
+      });
+      commandTail = check;
+      return check;
+    },
+
     push(chunk) {
       if (closed) return;
       const now = Date.now();
@@ -294,12 +354,14 @@ export function createSsiTransport(writer, onFrame) {
         });
       }
       pendingFeedback++;
-      feedbackTail = feedbackTail
+      // Let the optional command settle first because a NAK has no opcode.
+      // The independent read loop has already delivered the scan.
+      commandTail = commandTail
         .then(() => play(result, expiresAt))
         .finally(() => {
           pendingFeedback--;
         });
-      return feedbackTail;
+      return commandTail;
     },
 
     close() {

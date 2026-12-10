@@ -295,7 +295,7 @@ Choose **Disconnect** before moving the USB plug. Wait for the reader to stop. M
 
 In **Settings → Workstation → Scanner**, choose **Set up** to pair a device or **Change scanner** to replace the saved device. Select your setup, choose **Connect scanner** and select the device. The setup window closes once the scanner connects. If the connection fails, it stays open and shows what to check.
 
-To test a connected scanner, choose **Disconnect**, then **Change scanner → Test saved scanner**. Samples stay out of trays and charts. In the live feedback setup, test each of the three sounds separately. Choose **Finish test**, then **Reconnect** to resume capture. If two identical scanners are connected, unplug the extra one and choose again. For a cordless unit, test the handheld with its intended cradle. See [DS8178 pairing instructions and setup barcodes](workstation-setup.md#program-the-zebra-ds8178).
+In **Settings → Workstation → Scanner**, choose **Test scanner** and scan a sample. Samples stay out of trays and charts. In Live feedback, test the three sounds after the scanner replies or delivers a sample in SSI packet format. Choose **Finish test** to restore the previous capture setting. If two identical scanners are connected, unplug the extra one and choose again. For a cordless unit, test the handheld with its intended cradle. See [DS8178 pairing instructions and setup barcodes](workstation-setup.md#program-the-zebra-ds8178).
 
 If pairing is stuck, open **Workstation → Reset**, check only **Forget saved
 scanners**, and choose **Reset**. This keeps your trays and Recent Scans.

@@ -59,6 +59,7 @@
   });
 
   const VALID_SCANNER_STATES = new Set(Object.values(SCANNER_STATUS_STATES));
+  const SSI_CONTROL_STATES = new Set(['checking', 'verified', 'unconfirmed']);
 
   function normalizeIsoTimestamp(value) {
     if (!value) return '';
@@ -110,6 +111,9 @@
 
   function normalizeScannerStatusSnapshot(snapshot) {
     const source = snapshot && typeof snapshot === 'object' ? snapshot : {};
+    const liveSsiOpen =
+      source.state === SCANNER_STATUS_STATES.CONNECTED &&
+      source.profileId === LIVE_SSI_PROFILE_ID;
     return {
       state: VALID_SCANNER_STATES.has(source.state)
         ? source.state
@@ -124,6 +128,11 @@
       selectionRequired: source.selectionRequired === true,
       testing: source.testing === true,
       sampleReceived: source.sampleReceived === true,
+      ssiControl:
+        liveSsiOpen && SSI_CONTROL_STATES.has(source.ssiControl)
+          ? source.ssiControl
+          : 'not_checked',
+      ssiScanReceived: liveSsiOpen && source.ssiScanReceived === true,
       lastError: String(source.lastError || '').trim(),
       recoverAttemptCount: Math.max(
         0,

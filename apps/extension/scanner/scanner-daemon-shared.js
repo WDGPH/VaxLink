@@ -26,11 +26,49 @@ export class SerialPortOpenError extends Error {
   }
 }
 
-function isScannerConnected(status) {
-  const snapshot = normalizeScannerStatusSnapshot(status);
-  return (
-    snapshot.state === SCANNER_STATUS_STATES.CONNECTED && !snapshot.testing
-  );
+export function describeLiveSsiMode(snapshot) {
+  if (
+    snapshot.state !== SCANNER_STATUS_STATES.CONNECTED ||
+    snapshot.profileId !== LIVE_SSI_PROFILE_ID
+  )
+    return null;
+  if (snapshot.ssiScanReceived)
+    return {
+      label: 'Live scan received',
+      detail: 'A live scan arrived in SSI packet format.',
+      tone: 'success'
+    };
+  switch (snapshot.ssiControl) {
+    case 'checking':
+      return {
+        label: 'Checking live feedback',
+        detail: 'Checking live feedback. You can scan a sample now.',
+        tone: 'info'
+      };
+    case 'verified':
+      return {
+        label: 'Live feedback replied',
+        detail:
+          'Scanner replied. Scan a sample to confirm SSI barcode delivery.',
+        tone: 'info'
+      };
+    case 'unconfirmed':
+      return {
+        label: 'Live feedback unconfirmed',
+        detail: snapshot.testing
+          ? 'No SSI reply. Try a sample scan or check the Live feedback setup in Settings.'
+          : 'No SSI reply. Try a sample or open Change scanner → Live feedback for SSI over USB CDC setup.',
+        tone: 'warning'
+      };
+    default:
+      return {
+        label: 'Live feedback unconfirmed',
+        detail: snapshot.testing
+          ? 'Scan a sample to check SSI barcode delivery.'
+          : 'Scan a sample to check SSI barcode delivery, or choose Change scanner to enable connection checks.',
+        tone: 'info'
+      };
+  }
 }
 
 export function getScannerConnectionLabel(status, source = 'live') {
@@ -40,7 +78,9 @@ export function getScannerConnectionLabel(status, source = 'live') {
     return '';
   if (state === SCANNER_STATUS_STATES.PERMISSION_LOST) return 'Pair again';
   if (source !== 'live') return 'Connection unknown';
-  if (state === SCANNER_STATUS_STATES.CONNECTED) return 'Connected';
+  if (snapshot.testing) return 'Scanner test in progress';
+  if (state === SCANNER_STATUS_STATES.CONNECTED)
+    return describeLiveSsiMode(snapshot)?.label || 'Connected';
   if (
     state === SCANNER_STATUS_STATES.STARTING ||
     state === SCANNER_STATUS_STATES.RECOVERING
@@ -48,13 +88,8 @@ export function getScannerConnectionLabel(status, source = 'live') {
     return 'Checking';
   if (state === SCANNER_STATUS_STATES.STOPPING) return 'Disconnecting';
   if (state === SCANNER_STATUS_STATES.UNAVAILABLE) return 'Connection unknown';
-  if (snapshot.testing) return 'Scanner test in progress';
   if (state === SCANNER_STATUS_STATES.BUSY) return 'Scanner in use';
   return 'Disconnected';
-}
-
-function shouldShowScannerWorkflowBanner(status) {
-  return !isScannerConnected(status);
 }
 
 export function getScannerReconnectDelayMs(attemptCount) {
@@ -225,7 +260,6 @@ export function classifyScannerConnectionFailure(
 
 export function buildScannerStatusDescriptor(status) {
   const snapshot = normalizeScannerStatusSnapshot(status);
-  const canBanner = shouldShowScannerWorkflowBanner(snapshot);
   const descriptor = {
     label: 'Disconnected',
     detail: 'Scanner connection is unavailable.',
@@ -238,11 +272,18 @@ export function buildScannerStatusDescriptor(status) {
 
   switch (snapshot.state) {
     case SCANNER_STATUS_STATES.CONNECTED:
+      if (snapshot.profileId === LIVE_SSI_PROFILE_ID) {
+        Object.assign(descriptor, describeLiveSsiMode(snapshot));
+        if (snapshot.ssiControl === 'unconfirmed' && !snapshot.ssiScanReceived)
+          descriptor.bannerText =
+            'No Live feedback reply. Open Settings to test the scanner.';
+        break;
+      }
       descriptor.label = 'Connected';
       descriptor.detail =
         snapshot.captureCount > 0
-          ? `Scanner online. ${snapshot.captureCount} hardware scan(s) captured; latest ${snapshot.lastCaptureAt || 'time unavailable'}.`
-          : 'Scanner online. No hardware scan has reached Web Serial since this daemon started.';
+          ? `Serial port open. ${snapshot.captureCount} hardware scan(s) captured; latest ${snapshot.lastCaptureAt || 'time unavailable'}.`
+          : 'Serial port open. Scan a sample to check barcode delivery.';
       descriptor.tone = 'success';
       descriptor.showSetup = true;
       break;
@@ -322,10 +363,6 @@ export function buildScannerStatusDescriptor(status) {
     descriptor.detail = 'Regular capture is paused during the scanner test.';
     descriptor.bannerText = descriptor.detail;
     descriptor.tone = 'info';
-  }
-
-  if (!canBanner) {
-    descriptor.bannerText = '';
   }
 
   return descriptor;

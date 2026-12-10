@@ -3,6 +3,7 @@ import {
   LONG_RANGE_PROFILE_ID,
   SCANNER_DAEMON_ACTIONS,
   SCANNER_STATUS_STATES,
+  describeLiveSsiMode,
   normalizeScannerPortInfo,
   selectGrantedPort
 } from './scanner/scanner-daemon-shared.js';
@@ -97,6 +98,18 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     reply({ pairing: true });
     return;
   }
+  if (
+    message?.action === 'scannerPairing.startTest' &&
+    sender.id === chrome.runtime.id
+  ) {
+    if (finishing || chooserOpen || !isWebSerialSupported()) {
+      reply({ error: 'Finish the current scanner action, then try again.' });
+      return;
+    }
+    void startTest();
+    reply({ accepted: true });
+    return;
+  }
   if (message?.action === SCANNER_DAEMON_ACTIONS.STATUS_CHANGED) {
     if (message.configurationCleared && sender.id === chrome.runtime.id) {
       setupVersion++;
@@ -131,7 +144,7 @@ if (!isWebSerialSupported()) {
   profileSelect.disabled = true;
   void getLocalStorage(SCANNER_PROFILE_STORAGE_KEY)
     .then((stored) => {
-      if (setupVersion) return;
+      if (setupVersion || testing) return;
       const savedProfileId = stored?.[SCANNER_PROFILE_STORAGE_KEY];
       testButton.hidden = !savedProfileId;
       if (
@@ -148,7 +161,10 @@ if (!isWebSerialSupported()) {
     });
 }
 
-testButton.addEventListener('click', async () => {
+testButton.addEventListener('click', startTest);
+
+async function startTest() {
+  if (testing || finishing || chooserOpen || !isWebSerialSupported()) return;
   const version = setupVersion;
   watchingConnection = false;
   chooseButton.disabled = testButton.disabled = closeButton.disabled = true;
@@ -162,6 +178,8 @@ testButton.addEventListener('click', async () => {
     document.getElementById('profileControls').hidden = true;
     document.getElementById('setupHint').hidden = false;
     closeButton.textContent = 'Finish test';
+    closeButton.disabled = false;
+    closeButton.focus();
     await readTestStatus();
   } catch (error) {
     if (version !== setupVersion) return;
@@ -172,7 +190,7 @@ testButton.addEventListener('click', async () => {
   } finally {
     closeButton.disabled = false;
   }
-});
+}
 
 async function readTestStatus() {
   const version = ++statusVersion;
@@ -198,15 +216,19 @@ async function readTestStatus() {
       );
       return;
     }
+    const mode = describeLiveSsiMode(snapshot);
     showStatus(
-      snapshot.sampleReceived
-        ? 'Sample scan received.'
-        : 'Scan a sample barcode. Test scans stay out of charts and trays. Finish the test before uploading stored scans.',
+      mode?.detail ||
+        (snapshot.sampleReceived
+          ? 'Sample scan received through the serial port.'
+          : 'Scan a sample barcode.'),
       false,
       status,
       Boolean(snapshot.sampleReceived)
     );
-    feedbackPanel.hidden = snapshot.profileId !== LIVE_SSI_PROFILE_ID;
+    feedbackPanel.hidden =
+      snapshot.profileId !== LIVE_SSI_PROFILE_ID ||
+      (!snapshot.ssiScanReceived && snapshot.ssiControl !== 'verified');
   } catch (error) {
     if (version === statusVersion && !finishing) {
       feedbackPanel.hidden = true;
@@ -336,6 +358,23 @@ async function readPairingStatus() {
       snapshot.state === SCANNER_STATUS_STATES.CONNECTED &&
       !snapshot.testing
     ) {
+      if (
+        snapshot.profileId === LIVE_SSI_PROFILE_ID &&
+        !snapshot.ssiScanReceived &&
+        snapshot.ssiControl !== 'verified'
+      ) {
+        const checking = snapshot.ssiControl === 'checking';
+        showStatus(
+          checking
+            ? 'Checking live feedback. Choose Test scanner to scan a sample safely.'
+            : snapshot.ssiControl === 'unconfirmed'
+              ? 'No SSI reply. Check SSI over USB CDC under Program your Zebra DS8178, or choose Test scanner.'
+              : 'Live feedback is unconfirmed. Choose Test scanner to check barcode delivery.'
+        );
+        testButton.hidden = testButton.disabled = false;
+        if (!checking) enablePairingControls();
+        return;
+      }
       watchingConnection = false;
       window.close();
     } else if (snapshot.lastError) {

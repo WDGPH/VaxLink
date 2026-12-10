@@ -12,6 +12,7 @@ import {
   selectGrantedPort
 } from './scanner-daemon-shared.js';
 import {
+  ZEBRA_USB_VENDOR_ID,
   getSerialScannerProfile,
   portMatchesProfile
 } from './serial-profiles.js';
@@ -22,6 +23,7 @@ import {
 
 let desiredProfileId = '';
 let preferredPortInfo = null;
+let ssiCheckPort = null;
 let desiredConnected = false;
 let activeConnection = null;
 let activePort = null;
@@ -215,24 +217,41 @@ function connectGrantedPort() {
       return;
     }
 
+    const portInfo = normalizeScannerPortInfo(port.getInfo());
+    const liveSsi = profile.id === LIVE_SSI_PROFILE_ID;
+    // A USB port can open in either mode. Probe only the specific saved
+    // Zebra endpoint staff chose for Live feedback, never any fallback port.
+    const checkSsiOnOpen =
+      liveSsi &&
+      selection.reason === 'preferred' &&
+      portInfo?.usbVendorId === ZEBRA_USB_VENDOR_ID &&
+      Number.isInteger(portInfo.usbProductId) &&
+      portInfo.usbProductId > 0 &&
+      portInfo.usbProductId <= 0xffff &&
+      ssiCheckPort?.usbVendorId === portInfo.usbVendorId &&
+      ssiCheckPort.usbProductId === portInfo.usbProductId &&
+      !portInfo.bluetoothServiceClassId;
     activePort = port;
-    preferredPortInfo = normalizeScannerPortInfo(port.getInfo());
+    preferredPortInfo = portInfo;
 
     activeConnection = await openSerialScanner(port, profile, {
       signal,
+      checkSsiOnOpen,
       onScan: (scan) => {
         if (!desiredConnected || signal.aborted || activePort !== port) return;
+        if (liveSsi && !scan.rawBytesHex) return;
         if (currentStatus.testing) {
           if (!currentStatus.sampleReceived)
-            updateStatus({ sampleReceived: true });
+            updateStatus({ sampleReceived: true, ssiScanReceived: liveSsi });
           return;
         }
         updateStatus({
           lastCaptureAt: scan.capturedAt || new Date().toISOString(),
-          captureCount: currentStatus.captureCount + 1
+          captureCount: currentStatus.captureCount + 1,
+          ssiScanReceived: liveSsi
         });
         const capture = { type: SCANNER_WORKER_MESSAGES.SCAN, scan };
-        if (profile.id === LIVE_SSI_PROFILE_ID) {
+        if (liveSsi) {
           capture.feedbackToken = crypto.randomUUID();
           if (feedbackCaptures.size >= MAX_FEEDBACK_CAPTURES) {
             feedbackCaptures.delete(feedbackCaptures.keys().next().value);
@@ -256,8 +275,14 @@ function connectGrantedPort() {
             ),
             lastConnectedAt: new Date().toISOString(),
             lastError: '',
+            ssiControl: checkSsiOnOpen ? 'checking' : 'not_checked',
+            ssiScanReceived: false,
             recoverAttemptCount: 0
           });
+          return;
+        }
+        if (status.state === 'ssi_control') {
+          updateStatus({ ssiControl: status.ssiControl });
           return;
         }
 
@@ -309,6 +334,16 @@ async function playScannerFeedback(data, testing) {
       });
     return;
   }
+  if (
+    testing &&
+    !currentStatus.ssiScanReceived &&
+    currentStatus.ssiControl !== 'verified'
+  ) {
+    reply(data.requestId, {
+      error: 'Confirm SSI barcode delivery before testing feedback.'
+    });
+    return;
+  }
   const expiresAt = feedbackCaptures.get(data.feedbackToken);
   if (!testing && !feedbackCaptures.delete(data.feedbackToken)) return;
   const result = await activeConnection.playFeedback(data.result, expiresAt);
@@ -320,6 +355,7 @@ async function disconnectScanner({ requestId, forget, forgetAll, portInfo }) {
   if (forgetAll) {
     desiredProfileId = '';
     preferredPortInfo = null;
+    ssiCheckPort = null;
   }
   stopping = true;
   recoverAttemptCount = 0;
@@ -343,6 +379,7 @@ async function disconnectScanner({ requestId, forget, forgetAll, portInfo }) {
       permissionRemoved = await forgetPortPermission(portInfo);
       desiredProfileId = '';
       preferredPortInfo = null;
+      ssiCheckPort = null;
     }
     updateStatus({
       state: forget
@@ -433,6 +470,7 @@ self.addEventListener('message', (event) => {
         data.profileId || desiredProfileId || ''
       ).trim();
       preferredPortInfo = normalizeScannerPortInfo(data.preferredPortInfo);
+      ssiCheckPort = normalizeScannerPortInfo(data.ssiCheckPort);
       void connectGrantedPort();
       break;
     case SCANNER_WORKER_MESSAGES.DISCONNECT:

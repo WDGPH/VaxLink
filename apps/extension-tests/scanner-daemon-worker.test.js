@@ -6,6 +6,85 @@ import {
   scannerPacket
 } from './helpers/ssi-serial.js';
 
+test('the daemon checks only the explicitly selected Zebra USB endpoint and keeps reply and decode evidence separate', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const { port, writes, receive } = fakeSerialPort();
+  const endpoint = port.getInfo();
+  const settle = () => new Promise(setImmediate);
+  const messages = [];
+  let onMessage;
+  globalThis.self = {
+    postMessage: (message) => messages.push(message),
+    addEventListener: (_, listener) => {
+      onMessage = listener;
+    }
+  };
+  const originalNavigator = Object.getOwnPropertyDescriptor(
+    globalThis,
+    'navigator'
+  );
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { serial: { getPorts: async () => [port] } }
+  });
+  t.after(() => {
+    delete globalThis.self;
+    if (originalNavigator)
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    else delete globalThis.navigator;
+  });
+  await import('../extension/scanner/scanner-daemon-worker.js?startup-mode');
+  const send = (type, fields) => onMessage({ data: { type, ...fields } });
+  const status = () =>
+    messages.findLast(({ type }) => type === 'status').status;
+  const live = 'zebra-ds8178-ssi-live';
+  for (const [profileId, preferredPortInfo, ssiCheckPort] of [
+    [live, null, null],
+    [live, endpoint, null],
+    [live, endpoint, { usbProductId: endpoint.usbProductId }],
+    [live, endpoint, { ...endpoint, usbProductId: 0x1201 }],
+    ['zebra-ds8178-usb-cdc', endpoint, endpoint]
+  ]) {
+    send('connectGranted', { profileId, preferredPortInfo, ssiCheckPort });
+    await settle();
+    assert.equal(status().state, 'connected');
+    assert.equal(status().ssiControl, 'not_checked');
+    assert.deepEqual(writes, []);
+    send('disconnect');
+    await settle();
+  }
+
+  for (const testing of [false, true]) {
+    send('connectGranted', {
+      profileId: live,
+      preferredPortInfo: endpoint,
+      ssiCheckPort: endpoint,
+      testing
+    });
+    await settle();
+    assert.equal(status().ssiControl, 'checking');
+    t.mock.timers.tick(100);
+    await settle();
+    assert.equal(writes.at(-1)[1], 0xd3);
+    receive(scannerPacket(0xd4, 0, [0, 0x20, 0x24, 1, 0xe6]));
+    await settle();
+    assert.equal(status().ssiControl, 'verified');
+    assert.equal(status().ssiScanReceived, false);
+    receive(decodePacket(''));
+    await settle();
+    assert.equal(status().ssiScanReceived, false);
+    receive(decodePacket('SAMPLE'));
+    await settle();
+    assert.equal(status().ssiScanReceived, true);
+    assert.equal(status().sampleReceived, testing);
+    assert.equal(messages.filter(({ type }) => type === 'scan').length, 1);
+    send('disconnect');
+    await settle();
+    assert.equal(status().ssiControl, 'not_checked');
+    assert.equal(status().ssiScanReceived, false);
+  }
+});
+
 test('live result tokens are single-use and expire when the port reopens', async (t) => {
   t.mock.timers.enable({ apis: ['Date'] });
   const { port, writes, receive } = fakeSerialPort();

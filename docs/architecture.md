@@ -171,16 +171,17 @@ toolbar to display the device chooser. Opening setup again brings the same
 setup page forward while it is still open. Staff click **Connect scanner** and choose a
 device. Cancelling the chooser leaves the current scanner connected. When
 replacing a scanner, the background waits for the existing port to close before
-saving the new device and starting capture. The setup window closes after the
-hidden reader accepts the request. Settings confirms when it is connected.
+saving the new device and starting capture. For USB CDC, setup closes when
+the reader opens the port. In Live feedback, setup waits for an SSI control
+reply or an SSI barcode packet. An unanswered check leaves setup available
+and shows guidance in the workflow and Settings.
 
-After connecting a device, choose **Disconnect**, then use **Change scanner** to
-reopen the scanner window and choose **Test saved scanner**. The reader
-pauses regular capture and checks for a sample barcode.
-It only reports whether a sample arrived. Sample scans stay out of charts and
-trays. **Finish test** and closing the window both restore the previous capture
-setting, even if no sample arrived. If capture was off, the scanner stays
-disconnected.
+The **Test scanner** shortcut in Settings opens the same window and pauses
+regular capture. Test scans stay out of charts and trays. In Live feedback,
+the test reports an SSI command reply and a sample sent in SSI packet format
+separately. **Finish test** and closing the window both restore the previous
+capture setting, even if no sample arrived. If capture was off, the scanner
+stays disconnected.
 
 National Vaccine Catalogue shows its version and release date. **Recheck**
 checks for updates. Loading and check errors appear in the same card.
