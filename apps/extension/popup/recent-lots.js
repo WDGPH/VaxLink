@@ -11,24 +11,11 @@ import {
 import { escapeHtml } from '../popup-ui.js';
 import { logAnalyticsEvent } from './activity.js';
 import { appendCopyBarcode, createRowMenu, savedBarcode } from './row-menu.js';
+import { popupExpiry } from './expiry.js';
 
 const RECENT_CHART_LOTS_KEY = 'vaxlink_recent_chart_lots_v1';
 const SKIPPED_DOSE_HISTORY_KEY = 'vaxlink_skipped_dose_history_v1';
 
-export function recentScanExpiry(vaccine) {
-  const { date, flag } =
-    globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(vaccine);
-  const expiry = globalThis.VaxLinkExpiryDate.formatExpiryDate(date);
-  return {
-    text: expiry || 'Unknown',
-    warning:
-      flag === 'expired'
-        ? date === vaccine.barcode_expiry
-          ? 'Past barcode expiry'
-          : 'Expired'
-        : ''
-  };
-}
 async function loadRecentChartLots(currentMode) {
   const [recent, skipped] = await Promise.allSettled([
     chrome.storage.session?.get(RECENT_CHART_LOTS_KEY),
@@ -63,7 +50,7 @@ function renderRecentChartLots(history, skippedHistory, currentMode) {
       item.insertCell().textContent = name;
       item.insertCell().textContent = row.lot || 'Unknown';
       const expiryCell = item.insertCell();
-      const expiry = recentScanExpiry(row);
+      const expiry = popupExpiry(row);
       expiryCell.textContent = expiry.text;
       if (expiry.warning) {
         const warning = document.createElement('b');

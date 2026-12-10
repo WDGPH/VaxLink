@@ -8,7 +8,7 @@ import { bindPopupDoseReview } from './popup/dose-review.js';
 import './shared/tray-doses.js';
 import './shared/tray-clear.js';
 import { buildLegacyQueueRecord } from './queue-record.js';
-import { getExpiryStatus } from './popup-parser.js';
+import { popupExpiry } from './popup/expiry.js';
 import { escapeHtml } from './popup-ui.js';
 import {
   bookIcon,
@@ -482,27 +482,11 @@ function buildQueueItemMarkup(row, index, options) {
     ? `Lot ${lot}`
     : escapeHtml(name || `Scan ${index + 1}`);
   const doseLabel = lotAsTitle ? title : `${title}, lot ${lot}`;
-  const expiry = globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(row).date;
-  const date = globalThis.VaxLinkExpiryDate.formatExpiryDate(expiry);
-  const { flag } = getExpiryStatus(expiry);
-  const expired = flag === 'expired' || row.expiry_flag === 'expired';
-  const tone = expired ? 'expired' : flag;
+  const { tone, trayText: expiryText } = popupExpiry(row);
   const extensionNotice = globalThis.VaxLinkScanData.expiryExtensionNotice(row);
   const lotDetail = lotAsTitle
     ? ''
-    : `Lot ${lot}${expired && extensionNotice ? '<br>' : ' · '}`;
-  let expiryText = expired ? 'Expired · Unknown date' : 'Expiry · Unknown';
-  if (expired && extensionNotice && flag !== 'expired') {
-    expiryText = 'Chart entry blocked';
-  } else if (date) {
-    let label = expired ? 'Expired' : 'Expires';
-    if (flag === 'expired' && extensionNotice)
-      label =
-        expiry === row.barcode_expiry
-          ? 'Past barcode expiry'
-          : 'Past recorded expiry';
-    expiryText = `${label} ${date}`;
-  }
+    : `Lot ${lot}${tone === 'expired' && extensionNotice ? '<br>' : ' · '}`;
   const description = escapeHtml(
     [row.manufacturer, formatInventoryTimestamp(row.scanned_at)]
       .filter(Boolean)

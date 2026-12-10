@@ -6,7 +6,7 @@ import {
 import { escapeHtml } from '../popup-ui.js';
 import { downloadScanCsv } from '../popup-inventory.js';
 import { getExpiryStatus, parseGS1Barcode } from '../popup-parser.js';
-import { recentScanExpiry } from './recent-lots.js';
+import { popupExpiry } from './expiry.js';
 import { appendCopyBarcode, createRowMenu } from './row-menu.js';
 
 const heldScans = new Map();
@@ -105,7 +105,7 @@ async function renderHeldScannerScans() {
           checking_chart: 'Awaiting verification'
         }[scan.reviewState] ||
         (scan.lock_session_id ? 'Captured while locked' : '');
-      const expiry = recentScanExpiry({
+      const expiry = popupExpiry({
         ...scan.vaccine,
         expiry: scan.expiryAtCapture || scan.vaccine?.expiry,
         barcode_expiry: parsed?.expiry || scan.vaccine?.barcode_expiry
