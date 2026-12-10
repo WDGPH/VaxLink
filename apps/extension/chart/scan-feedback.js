@@ -127,7 +127,7 @@ function showScanStatusToast(data) {
       data._barcodeReason
     );
     showScanNotice(
-      `<div class="vl-toast info show" data-vl-notice="barcode_feedback">
+      `<div class="vl-toast info show" role="status" data-vl-notice="barcode_feedback">
         <div class="vl-toast-title">${title}</div>
         <div class="vl-toast-detail">${detail}</div>
         ${toastCloseButton}
@@ -257,6 +257,7 @@ function showScanReceiptToast(data) {
     ${detail ? `<div class="vl-toast-detail">${escapeToastHtml(detail)}</div>` : ''}
     ${expiryExtensionMarkup(extension)}
     ${queuedNote}
+    ${isPanoramaSingleFill(data) && data._vaxlinkOwner.detailOutcome === 'verified' ? '<div class="vl-toast-detail">Autofill complete. Review and save in Panorama.</div>' : ''}
     ${data.lookup_error && data.lookup_error_category !== 'not_found' ? `<div class="vl-toast-detail">${escapeToastHtml(data.lookup_error)}. Vaccine details are incomplete; verify the chart.</div>` : ''}
     ${toastCloseButton}
   </div>`;
@@ -406,6 +407,8 @@ function showEntryWarningToast(data) {
 }
 
 function showAutofillReviewToast(data, row) {
+  const single = isPanoramaSingleFill(data);
+  const owner = data._vaxlinkOwner;
   const panoramaMiss =
     data._fillFeedback === 'lot_not_matched' ||
     data._fillFeedback === 'funding_exhausted';
@@ -429,13 +432,15 @@ function showAutofillReviewToast(data, row) {
     if (data._fillFeedback === 'funding_exhausted' && !trainingMiss)
       title = 'Lot not found in either funding category';
   } else if (data._fillFeedback === 'lot_listed') {
-    title = 'Autofill needs review';
     detail = PANORAMA_LISTED_LOT_INSTRUCTION;
   } else if (data._fillFeedback === 'deadline_details') {
     detail = data._reviewFields?.length
       ? `Check the ${new Intl.ListFormat('en').format(data._reviewFields.map((field) => PANORAMA_DETAIL_FIELD_LABELS[field]))} in Panorama.`
       : 'Review the autofilled fields in Panorama.';
-  }
+  } else if (single && data._productFieldMissing)
+    detail = `Check the ${data.lot ? 'Lot' : 'Trade Name'} in Panorama.`;
+  const singleTrayReview =
+    single && owner.trayDose?.reserved && owner.writeAttempted;
   const multipleDetailMiss =
     panoramaMiss && (row || data._vaxlinkOwner?.kind === 'multiple_detail');
   const catalogueStatus =
@@ -449,7 +454,8 @@ function showAutofillReviewToast(data, row) {
         ${!data._vaxlinkOwner?.gridDetail ? expiryExtensionMarkup(globalThis.VaxLinkScanData.expiryExtensionNotice(data)) : ''}
         ${multipleDetailMiss && !deleteDetail ? '<div class="vl-toast-detail">To skip this dose and continue, choose Delete in Panorama.</div>' : ''}
         ${data._doseKept ? '<div class="vl-toast-detail">Dose is still in the Immunization tray.</div>' : ''}
-        ${data._doseNeedsReview ? '<div class="vl-toast-detail">Before reusing this dose, choose Check original chart in the Immunization tray.</div>' : ''}
+        ${single ? '<div class="vl-toast-detail">Finish the open form, then review and save it in Panorama.</div>' : ''}
+        ${singleTrayReview ? '<div class="vl-toast-detail">VaxLink could not verify whether this tray dose was used. Before reusing it, choose Check original chart in the Immunization tray.</div>' : data._doseNeedsReview ? '<div class="vl-toast-detail">Before reusing this dose, choose Check original chart in the Immunization tray.</div>' : ''}
         ${panoramaMiss && data._lotCleanup === 'cleared' ? '<div class="vl-toast-detail">VaxLink cleared the Lot. Check Vaccine Details.</div>' : lotReviewMarkup}
         ${catalogueStatus ? `<div class="vl-toast-detail">${escapeToastHtml(catalogueStatus)}</div>` : ''}
         ${deleteDetail ? detailDeleteButton : ''}${reportMarkup}
@@ -468,7 +474,7 @@ function showAutofillReviewToast(data, row) {
       { ...target, deleteDetail: createDetailLotDelete(target) }
     );
   } else {
-    showScanNotice(markup(), 'review');
+    showScanNotice(markup(), singleTrayReview ? 'critical' : 'review');
   }
 }
 

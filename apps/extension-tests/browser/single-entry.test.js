@@ -335,6 +335,161 @@ test('Single identifies a Lot that remains listed but disabled after the Agent r
   );
 });
 
+async function clickChartButton(page, session, label) {
+  await until(`visible ${label} button`, async () => {
+    const node = await chartNotice(session, 'aria-label', label);
+    if (!node) return false;
+    try {
+      const { model } = await session.send('DOM.getBoxModel', {
+        backendNodeId: node.backendNodeId
+      });
+      const [left, top, , , right, bottom] = model.content;
+      await page.mouse.click((left + right) / 2, (top + bottom) / 2);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+async function seedSingleTrayDose(worker) {
+  await worker.evaluate(
+    (lot) =>
+      chrome.storage.local.set({
+        [MULTIPLE_INJECT_QUEUE_KEY]: [
+          {
+            id: 'sample-tray-dose',
+            lot,
+            generic_name: 'Fictional measles mumps rubella vaccine',
+            remaining_doses: 1
+          }
+        ]
+      }),
+    lot
+  );
+}
+
+for (const nonProvider of [false, true]) {
+  for (const fromTray of [false, true]) {
+    test(`Single ${nonProvider ? 'Non-Provider' : 'Provider'} verifies Agent, Lot, Date and Time after ${fromTray ? 'tray Use' : 'a direct scan'}`, async (t) => {
+      const { context, page, worker } = await openExtensionProfile(t);
+      await prepareScanner(worker, lot, { withGtin: true });
+      if (fromTray) await seedSingleTrayDose(worker);
+      await page.route(url, (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: chartPage({ nonProvider })
+        })
+      );
+      await page.goto(url);
+      await page.bringToFront();
+      const session = await context.newCDPSession(page);
+      if (fromTray) {
+        await clickChartButton(
+          page,
+          session,
+          `Use Fictional measles mumps rubella vaccine · ${lot}`
+        );
+      } else {
+        const retail = await worker.evaluate(
+          (rawText) =>
+            routePhysicalScannerCapture({ rawText, source: 'web-serial' }),
+          fictionalPackage
+        );
+        assert.equal(
+          retail.response?.status,
+          'missing_lot',
+          JSON.stringify(retail)
+        );
+        await until('package barcode instruction', async () =>
+          (
+            JSON.stringify(
+              await chartNotice(session, 'data-vl-notice', 'barcode_feedback')
+            ) ?? ''
+          ).includes(
+            'Scan the 2D package barcode that includes the lot number.'
+          )
+        );
+        assert.deepEqual(await page.evaluate(() => window.fieldChanges), []);
+        const { result } = await scan(worker, lot, fictionalPackage);
+        assert.equal(result.routed, true, JSON.stringify(result));
+      }
+      await page.waitForFunction(() => !!window.refreshLot);
+      await page.evaluate(() => window.refreshLot());
+      await page.waitForFunction(() => !!window.enableAdministrationFields);
+      assert.deepEqual(await page.evaluate(() => window.fieldChanges), [
+        'agent:mmr',
+        'lot'
+      ]);
+      await page.evaluate(() => window.enableAdministrationFields());
+      await until('verified Single field notice', async () =>
+        (
+          JSON.stringify(
+            await chartNotice(session, 'data-vl-notice', 'scan_feedback')
+          ) ?? ''
+        ).includes('Autofill complete. Review and save in Panorama.')
+      );
+      assert.deepEqual(await page.evaluate(() => window.fieldChanges), [
+        'agent:mmr',
+        'lot',
+        'date',
+        'time'
+      ]);
+      assert.equal(
+        await page.locator('#lot-widget select').inputValue(),
+        'sample'
+      );
+    });
+  }
+}
+
+test('Single explains how to finish a partial tray fill and preserves the dose for review', async (t) => {
+  const { context, page, worker } = await openExtensionProfile(t);
+  await prepareScanner(worker, lot, { withGtin: true });
+  await seedSingleTrayDose(worker);
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: chartPage({ listedLotUnavailable: true })
+    })
+  );
+  await page.goto(url);
+  await page.bringToFront();
+  const session = await context.newCDPSession(page);
+  await clickChartButton(
+    page,
+    session,
+    `Use Fictional measles mumps rubella vaccine · ${lot}`
+  );
+  await page.waitForFunction(() => !!window.refreshLot);
+  await page.evaluate(() => window.refreshLot());
+  await until('partial fill instructions', async () => {
+    const notice =
+      JSON.stringify(
+        await chartNotice(session, 'data-vl-notice', 'autofill_review')
+      ) ?? '';
+    return (
+      notice.includes(
+        'Finish the open form, then review and save it in Panorama.'
+      ) &&
+      notice.includes(
+        'Before reusing it, choose Check original chart in the Immunization tray.'
+      )
+    );
+  });
+  await until('reservation awaits review', () =>
+    worker.evaluate(async () => {
+      const rows = (await chrome.storage.local.get(MULTIPLE_INJECT_QUEUE_KEY))[
+        MULTIPLE_INJECT_QUEUE_KEY
+      ];
+      return (
+        rows?.[0]?.remaining_doses === 1 &&
+        rows[0].dose_reservations?.[0]?.review === true
+      );
+    })
+  );
+});
+
 async function openHoldingPointChart(t, holdingPointAlternative = false) {
   const { context, worker, page } = await openExtensionProfile(t);
   await page.route(url, (route) =>
