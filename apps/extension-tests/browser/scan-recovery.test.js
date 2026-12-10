@@ -66,12 +66,19 @@ test('shared Recent Scans adds held scans and archived doses to the active tray'
   const expiredLot = archived('RECENTLOT');
   const expiredRow = history.getByRole('row').filter({ hasText: 'RECENTLOT' });
   await expiredRow.waitFor();
-  assert.deepEqual(await expiredRow.getByRole('cell').allTextContents(), [
-    'Sample vaccine',
-    'RECENTLOT',
-    '2001-01-01Past barcode expiry',
-    'Add'
-  ]);
+  assert.deepEqual(
+    (await expiredRow.getByRole('cell').allTextContents()).slice(0, 3),
+    ['Sample vaccine', 'RECENTLOT', '2001-01-01Past barcode expiry']
+  );
+  await expiredRow
+    .getByRole('button', { name: 'Actions for Sample vaccine, lot RECENTLOT' })
+    .click();
+  const unavailable = expiredRow.getByText('Original barcode unavailable', {
+    exact: true
+  });
+  await unavailable.waitFor();
+  await popup.keyboard.press('Escape');
+  await unavailable.waitFor({ state: 'hidden' });
   const addToTray = (dialog) =>
     dialog.getByRole('button', { name: 'Add to tray', exact: true });
   await popup.getByRole('checkbox', { name: /^Select Lot HELD-MOVE,/ }).check();
