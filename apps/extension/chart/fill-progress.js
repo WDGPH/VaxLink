@@ -1,3 +1,9 @@
+function isPanoramaSingleFill(data) {
+  return ['provider_single', 'non_provider_single'].includes(
+    data._vaxlinkOwner?.kind
+  );
+}
+
 function schedulePanoramaLotOrTradeSelection(
   data,
   initialDelayMs = 0,
@@ -496,7 +502,7 @@ function schedulePanoramaLotOrTradeSelection(
                   _reviewFields:
                     getPanoramaDeferredDetailFieldsNeedingReview(data)
                 }
-              : { _fillFeedback: 'deadline' };
+              : { _fillFeedback: 'deadline', _productFieldMissing: ready };
           });
           if (stopped) return;
           if (feedback && isPanoramaAutofillCurrent(data)) {

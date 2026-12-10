@@ -564,6 +564,7 @@ async function finalizeDeferredPanoramaAutofill(data) {
     logAnalyticsEvent('chart_carry_completed', { workflow: 'multiple' });
   }
   if (owner.detailOutcome === 'failed') {
+    if (owner.scannerDelivery) warnAboutUnconfirmedSingleScan(data);
     await stopTrayDose(owner);
   } else if (!owner.lockedResume && isPanoramaAutofillCurrent(data)) {
     showVaxlinkToast(data);
