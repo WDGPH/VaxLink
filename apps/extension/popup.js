@@ -1,5 +1,6 @@
 import {
   bindPopupNotices,
+  watchScannerTrayReceipt,
   clearPopupReceipt,
   unidentifiedProductNotice
 } from './popup/notices.js';
@@ -126,6 +127,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   immunizationModeBtn = document.getElementById('immunizationModeBtn');
   inventoryModeBtn = document.getElementById('inventoryModeBtn');
   multipleModeSection = document.getElementById('multipleModeSection');
+  watchScannerTrayReceipt(
+    document.getElementById('scannerTrayReceipt'),
+    MULTIPLE_INJECT_QUEUE_KEY
+  );
   inventoryModeSection = document.getElementById('inventoryModeSection');
   renderPopupPanoramaTabWarning = watchPopupPanoramaTabs(
     document.getElementById('panoramaTabWarning'),

@@ -1,5 +1,16 @@
 (() => {
   const WORKFLOW_MODE_KEY = 'vaxlink_workflow_mode_v1';
+  const TRAY_RECEIPT_KEY = 'vaxlink_live_tray_receipt_v1';
+  const TRAY_RECEIPT_TITLE = 'Scan saved to the Immunization tray';
+  function trayReceiptMessage(reason) {
+    if (reason === 'loading')
+      return 'No chart was filled. When the form is ready, choose Use beside the scan.';
+    if (reason === 'unready')
+      return 'No chart was filled. Check the intended form is ready for a vaccine, then choose Use beside the scan.';
+    if (reason === 'occupied')
+      return 'No chart was filled. The form open when you scanned already had a vaccine. Open the intended empty form, then choose Use beside the scan.';
+    return 'No chart was filled. Open a Provider Recorded or Non-Provider Recorded single form, or the Multiple Immunizations grid, then choose Use beside the scan.';
+  }
   const HUD_POSITION_KEY = 'vaxlink_hud_position_v1';
   const HUD_HIDDEN_KEY = 'vaxlink_hud_hidden_v1';
   const AUDIO_FEEDBACK_KEY = 'vaxlink_audio_feedback_enabled_v1';
@@ -75,6 +86,9 @@
 
   globalThis.VaxLinkWorkflow = Object.freeze({
     WORKFLOW_MODE_KEY,
+    TRAY_RECEIPT_KEY,
+    TRAY_RECEIPT_TITLE,
+    trayReceiptMessage,
     HUD_POSITION_KEY,
     HUD_HIDDEN_KEY,
     AUDIO_FEEDBACK_KEY,

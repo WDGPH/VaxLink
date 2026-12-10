@@ -161,7 +161,8 @@ async function routeScannerScan(
         : Promise.resolve(null);
     const preferences = await getStorage([
       SINGLE_SCAN_AUTOFILL_KEY,
-      GRID_SCAN_AUTOFILL_KEY
+      GRID_SCAN_AUTOFILL_KEY,
+      VaxLinkWorkflow.NOTICE_LEVELS.review.key
     ]);
     return { destination, chart: await chart, preferences };
   });
@@ -283,6 +284,13 @@ async function routeScannerScan(
         status: reviewProduct ? 'product_review' : 'catalogue_miss',
         recordId: saved.id
       }).catch(() => {});
+    }
+    if (immunization && queued && !sendToGrid && !diverted && !issue) {
+      await notifyScannerTrayDestination(
+        saved,
+        routeContext,
+        scannerRoute
+      ).catch(() => {});
     }
     let response;
     let routeFailure;

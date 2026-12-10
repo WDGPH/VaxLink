@@ -124,6 +124,8 @@ If the unit label is hard to scan and your clinic allows a carton scan, keep the
 
 ## The scanner beeped but nothing appeared
 
+When an Immunization scan reaches the tray before a form is ready, VaxLink says where it went. On an open immunization page, look for the message in Panorama. Away from that page, Chrome can show a quiet desktop notification. The popup also shows the time of the saved scan while that dose is in the tray. Open the intended form, check the chart, and choose **Use** beside the dose.
+
 1. Open VaxLink on the workstation where you scanned. Check the tray for the selected workflow and look in **Recent Scans** for pending scans.
 2. If a scan may have filled a chart, check its fields and saved record in Panorama first. Choose **Immunization** or **Inventory**, then choose **Add** on the pending scan and confirm **Add to tray**. When several scans are pending, you can select and add them together. Immunization requires a readable lot. Inventory accepts a readable lot or a barcode containing only a valid GS1 product identifier (GTIN). Expired vaccines added to Immunization are for reference only.
 3. Choose **Export CSV** from a scan’s **⋯** menu or select several pending scans and export them together. The CSV includes the raw barcode. The row’s menu also lets you view the full barcode or discard that scan. Use **Clear pending** when several scans are pending and you want to remove all of them.

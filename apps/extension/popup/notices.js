@@ -56,3 +56,39 @@ export function clearPopupReceipt() {
   )
     output.replaceChildren();
 }
+
+export function watchScannerTrayReceipt(element, trayKey) {
+  const {
+    TRAY_RECEIPT_KEY: key,
+    TRAY_RECEIPT_TITLE,
+    trayReceiptMessage
+  } = VaxLinkWorkflow;
+  let version = 0;
+  async function refresh() {
+    const request = ++version;
+    const [session, local] = await Promise.all([
+      chrome.storage.session.get(key),
+      chrome.storage.local.get(trayKey)
+    ]);
+    if (request !== version) return;
+    const receipt = session[key];
+    const visible =
+      receipt && local[trayKey]?.some((row) => row.id === receipt.recordId);
+    element.hidden = !visible;
+    element.textContent = visible
+      ? TRAY_RECEIPT_TITLE +
+        ' · ' +
+        new Date(receipt.savedAt).toLocaleString() +
+        '. ' +
+        trayReceiptMessage(receipt.reason)
+      : '';
+  }
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (
+      (area === 'session' && changes[key]) ||
+      (area === 'local' && changes[trayKey])
+    )
+      void refresh().catch(() => {});
+  });
+  void refresh().catch(() => {});
+}
