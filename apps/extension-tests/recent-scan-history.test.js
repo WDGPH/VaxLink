@@ -11,7 +11,7 @@ const archiveKey = 'vaxlink_skipped_dose_history_v1';
 const immunization = 'multiple_inject_queue_v1';
 const inventory = 'inventory_scan_batch_v1';
 const workMode = 'vaxlink_workflow_mode_v1';
-const barcode = '10TESTLOT';
+const barcode = '10TESTLOT\x1d21CASE01';
 
 function fixture(extra = {}) {
   return {
@@ -69,12 +69,8 @@ test('ordinary saves from either tray share one lot and preserve verified histor
   assert.equal(recent.id, previous.id);
   assert.equal(recent.chartVerified, true);
   assert.equal(recent.manufacturer, previous.manufacturer);
-  for (const field of [
-    'raw_barcode',
-    'serial',
-    'dose_reservations',
-    'remaining_doses'
-  ])
+  assert.equal(recent.raw_barcode, barcode);
+  for (const field of ['serial', 'dose_reservations', 'remaining_doses'])
     assert.equal(field in recent, false);
   for (const tray of [immunization, inventory]) {
     const result = await change(harness, tray, 'add_from_history', {
@@ -148,6 +144,7 @@ test('recent scans keep distinct clinical expiry evidence for the same product a
     assert.equal(record.inventory_expiry, catalogue.inventory_expiry);
     assert.equal(record.nvc_lot_expiry, catalogue.nvc_lot_expiry);
     assert.equal(record.expiry, entry.expiry);
+    assert.equal(record.raw_barcode, entry.raw_barcode || '');
     assert.equal((await add()).alreadyInTray, true);
   }
   assert.equal(harness.storageData.get(immunization).length, 4);

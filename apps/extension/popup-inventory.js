@@ -1,3 +1,8 @@
+import {
+  appendCopyBarcode,
+  createRowMenu,
+  savedBarcode
+} from './popup/row-menu.js';
 import { trayIssueMarkup } from './popup/tray-issues.js';
 import { bindPopupDoseReview } from './popup/dose-review.js';
 import './shared/tray-doses.js';
@@ -166,8 +171,8 @@ export class ScanQueueManager {
     });
   }
 
-  async addMany(records, startedAt) {
-    await this.mutateRows('add', { records, startedAt });
+  async addMany(records, startedAt, confirmedExpiredIds) {
+    await this.mutateRows('add', { records, startedAt, confirmedExpiredIds });
   }
 
   async clear(expectedRows) {
@@ -268,6 +273,16 @@ export class ScanQueueManager {
         )
         .join('');
     if (this.reportMenuEl) this.reportMenuEl.innerHTML = reportLinks.join('');
+
+    for (const actions of this.listEl.querySelectorAll('[data-barcode-row]')) {
+      const row = this.rows[Number(actions.dataset.barcodeRow)];
+      const name = row.tradename || row.generic_name || row.name || 'Vaccine';
+      const { menu, trigger, options } = createRowMenu(
+        `${name}, lot ${row.lot || 'Unknown'}`
+      );
+      appendCopyBarcode(options, trigger, savedBarcode(row));
+      actions.append(menu);
+    }
 
     this.listEl.querySelectorAll('[data-remove-id]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -539,7 +554,7 @@ function buildQueueItemMarkup(row, index, options) {
         <div class="inventory-item-meta">${lotDetail}<span class="inventory-item-expiry"${tone === 'expiring_soon' ? ' title="Expiring soon"' : ''}>${escapeHtml(expiryText)}</span></div>
       </div>
       <input class="inventory-quantity" type="text" inputmode="numeric" value="${quantity}" placeholder="${pinned ? '∞' : '—'}" data-set-doses-id="${id}" data-dose-fields="${escapeHtml(getTrayDoseFields(row))}" aria-label="Remaining doses for ${doseLabel}" title="Press Enter to save or Escape to cancel">
-      <div class="inventory-item-actions">
+      <div class="inventory-item-actions" data-barcode-row="${index}">
         ${useActionMarkup}
         ${pinMarkup}
         ${held ? '' : `<button class="tray-tool tray-remove" type="button" data-remove-id="${id}" aria-label="Remove ${doseLabel}" title="Remove">×</button>`}

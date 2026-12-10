@@ -550,7 +550,8 @@ scan enters only when the original chart's field verification clears its
 pending receipt. A verified use can also refresh the entry after it removes
 the final reserved dose. History keeps the earliest date used for chart entry
 and preserves distinct printed and recorded expiry evidence. The worker keeps
-the saved vaccine evidence without the raw barcode, serial or reservation.
+the original barcode in browser-session history when the scan matches the lot.
+It does not store a separate serial field or any reservation with the history.
 It writes the history after the tray save, so a history failure leaves the
 tray save valid.
 

@@ -85,7 +85,6 @@ test('Inventory saves a product-only sticker and opens the editor for matching p
     new RegExp(gtin)
   );
 
-  await page.locator('#inventoryTrayMenu summary').click();
   await page.locator('#inventoryEntryToggleBtn').click();
   await page.locator('#inventoryBarcodeInput').fill('01' + gtin);
   await page.locator('#addBatchBtn').click();
@@ -108,7 +107,6 @@ test('Inventory saves a product-only sticker and opens the editor for matching p
   );
   if (await bypass.isVisible()) await bypass.click();
   await page.getByText('Test vaccine', { exact: true }).waitFor();
-  await page.locator('#inventoryTrayMenu summary').click();
   await page.locator('#inventoryEntryToggleBtn').click();
   await page
     .locator('#inventoryBarcodeInput')
