@@ -781,6 +781,10 @@ test('Debug records visible notice changes without duplicating a category or rea
   observe();
   detail.firstElementChild = null;
   observe();
+  detail.firstElementChild = notice('tray_receipt');
+  observe();
+  undo.firstElementChild = notice('locked_tray_review');
+  observe();
 
   vm.runInContext('chartActivity.flush()', context);
   await Promise.all(sent);
@@ -796,7 +800,9 @@ test('Debug records visible notice changes without duplicating a category or rea
       ['notice_change', 'detail_lot', 'carry_warning', 'detail'],
       ['notice_change', 'scan_removed', null, 'detail'],
       ['notice_change', 'funding', 'detail_lot', 'detail'],
-      ['notice_change', null, 'funding', 'detail']
+      ['notice_change', null, 'funding', 'detail'],
+      ['notice_change', 'tray_receipt', null, 'detail'],
+      ['notice_change', 'locked_tray_review', 'scan_removed', 'detail']
     ]
   );
   const ticket = await worker.open();
