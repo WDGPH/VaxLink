@@ -1,5 +1,10 @@
 const PANORAMA_LISTED_LOT_INSTRUCTION =
   'Lot is listed. Select it in Panorama and check the selection.';
+const panoramaLotReviewInstructions = {
+  lot_listed: PANORAMA_LISTED_LOT_INSTRUCTION,
+  different_lot_selected:
+    'Panorama changed the lot entry. Check the selected lot, expiry and funding before saving.'
+};
 
 function readLotSearchOptions(lot, widget, currentFunding) {
   const list = readPanoramaLotList(widget);
@@ -166,9 +171,11 @@ function finishLotMiss(data, stop, stopUnverified, unreadable = false) {
   const trace = data._vaxlinkOwner.activity;
   recordLotSearchEnd(data, unreadable);
   const owner = data._vaxlinkOwner;
-  if (isMatchingPanoramaLotListed(data)) {
-    // A listed Lot requires staff input. Keep the fill's Agent and any
-    // reservation for the existing uncertain-dose review instead of clearing.
+  const changed = owner.duplicateLotSelection?.conflict;
+  if (changed || isMatchingPanoramaLotListed(data)) {
+    // A changed stock selection still needs review if the refresh also removed
+    // the requested lot. Leave the form and dose for staff to reconcile.
+    const reason = changed ? 'different_lot_selected' : 'lot_listed';
     closePanoramaLotSearch(data);
     if (isPanoramaAutofillCurrent(data)) {
       recordDeferredAutofillResult(data, false);
@@ -177,11 +184,11 @@ function finishLotMiss(data, stop, stopUnverified, unreadable = false) {
       owner.lotMissNotice = !!doseNeedsReview;
       showVaxlinkToast({
         ...data,
-        _fillFeedback: 'lot_listed',
+        _fillFeedback: reason,
         _doseNeedsReview: doseNeedsReview
       });
     }
-    stopUnverified('lot_listed');
+    stopUnverified(reason);
     return;
   }
   if (

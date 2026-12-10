@@ -234,39 +234,82 @@ async function confirmPanoramaLotCleanup(
   return 'review';
 }
 
-function fillPanoramaLotFromSelect(widget, lotValue, canSelect = () => true) {
+function fillPanoramaLotFromSelect(widget, lotValue, canSelect) {
   const field = widget.select;
   if (!canFillPanoramaControl(field)) return false;
   const fundingChoices = getPanoramaLotFundingChoices(widget, lotValue);
   if (fundingChoices.length !== 1) return false;
   const [funding] = fundingChoices;
-  const options = panoramaLotSelectOptions(field);
-  const matched = findPanoramaNativeLotChoice(options, lotValue, funding);
-  if (!matched) return false;
+  const owner = panoramaWritingData?._vaxlinkOwner;
+  const prior = currentDuplicateLotSelection();
+  const readChoice = () =>
+    readPanoramaNativeLotChoice(
+      panoramaLotSelectOptions(field),
+      lotValue,
+      funding,
+      {
+        allowDuplicates: !!owner && !canSelect
+      }
+    );
+  const choice = readChoice();
+  if (!choice) return false;
+  const { option: matched, count, enabled } = choice;
+  const duplicate = count > 1 || !!prior;
+  if (
+    prior?.conflict ||
+    prior?.alreadySelected ||
+    prior?.panelTried ||
+    (duplicate && field.value) ||
+    (prior &&
+      (prior.widgetId !== widget.id ||
+        !matchesAttemptedDuplicateLot(choice, prior)))
+  )
+    return false;
+  const original = {
+    value: matched.value,
+    text: matched.text,
+    label: matched.label,
+    parentElement: matched.parentElement
+  };
 
   assertPanoramaAutofillWrite();
   field.focus();
   assertPanoramaAutofillWrite();
   // Focusing can refresh options or expose the other funding category.
   const afterFocus = getPanoramaLotWidget();
+  const currentChoice = readChoice();
   if (
     !field.isConnected ||
+    !canFillPanoramaControl(field) ||
     afterFocus?.select !== field ||
     !hasOnlyPanoramaLotFunding(afterFocus, lotValue, funding) ||
-    findPanoramaNativeLotChoice(
-      panoramaLotSelectOptions(field),
-      lotValue,
-      funding
-    ) !== matched ||
-    !canSelect(afterFocus, matched)
+    currentChoice?.option !== matched ||
+    currentChoice.count !== count ||
+    matched.value !== original.value ||
+    !samePanoramaNativeLotLabel(matched, original) ||
+    (duplicate &&
+      (field.value ||
+        currentChoice.enabled.some(
+          (option, index) => option !== enabled[index]
+        ))) ||
+    (canSelect && !canSelect(afterFocus, matched))
   )
     return false;
-  if (panoramaWritingData?._vaxlinkOwner)
-    panoramaWritingData._vaxlinkOwner.lotSelectionWidgetId = widget.id;
+  if (owner) owner.lotSelectionWidgetId = widget.id;
   const beforeLabel = afterFocus.label?.textContent;
-  field.value = matched.value;
+  if (duplicate) {
+    field.selectedIndex = Array.from(field.options).indexOf(matched);
+    if (field.options[field.selectedIndex] !== matched) return false;
+    rememberPanoramaDuplicateLot(owner, afterFocus, currentChoice, funding);
+  } else field.value = matched.value;
   field.dispatchEvent(new Event('input', { bubbles: true }));
   assertPanoramaAutofillWrite();
+  if (
+    duplicate &&
+    (getPanoramaLotWidget()?.select !== field ||
+      field.options[field.selectedIndex] !== matched)
+  )
+    return false;
   if (field.isConnected)
     field.dispatchEvent(new Event('change', { bubbles: true }));
   assertPanoramaAutofillWrite();
@@ -275,6 +318,7 @@ function fillPanoramaLotFromSelect(widget, lotValue, canSelect = () => true) {
 
   const current = getPanoramaLotWidget();
   if (
+    !duplicate &&
     current?.select === field &&
     field.options[field.selectedIndex] === matched &&
     current.label &&
@@ -465,35 +509,12 @@ function fillPanoramaLotFromPanelItems(widget, lotValue) {
   const fundingChoices = getPanoramaLotFundingChoices(widget, lotValue);
   if (fundingChoices.length !== 1) return false;
   const [funding] = fundingChoices;
-  const items = panoramaLotPanelItems(panel);
-  // A filtered-out exact option still matters when deciding whether a
-  // similar-looking label is safe to use.
-  const matched = findPanoramaLotChoice(
-    items,
-    panoramaLotPanelItemText,
-    lotValue,
-    funding,
-    isPanoramaPanelLotEnabled
-  );
+  const matched = readPanelLotChoice(widget, lotValue, funding);
   const available =
     matched &&
     !matched.classList.contains('ui-helper-hidden') &&
     isVisible(matched);
   if (!available) return false;
-  const options = panoramaLotSelectOptions(widget.select);
-  if (
-    options.some((option) =>
-      panoramaLotLabelMatches(option.text, lotValue, funding)
-    )
-  ) {
-    const nativeMatch = findPanoramaNativeLotChoice(options, lotValue, funding);
-    if (
-      !nativeMatch ||
-      getPanoramaLotText(nativeMatch.text) !==
-        getPanoramaLotText(panoramaLotPanelItemText(matched))
-    )
-      return false;
-  }
   for (const type of ['mouseover', 'mousedown', 'mouseup']) {
     assertPanoramaAutofillWrite();
     if (!matched.isConnected) return false;
@@ -508,17 +529,13 @@ function fillPanoramaLotFromPanelItems(widget, lotValue) {
     !isVisible(matched) ||
     beforeClick?.panel !== panel ||
     !hasOnlyPanoramaLotFunding(beforeClick, lotValue, funding) ||
-    findPanoramaLotChoice(
-      panoramaLotPanelItems(panel),
-      panoramaLotPanelItemText,
-      lotValue,
-      funding,
-      isPanoramaPanelLotEnabled
-    ) !== matched
+    readPanelLotChoice(beforeClick, lotValue, funding) !== matched
   )
     return false;
   if (panoramaWritingData?._vaxlinkOwner)
     panoramaWritingData._vaxlinkOwner.lotSelectionWidgetId = widget.id;
+  const attempt = currentDuplicateLotSelection();
+  if (attempt) attempt.panelTried = true;
   matched.click();
   assertPanoramaAutofillWrite();
 
@@ -533,9 +550,16 @@ function tryFillPanoramaLot(lotValue, { panelRescue = false } = {}) {
   const widget = getPanoramaLotWidget();
   if (!widget) return false;
   if (panoramaLotSelectionMatches(widget, lotValue)) return true;
+  const attempt = currentDuplicateLotSelection();
+  if (attempt?.conflict || duplicateLotValueChanged(widget)) return false;
   if (fillPanoramaLotFromSelect(widget, lotValue)) return true;
+  if (duplicateLotValueChanged(getPanoramaLotWidget())) return false;
   // Let the native options refresh before driving the visible panel.
-  if (canFillPanoramaControl(widget.select) && !panelRescue) return false;
+  if (
+    attempt?.panelTried ||
+    (canFillPanoramaControl(widget.select) && !panelRescue)
+  )
+    return false;
   openPanoramaLotDropdown(widget);
   const current = getPanoramaLotWidget();
   return (

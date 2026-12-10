@@ -297,6 +297,180 @@ test('only a unique enabled exact Lot is selectable and verified on the refreshe
   assert.equal(f.context.hasPanoramaLotSelection(target), false);
 });
 
+function duplicateNativeLot() {
+  const f = fixture();
+  const lot = '94-SAMPLE';
+  const label = lot + ' - Exp. 2099 Aug 31';
+  const field = f.select('FIRST-UNRELATED');
+  field.options.push(
+    { text: label, value: 'first-stock' },
+    { text: label, value: 'second-stock' },
+    ...Array.from({ length: 20 }, (_, i) => ({
+      text: 'OTHER-' + i,
+      value: 'other-' + i
+    }))
+  );
+  f.state.controls = [f.root, field];
+  const data = f.context.beginPanoramaAutofill({ lot });
+  const run = (action) => f.context.runPanoramaAutofill(data, action);
+  const fill = (options) =>
+    run(() => f.context.tryFillPanoramaLot(lot, options));
+  return { ...f, field, lot, fullLabel: label, data, run, fill };
+}
+
+test('equivalent native Lot duplicates use the first matching position and require painted readback', () => {
+  for (const choice of ['distinct values', 'shared value']) {
+    const f = duplicateNativeLot();
+    if (choice === 'shared value') f.field.options[3].value = 'first-stock';
+    assert.equal(f.fill(), false, 'native selection alone is pending');
+    assert.equal(f.field.selectedIndex, 2);
+    assert.equal(f.label.textContent, 'Select', 'Panorama owns the label');
+    f.label.textContent = f.fullLabel.replace('2099', '2098');
+    assert.equal(f.fill(), false, 'a different visible expiry is pending');
+    const getLabels = f.root.querySelectorAll;
+    f.root.querySelectorAll = () => [];
+    assert.equal(f.fill(), false, 'a missing PrimeFaces label is pending');
+    f.root.querySelectorAll = getLabels;
+    f.label.textContent = f.fullLabel;
+    assert.equal(f.fill(), true);
+    const owner = f.data._vaxlinkOwner;
+    assert.equal(owner.duplicateLotSelection.count, 2);
+    assert.equal(f.context.isConfirmedDuplicateLotSelection(owner), true);
+    let current = f.field;
+    if (choice === 'distinct values') {
+      current = f.select('replacement');
+      current.options.splice(
+        0,
+        current.options.length,
+        ...f.field.options.map((option) => ({ ...option }))
+      );
+      current.selectedIndex = 2;
+      f.state.controls = [f.root, current];
+      assert.equal(
+        f.fill(),
+        true,
+        'the refreshed control kept the chosen value'
+      );
+    }
+    current.selectedIndex = 3;
+    assert.equal(f.fill(), false, 'a different selected row may not verify');
+    assert.equal(current.selectedIndex, 3, 'do not write over the changed row');
+    assert.equal(f.context.isConfirmedDuplicateLotSelection(owner), false);
+  }
+});
+
+test('an equivalent Lot the form already selected is preserved and identified for warning', () => {
+  const f = duplicateNativeLot();
+  f.field.selectedIndex = 3;
+  f.label.textContent = f.fullLabel;
+  f.field.dispatchEvent = () => assert.fail('rewrote an existing selection');
+  const warnings = [];
+  f.context.showDuplicateLotSelectionWarning = (data) =>
+    warnings.push(data._vaxlinkOwner.duplicateLotSelection);
+  assert.equal(f.fill(), true);
+  assert.equal(warnings.length, 0, 'readback has no warning side effects');
+  f.run(() => f.context.showConfirmedDuplicateLotWarning(f.data));
+  assert.equal(warnings[0].alreadySelected, true);
+  assert.equal(warnings[0].count, 2);
+  assert.equal(f.field.selectedIndex, 3);
+});
+
+test('different expiry, label, group, or no displayed expiry keeps duplicates ambiguous', () => {
+  const changes = [
+    ([, , , second]) => {
+      second.text = second.text.replace('2099', '2098');
+    },
+    ([, , , second]) => {
+      second.label = 'Different label';
+    },
+    ([, , , second]) => {
+      second.parentElement = {};
+    },
+    ([, , first, second], lot) => {
+      first.text = second.text = lot;
+    }
+  ];
+  for (const change of changes) {
+    const f = duplicateNativeLot();
+    change(f.field.options, f.lot);
+    assert.equal(f.fill(), false);
+    assert.equal(f.field.value, '');
+  }
+});
+
+test('a duplicate panel rescue clicks only once and verifies only its intended native value', () => {
+  for (const alternate of [false, true]) {
+    const f = duplicateNativeLot();
+    assert.equal(f.fill(), false);
+    const panelId = `${id}_panel`;
+    const items = f.field.options.map((option) =>
+      f.panel(panelId, option.text)
+    );
+    const panel = f.state.nodes.get(panelId);
+    panel.querySelectorAll = () => items;
+    items[2].click = () => {
+      items[2].clicks++;
+      f.field.selectedIndex = alternate ? 3 : 2;
+      f.label.textContent = f.fullLabel;
+    };
+    assert.equal(f.fill({ panelRescue: true }), !alternate);
+    assert.equal(items[2].clicks, 1);
+    assert.equal(items[3].clicks, 0);
+    assert.equal(f.fill({ panelRescue: true }), !alternate);
+    assert.equal(items[2].clicks, 1, 'never retry the duplicate panel click');
+    assert.equal(f.field.selectedIndex, alternate ? 3 : 2);
+  }
+});
+
+test('a temporary duplicate Lot value during Ajax does not latch a conflict', () => {
+  const f = duplicateNativeLot();
+  assert.equal(f.fill(), false);
+  const readConflict = () =>
+    f.run(() => f.context.confirmDuplicateLotConflict(f.data));
+  let busy = true;
+  f.context.isPrimeFacesAjaxBusy = () => busy;
+  f.field.selectedIndex = 3;
+  assert.equal(readConflict(), false);
+  assert.equal(f.fill(), false);
+  assert.equal(f.field.selectedIndex, 3);
+  f.field.selectedIndex = 2;
+  f.label.textContent = f.fullLabel;
+  busy = false;
+  assert.equal(readConflict(), false);
+  assert.equal(f.fill(), true);
+  f.field.selectedIndex = 3;
+  assert.equal(readConflict(), true, 'an idle change is a conflict');
+  f.field.selectedIndex = 2;
+  assert.equal(f.fill(), false, 'a latched conflict cannot restart the fill');
+});
+
+test('an attempted duplicate selection cannot restart under a different widget ID', () => {
+  const f = duplicateNativeLot();
+  assert.equal(f.fill(), false);
+  f.root.id = 'replacement:' + id;
+  f.field.id = f.root.id + '_input';
+  f.label.id = f.root.id + '_label';
+  f.field.value = '';
+  assert.equal(f.fill(), false);
+  assert.equal(f.field.value, '');
+  assert.equal(
+    f.run(() => f.context.confirmDuplicateLotConflict(f.data)),
+    true
+  );
+});
+
+test('a duplicate native input handler that chooses another row stops the change event', () => {
+  const f = duplicateNativeLot();
+  const events = [];
+  f.field.dispatchEvent = ({ type }) => {
+    events.push(type);
+    if (type === 'input') f.field.selectedIndex = 3;
+  };
+  assert.equal(f.fill(), false);
+  assert.deepEqual(events, ['input']);
+  assert.equal(f.field.selectedIndex, 3);
+});
+
 test('Single and Multiple Details keep a listed, unverified Lot for staff review', () => {
   for (const kind of ['provider_single', 'multiple_detail']) {
     const f = fixture();
@@ -321,6 +495,35 @@ test('Single and Multiple Details keep a listed, unverified Lot for staff review
     assert.equal(notice._fillFeedback, 'lot_listed');
     assert.equal(select.value, '');
   }
+});
+
+test('a changed duplicate stays for staff review even if the refreshed list drops the scanned Lot', () => {
+  const f = fixture();
+  const field = f.select('OTHER', 'lot-option');
+  f.label.textContent = 'OTHER';
+  f.state.controls = [f.root, field];
+  const data = f.context.beginPanoramaAutofill({ lot: 'SCANNED' });
+  Object.assign(data._vaxlinkOwner, {
+    duplicateLotSelection: { conflict: true },
+    trayDose: { reserved: true },
+    writeAttempted: true
+  });
+  let notice;
+  f.context.showVaxlinkToast = (feedback) => (notice = feedback);
+  f.context.cleanUpPanoramaLotMiss = () =>
+    assert.fail('Cleared the new selection');
+  let reason;
+  f.context.runPanoramaAutofill(data, () =>
+    f.context.finishLotMiss(
+      data,
+      () => assert.fail('Retried funding or cleanup'),
+      (value) => (reason = value)
+    )
+  );
+  assert.equal(reason, 'different_lot_selected');
+  assert.equal(notice._fillFeedback, reason);
+  assert.equal(notice._doseNeedsReview, true);
+  assert.equal(field.value, 'lot-option');
 });
 
 test('a retained Lot list is not current evidence while awaiting Agent refresh', () => {

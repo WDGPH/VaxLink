@@ -53,7 +53,12 @@ export function fixture(browserWindow) {
           node.id.endsWith('_panel')
         )
       : [];
-  const label = { id: `${id}_label`, form, textContent: 'Select' };
+  const label = {
+    id: `${id}_label`,
+    form,
+    textContent: 'Select',
+    getBoundingClientRect: shown
+  };
   state.nodes.set(label.id, label);
   const run = (lot, options) => {
     const owner = context.beginPanoramaAutofill({ lot });
@@ -74,14 +79,24 @@ export function fixture(browserWindow) {
       { text: 'Select', value: '' },
       { text, value: 'lot-option' }
     ];
+    let index;
     return {
       id: `${id}_input`,
       tagName: 'SELECT',
       isConnected: true,
       options,
-      value,
+      get value() {
+        return index === undefined ? value : options[index]?.value || '';
+      },
+      set value(next) {
+        value = next;
+        index = undefined;
+      },
       get selectedIndex() {
-        return options.findIndex((option) => option.value === this.value);
+        return index ?? options.findIndex((option) => option.value === value);
+      },
+      set selectedIndex(next) {
+        index = next;
       },
       focus() {},
       blur() {},

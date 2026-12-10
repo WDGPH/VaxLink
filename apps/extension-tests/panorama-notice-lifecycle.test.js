@@ -159,6 +159,171 @@ test('a listed Multiple Details Lot still shows original-chart review when revie
   assert.match(warning.innerHTML, /Lot is listed/);
   assert.match(warning.innerHTML, /Check original chart/);
   assert.equal(reviewNotice.innerHTML, '');
+
+  context.showAutofillReviewToast({
+    ...feedback,
+    _fillFeedback: 'different_lot_selected'
+  });
+  assert.match(warning.innerHTML, /Panorama changed the lot entry/);
+  assert.doesNotMatch(
+    warning.innerHTML,
+    /Check original chart|data-delete-detail/
+  );
+});
+
+test('the duplicate Lot warning persists through completion and clears with its chart record', () => {
+  const { context, documentListeners, storageReads } = createContentHarness();
+  const { review, routine } = context.VaxLinkWorkflow.NOTICE_LEVELS;
+  storageReads
+    .find(({ keys }) => keys.includes(review.key))
+    .callback({ [review.key]: 'off', [routine.key]: 0 });
+  const reset = new Map();
+  const form = {
+    isConnected: true,
+    addEventListener: (type, listener) => reset.set(type, listener),
+    removeEventListener: (type) => reset.delete(type)
+  };
+  let currentForm = form;
+  let selectionConfirmed = true;
+  let widgetAvailable = true;
+  let observe;
+  let observerStarts = 0;
+  const close = {};
+  const warning = {
+    innerHTML: '',
+    querySelector: (selector) =>
+      selector === '[data-vl-toast-close]' ? close : null,
+    replaceChildren() {
+      this.innerHTML = '';
+    }
+  };
+  const receipt = {};
+  const select = {};
+  const option = {
+    classList: { contains: () => false },
+    getAttribute: () => null
+  };
+  const panel = {
+    contains: (node) => node === option,
+    getBoundingClientRect: () => ({ width: 160, height: 60 })
+  };
+  context.document.body = {};
+  context.document.removeEventListener = (type, listener) => {
+    const listeners = documentListeners.get(type);
+    const index = listeners.indexOf(listener);
+    if (index !== -1) listeners.splice(index, 1);
+  };
+  Object.assign(context, {
+    warning,
+    receipt,
+    ensureToastHost() {},
+    escapeToastHtml: (text) => text,
+    getPanoramaAutofillForm: () => currentForm,
+    getPanoramaLotWidget: () => (widgetAvailable ? { select, panel } : null),
+    getPanoramaFundingRadios: () => [],
+    readAgreedNativeLot: (widget) => (widget ? '94-SAMPLE' : ''),
+    isConfirmedDuplicateLotSelection: () => selectionConfirmed,
+    getPanoramaMultiStepIndicatorKey: () => '',
+    MutationObserver: class {
+      constructor(callback) {
+        observe = callback;
+      }
+      observe() {
+        observerStarts += 1;
+      }
+      disconnect() {
+        observe = undefined;
+      }
+    }
+  });
+  vm.runInContext(
+    'toastDuplicateLotSlot = warning; toastRoutineSlot = receipt; activeWorkflowMode = "immunization";',
+    context
+  );
+  const newFill = () => {
+    context.owner = {
+      kind: 'provider_single',
+      form,
+      url: context.location.href,
+      step: '',
+      detailOutcome: 'verified',
+      duplicateLotSelection: {
+        count: 2,
+        label: '94-SAMPLE - Exp. 2027-08-31',
+        funding: 'PUBLICLY_FUNDED'
+      }
+    };
+    vm.runInContext('panoramaAutofillOwner = owner;', context);
+    return { _vaxlinkOwner: context.owner, lot: '94-SAMPLE' };
+  };
+
+  const first = newFill();
+  context.showDuplicateLotSelectionWarning(first);
+  assert.match(
+    warning.innerHTML,
+    /role="alert" data-vl-notice="duplicate_lot"/
+  );
+  assert.match(warning.innerHTML, /selected the first matching entry/);
+  assert.match(warning.innerHTML, /94-SAMPLE - Exp\. 2027-08-31/);
+  assert.equal(context.VaxLinkRecentActivity.noticeType('duplicate_lot'), true);
+  const original = warning.innerHTML;
+  context.showDuplicateLotSelectionWarning(first);
+  context.showVaxlinkToast(first);
+  assert.match(receipt.innerHTML, /Autofill complete/);
+  assert.equal(warning.innerHTML, original);
+  assert.equal(observerStarts, 1);
+
+  close.onclick();
+  assert.equal(warning.innerHTML, '');
+  assert.equal(observe, undefined);
+  assert.equal(reset.has('reset'), false);
+  context.showDuplicateLotSelectionWarning(first);
+  assert.equal(warning.innerHTML, '');
+
+  const existing = newFill();
+  existing._vaxlinkOwner.duplicateLotSelection.alreadySelected = true;
+  context.showDuplicateLotSelectionWarning(existing);
+  assert.match(
+    warning.innerHTML,
+    /Panorama already had a matching entry selected/
+  );
+  assert.doesNotMatch(warning.innerHTML, /VaxLink selected the first/);
+  context.clearDuplicateLotOnManualChoice({
+    isTrusted: false,
+    type: 'change',
+    target: select
+  });
+  assert.match(warning.innerHTML, /duplicate_lot/);
+  context.clearDuplicateLotOnManualChoice({
+    isTrusted: true,
+    type: 'click',
+    target: { closest: () => option }
+  });
+  assert.equal(warning.innerHTML, '');
+  assert.equal(
+    documentListeners
+      .get('click')
+      .includes(context.clearDuplicateLotOnManualChoice),
+    false
+  );
+
+  context.showDuplicateLotSelectionWarning(newFill());
+  reset.get('reset')();
+  assert.equal(warning.innerHTML, '');
+  context.showDuplicateLotSelectionWarning(newFill());
+  widgetAvailable = false;
+  selectionConfirmed = false;
+  observe();
+  assert.match(warning.innerHTML, /duplicate_lot/);
+  widgetAvailable = true;
+  observe();
+  assert.equal(warning.innerHTML, '');
+  selectionConfirmed = true;
+  context.showDuplicateLotSelectionWarning(newFill());
+  currentForm = { isConnected: true };
+  observe();
+  assert.equal(warning.innerHTML, '');
+  assert.equal(reset.has('reset'), false);
 });
 
 test('a detail Lot notice follows equivalent controls on the same detail', async () => {

@@ -36,9 +36,9 @@ function readPanoramaLotLabel(optionText) {
   const expiry = /(?:\s+(?:[-–—|,]\s*)?|\s*\(\s*)exp(?:iry|iration)?[.\s:]/i;
   const funding =
     /(?:\s+(?:[-–—|,]\s*)?|\s*\(\s*)(?:npf|pf|(?:non[-_ ]?)?publicly[ _-]+funded)\s*\)?$/i;
-  const [lotAndFunding] = String(optionText || '')
+  const [lotAndFunding, expiryText] = String(optionText || '')
     .trim()
-    .split(expiry, 1);
+    .split(expiry, 2);
   const label = lotAndFunding.trim();
   const fundingNote = label.match(funding)?.[0] || '';
   const lot = label.replace(funding, '').trim().toUpperCase();
@@ -47,6 +47,7 @@ function readPanoramaLotLabel(optionText) {
   return {
     lot,
     manufacturerLot: prefixed ? lot.slice(2) : lot,
+    expiryText: expiryText?.trim() || '',
     // Panorama requires N- for an NPF entry. Disagreeing marks are ambiguous.
     funding:
       fundingNote && prefixed !== markedNonPublic
@@ -98,41 +99,203 @@ function isPanoramaPanelLotEnabled(item) {
   );
 }
 
-function findPanoramaLotChoice(items, textOf, lotValue, funding, isEnabled) {
+function readPanoramaLotChoices(items, textOf, lotValue, funding, isEnabled) {
   const exact = String(lotValue || '')
     .trim()
     .toUpperCase();
-  if (!exact) return null;
+  if (!exact) return { enabled: [], exact: false };
   const exactMatches = items.filter(
     (item) => getPanoramaManufacturerLotText(textOf(item), funding) === exact
   );
   // A disabled exact match cannot authorize choosing a similar spelling.
-  const eligible = (
+  const enabled = (
     exactMatches.length
       ? exactMatches
       : items.filter((item) =>
           panoramaLotLabelMatches(textOf(item), lotValue, funding)
         )
   ).filter(isEnabled);
-  return eligible.length === 1 ? eligible[0] : null;
+  return { enabled, exact: exactMatches.length > 0 };
+}
+
+function findPanoramaLotChoice(items, textOf, lotValue, funding, isEnabled) {
+  const { enabled } = readPanoramaLotChoices(
+    items,
+    textOf,
+    lotValue,
+    funding,
+    isEnabled
+  );
+  return enabled.length === 1 ? enabled[0] : null;
 }
 
 function panoramaLotSelectOptions(field) {
   return Array.from(field?.options || []).filter((option) => option.value);
 }
 
-function findPanoramaNativeLotChoice(options, lotValue, funding) {
-  const match = findPanoramaLotChoice(
+function normalizePanoramaNativeLotLabel(label) {
+  return String(label || '')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function samePanoramaNativeLotLabel(left, right) {
+  return (
+    normalizePanoramaNativeLotLabel(left.text) ===
+      normalizePanoramaNativeLotLabel(right.text) &&
+    normalizePanoramaNativeLotLabel(left.label ?? left.text) ===
+      normalizePanoramaNativeLotLabel(right.label ?? right.text) &&
+    left.parentElement === right.parentElement
+  );
+}
+
+function readPanoramaNativeLotChoice(
+  options,
+  lotValue,
+  funding,
+  { allowDuplicates = false, selected } = {}
+) {
+  const { enabled, exact } = readPanoramaLotChoices(
     options,
     (option) => option.text,
     lotValue,
     funding,
     isPanoramaNativeLotEnabled
   );
-  return match &&
-    options.every((option) => option === match || option.value !== match.value)
-    ? match
-    : null;
+  const option = selected ?? enabled[0];
+  if (!option || !enabled.includes(option)) return null;
+  const sameValue = options.filter((item) => item.value === option.value);
+  const count = Math.max(enabled.length, sameValue.length);
+  // Full option text preserves the expiry and funding suffix. Different
+  // labels or option groups can be distinct stock even under one Lot.
+  if (
+    count > 1 &&
+    (!allowDuplicates ||
+      !exact ||
+      !readPanoramaLotLabel(option.text).expiryText ||
+      !enabled.every((item) => samePanoramaNativeLotLabel(option, item)) ||
+      !sameValue.every((item) => samePanoramaNativeLotLabel(option, item)))
+  )
+    return null;
+  return { option, enabled, count };
+}
+
+function currentDuplicateLotSelection() {
+  return panoramaWritingData?._vaxlinkOwner?.duplicateLotSelection;
+}
+
+function rememberPanoramaDuplicateLot(
+  owner,
+  widget,
+  choice,
+  funding,
+  alreadySelected = false
+) {
+  const { option, count } = choice;
+  owner.duplicateLotSelection = {
+    widgetId: widget.id,
+    option,
+    value: option.value,
+    lot: readPanoramaLotLabel(option.text).manufacturerLot,
+    label: normalizePanoramaNativeLotLabel(option.label ?? option.text),
+    text: normalizePanoramaNativeLotLabel(option.text),
+    funding,
+    count: owner.duplicateLotSelection?.count ?? count,
+    alreadySelected
+  };
+}
+
+function showConfirmedDuplicateLotWarning(data) {
+  const owner = data._vaxlinkOwner;
+  if (!owner.duplicateLotSelection) {
+    const widget = getPanoramaLotWidget();
+    const field = widget?.select;
+    const selected = field?.options[field.selectedIndex];
+    if (!selected?.value) return;
+    const funding = getPanoramaLotFundingChoices(widget, data.lot);
+    if (funding.length !== 1) return;
+    // This runs only after the normal product readback has matched.
+    const choice = readPanoramaNativeLotChoice(
+      panoramaLotSelectOptions(field),
+      data.lot,
+      funding[0],
+      { allowDuplicates: true, selected }
+    );
+    if (!choice || choice.count < 2) return;
+    rememberPanoramaDuplicateLot(owner, widget, choice, funding[0], true);
+  }
+  showDuplicateLotSelectionWarning(data);
+}
+
+function matchesAttemptedDuplicateLot(choice, attempt) {
+  const { option, enabled } = choice;
+  return (
+    option.value === attempt.value &&
+    normalizePanoramaNativeLotLabel(option.text) === attempt.text &&
+    normalizePanoramaNativeLotLabel(option.label ?? option.text) ===
+      attempt.label &&
+    (enabled.includes(attempt.option)
+      ? option === attempt.option
+      : option ===
+        enabled.find((candidate) => candidate.value === attempt.value))
+  );
+}
+
+function panoramaDuplicateLabelMatches(widget, option) {
+  const displayed = widget.label ?? (!widget.root && widget.select);
+  return (
+    isVisible(displayed) &&
+    getComputedStyle(displayed).visibility === 'visible' &&
+    (!widget.label ||
+      normalizePanoramaNativeLotLabel(widget.label.textContent) ===
+        normalizePanoramaNativeLotLabel(option.label ?? option.text))
+  );
+}
+
+function isConfirmedDuplicateLotSelection(owner) {
+  const attempt = owner?.duplicateLotSelection;
+  if (!attempt || attempt.conflict || owner.form !== getPanoramaAutofillForm())
+    return false;
+  const widget = getPanoramaLotWidget(owner.form);
+  if (widget?.id !== attempt.widgetId) return false;
+  const radio = getPanoramaFundedRadioValue();
+  if (isExplicitPanoramaFundingValue(radio) && radio !== attempt.funding)
+    return false;
+  const field = widget.select;
+  const selected = field?.options[field.selectedIndex];
+  if (!selected?.value) return false;
+  const choice = readPanoramaNativeLotChoice(
+    panoramaLotSelectOptions(field),
+    attempt.lot,
+    attempt.funding,
+    { allowDuplicates: true, selected }
+  );
+  return (
+    !!choice &&
+    matchesAttemptedDuplicateLot(choice, attempt) &&
+    panoramaDuplicateLabelMatches(widget, selected)
+  );
+}
+
+function duplicateLotValueChanged(widget) {
+  const attempt = currentDuplicateLotSelection();
+  return (
+    !!attempt &&
+    !!widget &&
+    (widget.id !== attempt.widgetId ||
+      (!!widget.select?.value && widget.select.value !== attempt.value))
+  );
+}
+
+function confirmDuplicateLotConflict(data) {
+  const attempt = data._vaxlinkOwner.duplicateLotSelection;
+  if (!attempt) return false;
+  if (attempt.conflict) return true;
+  if (isPrimeFacesAjaxBusy() || isPanoramaLotListAwaitingRefresh(data))
+    return false;
+  if (!duplicateLotValueChanged(getPanoramaLotWidget())) return false;
+  attempt.conflict = true;
+  return true;
 }
 
 function panoramaLotPanelItemText(item) {
@@ -148,6 +311,81 @@ function panoramaLotPanelItems(panel) {
   return [
     ...(panel?.querySelectorAll('li[id], .ui-selectonemenu-item') || [])
   ].filter(panoramaLotPanelItemText);
+}
+
+function readPanelLotChoice(widget, lotValue, funding) {
+  const items = panoramaLotPanelItems(widget.panel);
+  const attempt = currentDuplicateLotSelection();
+  if (attempt) {
+    const field = widget.select;
+    const selected = field?.value
+      ? field.options[field.selectedIndex]
+      : undefined;
+    if (
+      !field ||
+      widget.id !== attempt.widgetId ||
+      attempt.conflict ||
+      attempt.alreadySelected ||
+      attempt.panelTried ||
+      attempt.funding !== funding
+    )
+      return null;
+    const choice = readPanoramaNativeLotChoice(
+      panoramaLotSelectOptions(field),
+      lotValue,
+      funding,
+      { allowDuplicates: true, selected }
+    );
+    // Walk the same complete menu in the visible panel. Panorama can still
+    // submit another identically labelled row, so read the native value back.
+    const options = [...field.options];
+    if (
+      !choice ||
+      !matchesAttemptedDuplicateLot(choice, attempt) ||
+      options.length !== items.length ||
+      !options.every(
+        (option, index) =>
+          normalizePanoramaNativeLotLabel(option.label ?? option.text) ===
+            normalizePanoramaNativeLotLabel(
+              panoramaLotPanelItemText(items[index])
+            ) &&
+          isPanoramaNativeLotEnabled(option) ===
+            isPanoramaPanelLotEnabled(items[index])
+      )
+    )
+      return null;
+    const item = items[options.indexOf(choice.option)];
+    return isPanoramaPanelLotEnabled(item) ? item : null;
+  }
+  // A filtered-out exact option still matters when deciding whether a
+  // similar-looking label is safe to use.
+  const matched = findPanoramaLotChoice(
+    items,
+    panoramaLotPanelItemText,
+    lotValue,
+    funding,
+    isPanoramaPanelLotEnabled
+  );
+  if (!matched) return null;
+  const options = panoramaLotSelectOptions(widget.select);
+  if (
+    options.some((option) =>
+      panoramaLotLabelMatches(option.text, lotValue, funding)
+    )
+  ) {
+    const nativeChoice = readPanoramaNativeLotChoice(
+      options,
+      lotValue,
+      funding
+    );
+    if (
+      !nativeChoice ||
+      getPanoramaLotText(nativeChoice.option.text) !==
+        getPanoramaLotText(panoramaLotPanelItemText(matched))
+    )
+      return null;
+  }
+  return matched;
 }
 
 function getPanoramaLotFundingChoices(widget, lotValue) {
@@ -177,15 +415,29 @@ function panoramaLotSelectionMatches(widget, lotValue) {
   if (fundingChoices.length !== 1) return false;
   const [funding] = fundingChoices;
   const options = panoramaLotSelectOptions(widget.select);
+  const attempt = currentDuplicateLotSelection();
+  if (attempt && (attempt.conflict || widget.id !== attempt.widgetId))
+    return false;
   if (options.length) {
-    const matched = findPanoramaNativeLotChoice(options, lotValue, funding);
+    const selected = widget.select.options[widget.select.selectedIndex];
+    if (!selected?.value) return false;
+    const choice = readPanoramaNativeLotChoice(options, lotValue, funding, {
+      allowDuplicates: true,
+      selected
+    });
+    if (!choice) return false;
+    if (choice.count > 1 || attempt) {
+      return (
+        (!attempt ||
+          (funding === attempt.funding &&
+            matchesAttemptedDuplicateLot(choice, attempt))) &&
+        panoramaDuplicateLabelMatches(widget, selected)
+      );
+    }
     const visible = getPanoramaNonemptyLotLabel(widget.label?.textContent);
-    return (
-      !!matched &&
-      widget.select.options[widget.select.selectedIndex] === matched &&
-      (!visible || visible === getPanoramaLotText(matched.text))
-    );
+    return !visible || visible === getPanoramaLotText(selected.text);
   }
+  if (attempt) return false;
   const selected = getPanoramaManufacturerLotText(
     readPanoramaLotSelection(widget),
     funding
@@ -264,10 +516,11 @@ function getPanoramaDisplayedLot(widget) {
 
 function readAgreedNativeLot(widget) {
   const field = widget?.select;
-  const selected = panoramaLotSelectOptions(field).find(
-    (option) => field?.value && option.value === field.value
-  );
-  const native = getPanoramaNonemptyLotLabel(selected?.text);
+  const selected = field?.options[field.selectedIndex];
+  const native =
+    selected?.value && isPanoramaNativeLotEnabled(selected)
+      ? getPanoramaNonemptyLotLabel(selected.text)
+      : '';
   return native &&
     (!widget.label ||
       getPanoramaNonemptyLotLabel(widget.label.textContent) === native)

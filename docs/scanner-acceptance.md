@@ -96,6 +96,14 @@ check that the notice says what to finish and that the record remains for
 staff to save. For a sample with differing known expiry dates, check the
 source labels and confirm that the earliest date determines expiry status.
 
+On a sample chart with identical enabled Lot entries in one funding category,
+turn review notices off and scan the lot. Check that the first matching entry
+is selected and **Lot listed more than once** stays visible through autofill.
+Repeat with a matching Lot already selected and check that VaxLink keeps it
+and describes it as already selected. Choose a Lot yourself, dismiss the
+warning or reset the form and check that it clears. If the lot appears in
+both funding categories, check that staff still choose the category.
+
 Open the training scanner in a second browser profile and leave it connected there. In the designated profile, try connecting to the same scanner. Check that VaxLink explains how to release it. Disconnect in the second profile and verify the designated profile can connect and capture one sample.
 
 Open two supported training charts in the same profile, first in separate tabs and then in separate windows. Check the notice on the chart and in the Immunization popup. Select the intended ready chart and scan one sample with automatic entry on. Check that both charts stay unchanged and locate the scan in the tray or pending scans. Close the extra chart, then repeat by navigating it away. In both cases the notice should clear. Check that closing the second chart does not assign the earlier scan.

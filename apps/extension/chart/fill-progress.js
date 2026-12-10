@@ -72,6 +72,12 @@ function schedulePanoramaLotOrTradeSelection(
     if (owner?.trayDose || owner?.scannerDelivery) stopPanoramaFillOwner(owner);
   };
 
+  const stopDuplicateConflict = () => {
+    if (!confirmDuplicateLotConflict(data)) return false;
+    finishLotMiss(data, stop, stopUnverified);
+    return true;
+  };
+
   const status = (requested, checked, matched) =>
     !requested
       ? 'not_requested'
@@ -131,6 +137,7 @@ function schedulePanoramaLotOrTradeSelection(
         return;
       }
       owner.detailFieldsObserved = true;
+      if (hasLot) showConfirmedDuplicateLotWarning(data);
       settle(now);
       return true;
     }
@@ -223,10 +230,12 @@ function schedulePanoramaLotOrTradeSelection(
         tryFillPanoramaLotOrTrade(data, {
           panelRescue: normalRescue || earlyRescue
         });
+        if (stopDuplicateConflict()) return;
         resolved = hasPanoramaLotOrTradeSelection(data);
       }
       if (resolved) {
         if (hasLot && owner.trayDose) owner.sawMatchingLot = true;
+        if (hasLot) showConfirmedDuplicateLotWarning(data);
         // A prefilled Lot can be verified before its dependent menu settles.
         if (hasLot) owner.consentReadyAt ??= performance.now() + 700;
         usableMiss = undefined;
@@ -445,6 +454,11 @@ function schedulePanoramaLotOrTradeSelection(
         (Math.floor((now - firstCheckAt) / fallbackGapMs) + 1) * fallbackGapMs;
     }
     try {
+      if (
+        owner.duplicateLotSelection &&
+        runPanoramaAutofill(data, stopDuplicateConflict)
+      )
+        return;
       // Panorama can select a different Lot while a scan-order fill waits
       // for its options. Leave that selection for staff to review.
       if (
