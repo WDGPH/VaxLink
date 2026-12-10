@@ -82,17 +82,12 @@ let multipleInjectManager;
 let inventoryManager;
 let activeMode = 'immunization';
 let workflowChosen = false;
-let panelChosen = false;
 let scannerStatusSnapshot = normalizeScannerStatusSnapshot(null);
 let scannerStatusRequest = 0;
 const HELD_SCANS_KEY = 'vaxlink_pending_scan_inbox_v1';
 
-const {
-  AUTOFILL_STORAGE_KEYS,
-  SETTINGS_PANEL_OPEN_KEY,
-  WORKFLOW_MODE_KEY,
-  normalizeWorkflowMode
-} = globalThis.VaxLinkWorkflow;
+const { AUTOFILL_STORAGE_KEYS, WORKFLOW_MODE_KEY, normalizeWorkflowMode } =
+  globalThis.VaxLinkWorkflow;
 
 document.addEventListener('DOMContentLoaded', async () => {
   // The retired 1.x inventory pages used Web Storage, which only a page
@@ -176,6 +171,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   refreshRecentActivity = setupRecentActivityControls(carrySupportPage);
+  applyPopupPanel('workflow');
   // Navigation is available while the saved trays and preferences load.
   if (immunizationModeBtn) {
     immunizationModeBtn.addEventListener('click', () =>
@@ -191,7 +187,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (settingsToggleBtn) {
     settingsToggleBtn.addEventListener('click', () => {
       const nextState = settingsPanel?.hidden ?? true;
-      void setPopupPanel(nextState ? 'settings' : 'workflow');
+      setPopupPanel(nextState ? 'settings' : 'workflow');
       if (nextState) {
         void loadScannerStatus();
       }
@@ -199,21 +195,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   analyticsToggleBtn?.addEventListener('click', () => {
     const nextState = analyticsPanel?.hidden ?? true;
-    void setPopupPanel(nextState ? 'analytics' : 'workflow');
+    setPopupPanel(nextState ? 'analytics' : 'workflow');
     if (nextState) void loadAnalyticsSummary();
   });
   document.getElementById('closePanelBtn')?.addEventListener('click', () => {
     const returnTo = settingsPanel?.hidden
       ? analyticsToggleBtn
       : settingsToggleBtn;
-    void setPopupPanel('workflow');
+    setPopupPanel('workflow');
     returnTo?.focus();
   });
   document
     .getElementById('openScannerSettingsBtn')
     ?.addEventListener('click', () => {
       const section = document.getElementById('scannerSettingsSection');
-      void setPopupPanel('settings');
+      setPopupPanel('settings');
       document.getElementById('workstationSettings').open = true;
       document.getElementById('scannerSettingsTitle')?.focus();
       section?.scrollIntoView({ block: 'nearest' });
@@ -236,7 +232,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   chrome.storage.onChanged.addListener(handlePopupStorageChanged);
   const preferencesReady = Promise.all([
     loadWorkflowMode(),
-    loadSettingsPanelState(),
     loadAutofillSettings()
   ]);
   await Promise.all([multipleInjectManager.load(), inventoryManager.load()]);
@@ -384,11 +379,6 @@ function handlePopupStorageChanged(changes, area) {
       })
     );
   }
-  if (
-    SETTINGS_PANEL_OPEN_KEY in changes &&
-    changes[SETTINGS_PANEL_OPEN_KEY].newValue === undefined
-  )
-    panelChosen = true;
   if (HELD_SCANS_KEY in changes) void renderHeldScannerScans();
   const activity = changes.vaxlink_analytics_v1;
   const resetAt = activity?.newValue?.resetAt;
@@ -466,26 +456,10 @@ function renderScannerStatusUi() {
   }
 }
 
-async function loadSettingsPanelState() {
-  const stored = await getLocalStorage([SETTINGS_PANEL_OPEN_KEY]).catch(
-    () => null
-  );
-  if (!panelChosen && !workflowChosen)
-    applyPopupPanel(
-      stored?.[SETTINGS_PANEL_OPEN_KEY] ? 'settings' : 'workflow'
-    );
-}
-
-async function setPopupPanel(panel) {
-  panelChosen = true;
+function setPopupPanel(panel) {
   clearPopupReceipt();
   applyPopupPanel(panel);
   if (panel !== 'workflow') document.getElementById('closePanelBtn')?.focus();
-  try {
-    await setLocalStorage({ [SETTINGS_PANEL_OPEN_KEY]: panel === 'settings' });
-  } catch (_) {
-    // Keep the UI responsive even if the preference does not persist.
-  }
 }
 
 function applyPopupPanel(panel) {

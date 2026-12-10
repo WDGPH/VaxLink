@@ -522,10 +522,11 @@ missing.
 
 ## Workflows
 
-VaxLink reopens the selected workflow. A saved Single or Multiple preference
-opens Immunization. Inventory captures stay in Inventory, and a chart
-notice identifies that mode. Each of the two automatic chart options can
-be switched off independently.
+Opening VaxLink from the toolbar returns to the selected tray, even if
+Settings or Local Activity was open when the popup closed. A saved Single or
+Multiple preference opens Immunization. Inventory captures stay in Inventory,
+and a chart notice identifies that mode. Each of the two automatic chart
+options can be switched off independently.
 
 An automatic scan needs one applicable Panorama page in the browser profile
 that the extension can inspect. A supported page counts even when it has no

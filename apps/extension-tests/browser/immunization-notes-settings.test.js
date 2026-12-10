@@ -32,6 +32,7 @@ test('immunization notes are opt-in and only Save keeps edited text', async (t) 
   );
 
   await page.reload();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await openAutofill();
   await configure.click();
   assert.equal(await toggle.isChecked(), true);
