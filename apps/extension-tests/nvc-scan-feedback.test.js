@@ -495,8 +495,8 @@ test('confirmed expiry extensions reach chart feedback without overriding an exp
   };
   const assertNotice = (html) => {
     assert.match(html, /approved expiry extension for lot LP5417/);
-    assert.match(html, /June 30, 2026/);
-    assert.match(html, /June 30, 2027/);
+    assert.match(html, /Original catalogue expiry 2026-06-30/);
+    assert.match(html, /Revised catalogue expiry 2027-06-30/);
   };
 
   const single = await deliverScannerScanToChart(chart, `10${lot}`);
@@ -710,6 +710,19 @@ test('terminal feedback names the fields or catalogue to review and counts rende
   context.showVaxlinkToast({ expiry_flag: 'expiring_soon' });
   assert.match(warning.innerHTML, /Expired vaccine/);
   assert.deepEqual(events, ['expiry_notice_shown', 'expiry_notice_shown']);
+
+  // Older tray rows can keep different recorded, barcode and catalogue dates.
+  const saved = context.buildAutofillPayloadFromQueueRecord({
+    lot: 'SAMPLE-LOT',
+    barcode_expiry: '04/05/2099',
+    inventory_expiry: '2099-04-30',
+    nvc_lot_expiry: '2099-04-03T00:00:00+10:00'
+  });
+  context.showVaxlinkToast(saved);
+  assert.match(
+    routine.innerHTML,
+    /Catalogue expiry 2099-04-03 · Barcode expiry 2099-04-05 · Recorded expiry 2099-04-30/
+  );
 
   const routineBefore = routine.innerHTML;
   const carried = { _vaxlinkOwner: { gridDetail: {} } };
