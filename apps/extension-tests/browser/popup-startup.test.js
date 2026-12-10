@@ -4,6 +4,65 @@ import test from 'node:test';
 import { openExtensionProfile } from './extension.js';
 
 test(
+  'reopening the popup after Settings or Local Activity shows the saved tray',
+  { timeout: 30000 },
+  async (t) => {
+    const { context, worker, page } = await openExtensionProfile(t);
+    await worker.evaluate(() =>
+      chrome.storage.local.set({
+        vaxlink_settings_panel_open_v1: true,
+        [MULTIPLE_INJECT_QUEUE_KEY]: [{ id: 'dose', lot: 'SAMPLE-DOSE' }],
+        [INVENTORY_BATCH_KEY]: [{ id: 'inventory', lot: 'SAMPLE-STOCK' }]
+      })
+    );
+    const url = new URL('popup.html', worker.url());
+    const openPopup = async (popup) => {
+      await popup.goto(url.href);
+      await popup.locator('#continueWithoutScannerBtn').click();
+      await popup.locator('#mainWorkflowPanel').waitFor();
+      for (const panel of ['settingsPanel', 'analyticsPanel']) {
+        assert.equal(await popup.locator('#' + panel).isVisible(), false);
+      }
+    };
+
+    let popup = page;
+    await openPopup(popup);
+    for (const [mode, toggle, panel, lot] of [
+      ['inventory', 'settingsToggleBtn', 'settingsPanel', 'SAMPLE-STOCK'],
+      ['immunization', 'analyticsToggleBtn', 'analyticsPanel', 'SAMPLE-DOSE']
+    ]) {
+      const selectedMode = '#' + mode + 'ModeBtn[aria-selected="true"]';
+      await popup.locator('#' + mode + 'ModeBtn').click();
+      await popup.waitForFunction(
+        async (mode) =>
+          (await chrome.storage.local.get('vaxlink_workflow_mode_v1'))
+            .vaxlink_workflow_mode_v1 === mode,
+        mode
+      );
+      await popup.locator('#' + toggle).click();
+      await popup.locator('#' + panel).waitFor();
+      await popup.close();
+
+      popup = await context.newPage();
+      await openPopup(popup);
+      await popup.locator(selectedMode).waitFor();
+      await popup.getByText('Lot ' + lot, { exact: true }).waitFor();
+    }
+
+    const support = await context.newPage();
+    await support.goto(new URL('#carry-support', url).href);
+    assert.equal(
+      await support.locator('#panelTitle').innerText(),
+      'Report an autofill issue'
+    );
+    assert.equal(
+      await support.locator('#mainWorkflowPanel').isVisible(),
+      false
+    );
+  }
+);
+
+test(
   'staff can choose a tray while scanner status is loading',
   { timeout: 30000 },
   async (t) => {
