@@ -59,9 +59,23 @@ Prompts that require a decision or acknowledgement stay open while they apply. D
 | Inventory                                             | Open **Inventory** and check the tray. The same destination applies while the workstation is awake and locked.                    |
 | Immunization with a ready single form                 | With automatic entry on, check the fields in the visible chart. Review the agent, lot and other fields before saving in Panorama. |
 | Immunization with a ready Multiple Immunizations grid | Check the Immunization tray and the grid row. The tray keeps the dose for the detail step.                                        |
-| Immunization while locked                             | After unlock, check the original chart and the Immunization tray.                                                                 |
+| Immunization while locked                             | After unlock, open the intended form and choose **Review tray scans** when available.                                             |
 
 With automatic entry off or no ready form, check the Immunization Tray. If a scan was held after a focus change, delayed response or extension update, open **Recent Scans** and check the pending scans. Check the original chart before using a scan that may have filled fields.
+
+### Review scans after unlock
+
+Open the intended Single form or Multiple grid with its automatic scan setting
+on. For 30 minutes after each live scan, **Review tray scans** lists eligible
+doses saved while locked. Check the open chart, select the vaccines and lots
+that belong there, and choose **Fill selected doses**. Single takes one dose.
+Multiple fills selected doses in scan order while rows are available.
+
+If the chart changes while the checklist is open, check the chart and open a
+new checklist. Older scans remain available through **Use** in the
+Immunization tray. With a second Panorama chart tab open, use the tray on the
+intended form. If VaxLink asks you to check an original chart, follow that
+review before using the dose again. Review and save the record in Panorama.
 
 ### Resume scans on the Multiple grid
 
@@ -77,23 +91,11 @@ to see the saved doses. After Back, Forward or Refresh, or if the form or row
 changes, check the original chart and the tray. Choose **Use** for a dose whose
 fields still need to be filled.
 
-An eligible lock batch can fill automatically when you unlock to the original
-grid. Keep that grid selected when you lock the workstation. If scans were
-already waiting for your click, check the chart and choose **Resume** for the
-combined batch. With multiple supported Panorama tabs open, review saved scans
-and choose **Use** on the intended form.
-
 Check the Agent and Date on each populated row. If VaxLink asks you to check a
 row, check it and the Immunization tray before continuing. If you turn Date
 autofill off, enter the date in Panorama as needed. VaxLink needs a complete
 date to carry a grid assignment into **Enter Details**. You can also turn
 **Autofill vaccine details after Enter Details** off to enter details yourself.
-
-With **Fill an open single form from a scan** on, Single Immunization can fill
-after unlock when you scanned once, the scan is eligible and the original form
-is ready. A Single fill can stay pending while Panorama updates. If VaxLink
-cannot confirm the fields, check the original chart before trying again.
-Review and save the record in Panorama.
 
 If Panorama selects a different lot while entering multiple immunizations,
 compare it with the scanned lot. When Panorama offers the scanned Lot,

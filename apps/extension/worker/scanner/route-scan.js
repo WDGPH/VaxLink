@@ -59,7 +59,9 @@ async function saveScannerScanForReview(
       total_doses: 1
     });
     if (waiting) context.grid_pause = { id: waiting.id };
-    else if (lockSession.resumeTarget && !reviewOnly) {
+    // Even without a chart witness, a live lock capture can be reviewed.
+    if (lockSession && !reviewOnly) context.locked_resume_order = 0;
+    if (!waiting && lockSession?.resumeTarget && !reviewOnly) {
       // Count even rejected scans. Removing a scan must never turn a batch
       // into an offer to fill a Single Immunization form.
       const order = await withScannerLockSession(async (session) => {

@@ -96,6 +96,7 @@
         "chart/lot-notice.js",
         "chart/tray-display.js",
         "chart/resume-scans.js",
+        "chart/locked-tray-review.js",
         "chart/tray-rows.js",
         "chart/installation.js",
         "chart/tab-presence.js",
