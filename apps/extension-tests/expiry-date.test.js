@@ -9,6 +9,26 @@ import {
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createContentHarness } from './helpers/clinic-sim.js';
+import { popupExpiry } from '../extension/popup/expiry.js';
+
+test('the tray and recent history distinguish a saved expiry flag from a past calendar date', () => {
+  const today = new Date(2026, 11, 10);
+  const saved = { expiry_flag: 'expired', inventory_expiry: '2099-01-01' };
+  assert.deepEqual(popupExpiry(saved, today), {
+    text: '2099-01-01',
+    tone: 'expired',
+    warning: 'Marked expired',
+    trayText: 'Marked expired · Recorded expiry 2099-01-01'
+  });
+  assert.equal(
+    popupExpiry({ expiry_flag: 'expired' }, today).warning,
+    'Marked expired'
+  );
+  assert.equal(
+    popupExpiry({ ...saved, barcode_expiry: '2026-11-01' }, today).warning,
+    'Past barcode expiry'
+  );
+});
 
 test('rejects impossible expiry dates and preserves GS1 month-end dates', () => {
   for (const value of ['261340', '260000', '260230', '270229']) {

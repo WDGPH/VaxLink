@@ -130,6 +130,37 @@ test('dismissal counts only visible, focused time, including partial seconds', (
   assert.equal(tick, undefined);
 });
 
+test('a listed Multiple Details Lot still shows original-chart review when review notices are off', () => {
+  const { context, storageReads } = createContentHarness();
+  context.escapeToastHtml = (text) => text;
+  const { review } = context.VaxLinkWorkflow.NOTICE_LEVELS;
+  storageReads
+    .find(({ keys }) => keys.includes(review.key))
+    .callback({ [review.key]: 'off' });
+  const slot = () => ({
+    innerHTML: '',
+    replaceChildren() {
+      this.innerHTML = '';
+    }
+  });
+  const warning = slot();
+  const reviewNotice = slot();
+  context.slots = [warning, reviewNotice];
+  vm.runInContext('[toastWarningSlot, toastReviewSlot] = slots', context);
+  const feedback = {
+    _vaxlinkOwner: { kind: 'multiple_detail' },
+    _fillFeedback: 'lot_listed'
+  };
+  context.showAutofillReviewToast(feedback);
+  assert.equal(warning.innerHTML, '');
+  assert.equal(reviewNotice.innerHTML, '');
+
+  context.showAutofillReviewToast({ ...feedback, _doseNeedsReview: true });
+  assert.match(warning.innerHTML, /Lot is listed/);
+  assert.match(warning.innerHTML, /Check original chart/);
+  assert.equal(reviewNotice.innerHTML, '');
+});
+
 test('a detail Lot notice follows equivalent controls on the same detail', async () => {
   for (const change of [
     'equivalent',

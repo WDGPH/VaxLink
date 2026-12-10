@@ -417,7 +417,7 @@ function showEntryWarningToast(data) {
 
 function showAutofillReviewToast(data, row) {
   const single = isPanoramaSingleFill(data);
-  const owner = data._vaxlinkOwner;
+  const { trayDose: dose, writeAttempted } = data._vaxlinkOwner || {};
   const panoramaMiss =
     data._fillFeedback === 'lot_not_matched' ||
     data._fillFeedback === 'funding_exhausted';
@@ -448,8 +448,8 @@ function showAutofillReviewToast(data, row) {
       : 'Review the autofilled fields in Panorama.';
   } else if (single && data._productFieldMissing)
     detail = `Check the ${data.lot ? 'Lot' : 'Trade Name'} in Panorama.`;
-  const singleTrayReview =
-    single && owner.trayDose?.reserved && owner.writeAttempted;
+  const trayReview =
+    data._doseNeedsReview || (single && dose?.reserved && writeAttempted);
   const multipleDetailMiss =
     panoramaMiss && (row || data._vaxlinkOwner?.kind === 'multiple_detail');
   const catalogueStatus =
@@ -464,7 +464,7 @@ function showAutofillReviewToast(data, row) {
         ${multipleDetailMiss && !deleteDetail ? '<div class="vl-toast-detail">To skip this dose and continue, choose Delete in Panorama.</div>' : ''}
         ${data._doseKept ? '<div class="vl-toast-detail">Dose is still in the Immunization tray.</div>' : ''}
         ${single ? '<div class="vl-toast-detail">Finish the open form, then review and save it in Panorama.</div>' : ''}
-        ${singleTrayReview ? '<div class="vl-toast-detail">VaxLink could not verify whether this tray dose was used. Before reusing it, choose Check original chart in the Immunization tray.</div>' : data._doseNeedsReview ? '<div class="vl-toast-detail">Before reusing this dose, choose Check original chart in the Immunization tray.</div>' : ''}
+        ${single && trayReview ? '<div class="vl-toast-detail">VaxLink could not verify whether this tray dose was used. Before reusing it, choose Check original chart in the Immunization tray.</div>' : trayReview ? '<div class="vl-toast-detail">Before reusing this dose, choose Check original chart in the Immunization tray.</div>' : ''}
         ${panoramaMiss && data._lotCleanup === 'cleared' ? '<div class="vl-toast-detail">VaxLink cleared the Lot. Check Vaccine Details.</div>' : lotReviewMarkup}
         ${catalogueStatus ? `<div class="vl-toast-detail">${escapeToastHtml(catalogueStatus)}</div>` : ''}
         ${deleteDetail ? detailDeleteButton : ''}${reportMarkup}
@@ -483,7 +483,7 @@ function showAutofillReviewToast(data, row) {
       { ...target, deleteDetail: createDetailLotDelete(target) }
     );
   } else {
-    showScanNotice(markup(), singleTrayReview ? 'critical' : 'review');
+    showScanNotice(markup(), trayReview ? 'critical' : 'review');
   }
 }
 

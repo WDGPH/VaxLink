@@ -4,7 +4,8 @@ import { escapeHtml, setButtonBusy } from '../popup-ui.js';
 import { unidentifiedProductNotice } from './notices.js';
 import { readDialogChoice, writeOutput } from './browser.js';
 import { logAnalyticsEvent, recordPopupEvent } from './activity.js';
-import { readBarcodeBatch } from './barcode-batch.js';
+import { canReplaceBarcodeEntries, readBarcodeBatch } from './barcode-batch.js';
+import { hasSavedBarcode, wasBarcodeCopied } from './row-menu.js';
 import { enrichParsedData, parseImmunizationInput } from './scan-data.js';
 export function bindTrayTransfer(button, source, destination) {
   button?.addEventListener('click', async () => {
@@ -49,6 +50,7 @@ export function bindTrayEntry(
   currentMode
 ) {
   let queueSaveNoticeVersion = 0;
+  let pasteChoice = Promise.resolve();
   const pendingSaves = new Set();
   bindEntry(
     'Queue',
@@ -111,6 +113,8 @@ export function bindTrayEntry(
       };
       let closeEntry;
       saving = true;
+      // Edits to an in-flight batch could leave confirmed entries in the draft.
+      input.readOnly = true;
       setButtonBusy(add, true, 'Adding...');
       // Hiding the entry cannot cancel a save that has already started.
       toggle.disabled = cancel.disabled = true;
@@ -134,6 +138,7 @@ export function bindTrayEntry(
         );
       } finally {
         saving = false;
+        input.readOnly = false;
         setButtonBusy(add, false);
         toggle.disabled = cancel.disabled = false;
         if (closeEntry) setOpen(false);
@@ -144,6 +149,48 @@ export function bindTrayEntry(
     toggle.addEventListener('click', () => setOpen(panel.hidden));
     cancel.addEventListener('click', () => setOpen(false));
     add.addEventListener('click', submit);
+    input.addEventListener('paste', async (event) => {
+      const text = event.clipboardData?.getData('text/plain');
+      if (input.readOnly || !text?.includes(',')) return;
+      const copied = wasBarcodeCopied(text);
+      if (!copied && !hasSavedBarcode(text)) return;
+      const entries = readBarcodeBatch(text);
+      if (entries.length === 1 && entries[0].barcode === text) return;
+      const draft = input.value;
+      const { selectionStart: start, selectionEnd: end } = input;
+      if (!canReplaceBarcodeEntries(draft, start, end)) {
+        event.preventDefault();
+        writeOutput(
+          'Start a new entry with a comma or new line, or select the complete entry to replace it.',
+          'error'
+        );
+        input.focus();
+        return;
+      }
+      const dialog = document.getElementById('barcodePasteDialog');
+      if (!copied && !dialog) return;
+      event.preventDefault();
+      if (dialog?.open) return;
+      let choice = 'one';
+      if (!copied) {
+        // The previous dialog can be hidden while its close event is pending.
+        await pasteChoice;
+        if (dialog.open || input.readOnly || input.value !== draft) return;
+        pasteChoice = readDialogChoice(dialog);
+        choice = await pasteChoice;
+      }
+      if (input.readOnly || input.value !== draft || panel.hidden) return;
+      if (choice === 'one') {
+        input.setRangeText(
+          `"${text.replaceAll('"', '""')}"`,
+          start,
+          end,
+          'end'
+        );
+      } else if (choice === 'list') {
+        input.setRangeText(text, start, end, 'end');
+      }
+    });
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();

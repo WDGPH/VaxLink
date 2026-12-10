@@ -2210,6 +2210,32 @@
       </form>
     </dialog>
     <dialog
+      id="barcodePasteDialog"
+      class="tray-dialog"
+      aria-labelledby="barcodePasteTitle"
+      aria-describedby="barcodePasteMessage"
+    >
+      <form method="dialog" class="dismissible-notice">
+        <button
+          class="notice-close"
+          value="cancel"
+          aria-label="Cancel"
+          autofocus
+        >
+          &times;
+        </button>
+        <h2 id="barcodePasteTitle">Paste barcode text</h2>
+        <p id="barcodePasteMessage">
+          This text matches a saved barcode. Paste it as one barcode or split it
+          at the commas.
+        </p>
+        <div class="queue-entry-actions">
+          <button value="list">Paste as list</button>
+          <button value="one">Paste as one barcode</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog
       id="expiredTrayDialog"
       class="tray-dialog"
       aria-labelledby="expiredTrayTitle"

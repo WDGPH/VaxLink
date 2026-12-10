@@ -79,7 +79,7 @@
     ...'locked_resume_offer locked_resume_interrupted'.split(' '),
     ...'capture_unconfirmed grid_added mode_changed autofill_review'.split(' '),
     ...'funding expired expiring scan_feedback duplicate_scan'.split(' '),
-    ...'dose_review dose_recovery'.split(' ')
+    ...'dose_review dose_recovery locked_tray_review tray_receipt'.split(' ')
   );
   const details = {
     debug_session_started: { mode: choices('browser'), stage: choices('none') },

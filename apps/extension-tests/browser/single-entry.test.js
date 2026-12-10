@@ -900,6 +900,74 @@ test('a held Agent gap offers a support draft before chart ownership and after r
   assert.equal(await trayLink.getAttribute('href'), urlDraft.href);
 });
 
+async function confirmLockedSingleReview(context, page) {
+  const session = await context.newCDPSession(page);
+  for (const name of [
+    'data-review-locked-tray',
+    'data-review-dose',
+    'data-confirm-locked-tray'
+  ]) {
+    const { backendNodeId } = await until(name, () =>
+      chartNotice(session, name)
+    );
+    await session.send('DOM.focus', { backendNodeId });
+    await page.keyboard.press('Space');
+  }
+}
+
+test('a same-address record change after the Agent write stops a confirmed Single Lot fill', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await prepareScanner(worker, lot);
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: chartPage().replace(
+        '<form>',
+        '<h2 id="training-record">Training record A</h2><form>'
+      )
+    })
+  );
+  await page.goto(url);
+  await page.bringToFront();
+  await until('the original Single chart is ready', () =>
+    worker.evaluate(
+      async () => (await readScannerResumeWitness())?.kind === 'provider_single'
+    )
+  );
+  const idle = (state) =>
+    worker.evaluate(async (state) => {
+      chrome.idle.queryState = (_seconds, reply) => reply(state);
+      handleScannerIdleStateChanged(state);
+      await scannerLockStateWrites;
+    }, state);
+  await idle('locked');
+  assert.equal((await scan(worker, lot)).result.locked, true);
+  await idle('active');
+  await confirmLockedSingleReview(context, page);
+  await page.waitForFunction(() => !!window.refreshLot);
+  assert.deepEqual(await page.evaluate(() => window.fieldChanges), [
+    'agent:mmr'
+  ]);
+
+  // Reuse the address and form controls for another fictional record.
+  await page.locator('#training-record').evaluate((banner) => {
+    banner.textContent = 'Training record B';
+  });
+  assert.equal(page.url(), url);
+  await page.evaluate(() => window.refreshLot());
+  await until('the partially attempted dose needs original-chart review', () =>
+    worker.evaluate(async () => {
+      const tray = await chrome.storage.local.get(MULTIPLE_INJECT_QUEUE_KEY);
+      return tray[MULTIPLE_INJECT_QUEUE_KEY]?.[0]?.dose_reservations?.[0]
+        ?.review;
+    })
+  );
+  assert.deepEqual(await page.evaluate(() => window.fieldChanges), [
+    'agent:mmr'
+  ]);
+  assert.equal(await page.locator('#lot-widget select').inputValue(), '');
+});
+
 for (const kind of ['provider_single', 'non_provider_single'])
   test(
     `lock review on ${kind} waits for required consent before consuming the dose`,
@@ -954,18 +1022,7 @@ for (const kind of ['provider_single', 'non_provider_single'])
       const unlocked = await idle('active');
       assert.equal(unlocked.id, locked.id);
       assert.equal(unlocked.resumeCaptureCount, 1);
-      const session = await context.newCDPSession(page);
-      for (const name of [
-        'data-review-locked-tray',
-        'data-review-dose',
-        'data-confirm-locked-tray'
-      ]) {
-        const { backendNodeId } = await until(name, () =>
-          chartNotice(session, name)
-        );
-        await session.send('DOM.focus', { backendNodeId });
-        await page.keyboard.press('Space');
-      }
+      await confirmLockedSingleReview(context, page);
       await page.waitForFunction(() => !!window.refreshLot, null, {
         timeout: 8000
       });

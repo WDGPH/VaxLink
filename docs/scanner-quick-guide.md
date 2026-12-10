@@ -16,7 +16,9 @@ With **Zebra DS8178 live feedback**, VaxLink checks the barcode and available ca
 
 The recognized sound can still require a funding choice. Review the product, lot and expiry and follow the workflow to save your work. With the normal decode beep off, you need a working VaxLink connection to hear a result. Scanner programming, connection and error sounds still operate.
 
-If the National Vaccine Catalogue lists a later expiry for the scanned lot, VaxLink shows the original and current dates until the new expiry has passed. Open **Catalogue expiry extended** on a saved tray row to see the dates. For a pending scan, choose **Add** to see the dates before confirming. The notice says when the catalogue records an approved extension. If the barcode still carries an expired date, VaxLink blocks chart entry. Check the lot and expiry against your clinic’s instructions.
+VaxLink shows expiry dates as `YYYY-MM-DD` and uses the earliest available barcode, catalogue or recorded date for expiry status and chart entry. A chart receipt can show differing dates with their sources. If the catalogue lists a revised expiry, open **Catalogue expiry extended** on a saved tray row, or choose **Add** on a pending scan before confirming. The notice distinguishes a revised catalogue date from an approved extension when that information is available. An expired barcode still blocks chart entry. Check the package and follow your clinic’s instructions when dates differ or the expiry is unknown.
+
+**Marked expired** means the saved scan already carries an expiry warning. Chart entry stays blocked even if its recorded date is missing or in the future.
 
 The barcode’s product identifier (GTIN) can identify the product even when the National Vaccine Catalogue lacks the scanned batch. Compare the package with the identified presentation and check the exact lot under the correct Agent and funding category in Panorama. For a recognized passive immunizing agent such as Beyfortus, an unlisted lot is expected. Continue with the usual expiry and Panorama checks. For other identified vaccines, **Draft catalogue report** lets you report a missing batch.
 
@@ -28,7 +30,7 @@ You can also open **⋯** beside the tray heading and find **Report product**,
 
 If VaxLink cannot identify a scanned package, choose **Contact VaxLink support** on the scan notice or **Report product** in the tray menu. The email draft includes the scanned GTIN and any lot and expiry on the barcode. Copy the product name, strength and presentation, Canadian DIN if available, packaging level and unit count from the label. Attach a clear photo of the label and barcode if possible. Review the email before sending. If the package and lot point to different products, or several presentations remain possible, verify the package before chart entry.
 
-If the catalogue is unavailable, the original barcode stays with the saved scan. Use **Recheck** under **Settings → Workstation → National Vaccine Catalogue**. Check the tray and pending scans in **Recent Scans** before scanning again or pasting the original barcode from **⋯ → Add barcode**. If the expiry is unknown, verify it on the package.
+If the catalogue is unavailable, the original barcode stays with the saved scan. Use **Recheck** under **Settings → Workstation → National Vaccine Catalogue**. Check the tray and pending scans in **Recent Scans** before scanning again or pasting the barcode into **Add barcodes**.
 
 If a scan is silent, check the tray and held scans before repeating it. If sounds stop, reconnect the scanner and test the sounds in Scanner setup.
 
@@ -44,7 +46,7 @@ Scan notifications appear in the upper right of the Panorama chart, even when th
 | -------- | ----------------------------------------------------------------- | --------------- |
 | Routine  | Scan confirmations and additions to the grid                      | 15 seconds      |
 | Review   | Unreadable barcodes, lots expiring soon, autofill review and Undo | 45 seconds      |
-| Critical | Expired vaccines and blocked chart entry                          | Until dismissed |
+| Critical | Expired vaccines, blocked entry and uncertain tray dose use       | Until dismissed |
 
 Choose **5 seconds**, **15 seconds**, **45 seconds** or **Until dismissed**. For routine confirmations and review warnings, **Off (0 seconds)** hides new notices at that level. Previously saved durations still apply until you change them.
 
@@ -66,13 +68,14 @@ With automatic entry off or no ready form, check the Immunization Tray. If a sca
 ### Review scans after unlock
 
 Open the intended Single form or Multiple grid with its automatic scan setting
-on. For 30 minutes after each live scan, **Review tray scans** lists eligible
+on. Unlocking leaves the chart unchanged. For up to 30 minutes after each live scan, **Review tray scans** lists eligible
 doses saved while locked. Check the open chart, select the vaccines and lots
 that belong there, and choose **Fill selected doses**. Single takes one dose.
 Multiple fills selected doses in scan order while rows are available.
 
 If the chart changes while the checklist is open, check the chart and open a
-new checklist. Older scans remain available through **Use** in the
+new checklist. Check for **Resume** separately if you also scanned while away
+with Windows unlocked. Older scans remain available through **Use** in the
 Immunization tray. With a second Panorama chart tab open, use the tray on the
 intended form. If VaxLink asks you to check an original chart, follow that
 review before using the dose again. Review and save the record in Panorama.
@@ -115,35 +118,55 @@ The Inventory tray shows captured lots and recent scans.
 
 Look beside the printed lot and expiry for the product barcode, often a small square GS1 DataMatrix. Another square code on the package may open a website. Scan only product labels. Check the product, formulation, lot and expiry shown in Inventory against the unit you will use.
 
-A packaging component can have its own barcode. If VaxLink reports that it
-read a packaging code without a lot, scan the vaccine label with the printed
-lot. A number printed on a packaging component or in a serial number cannot
-supply the vaccine lot.
+A retail or packaging barcode may omit the lot. If VaxLink says the barcode
+has no lot number, scan the 2D package barcode that includes it. Look on the
+vaccine vial, prefilled syringe or carton. You can also verify the lot on the
+label and enter it in Panorama.
 
 If the unit label is hard to scan and your clinic allows a carton scan, keep the carton with its contents and compare the printed details on both. Enter the quantity separately. Scanning one carton cannot tell you how many doses remain.
 
 ## The scanner beeped but nothing appeared
 
-When an Immunization scan reaches the tray before a form is ready, VaxLink says where it went. On an open immunization page, look for the message in Panorama. Away from that page, Chrome can show a quiet desktop notification. The popup also shows the time of the saved scan while that dose is in the tray. Open the intended form, check the chart, and choose **Use** beside the dose.
+**Scan saved to the Immunization tray** means the scan was saved and the chart was left unchanged. Look in Panorama or in the popup, which shows the receipt and time while its row remains in the tray. Chrome may show a quiet desktop notification when it cannot deliver the notice to the active chart and desktop notifications are allowed. When the intended empty form is ready, choose **Use** beside the dose.
 
 1. Open VaxLink on the workstation where you scanned. Check the tray for the selected workflow and look in **Recent Scans** for pending scans.
 2. If a scan may have filled a chart, check its fields and saved record in Panorama first. Choose **Immunization** or **Inventory**, then choose **Add** on the pending scan and confirm **Add to tray**. When several scans are pending, you can select and add them together. Immunization requires a readable lot. Inventory accepts a readable lot or a barcode containing only a valid GS1 product identifier (GTIN). Expired vaccines added to Immunization are for reference only.
-3. Choose **Export CSV** from a scan’s **⋯** menu or select several pending scans and export them together. The CSV includes the raw barcode. The row’s menu also lets you view the full barcode or discard that scan. Use **Clear pending** when several scans are pending and you want to remove all of them.
+3. Choose **Export CSV** from a scan’s **⋯** menu or select several pending scans and export them together. The CSV includes the raw barcode. The row’s menu also has **Copy barcode**, **Show full barcode** and **Discard scan**. Use **Clear pending** when you want to remove all pending scans.
 4. Open **Settings → Workstation → Scanner**. Check the connection message and any last known capture time. A beep alone cannot confirm the workstation received the barcode. If the connection was interrupted, compare the expected doses with the scans you can account for.
 5. If the chart shows **Scan unconfirmed** or a save failed, check the chart and **Recent Scans** before rescanning. Use **×** on the warning after accounting for the scan. If a chart needs refreshing after a VaxLink update, check unsaved work first.
 
 ## The scan appeared, but chart entry is incomplete
 
-| What staff see                                            | What to check next                                                                                                                                                                                                                                                                             |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Barcode is captured, but the lot or product is incomplete | Compare the label with the decoded fields. Check for a catalogue warning in Settings. An unavailable catalogue cannot confirm a missing lot.                                                                                                                                                   |
-| A working catalogue reports the lot missing               | Check the product and lot on the package. If VaxLink cannot identify the Agent, complete the entry manually in Panorama. Choose **Draft catalogue report** to review the details before sending.                                                                                               |
-| The catalogue finds the lot, but Panorama does not        | Check Agent, formulation and funding. Training can have a limited lot list. For a production miss, contact the local Panorama Resolution Coordinator. In Multiple Immunizations, staff may need to delete the unfinished entry to complete the other entries. Check which entry is open first. |
-| Only some chart fields filled                             | Read the message, check the original chart and complete the missing fields under local procedure. Confirm the correct client, product, lot, funding, administration details and consent before saving.                                                                                         |
+| What staff see                                                    | What to check next                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Barcode is captured, but the lot or product is incomplete         | Compare the label with the decoded fields. Check for a catalogue warning in Settings. An unavailable catalogue cannot confirm a missing lot.                                                                                                                                                   |
+| A working catalogue reports the lot missing                       | Check the product and lot on the package. If VaxLink cannot identify the Agent, complete the entry manually in Panorama. Choose **Draft catalogue report** to review the details before sending.                                                                                               |
+| **Lot is listed. Select it in Panorama and check the selection.** | Check the choices under the correct Agent and funding category. Select the exact lot if you can verify it. Follow local procedure if the choice remains uncertain.                                                                                                                             |
+| The catalogue finds the lot, but Panorama does not                | Check Agent, formulation and funding. Training can have a limited lot list. For a production miss, contact the local Panorama Resolution Coordinator. In Multiple Immunizations, staff may need to delete the unfinished entry to complete the other entries. Check which entry is open first. |
+| Only some chart fields filled                                     | Use the notice to find the field that needs attention. Finish the open form and save it in Panorama. If a tray dose needs review, check the saved record before reusing the dose.                                                                                                              |
 
 If VaxLink identifies the vaccine but has no supported Agent mapping, verify the vaccine and formulation in Panorama. Choose **Draft email to VaxLink support** under **Recent Scans** or choose **Report Agent mapping** for the affected lot in the Immunization tray menu to review a message to `innovation@wdgpublichealth.ca`.
 
 When a lot appears in both funding categories, staff choose the category. A match in one category can guide the search. Staff still determine eligibility under the program’s rules.
+
+On Single Immunization, **Autofill complete** confirms the fields VaxLink checked. Review and save the record in Panorama.
+
+## Copy or add barcodes
+
+In either tray or **Recent Scans**, open **⋯** beside the scan and choose
+**Copy barcode**. This copies the original text without adding or using a dose.
+Some older rows show **Original barcode unavailable**.
+
+Choose **Add barcodes** beside the tray heading. Paste one barcode per line or
+separate them with commas. When you copy a barcode from the popup and paste
+it into an empty entry, VaxLink keeps commas inside its lot. If the popup
+asks how to paste a saved barcode, choose **Paste as one barcode** to keep
+the lot together or **Paste as list** to split the entries.
+When typing a barcode that contains a comma, put double quotes around it.
+A partial save keeps the successful entries in order and leaves
+the failed entries in the box with their error messages. Correct those entries
+before trying again. If VaxLink could not confirm the save, check the tray
+before retrying. Immunization requires a readable lot.
 
 ## Use a saved dose
 
@@ -166,14 +189,7 @@ If VaxLink needs staff to check the dose, it stays in the tray.
 
 The chart tray also has a **Use** button beside each available vaccine.
 An assigned dose stays reserved while the chart is using it. A vial with
-additional available doses can still be used. To empty a tray, choose
-**Clear tray**, then **Confirm clear**. This removes the scans from VaxLink.
-Any fields already filled in Panorama stay as they are. If VaxLink reports
-reserved doses, return to the original chart to finish or review those entries.
-If you abandon an unsaved grid, reset the form to release its reserved doses
-before clearing the tray.
-If the tray changes while the prompt is open, review the updated tray before
-clearing it again.
+additional available doses can still be used.
 
 If you confirm **Reset Form** after VaxLink deducted a dose from that entry,
 choose **Add back to tray** to return one dose to the Immunization tray.
@@ -198,11 +214,20 @@ checks whether the selected tray already contains that lot.
 
 ## A tray dose is already in use
 
-A reserved dose shows **Reserved on chart**. If VaxLink asks you to check the
-original chart, compare the vaccine and lot there. Choose **Check original
-chart** in the chart tray to open the review controls. Choose **Remove one
-from tray** if the chart accounts for that dose, or **Keep in tray** if the
-dose is still available. Use **×** if you still need to check.
+A reserved dose shows **Reserved on chart**. Finish it on the original chart.
+For Multiple Immunizations, finish **Enter Details** or remove the dose
+assignment from the Multiple grid.
+
+For a dose awaiting review, choose **Check original chart** in the popup or
+chart tray. **Clear tray** can also open the question. Check the saved record
+on the original chart for the vaccine and lot shown. Choose **Yes, remove one
+from tray** if the record includes that dose, or **No, keep in tray** if it
+does not. Closing the question leaves the dose reserved. Each answer applies
+to that dose only.
+
+To empty the remaining tray, choose **Clear tray**, then **Confirm clear**.
+Fields already filled in Panorama stay as they are. If the tray changes during
+confirmation, review the updated tray and start again.
 
 ![Immunization tray showing Reserved on chart for GARDASIL 9 and Check original chart for NIMENRIX](images/immunization-tray.png){ width="440" }
 
