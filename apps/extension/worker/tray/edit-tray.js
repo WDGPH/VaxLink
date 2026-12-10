@@ -146,13 +146,24 @@ function mutateQueue(
         )
           throw new Error('Local data was cleared. Enter the barcodes again.');
       }
+      const { confirmedExpiredIds = [] } = payload;
+      if (
+        !Array.isArray(confirmedExpiredIds) ||
+        confirmedExpiredIds.some(
+          (id) => payload.records.filter((row) => row.id === id).length !== 1
+        ) ||
+        (confirmedExpiredIds.length &&
+          (!popup || storageKey !== MULTIPLE_INJECT_QUEUE_KEY))
+      )
+        throw new Error('Invalid confirmation for expired lots.');
       const records =
         storageKey === MULTIPLE_INJECT_QUEUE_KEY
           ? payload.records.map((row) => {
               if (
-                popup &&
-                payload.confirmExpired === true &&
-                payload.records.length === 1
+                confirmedExpiredIds.includes(row.id) ||
+                (popup &&
+                  payload.confirmExpired === true &&
+                  payload.records.length === 1)
               )
                 return {
                   ...defaultChartDose(row),

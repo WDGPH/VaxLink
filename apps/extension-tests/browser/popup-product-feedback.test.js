@@ -17,15 +17,15 @@ test('popup warns when manual and scanner tray entries contain an unidentified p
   }, makeTestNvcBundle('KNOWN'));
   await page.goto(new URL('popup.html', worker.url()).href);
   const ui = (id) => page.locator('#' + id);
-  const menu = page.locator('#immunizationTrayMenu summary');
   const bypass = ui('continueWithoutScannerBtn');
   await until(
     'tray or scanner setup',
-    async () => (await menu.isVisible()) || (await bypass.isVisible())
+    async () =>
+      (await ui('queueEntryToggleBtn').isVisible()) ||
+      (await bypass.isVisible())
   );
   if (await bypass.isVisible()) await bypass.click();
   const unknown = '(01)00012345600012(10)UNKNOWN';
-  await menu.click();
   await ui('queueEntryToggleBtn').click();
   await ui('queueBarcodeInput').fill(unknown);
   await ui('addQueueBtn').click();
@@ -34,7 +34,6 @@ test('popup warns when manual and scanner tray entries contain an unidentified p
     .filter({ hasText: /Added to Immunization tray.+Product not identified/ })
     .waitFor();
   await ui('inventoryModeBtn').click();
-  await page.locator('#inventoryTrayMenu summary').click();
   await ui('inventoryEntryToggleBtn').click();
   await ui('inventoryBarcodeInput').fill(unknown + '\n(10)KNOWN');
   await ui('addBatchBtn').click();

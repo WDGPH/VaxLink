@@ -7,6 +7,7 @@ import { escapeHtml } from '../popup-ui.js';
 import { downloadScanCsv } from '../popup-inventory.js';
 import { getExpiryStatus, parseGS1Barcode } from '../popup-parser.js';
 import { recentScanExpiry } from './recent-lots.js';
+import { appendCopyBarcode, createRowMenu } from './row-menu.js';
 
 const heldScans = new Map();
 const selectedHeldScans = new Set();
@@ -138,18 +139,8 @@ async function renderHeldScannerScans() {
       barcode.hidden = true;
       barcode.value = scan.rawText || '';
       barcode.setAttribute('aria-label', 'Full held barcode');
-      const menu = document.createElement('div');
-      menu.className = 'tray-menu';
-      const trigger = document.createElement('button');
-      trigger.type = 'button';
-      trigger.className = 'held-menu-trigger';
-      trigger.textContent = '⋯';
-      trigger.setAttribute('aria-label', `Actions for ${title}, ${time}`);
+      const { menu, trigger, options } = createRowMenu(`${title}, ${time}`);
       trigger.setAttribute('aria-describedby', attention.id);
-      const options = document.createElement('div');
-      options.className = 'tray-menu-options';
-      options.popover = 'auto';
-      trigger.popoverTargetElement = options;
       const show = document.createElement('button');
       show.textContent = 'Show full barcode';
       function showBarcode() {
@@ -179,7 +170,7 @@ async function renderHeldScannerScans() {
         void runHeldScannerAction('export', [scan]);
       });
       options.append(attention);
-      menu.append(trigger, options);
+      appendCopyBarcode(options, trigger, scan.rawText);
       const add = document.createElement('button');
       add.type = 'button';
       add.textContent = 'Add';
@@ -217,7 +208,8 @@ async function renderHeldScannerScans() {
           options.append(notice);
         }
       }
-      options.append(show, barcode, download, discard);
+      if (scan.rawText) options.append(show, barcode);
+      options.append(download, discard);
       list.append(row);
     }
     const count = result.scans.length;

@@ -4,6 +4,7 @@ import { escapeHtml, setButtonBusy } from '../popup-ui.js';
 import { unidentifiedProductNotice } from './notices.js';
 import { readDialogChoice, writeOutput } from './browser.js';
 import { logAnalyticsEvent, recordPopupEvent } from './activity.js';
+import { readBarcodeBatch } from './barcode-batch.js';
 import { enrichParsedData, parseImmunizationInput } from './scan-data.js';
 export function bindTrayTransfer(button, source, destination) {
   button?.addEventListener('click', async () => {
@@ -49,8 +50,20 @@ export function bindTrayEntry(
 ) {
   let queueSaveNoticeVersion = 0;
   const pendingSaves = new Set();
-  bindEntry('Queue', 'addQueueBtn', 'Immunization', saveMultipleScan);
-  bindEntry('Inventory', 'addBatchBtn', 'Inventory', saveInventoryBatch);
+  bindEntry(
+    'Queue',
+    'addQueueBtn',
+    'Immunization',
+    'multiple',
+    multipleInjectManager
+  );
+  bindEntry(
+    'Inventory',
+    'addBatchBtn',
+    'Inventory',
+    'inventory',
+    inventoryManager
+  );
   return () => Promise.allSettled([...pendingSaves]);
 
   function showQueueSaveFailure(message) {
@@ -60,7 +73,7 @@ export function bindTrayEntry(
     document.getElementById('queueSaveNotice').hidden = false;
   }
 
-  function bindEntry(entryName, addId, trayName, save) {
+  function bindEntry(entryName, addId, trayName, workflow, manager) {
     const prefix = entryName.toLowerCase();
     const input = document.getElementById(`${prefix}BarcodeInput`);
     const panel = document.getElementById(`${prefix}EntryPanel`);
@@ -73,10 +86,7 @@ export function bindTrayEntry(
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
       if (open) input.focus();
-      else
-        (
-          toggle.closest?.('details')?.querySelector('summary') || toggle
-        ).focus();
+      else toggle.focus();
     }
 
     function submit() {
@@ -90,7 +100,7 @@ export function bindTrayEntry(
       const mode = currentMode();
       const draft = input.value;
       if (!draft.trim()) {
-        writeOutput('Paste a barcode into the Barcode field first.', 'error');
+        writeOutput('Paste at least one barcode first.', 'error');
         return;
       }
       const noticeVersion = queueSaveNoticeVersion;
@@ -105,7 +115,14 @@ export function bindTrayEntry(
       // Hiding the entry cannot cancel a save that has already started.
       toggle.disabled = cancel.disabled = true;
       try {
-        const result = await save(draft, clearSaveFailure, Date.now());
+        const result = await saveBatch(
+          draft,
+          clearSaveFailure,
+          Date.now(),
+          workflow,
+          manager,
+          trayName
+        );
         if (!result || input.value !== draft) return;
         input.value = result.pendingDraft;
         if (currentMode() !== mode) return;
@@ -127,189 +144,158 @@ export function bindTrayEntry(
     toggle.addEventListener('click', () => setOpen(panel.hidden));
     cancel.addEventListener('click', () => setOpen(false));
     add.addEventListener('click', submit);
-    if (prefix === 'queue') {
-      input.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          submit();
-        }
-      });
-    }
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        submit();
+      }
+    });
     // Enable entry after its handlers are ready; scanner status loads first.
     toggle.disabled = false;
   }
 
-  async function saveMultipleScan(draft, clearSaveFailure, startedAt) {
-    const rawBarcode = draft.trim();
-    const baseData = parseImmunizationInput(
-      rawBarcode,
-      'multiple',
-      'popup_manual_entry'
-    );
-    if (!baseData) return;
-    if (!baseData.scanned_at) {
-      baseData.scanned_at = new Date().toISOString();
-    }
-    const enriched = await enrichParsedData(baseData, 'multiple', {
-      startedAt
-    });
-    const record = buildQueueRecord(enriched, rawBarcode, {
-      chartDose: true
-    });
-    const expired = globalThis.VaxLinkExpiryDate.isExpiredVaccine(record);
-    if (expired) {
-      const notice = globalThis.VaxLinkScanData.expiryExtensionNotice(record);
-      const expirySource =
-        getExpiryStatus(record.barcode_expiry).flag === 'expired'
-          ? 'barcode'
-          : 'recorded';
-      const expiryMessage = notice
-        ? `The ${expirySource} expiry date has passed. ${notice}`
-        : `Lot ${record.lot} has expired.`;
-      if (
-        !(await confirmExpiredTrayAdd(
-          `${expiryMessage} You can save it for reference. VaxLink will block chart entry.`,
-          notice ? 'Add lot for reference?' : undefined
-        ))
-      )
-        return;
-    }
-    await multipleInjectManager.add(record, {
-      confirmExpired: expired,
-      startedAt
-    });
-    clearSaveFailure();
-    logAnalyticsEvent('queue_saved', {
-      workflow: 'multiple',
-      queue: 'multiple',
-      source: 'popup_manual_entry',
-      startedAt,
-      count: 1,
-      queueSizeAfter: multipleInjectManager.count,
-      vaccineLabel: globalThis.vaxlinkVaccineLabel(enriched),
-      manufacturer: enriched.manufacturer || '',
-      expiryFlag:
-        enriched.expiry_flag ||
-        getExpiryStatus(enriched.inventory_expiry || enriched.expiry).flag
-    });
-    const label =
-      enriched.tradename ||
-      enriched.generic_name ||
-      enriched.lot ||
-      'Unknown vaccine';
-    const message = expired
-      ? `Saved for reference only: ${escapeHtml(label)}`
-      : `✓ Added to Immunization tray: ${escapeHtml(label)}`;
-    const unidentified = record.nvc_product_status === 'unidentified';
-    return {
-      pendingDraft: '',
-      message: unidentified
-        ? `${message}. ${unidentifiedProductNotice()}`
-        : message,
-      type: expired || unidentified ? 'warning' : 'success'
-    };
-  }
-
-  async function saveInventoryBatch(draft, clearSaveFailure, startedAt) {
-    const lines = draft
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
+  async function saveBatch(
+    draft,
+    clearSaveFailure,
+    startedAt,
+    workflow,
+    manager,
+    trayName
+  ) {
+    const entries = readBarcodeBatch(draft);
+    const chartDose = workflow === 'multiple';
     const records = [];
-    let lastRecord = null;
+    const confirmedExpiredIds = [];
+    const failedEntries = [];
     const errors = [];
-    const failedLines = [];
-    let malformedCount = 0;
+    const usage = {
+      workflow,
+      source: chartDose ? 'popup_manual_entry' : 'popup_batch',
+      startedAt
+    };
 
-    for (let index = 0; index < lines.length; index += 1) {
-      const rawBarcode = lines[index];
-      try {
-        const baseData = parseInputData(rawBarcode);
+    for (const [
+      index,
+      { entry, barcode, incompleteQuote }
+    ] of entries.entries()) {
+      const fail = (message) => {
+        failedEntries.push(entry);
+        errors.push(`Barcode ${index + 1}: ${message}`);
+      };
+      if (incompleteQuote) {
+        recordPopupEvent('barcode', { result: 'malformed' }, usage);
+        fail('Check the double quotes around this barcode.');
+        continue;
+      }
+      let baseData;
+      if (chartDose) {
+        baseData = parseImmunizationInput(
+          barcode,
+          workflow,
+          usage.source,
+          fail
+        );
+        if (!baseData) continue;
+      } else {
+        try {
+          baseData = parseInputData(barcode);
+        } catch (error) {
+          recordPopupEvent('barcode', { result: 'malformed' }, usage);
+          fail(error.message);
+          continue;
+        }
         if (baseData.packagingComponent && !String(baseData.lot || '').trim()) {
-          const usage = {
-            workflow: 'inventory',
-            source: 'popup_batch',
-            startedAt
-          };
           recordPopupEvent('barcode', { result: 'missing_lot' }, usage);
           const { title, detail } = globalThis.VaxLinkScanData.barcodeHelp(
             'missing_lot',
             'packaging_component'
           );
-          errors.push(`Line ${index + 1}: ${title}. ${detail}`);
-          failedLines.push(rawBarcode);
+          fail(`${title}. ${detail}`);
           continue;
         }
-        const enriched = await enrichParsedData(baseData, 'inventory', {
-          startedAt,
-          rawBarcode
-        });
-        records.push(buildQueueRecord(enriched, rawBarcode));
-        lastRecord = enriched;
-      } catch (error) {
-        malformedCount += 1;
-        errors.push(`Line ${index + 1}: ${error.message}`);
-        failedLines.push(rawBarcode);
       }
+      const enriched = await enrichParsedData(baseData, workflow, {
+        startedAt,
+        rawBarcode: barcode
+      });
+      const record = buildQueueRecord(enriched, barcode, { chartDose });
+      if (chartDose && globalThis.VaxLinkExpiryDate.isExpiredVaccine(record)) {
+        const notice = globalThis.VaxLinkScanData.expiryExtensionNotice(record);
+        const expirySource =
+          getExpiryStatus(record.barcode_expiry).flag === 'expired'
+            ? 'barcode'
+            : 'recorded';
+        const expiryMessage = notice
+          ? `The ${expirySource} expiry date has passed. ${notice}`
+          : `Lot ${record.lot} has expired.`;
+        if (
+          !(await confirmExpiredTrayAdd(
+            `${expiryMessage} You can save it for reference. VaxLink will block chart entry.`,
+            notice ? 'Add lot for reference?' : undefined
+          ))
+        ) {
+          fail('Expired lot was skipped.');
+          continue;
+        }
+        confirmedExpiredIds.push(record.id);
+      }
+      records.push(record);
     }
 
-    const addedCount = records.length;
-    if (records.length) {
-      await inventoryManager.addMany(records, startedAt);
-      if (!errors.length) clearSaveFailure();
-      logAnalyticsEvent('queue_saved', {
-        workflow: 'inventory',
-        queue: 'inventory',
-        source: 'popup_manual_batch',
+    const added = records.length;
+    if (added) {
+      await manager.addMany(
+        records,
         startedAt,
-        count: addedCount,
-        queueSizeAfter: inventoryManager.count,
+        chartDose ? confirmedExpiredIds : undefined
+      );
+      if (!errors.length) clearSaveFailure();
+      const lastRecord = records.at(-1);
+      logAnalyticsEvent('queue_saved', {
+        workflow,
+        queue: workflow,
+        source: chartDose ? 'popup_manual_entry' : 'popup_manual_batch',
+        startedAt,
+        count: added,
+        queueSizeAfter: manager.count,
         vaccineLabel: globalThis.vaxlinkVaccineLabel(lastRecord),
-        manufacturer: lastRecord?.manufacturer || '',
-        expiryFlag:
-          lastRecord?.expiry_flag ||
-          getExpiryStatus(lastRecord?.inventory_expiry).flag
+        manufacturer: lastRecord.manufacturer || '',
+        expiryFlag: lastRecord.expiry_flag
       });
     }
-    if (errors.length) {
-      showQueueSaveFailure(
-        `Inventory batch: ${errors.length} barcode(s) could not be added. ${errors.join('; ')}`
-      );
-    }
-    if (malformedCount) {
-      recordPopupEvent(
-        'barcode',
-        { result: 'malformed' },
-        {
-          workflow: 'inventory',
-          source: 'popup_batch',
-          startedAt,
-          count: malformedCount
-        }
-      );
-    }
+    if (errors.length)
+      showQueueSaveFailure(`${trayName} batch. ${errors.join(' ')}`);
 
-    // Only failed lines remain, so retrying does not add confirmed rows twice.
-    const pendingDraft = failedLines.join('\n');
-    if (addedCount) {
-      const message = errors.length
-        ? `Added ${addedCount} scan(s). ${errors.length} line(s) failed.`
-        : `Added ${addedCount} scan(s) to inventory.`;
-      const unidentified = records.filter(
-        (row) => row.nvc_product_status === 'unidentified'
-      ).length;
-      return {
-        pendingDraft,
-        message: unidentified
-          ? `${message} ${unidentifiedProductNotice(unidentified, addedCount)}`
-          : message,
-        type: errors.length || unidentified ? 'warning' : 'success'
-      };
-    }
+    const unidentified = records.filter(
+      (row) => row.nvc_product_status === 'unidentified'
+    ).length;
+    const reference = confirmedExpiredIds.length;
+    const label =
+      records[0]?.tradename ||
+      records[0]?.generic_name ||
+      records[0]?.lot ||
+      'Unknown vaccine';
+    const message = added
+      ? chartDose && added === 1
+        ? reference
+          ? `Saved for reference only: ${escapeHtml(label)}`
+          : `Added to Immunization tray: ${escapeHtml(label)}`
+        : `Added ${added} ${added === 1 ? 'scan' : 'scans'} to ${trayName}.`
+      : errors.map(escapeHtml).join('<br>') || 'No scans were added.';
     return {
-      pendingDraft,
-      message: errors.join('<br>') || 'No scans were added.',
-      type: 'error'
+      pendingDraft: failedEntries.join('\n'),
+      message: [
+        message,
+        added > 1 && reference && `${reference} saved for reference only.`,
+        unidentified && unidentifiedProductNotice(unidentified, added)
+      ]
+        .filter(Boolean)
+        .join(' '),
+      type: !added
+        ? 'error'
+        : errors.length || reference || unidentified
+          ? 'warning'
+          : 'success'
     };
   }
 }

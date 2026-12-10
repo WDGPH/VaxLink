@@ -139,7 +139,7 @@ test('opening populated Recent Scans keeps tray and history scrolling separate',
   await ui('continueWithoutScannerBtn').click();
   await ui('recentScansSummary').click();
   const recentRows = ui('recentChartLots').locator('tbody tr');
-  const lastRecent = recentRows.nth(11).getByRole('button');
+  const lastRecent = recentRows.nth(11).getByRole('button', { name: /^Add / });
   await lastRecent.waitFor();
   assert.equal(await recentRows.count(), 12);
 
@@ -205,9 +205,7 @@ test('opening populated Recent Scans keeps tray and history scrolling separate',
         assert.ok(await fitsViewport(ui(id)), id + ' should remain in view');
       const menu = ui(menuId).locator('summary');
       assert.ok(await fitsViewport(menu));
-      await menu.click();
       assert.ok(await fitsViewport(ui(addId)));
-      await menu.click();
     }
   }
 
@@ -234,6 +232,7 @@ test('opening populated Recent Scans keeps tray and history scrolling separate',
   assert.ok((await historyHeight()) > withOne);
 
   await page.setViewportSize({ width: 320, height: 400 });
+  await ui('inventoryModeBtn').focus();
   await lastRecent.focus();
   assert.ok(await fitsViewport(lastRecent));
   assert.equal(
