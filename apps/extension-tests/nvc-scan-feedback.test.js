@@ -495,8 +495,8 @@ test('confirmed expiry extensions reach chart feedback without overriding an exp
   };
   const assertNotice = (html) => {
     assert.match(html, /approved expiry extension for lot LP5417/);
-    assert.match(html, /June 30, 2026/);
-    assert.match(html, /June 30, 2027/);
+    assert.match(html, /Original catalogue expiry 2026-06-30/);
+    assert.match(html, /Revised catalogue expiry 2027-06-30/);
   };
 
   const single = await deliverScannerScanToChart(chart, `10${lot}`);

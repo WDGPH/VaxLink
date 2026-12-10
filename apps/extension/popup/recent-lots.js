@@ -17,13 +17,9 @@ const SKIPPED_DOSE_HISTORY_KEY = 'vaxlink_skipped_dose_history_v1';
 export function recentScanExpiry(vaccine) {
   const { date, flag } =
     globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(vaccine);
-  const expiry = globalThis.VaxLinkExpiryDate.parseDateToLocal(date);
-  if (!expiry) return { text: 'Unknown', warning: '' };
-  const year = String(expiry.getFullYear()).padStart(4, '0');
-  const month = String(expiry.getMonth() + 1).padStart(2, '0');
-  const day = String(expiry.getDate()).padStart(2, '0');
+  const expiry = globalThis.VaxLinkExpiryDate.formatExpiryDate(date);
   return {
-    text: `${year}-${month}-${day}`,
+    text: expiry || 'Unknown',
     warning:
       flag === 'expired'
         ? date === vaccine.barcode_expiry

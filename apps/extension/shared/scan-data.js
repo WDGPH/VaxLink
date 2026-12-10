@@ -112,7 +112,8 @@
       data.nvc_product_status !== 'resolved'
     )
       return '';
-    const { parseDateToLocal, daysUntil } = root.VaxLinkExpiryDate;
+    const { parseDateToLocal, formatExpiryDate, daysUntil } =
+      root.VaxLinkExpiryDate;
     const approved = parseDateToLocal(data.nvc_extension_approved);
     const original = parseDateToLocal(data.nvc_original_expiry);
     const current = parseDateToLocal(data.nvc_lot_expiry);
@@ -123,13 +124,18 @@
       current <= original
     )
       return '';
-    const dates = new Intl.DateTimeFormat('en-CA', { dateStyle: 'long' });
     const catalogue = data.nvc_catalogue_version
       ? `National Vaccine Catalogue ${data.nvc_catalogue_version}`
       : 'The vaccine catalogue used for this lookup';
-    if (approved && daysUntil(approved, today) <= 0)
-      return `${catalogue} listed an approved expiry extension for lot ${data.lot} from ${dates.format(original)} to ${dates.format(current)}.`;
-    return `${catalogue} listed ${dates.format(current)} as the revised expiry for lot ${data.lot}. The original expiry was ${dates.format(original)}.`;
+    const previous = formatExpiryDate(data.nvc_original_expiry);
+    const revised = formatExpiryDate(data.nvc_lot_expiry);
+    const printed = formatExpiryDate(data.barcode_expiry);
+    const update =
+      approved && daysUntil(approved, today) <= 0
+        ? 'an approved expiry extension'
+        : 'a revised expiry';
+    const printedDetail = printed ? ` Barcode expiry ${printed}.` : '';
+    return `${catalogue} listed ${update} for lot ${data.lot}. Original catalogue expiry ${previous}. Revised catalogue expiry ${revised}.${printedDetail}`;
   }
 
   function validIdentifier(value) {

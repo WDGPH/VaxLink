@@ -198,17 +198,19 @@ function showScanReceiptToast(data) {
     extension &&
     VaxLinkExpiryDate.getExpiryStatus(data.barcode_expiry).flag === 'expired';
 
+  const expiryDate = VaxLinkExpiryDate.formatExpiryDate(expiry);
   let expiryText = '';
   if (expiredBarcodeWithExtension) {
-    expiryText = `Barcode expiry ${data.barcode_expiry.slice(0, 10)}`;
-  } else if (expiry && (flag !== 'expiring_soon' || showExpiring)) {
-    const friendlyDate = expiry.length > 10 ? expiry.slice(0, 10) : expiry;
+    expiryText = `Barcode expiry ${VaxLinkExpiryDate.formatExpiryDate(data.barcode_expiry)}`;
+  } else if (!expiryDate) {
+    expiryText = 'Expiry · Unknown';
+  } else if (flag !== 'expiring_soon' || showExpiring) {
     const flagLabels = {
       valid: 'Valid',
       expiring_soon: 'Expiring soon',
       expired: 'Expired'
     };
-    expiryText = `${flagLabels[flag] || 'Unknown'} (exp ${friendlyDate})`;
+    expiryText = `${flagLabels[flag] || 'Unknown'} (exp ${expiryDate})`;
   }
   const detail = [lot ? `Lot ${lot}` : '', expiryText]
     .filter(Boolean)
@@ -275,7 +277,7 @@ function showScanReceiptToast(data) {
 }
 
 function showGridScanNotice(data, rowNumber) {
-  const { flag, daysRemaining } =
+  const { flag, daysRemaining, date } =
     VaxLinkExpiryDate.getVaccineExpiryStatus(data);
   const extension = globalThis.VaxLinkScanData.expiryExtensionNotice(data);
   if (flag !== 'expiring_soon') {
@@ -290,7 +292,8 @@ function showGridScanNotice(data, rowNumber) {
   const detail = [
     data.tradename || data.generic_name || data.name,
     data.lot && `Lot ${data.lot}`,
-    `Row ${rowNumber}`
+    `Row ${rowNumber}`,
+    `Expiry ${VaxLinkExpiryDate.formatExpiryDate(date)}`
   ]
     .filter(Boolean)
     .join(' \u00b7 ');
