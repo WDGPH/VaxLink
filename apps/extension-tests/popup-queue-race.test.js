@@ -400,6 +400,23 @@ test('an expired manual dose requires confirmation and remains reference only', 
   assert.equal(saved.expiry_flag, 'expired');
 });
 
+test('batch expiry confirmation applies only to one named row and leaves the other amount intact', async () => {
+  store.set(QUEUE_KEY, []);
+  const manager = makeManager();
+  const expired = row('expired', { barcode_expiry: '2000-11-23' });
+  const valid = row('valid', { remaining_doses: 3, dose_tracking: 'manual' });
+  await assert.rejects(
+    manager.addMany([expired, { ...expired }], Date.now(), ['expired']),
+    /Invalid confirmation/
+  );
+  assert.deepEqual(store.get(QUEUE_KEY), []);
+  await manager.addMany([expired, valid], Date.now(), ['expired']);
+  const [savedExpired, savedValid] = store.get(QUEUE_KEY);
+  assert.equal(savedExpired.reference_only, true);
+  assert.equal(savedValid.reference_only, undefined);
+  assert.equal(savedValid.remaining_doses, 3);
+});
+
 test('selection and reorder use stable IDs when a concurrent scan changes the displayed rows', async () => {
   store.set(QUEUE_KEY, [row('a'), row('b'), row('c')]);
   const manager = makeManager();

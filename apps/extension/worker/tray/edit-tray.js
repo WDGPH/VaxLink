@@ -150,7 +150,7 @@ function mutateQueue(
       if (
         !Array.isArray(confirmedExpiredIds) ||
         confirmedExpiredIds.some(
-          (id) => !payload.records.some((row) => row.id === id)
+          (id) => payload.records.filter((row) => row.id === id).length !== 1
         ) ||
         (confirmedExpiredIds.length &&
           (!popup || storageKey !== MULTIPLE_INJECT_QUEUE_KEY))

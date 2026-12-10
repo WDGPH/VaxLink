@@ -6,14 +6,25 @@ export function readBarcodeBatch(draft) {
   const manual =
     /[ \t]*({(?:[^\r\n"{}]|"(?:[^"\\]|\\.)*")*})(?=[ \t]*(?:[,\r\n]|$))/y;
   const separator = /[ \t]*(?:\r\n|[,\r\n]|$)/y;
+  const malformedQuote = /[ \t]*"[^\r\n]*/y;
   const plain = /[^,\r\n]*/y;
   const entries = [];
 
   let offset = 0;
   while (offset < draft.length) {
-    quoted.lastIndex = manual.lastIndex = plain.lastIndex = offset;
+    quoted.lastIndex =
+      manual.lastIndex =
+      malformedQuote.lastIndex =
+      plain.lastIndex =
+        offset;
     const escaped = quoted.exec(draft);
-    const match = escaped || manual.exec(draft) || plain.exec(draft);
+    // Commas in a malformed quoted field cannot establish the start of
+    // another barcode. Resume only at the next line.
+    const match =
+      escaped ||
+      manual.exec(draft) ||
+      malformedQuote.exec(draft) ||
+      plain.exec(draft);
     separator.lastIndex = offset + match[0].length;
     offset = separator.lastIndex + separator.exec(draft)[0].length;
     const entry = match[0].trim();
