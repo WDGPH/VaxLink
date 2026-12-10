@@ -144,7 +144,7 @@ test('SSI ACKs a capture while a feedback command waits and uses only the three 
   receive(scannerPacket(0xd0));
   assert.deepEqual(await pending, { success: true });
   for (const [result, packet] of [
-    ['attention', [0x05, 0xe6, 0x04, 0x00, 0x06, 0xff, 0x0b]],
+    ['attention', [0x05, 0xe6, 0x04, 0x00, 0x17, 0xfe, 0xfa]],
     ['expired', [0x05, 0xe6, 0x04, 0x00, 0x11, 0xff, 0x00]]
   ]) {
     const feedback = connection.playFeedback(result);
@@ -172,15 +172,15 @@ test('SSI retries a BEEP at most twice and a late ACK cannot confirm another res
   assert.deepEqual(writes, [[0]], 'an idle port receives WAKEUP before BEEP');
   t.mock.timers.tick(100);
   await settle();
-  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x00, 0x06, 0xff, 0x0b]);
+  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x00, 0x17, 0xfe, 0xfa]);
   receive(scannerPacket(0xd1, 0, [1]));
   await settle();
-  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x01, 0x06, 0xff, 0x0a]);
+  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x01, 0x17, 0xfe, 0xf9]);
   t.mock.timers.tick(2000);
   await settle();
   t.mock.timers.tick(100);
   await settle();
-  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x01, 0x06, 0xff, 0x0a]);
+  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x01, 0x17, 0xfe, 0xf9]);
   t.mock.timers.tick(2000);
   assert.equal((await pending).success, false);
   assert.equal(writes.filter((bytes) => bytes[1] === 0xe6).length, 3);

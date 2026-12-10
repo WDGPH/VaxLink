@@ -20,7 +20,7 @@ const PARTIAL_BARCODE_TIMEOUT_MS = RESPONSE_TIMEOUT_MS * (RETRIES + 1);
 const MAX_BARCODE_BYTES = 8192;
 const MAX_PENDING_FEEDBACK = 4;
 const WAKE_SETTLE_MS = 100;
-const BEEP_CODES = { works: 0x00, attention: 0x06, expired: 0x11 };
+const BEEP_CODES = { works: 0x00, attention: 0x17, expired: 0x11 };
 
 function checksum(bytes) {
   return -bytes.reduce((sum, byte) => sum + byte, 0) & 0xffff;
