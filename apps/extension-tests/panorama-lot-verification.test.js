@@ -323,6 +323,52 @@ test('Single and Multiple Details keep a listed, unverified Lot for staff review
   }
 });
 
+test('a retained Lot list is not current evidence while awaiting Agent refresh', () => {
+  const f = fixture();
+  const target = '94-SAMPLE';
+  f.state.controls = [f.root, f.select(target)];
+  const data = f.context.beginPanoramaAutofill({ lot: target });
+  data._vaxlinkOwner.lotListBeforeRefresh = f.context.readPanoramaLotList();
+  assert.equal(f.context.isMatchingPanoramaLotListed(data), false);
+  f.state.controls = [f.root, f.select(target)];
+  assert.equal(f.context.isMatchingPanoramaLotListed(data), true);
+});
+
+test('Multiple Details names a listed Lot when a different Lot is selected', async () => {
+  const f = fixture();
+  const target = '94-SAMPLE';
+  const select = f.select('DIFFERENT', 'lot-option');
+  select.options.push({ text: target, value: 'disabled', disabled: true });
+  f.state.controls = [f.root, select];
+  f.context.createDetailLotDelete = () => null;
+  let notice;
+  f.context.showCarryProblem = (message) => (notice = message);
+  const session = {};
+  const detail = { position: 1 };
+  const match = {
+    row: { entry: { lot: target } },
+    input: { review: { expired: true } },
+    decision: {
+      action: 'review',
+      matchReason: 'detail_lot_unconfirmed',
+      uniqueExactIdentity: true,
+      clearAvailable: true
+    }
+  };
+  await f.context.reviewMultipleDetail(session, detail, match, {
+    selection: { field: select, text: 'DIFFERENT' }
+  });
+  assert.match(
+    notice,
+    /Panorama shows DIFFERENT\. The scan needs lot 94-SAMPLE\./
+  );
+  assert.match(
+    notice,
+    /Lot is listed\. Select it in Panorama and check the selection\./
+  );
+  assert.equal(select.value, 'lot-option');
+});
+
 test('an older Trade-only row waits for the current select to retain its choice', () => {
   const f = fixture();
   const field = f.select('Priorix');
