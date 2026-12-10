@@ -416,6 +416,11 @@ async function resumeLockedScan(
         return report('scan_unavailable');
 
       const updated = await refreshOlderTrayEvidence(next);
+      // A same-tab form replacement can leave the background route intact.
+      // Keep the scan eligible for review if the checked form changed during lookup.
+      const confirmed = await probeLockedScanAnchor(target);
+      if (!confirmed.success || confirmed.anchor.focused === false)
+        return report(confirmed.reason || 'anchor_unavailable');
       if (manual && (await readWaitingGrid())?.id !== sessionId)
         return report('destination_changed');
       if (snapshot !== scannerChartRoute) return report('route_unavailable');

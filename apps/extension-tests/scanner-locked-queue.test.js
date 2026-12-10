@@ -383,6 +383,32 @@ test('unwitnessed lock scans can be selected for review for 30 minutes after cap
   assert.equal(saved[2].dose_reservations.length, 1);
 });
 
+test('a Single form replacement during lookup preserves the selected locked scan for review', async () => {
+  const { worker, sender, capture, offer, claim, reply } =
+    resumeFixture('provider_single');
+  worker.setIdleState('locked');
+  await capture();
+  worker.setIdleState('active');
+  const { review } = await offer(1, sender, undefined, true);
+  const [original] = worker.storageData.get(MULTIPLE_KEY);
+  assert.equal(review[0].id, original.id);
+
+  const started = Promise.withResolvers();
+  const lookup = Promise.withResolvers();
+  worker.context.lookupVaccineInfo = () => {
+    started.resolve();
+    return lookup.promise;
+  };
+  const pending = claim({ captureId: original.id });
+  await started.promise;
+  reply.anchor = crypto.randomUUID();
+  lookup.resolve(null);
+  assert.equal((await pending).success, false);
+  const [saved] = worker.storageData.get(MULTIPLE_KEY);
+  assert.equal(saved.dose_reservations, undefined);
+  assert.equal(saved.locked_resume_order, original.locked_resume_order);
+});
+
 test('scans from an ordinary pause and a later lock wait together for one confirmed grid', async () => {
   let focused = true;
   const options = {
