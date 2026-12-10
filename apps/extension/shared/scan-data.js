@@ -290,7 +290,7 @@
     return {
       title,
       detail:
-        'Scan the 2D barcode with the lot number on the vaccine vial, prefilled vaccine syringe, or carton. If needed, verify the lot on the label and enter it manually.'
+        'Scan the 2D package barcode that includes the lot number. Look on the vaccine vial, prefilled syringe, or carton. You can also verify the lot on the label and enter it in Panorama.'
     };
   }
 
