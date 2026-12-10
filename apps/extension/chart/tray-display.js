@@ -279,6 +279,7 @@ function initHud() {
     label: 'Immunization',
     clear: clearHudQueue,
     feedback: showHudClearFeedback,
+    reviewReserved: reviewReservedHudDose,
     observe: (result) => {
       const trace = chartActivity?.begin('multiple', 'none');
       if (trace)

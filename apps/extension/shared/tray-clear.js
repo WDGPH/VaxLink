@@ -7,7 +7,10 @@
     matchesTrayRows
   } = globalThis.VaxLinkTrayDoses;
 
-  function bindTrayClear(button, { menu, label, clear, feedback, observe }) {
+  function bindTrayClear(
+    button,
+    { menu, label, clear, feedback, observe, reviewReserved }
+  ) {
     let rows = [];
     let confirmation = null;
     let timer;
@@ -45,7 +48,7 @@
       if (busy || rows.length === 0) return;
       if (trayHasReservations(rows)) {
         observe('blocked_reserved');
-        feedback(clearReservedMessage, 'error');
+        if (!reviewReserved?.(rows)) feedback(clearReservedMessage, 'error');
         return;
       }
       if (!confirmation) {

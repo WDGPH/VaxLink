@@ -117,10 +117,11 @@ async function changeTrayDose(
     return consumeTrayDose(storageKey, rows, index, reservation, source);
   }
 
+  const popupReview = popup && operation === 'review_dose';
   if (
     storageKey !== MULTIPLE_INJECT_QUEUE_KEY ||
-    typeof chart?.documentId !== 'string' ||
-    !chart.documentId ||
+    (!popupReview &&
+      (typeof chart?.documentId !== 'string' || !chart.documentId)) ||
     typeof payload.token !== 'string' ||
     !/^[a-f0-9-]{36}$/.test(payload.token)
   )
@@ -204,7 +205,7 @@ async function changeTrayDose(
     if (
       typeof payload.used !== 'boolean' ||
       !reservation ||
-      (!reservation.review && !inactiveOriginal)
+      (!reservation.review && (popupReview || !inactiveOriginal))
     )
       throw new Error('Check the original chart before resolving this dose.');
     if (payload.used)
