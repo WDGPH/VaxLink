@@ -443,6 +443,56 @@ for (const nonProvider of [false, true]) {
   }
 }
 
+test('Single warns when the chart fields fill but VaxLink cannot confirm the scan', async (t) => {
+  const { context, page, worker } = await openExtensionProfile(t);
+  await prepareScanner(worker, lot, { withGtin: true });
+  await worker.evaluate(() => {
+    const write = setStorage;
+    setStorage = (values) =>
+      values[PENDING_SCAN_INBOX_KEY]?.length === 0
+        ? Promise.reject(new Error('Could not confirm the scan'))
+        : write(values);
+  });
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: chartPage() })
+  );
+  await page.goto(url);
+  await page.bringToFront();
+  const session = await context.newCDPSession(page);
+  assert.equal((await scan(worker, lot, fictionalPackage)).result.routed, true);
+  await page.waitForFunction(() => !!window.refreshLot);
+  await page.evaluate(() => window.refreshLot());
+  await page.waitForFunction(() => !!window.enableAdministrationFields);
+  await page.evaluate(() => window.enableAdministrationFields());
+  await until(
+    'review instructions when verification did not complete',
+    async () =>
+      (
+        JSON.stringify(
+          await chartNotice(session, 'data-vl-notice', 'entry_warning')
+        ) ?? ''
+      ).includes(
+        'Review the open form in Panorama and check Recent Scans before scanning again.'
+      )
+  );
+  assert.deepEqual(await page.evaluate(() => window.fieldChanges), [
+    'agent:mmr',
+    'lot',
+    'date',
+    'time'
+  ]);
+  assert.equal(
+    await chartNotice(session, 'data-vl-notice', 'scan_feedback'),
+    undefined
+  );
+  assert.deepEqual(
+    await worker.evaluate(async () =>
+      (await getHeldScannerScans()).map((scan) => scan.reviewState)
+    ),
+    ['checking_chart']
+  );
+});
+
 test('Single explains how to finish a partial tray fill and preserves the dose for review', async (t) => {
   const { context, page, worker } = await openExtensionProfile(t);
   await prepareScanner(worker, lot, { withGtin: true });

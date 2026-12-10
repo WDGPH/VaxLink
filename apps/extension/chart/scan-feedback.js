@@ -337,6 +337,14 @@ function showAgentMappingRequest(data, rawBarcode, locationMessage) {
   return title;
 }
 
+function warnAboutUnconfirmedSingleScan(data) {
+  if (!isPanoramaSingleFill(data) || !isPanoramaAutofillCurrent(data)) return;
+  showVaxlinkToast({
+    _entryWarning:
+      'VaxLink could not confirm this scan. Review the open form in Panorama and check Recent Scans before scanning again.'
+  });
+}
+
 function showEntryWarningToast(data) {
   const slot = data._carrySupport ? toastCarrySlot : toastWarningSlot;
   const render = ({ clearLot, retryLot, deleteDetail } = {}) => {
