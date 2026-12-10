@@ -246,6 +246,28 @@ function setupMessageListener() {
       sendResponse({ active: activeTrayReservations.has(request.token) });
       return false;
     }
+    if (request.action === 'showScannerTrayReceipt') {
+      if (
+        !isScannerWorkerSender(sender) ||
+        window.top !== window.self ||
+        !isHandsFreeSupportedPage() ||
+        !isPanoramaChartActive() ||
+        activeWorkflowMode !== 'immunization'
+      )
+        return false;
+      ensureToastHost();
+      const { TRAY_RECEIPT_TITLE, trayReceiptMessage } = VaxLinkWorkflow;
+      const shown = showScanNotice(
+        `<div class="vl-toast info show" role="status" data-vl-notice="tray_receipt">
+          <div class="vl-toast-title">${TRAY_RECEIPT_TITLE}</div>
+          <div class="vl-toast-detail">${trayReceiptMessage(request.reason)}</div>
+          ${toastCloseButton}</div>`,
+        'review',
+        toastTrayReceiptSlot
+      );
+      sendResponse({ shown });
+      return false;
+    }
     if (request.action === 'showScannerWorkflowCommand') {
       if (
         isScannerWorkerSender(sender) &&

@@ -15,6 +15,7 @@ let toastRepeatedAgentSlot = null;
 let toastCarrySlot = null;
 let toastRoutineSlot = null;
 let toastReviewSlot = null;
+let toastTrayReceiptSlot = null;
 let toastFundingSlot = null;
 let toastSkippedDoseSlot = null;
 let toastInventorySlot = null;
@@ -214,6 +215,7 @@ function ensureToastHost() {
   toastDoseRecoverySlot = appendSlot();
   toastFundingSlot = appendSlot();
   toastReviewSlot = appendSlot();
+  toastTrayReceiptSlot = appendSlot();
   toastRoutineSlot = appendSlot();
   shadow.appendChild(toastRoot);
   document.body.appendChild(toastHost);

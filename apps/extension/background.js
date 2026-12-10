@@ -56,6 +56,7 @@ importScripts(
   'worker/scanner/chart-delivery.js',
   'worker/scanner/capture.js',
   'worker/scanner/route-scan.js',
+  'worker/scanner/tray-notice.js',
   'worker/toolbar.js',
   'worker/workstation-health.js',
   'worker/debug.js',

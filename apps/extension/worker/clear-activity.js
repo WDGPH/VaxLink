@@ -45,6 +45,7 @@ function clearLocalActivity() {
         ]);
         activeScannerDeliveries.clear();
         await chrome.storage.session.remove(RECENT_CHART_LOTS_KEY);
+        await chrome.storage.session.remove(VaxLinkWorkflow.TRAY_RECEIPT_KEY);
       })
     );
     const [scanner, debug] = await Promise.allSettled([
