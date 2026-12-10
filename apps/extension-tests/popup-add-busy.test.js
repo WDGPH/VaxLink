@@ -237,7 +237,7 @@ test('both trays save mixed batches in order and keep only failed entries for re
     p.click(toggle);
     const quoted = barcode('LOT,WITH,COMMA') + '\x1d21CASE01';
     p.nodes[input].value =
-      `${barcode('TESTLOT')},"bad,entry"\n"${quoted}",${barcode('NEXTLOT')}`;
+      `${barcode('TESTLOT')},"bad,entry"\n"${quoted}",${barcode('NEXTLOT')}\n"10INCOMPLETE,10NOTADOSE`;
     const adding = p.click(add);
     await p.pending;
     p.release();
@@ -248,7 +248,7 @@ test('both trays save mixed batches in order and keep only failed entries for re
       ['TESTLOT', 'LOT,WITH,COMMA', 'NEXTLOT']
     );
     assert.equal(records[1].raw_barcode, quoted);
-    assert.equal(p.nodes[input].value, '"bad,entry"');
+    assert.equal(p.nodes[input].value, '"bad,entry"\n"10INCOMPLETE,10NOTADOSE');
     assert.equal(p.nodes[panel].hidden, false);
     assert.match(p.nodes.queueSaveNoticeText.textContent, /Barcode 2: /);
     p.nodes[input].value = barcode('FIXEDLOT');
