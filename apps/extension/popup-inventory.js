@@ -96,12 +96,7 @@ export class ScanQueueManager {
     this.rowRevision = 0;
     this.activeUseId = '';
     this.trayTakeoverIds = new Set();
-    this.reviewDose =
-      doseReviewEl &&
-      bindPopupDoseReview(doseReviewEl, listEl, {
-        getRow: (id) => this.getById(id),
-        answer: (payload) => this.mutate('review_dose', payload)
-      });
+    this.reviewDose = doseReviewEl && bindPopupDoseReview(doseReviewEl, this);
     this.handleStorageChanged = this.handleStorageChanged.bind(this);
     chrome.storage.onChanged.addListener(this.handleStorageChanged);
   }

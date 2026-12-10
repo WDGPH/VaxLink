@@ -1,6 +1,6 @@
 import { escapeHtml } from '../popup-ui.js';
 
-export function bindPopupDoseReview(panel, list, { getRow, answer }) {
+export function bindPopupDoseReview(panel, tray) {
   function show(row) {
     const dose = row?.dose_reservations?.find((item) => item?.review);
     if (!dose) return false;
@@ -31,7 +31,7 @@ export function bindPopupDoseReview(panel, list, { getRow, answer }) {
         if (!event.isTrusted || button.disabled) return;
         for (const control of [...answers, close]) control.disabled = true;
         try {
-          await answer({
+          await tray.mutate('review_dose', {
             id: row.id,
             token: dose.token,
             used: button.dataset.used === 'true'
@@ -48,9 +48,10 @@ export function bindPopupDoseReview(panel, list, { getRow, answer }) {
     return true;
   }
 
-  list.addEventListener('click', (event) => {
+  tray.listEl.addEventListener('click', (event) => {
     const trigger = event.target.closest('[data-dose-review-id]');
-    if (trigger && event.isTrusted) show(getRow(trigger.dataset.doseReviewId));
+    if (trigger && event.isTrusted)
+      show(tray.getById(trigger.dataset.doseReviewId));
   });
 
   return (rows) =>
