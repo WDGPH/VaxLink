@@ -71,6 +71,7 @@ function chartPage({
   delayedConsent = false,
   missingLot = false,
   listedLotUnavailable = false,
+  duplicateLot = false,
   holdingPoint = false,
   holdingPointAlternative = false
 } = {}) {
@@ -81,6 +82,17 @@ function chartPage({
       </select>
       <label id="${lotField}_label">${label}</label>
     </div>`;
+  const lotLabel = `${lot} - Exp. 2099/12/31`;
+  const availableLots = [
+    duplicateLot ? '<option value="unrelated">SAMPLE-OTHER</option>' : '',
+    `<option value="sample" ${listedLotUnavailable ? 'disabled' : ''}>${lotLabel}</option>`,
+    duplicateLot
+      ? `<option value="another-stock-row">${lotLabel}</option>`
+      : '',
+    listedLotUnavailable
+      ? '<option value="different">SAMPLE-OTHER</option>'
+      : ''
+  ].join('');
   const wrongLotWidget = missingLot
     ? lotWidget('<option value="wrong" selected>MA7115</option>', 'MA7115')
     : '';
@@ -92,7 +104,7 @@ function chartPage({
         <option value="staff">Staff-selected Agent</option>
       </select></label>
       <div id="lot-widget">
-        ${missingLot ? '' : lotWidget(`<option value="sample" ${listedLotUnavailable ? 'disabled' : ''}>${lot} - Exp. 2099/12/31</option>${listedLotUnavailable ? '<option value="different">SAMPLE-OTHER</option>' : ''}`, 'Select')}
+        ${missingLot ? '' : lotWidget(availableLots, 'Select')}
       </div>
       ${holdingPointAlternative ? `<input type="radio" id="${lotField}:fundedRadio:selectOneRadio:0" value="PUBLICLY_FUNDED">` : ''}
       ${
@@ -371,14 +383,15 @@ async function seedSingleTrayDose(worker) {
 
 for (const nonProvider of [false, true]) {
   for (const fromTray of [false, true]) {
-    test(`Single ${nonProvider ? 'Non-Provider' : 'Provider'} verifies Agent, Lot, Date and Time after ${fromTray ? 'tray Use' : 'a direct scan'}`, async (t) => {
+    const duplicateLot = nonProvider && fromTray;
+    test(`Single ${nonProvider ? 'Non-Provider' : 'Provider'} verifies Agent, Lot, Date and Time after ${fromTray ? 'tray Use' : 'a direct scan'}${duplicateLot ? ' with duplicate lots' : ''}`, async (t) => {
       const { context, page, worker } = await openExtensionProfile(t);
       await prepareScanner(worker, lot, { withGtin: true });
       if (fromTray) await seedSingleTrayDose(worker);
       await page.route(url, (route) =>
         route.fulfill({
           contentType: 'text/html',
-          body: chartPage({ nonProvider })
+          body: chartPage({ nonProvider, duplicateLot })
         })
       );
       await page.goto(url);
@@ -439,6 +452,20 @@ for (const nonProvider of [false, true]) {
         await page.locator('#lot-widget select').inputValue(),
         'sample'
       );
+      if (duplicateLot) {
+        const warning = await chartNotice(
+          session,
+          'data-vl-notice',
+          'duplicate_lot'
+        );
+        assert.match(JSON.stringify(warning) || '', /first/i);
+        assert.equal(
+          await page
+            .locator('#lot-widget select')
+            .evaluate((select) => select.selectedIndex),
+          2
+        );
+      }
     });
   }
 }

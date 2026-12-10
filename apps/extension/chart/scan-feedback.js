@@ -440,8 +440,8 @@ function showAutofillReviewToast(data, row) {
       : 'Check the lot and funding in Panorama.';
     if (data._fillFeedback === 'funding_exhausted' && !trainingMiss)
       title = 'Lot not found in either funding category';
-  } else if (data._fillFeedback === 'lot_listed') {
-    detail = PANORAMA_LISTED_LOT_INSTRUCTION;
+  } else if (Object.hasOwn(panoramaLotReviewInstructions, data._fillFeedback)) {
+    detail = panoramaLotReviewInstructions[data._fillFeedback];
   } else if (data._fillFeedback === 'deadline_details') {
     detail = data._reviewFields?.length
       ? `Check the ${new Intl.ListFormat('en').format(data._reviewFields.map((field) => PANORAMA_DETAIL_FIELD_LABELS[field]))} in Panorama.`
@@ -483,7 +483,9 @@ function showAutofillReviewToast(data, row) {
       { ...target, deleteDetail: createDetailLotDelete(target) }
     );
   } else {
-    showScanNotice(markup(), trayReview ? 'critical' : 'review');
+    const critical =
+      trayReview || data._fillFeedback === 'different_lot_selected';
+    showScanNotice(markup(), critical ? 'critical' : 'review');
   }
 }
 
@@ -590,11 +592,5 @@ function getLotReportMarkup(
         });
   return reportUrl
     ? `<a class="vl-toast-action vl-toast-report" href="${escapeToastHtml(reportUrl)}">${catalogueMatched ? 'Draft email to Panorama support' : 'Draft catalogue report'}</a>`
-    : '';
-}
-
-function getLotReviewMarkup(data) {
-  return data._lotNeedsReview
-    ? '<div class="vl-toast-detail">Check the Agent and Lot in Vaccine Details.</div>'
     : '';
 }

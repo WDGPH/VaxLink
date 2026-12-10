@@ -76,9 +76,9 @@
     ...'scan_removed scan_kept tray_unconfirmed scan_order'.split(' '),
     ...'carry_warning detail_lot entry_warning fill_progress'.split(' '),
     ...'barcode_feedback catalogue_miss grid_resume_waiting'.split(' '),
-    ...'locked_resume_offer locked_resume_interrupted'.split(' '),
+    ...'locked_resume_offer locked_resume_interrupted scan_feedback'.split(' '),
     ...'capture_unconfirmed grid_added mode_changed autofill_review'.split(' '),
-    ...'funding expired expiring scan_feedback duplicate_scan'.split(' '),
+    ...'funding expired expiring duplicate_scan duplicate_lot'.split(' '),
     ...'dose_review dose_recovery locked_tray_review tray_receipt'.split(' ')
   );
   const details = {

@@ -1,6 +1,107 @@
 const detailDeleteButton =
   '<button class="vl-toast-action" type="button" data-delete-detail>Delete</button>';
 
+function getLotReviewMarkup(data) {
+  return data._lotNeedsReview
+    ? '<div class="vl-toast-detail">Check the Agent and Lot in Vaccine Details.</div>'
+    : '';
+}
+
+let duplicateLotNoticeObserver;
+let duplicateLotNoticeForm;
+const duplicateLotChoiceEvents = ['input', 'change', 'click', 'keydown'];
+
+function clearDuplicateLotSelectionWarning() {
+  duplicateLotNoticeObserver?.disconnect();
+  duplicateLotNoticeObserver = null;
+  duplicateLotNoticeForm?.removeEventListener?.(
+    'reset',
+    clearDuplicateLotSelectionWarning
+  );
+  if (duplicateLotNoticeForm) {
+    for (const type of duplicateLotChoiceEvents)
+      document.removeEventListener?.(
+        type,
+        clearDuplicateLotOnManualChoice,
+        true
+      );
+  }
+  duplicateLotNoticeForm = null;
+  toastDuplicateLotSlot?.replaceChildren();
+}
+
+function clearDuplicateLotOnManualChoice(event) {
+  if (!event.isTrusted) return;
+  const widget = getPanoramaLotWidget(duplicateLotNoticeForm);
+  if (!widget) return;
+  const { target, type } = event;
+  if (type === 'input' || type === 'change') {
+    if (target === widget.select || getPanoramaFundingRadios().includes(target))
+      clearDuplicateLotSelectionWarning();
+    return;
+  }
+  if (!widget.panel || !isVisible(widget.panel)) return;
+  const item = target?.closest?.('.ui-selectonemenu-item, [role="option"]');
+  if (
+    (type === 'click' &&
+      item &&
+      widget.panel.contains(item) &&
+      isPanoramaPanelLotEnabled(item)) ||
+    (type === 'keydown' &&
+      ['Enter', ' '].includes(event.key) &&
+      (widget.root?.contains(target) || widget.panel.contains(target)))
+  )
+    clearDuplicateLotSelectionWarning();
+}
+
+function showDuplicateLotSelectionWarning(data) {
+  const owner = data._vaxlinkOwner;
+  const selection = owner?.duplicateLotSelection;
+  if (
+    !selection?.label ||
+    !(selection.count > 1) ||
+    owner.duplicateLotWarningShown ||
+    !sameDoseRecoveryEntry(owner)
+  )
+    return;
+  clearDuplicateLotSelectionWarning();
+  ensureToastHost();
+  owner.duplicateLotWarningShown = true;
+  const action = selection.alreadySelected
+    ? 'Panorama already had a matching entry selected.'
+    : 'VaxLink selected the first matching entry.';
+  toastDuplicateLotSlot.innerHTML = `<div class="vl-toast duplicate-lot persistent show" role="alert" data-vl-notice="duplicate_lot">
+    <div class="vl-toast-title">Lot listed more than once</div>
+    <div class="vl-toast-detail">${action}</div>
+    <div class="vl-toast-detail">${escapeToastHtml(selection.label)}</div>
+    <div class="vl-toast-detail">Check the selected lot, expiry and funding in Panorama before saving.</div>
+    ${toastCloseButton}
+  </div>`;
+  bindToastClose(toastDuplicateLotSlot, clearDuplicateLotSelectionWarning);
+  duplicateLotNoticeForm = owner.form;
+  duplicateLotNoticeForm.addEventListener?.(
+    'reset',
+    clearDuplicateLotSelectionWarning
+  );
+  for (const type of duplicateLotChoiceEvents)
+    document.addEventListener(type, clearDuplicateLotOnManualChoice, true);
+  if (typeof MutationObserver === 'function' && document.body) {
+    duplicateLotNoticeObserver = new MutationObserver(() => {
+      if (
+        !sameDoseRecoveryEntry(owner) ||
+        (!isPrimeFacesAjaxBusy() &&
+          readAgreedNativeLot(getPanoramaLotWidget(owner.form)) &&
+          !isConfirmedDuplicateLotSelection(owner))
+      )
+        clearDuplicateLotSelectionWarning();
+    });
+    duplicateLotNoticeObserver.observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+  }
+}
+
 function attachDetailDelete(slot, action) {
   if (!action) return;
   slot

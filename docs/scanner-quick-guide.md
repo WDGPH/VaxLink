@@ -149,6 +149,13 @@ If VaxLink identifies the vaccine but has no supported Agent mapping, verify the
 
 When a lot appears in both funding categories, staff choose the category. A match in one category can guide the search. Staff still determine eligibility under the program’s rules.
 
+**Lot listed more than once** means Panorama offered entries with the same
+label, including any expiry shown, under the same funding category.
+VaxLink selects the first matching entry when the Lot field is blank and
+keeps an existing matching selection. Check the selected lot, expiry and
+funding in Panorama before saving. The warning appears even when optional
+review notices are off.
+
 On Single Immunization, **Autofill complete** confirms the fields VaxLink checked. Review and save the record in Panorama.
 
 ## Copy or add barcodes

@@ -406,6 +406,7 @@ function initHandsFreeScanner() {
       retirePausedGrid();
       clearChartCatalogueNotice();
       clearPreviousDetailLotNotice();
+      clearDuplicateLotSelectionWarning();
       toastWarningSlot?.replaceChildren();
       toastReviewSlot?.replaceChildren();
       toastRoutineSlot?.replaceChildren();
@@ -444,6 +445,7 @@ function initHandsFreeScanner() {
   window.navigation?.addEventListener('navigate', clearChartCatalogueNotice);
   let noticePath = location.pathname;
   window.navigation?.addEventListener('currententrychange', () => {
+    clearDuplicateLotSelectionWarning();
     if (hudInitialized) updateInventoryModeNotice();
     if (location.pathname === noticePath) return;
     noticePath = location.pathname;
@@ -455,6 +457,7 @@ function initHandsFreeScanner() {
   for (const type of ['pagehide', 'popstate', 'hashchange']) {
     window.addEventListener(type, (event) => {
       clearChartCatalogueNotice();
+      clearDuplicateLotSelectionWarning();
       lockedScanChart = null;
       handleMultipleChartHistory(type, event);
       if (type === 'pagehide') chartActivity?.flush();

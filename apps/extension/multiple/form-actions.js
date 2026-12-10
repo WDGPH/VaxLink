@@ -109,6 +109,7 @@ function observeConfirmedPanoramaReset(reset) {
       const confirmed = sameEntry();
       settlePanoramaReset(reset, confirmed);
       if (!confirmed) return;
+      clearDuplicateLotSelectionWarning();
       reset.report('confirmed');
       if (kind !== 'multiple_grid')
         void reportConfirmedFormReset(

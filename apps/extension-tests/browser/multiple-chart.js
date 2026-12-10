@@ -71,7 +71,7 @@ export function detailForm(
   const offered = row === 1 ? 'OTHER' : lots[gridRow];
   const choices =
     row === 2
-      ? [`${offered}0`, 'OTHER-1', 'OTHER-2', 'N-OTHER-3', offered, 'OTHER-4']
+      ? [`${offered}0`, 'OTHER-1', 'OTHER-2', 'N-OTHER-3', offered, offered]
       : [offered];
   const rejected = rejectedLot !== undefined;
   const selectedLot =

@@ -23,6 +23,7 @@ let inventoryModeNoticeChart;
 let toastPanoramaTabSlot = null;
 let toastCatalogueSlot = null;
 let toastDoseRecoverySlot = null;
+let toastDuplicateLotSlot = null;
 let toastResumeInterruptedSlot = null;
 let toastWaitingGridSlot = null;
 let detailLotNoticeObserver = null;
@@ -117,7 +118,7 @@ function ensureToastHost() {
       transform: translateY(0);
     }
     .vl-toast.valid   { background: #047857; }
-    .vl-toast.expiring { background: #b45309; }
+    .vl-toast.expiring, .vl-toast.duplicate-lot { background: #b45309; }
     .vl-toast.expired  { background: #b91c1c; }
     .vl-toast.info     { background: #0e6575; }
     .vl-toast.duplicate { background: #52525b; }
@@ -213,6 +214,7 @@ function ensureToastHost() {
   toastCarrySlot = appendSlot();
   toastCatalogueSlot = appendSlot();
   toastDoseRecoverySlot = appendSlot();
+  toastDuplicateLotSlot = appendSlot();
   toastFundingSlot = appendSlot();
   toastReviewSlot = appendSlot();
   toastTrayReceiptSlot = appendSlot();

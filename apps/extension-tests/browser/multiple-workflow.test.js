@@ -1150,6 +1150,13 @@ for (const scenario of [
       await settled(2);
       assert.equal(await selectedLot(), lotText(lots[2]));
       assert.equal(await lotLabel(), lotText(lots[2]));
+      // The last two entries display the same Lot and have distinct stock values.
+      assert.equal(await lotSelect.inputValue(), 'v4');
+      assert.ok(
+        await findChartNode(session, (node) =>
+          hasAttribute(node, 'data-vl-notice', 'duplicate_lot')
+        )
+      );
       const { queue, archived } = await storage();
       assert.equal(queue.length, 0);
       await until('HUD showing no remaining scans', () =>

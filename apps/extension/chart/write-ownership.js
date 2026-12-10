@@ -47,6 +47,7 @@ function beginPanoramaAutofill(
     panoramaAutofillOwner.step !== step ||
     panoramaAutofillOwner.kind !== kind
   ) {
+    clearDuplicateLotSelectionWarning();
     cancelPanoramaAutofill();
     panoramaAutofillOwner = {
       document,
@@ -110,6 +111,7 @@ function isPanoramaAutofillCurrent(data) {
 
 function updatePanoramaWorkflowMode(mode) {
   if (activeWorkflowMode === mode) return;
+  clearDuplicateLotSelectionWarning();
   lockedScanChart = null;
   retirePausedGrid();
   endMultipleSession('workflow_changed');
