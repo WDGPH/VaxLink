@@ -270,7 +270,11 @@ test('scanner setup, Local Activity and Debug work in the same popup', async (t)
   const file = await downloaded;
   assert.equal(file.suggestedFilename(), 'vaxlink-debug-details.json');
   const log = JSON.parse(await readFile(await file.path(), 'utf8'));
-  assert.equal(log.rows[0].decision, 'accepted');
+  // Catalogue startup can add its own rows before this scan.
+  assert.equal(
+    log.rows.find((row) => row.event === 'scan')?.decision,
+    'accepted'
+  );
   const draft = new URL(await page.evaluate(() => window.supportDraft));
   assert.equal(draft.protocol, 'mailto:');
   assert.equal(draft.pathname, 'innovation@wdgpublichealth.ca');
