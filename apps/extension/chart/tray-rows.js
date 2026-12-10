@@ -182,22 +182,40 @@ function renderHudQueueList(rows, visible) {
   }
 }
 
+function reviewReservedHudDose(rows) {
+  if (toastWarningSlot?.querySelector('[data-vl-notice="dose_review"]'))
+    return true;
+  const row = rows.find((row) =>
+    row.dose_reservations?.some((dose) => dose.review)
+  );
+  if (!row) return false;
+  showDoseReview(row, row.dose_reservations.find((dose) => dose.review).token);
+  return true;
+}
+
 function showDoseReview(row, token) {
   ensureToastHost();
   const product = row.tradename || row.generic_name || row.name || 'Vaccine';
-  const description = [product, row.lot].filter(Boolean).join(' · ');
+  const description = [product, row.lot && `Lot ${row.lot}`]
+    .filter(Boolean)
+    .join(' · ');
   toastWarningSlot.innerHTML = `<div class="vl-toast expired persistent show" role="alert" data-vl-notice="dose_review">
     <div class="vl-toast-title">${escapeToastHtml(description)}</div>
-    <div class="vl-toast-detail">Check whether the original immunization record includes this vaccine and lot. If it does, remove one dose from the tray.</div>
+    <div class="vl-toast-detail">${globalThis.VaxLinkTrayDoses.doseReviewQuestion}</div>
     <div class="vl-toast-actions">
-      <button class="vl-toast-action" data-used="true" type="button">Remove one from tray</button>
-      <button class="vl-toast-action" data-used="false" type="button">Keep in tray</button>
+      <button class="vl-toast-action" data-used="true" type="button">Yes, remove one from tray</button>
+      <button class="vl-toast-action" data-used="false" type="button">No, keep in tray</button>
     </div>
+    <div data-dose-review-error role="status"></div>
     ${toastCloseButton}
   </div>`;
   bindToastClose(toastWarningSlot);
-  toastWarningSlot.querySelectorAll('[data-used]').forEach((button) => {
-    button.addEventListener('click', async () => {
+  const notice = toastWarningSlot.firstElementChild;
+  const answers = [...notice.querySelectorAll('[data-used]')];
+  for (const button of answers) {
+    button.addEventListener('click', async (event) => {
+      if (!event.isTrusted || button.disabled) return;
+      for (const answer of answers) answer.disabled = true;
       try {
         await mutateQueueViaBackground(
           MULTIPLE_INJECT_QUEUE_KEY,
@@ -208,12 +226,14 @@ function showDoseReview(row, token) {
             used: button.dataset.used === 'true'
           }
         );
-        dismissToast(toastWarningSlot);
+        if (notice.isConnected) dismissToast(toastWarningSlot);
       } catch (error) {
-        showVaxlinkToast({ _entryWarning: error.message });
+        notice.querySelector('[data-dose-review-error]').textContent =
+          error.message;
+        for (const answer of answers) answer.disabled = false;
       }
     });
-  });
+  }
 }
 
 async function removeHudQueueRow(id) {

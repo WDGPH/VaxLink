@@ -576,6 +576,42 @@ test('review of a silent reservation requires confirmation from the original bro
   );
 });
 
+test('popup may answer an explicit review exactly once and cannot release another chart reservation', async () => {
+  const pending = randomUUID();
+  const active = randomUUID();
+  const id = 'held';
+  const { change, get } = tray([
+    { id, lot: 'SAMPLE', tradename: 'Sample vaccine', remaining_doses: 2 }
+  ]);
+  assert.equal(
+    (await change(chart(1), 'reserve_dose', id, pending)).reserved,
+    true
+  );
+  assert.equal(
+    (await change(chart(2), 'reserve_dose', id, active)).reserved,
+    true
+  );
+  await change(chart(1), 'stop_dose', id, pending, { written: true });
+  assert.equal(
+    (await change(popup, 'review_dose', id, active, { used: false })).success,
+    false
+  );
+  assert.equal(
+    (await change(popup, 'review_dose', id, pending, { used: 'true' })).success,
+    false
+  );
+  const replies = await Promise.all([
+    change(popup, 'review_dose', id, pending, { used: true }),
+    change(popup, 'review_dose', id, pending, { used: true })
+  ]);
+  assert.equal(replies.filter((reply) => reply.success).length, 1);
+  assert.equal(get(id).remaining_doses, 1);
+  assert.deepEqual(
+    [...get(id).dose_reservations].map((dose) => dose.token),
+    [active]
+  );
+});
+
 test('only the verified last tray use renews one bounded session history entry', async () => {
   const historyKey = 'vaxlink_recent_chart_lots_v1';
   const original = {

@@ -145,6 +145,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   inventoryQueueCount = document.getElementById('inventoryQueueCount');
 
   multipleInjectManager = new ScanQueueManager({
+    doseReviewEl: document.getElementById('multipleDoseReview'),
     storageKey: MULTIPLE_INJECT_QUEUE_KEY,
     summaryEl: document.getElementById('multipleQueueSummary'),
     listEl: document.getElementById('multipleQueueList'),
