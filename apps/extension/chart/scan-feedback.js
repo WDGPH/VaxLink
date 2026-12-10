@@ -173,19 +173,13 @@ function showScanReceiptToast(data) {
   const label = data.tradename || data.generic_name || data.name || 'Vaccine';
   const lot = data.lot || '';
   const gridDetail = data._vaxlinkOwner?.gridDetail;
-  const currentExpiry =
-    gridDetail && VaxLinkExpiryDate.getVaccineExpiryStatus(data);
-  const expiry =
-    currentExpiry?.date ||
-    data.inventory_expiry ||
-    data.expiry ||
-    data.nvc_lot_expiry ||
-    '';
+  const { date: expiry, flag: currentFlag } =
+    VaxLinkExpiryDate.getVaccineExpiryStatus(data);
   const flag =
     (data.expiry_flag === 'expired' && 'expired') ||
-    (currentExpiry?.date && currentExpiry.flag) ||
+    (expiry && currentFlag) ||
     data.expiry_flag ||
-    VaxLinkExpiryDate.getExpiryStatus(expiry).flag;
+    currentFlag;
   const showExpiring =
     flag === 'expiring_soon' && gridDetail?.scanNotice !== 'expiring';
   const isExpired = flag === 'expired';
@@ -210,7 +204,9 @@ function showScanReceiptToast(data) {
       expiring_soon: 'Expiring soon',
       expired: 'Expired'
     };
-    expiryText = `${flagLabels[flag] || 'Unknown'} (exp ${expiryDate})`;
+    const evidence =
+      !extension && globalThis.VaxLinkScanData.conflictingExpiryDates(data);
+    expiryText = `${flagLabels[flag] || 'Unknown'} (${evidence || `exp ${expiryDate}`})`;
   }
   const detail = [lot ? `Lot ${lot}` : '', expiryText]
     .filter(Boolean)

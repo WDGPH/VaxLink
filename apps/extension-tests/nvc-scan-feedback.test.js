@@ -711,6 +711,19 @@ test('terminal feedback names the fields or catalogue to review and counts rende
   assert.match(warning.innerHTML, /Expired vaccine/);
   assert.deepEqual(events, ['expiry_notice_shown', 'expiry_notice_shown']);
 
+  // Older tray rows can keep different recorded, barcode and catalogue dates.
+  const saved = context.buildAutofillPayloadFromQueueRecord({
+    lot: 'SAMPLE-LOT',
+    barcode_expiry: '04/05/2099',
+    inventory_expiry: '2099-04-30',
+    nvc_lot_expiry: '2099-04-03T00:00:00+10:00'
+  });
+  context.showVaxlinkToast(saved);
+  assert.match(
+    routine.innerHTML,
+    /Catalogue expiry 2099-04-03 · Barcode expiry 2099-04-05 · Recorded expiry 2099-04-30/
+  );
+
   const routineBefore = routine.innerHTML;
   const carried = { _vaxlinkOwner: { gridDetail: {} } };
   context.showVaxlinkToast({ ...carried, tradename: 'Carried vaccine' });

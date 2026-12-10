@@ -104,6 +104,25 @@
     return fields;
   }
 
+  function conflictingExpiryDates(data) {
+    const dates = new Map();
+    for (const [label, value] of [
+      ['Barcode expiry', data.barcode_expiry],
+      ['Catalogue expiry', data.nvc_lot_expiry],
+      ['Recorded expiry', data.expiry],
+      ['Recorded expiry', data.inventory_expiry]
+    ]) {
+      const date = root.VaxLinkExpiryDate.formatExpiryDate(value);
+      if (date && !dates.has(date)) dates.set(date, label);
+    }
+    return dates.size > 1
+      ? [...dates]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([date, label]) => `${label} ${date}`)
+          .join(' · ')
+      : '';
+  }
+
   function expiryExtensionNotice(data, today = new Date()) {
     if (
       !data?.nvc_original_expiry ||
@@ -303,6 +322,7 @@
   root.VaxLinkScanData = Object.freeze({
     applyScannerLookup,
     expiryExtensionNotice,
+    conflictingExpiryDates,
     productUseIssue,
     scannerLookupSnapshot,
     verifiedVaccineFields,
