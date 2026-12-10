@@ -11,7 +11,7 @@ function showBarcodeHelp(status, reason) {
   writeOutput(`${title}. ${detail}`, 'error');
 }
 
-function parseImmunizationInput(raw, workflow, source) {
+function parseImmunizationInput(raw, workflow, source, onInvalid) {
   let result;
   let reason;
   try {
@@ -24,7 +24,11 @@ function parseImmunizationInput(raw, workflow, source) {
     result = 'malformed';
   }
   recordPopupEvent('barcode', { result }, { workflow, source });
-  showBarcodeHelp(result, reason);
+  const { title, detail } = globalThis.VaxLinkScanData.barcodeHelp(
+    result,
+    reason
+  );
+  onInvalid(`${title}. ${detail}`);
   return null;
 }
 

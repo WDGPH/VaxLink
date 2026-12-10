@@ -379,7 +379,6 @@ test('Settings resets selected items together and preserves drafts, trays and pr
   });
   await page.goto(new URL('popup.html', worker.url()).href);
   await page.locator('#continueWithoutScannerBtn').click();
-  await page.locator('#immunizationTrayMenu summary').click();
   await page.locator('#queueEntryToggleBtn').click();
   await page.locator('#queueBarcodeInput').fill('DRAFT');
   await page.locator('#settingsToggleBtn').click();

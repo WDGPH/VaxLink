@@ -63,23 +63,27 @@ async function rememberVerifiedChartLot(data) {
 async function rememberTrayScans(records) {
   const { blocksChartUse } = globalThis.VaxLinkExpiryDate;
   const { productUseIssue } = globalThis.VaxLinkScanData;
-  const scans = records.filter((record) => {
-    if (blocksChartUse(record) || productUseIssue(record)) return false;
-    try {
-      const { lot } = globalThis.VaxLinkGS1Parser.parseGS1Barcode(
-        record.raw_barcode
-      );
-      return !!lot && lot === record.lot;
-    } catch (_) {
-      return false;
-    }
-  });
+  const scans = records.filter(
+    (record) =>
+      !blocksChartUse(record) &&
+      !productUseIssue(record) &&
+      originalRecentBarcode(record)
+  );
   if (!scans.length) return;
   await rememberRecentLots(scans);
 }
 
+function originalRecentBarcode({ raw_barcode, lot, gtin }) {
+  const parsed = globalThis.VaxLinkGS1Parser.readBarcodeInput(raw_barcode);
+  return parsed?.lot &&
+    parsed.lot === lot &&
+    (!parsed.gtin || parsed.gtin === gtin)
+    ? raw_barcode
+    : '';
+}
+
 // All callers hold the tray writer so a clear and a history write have one
-// order. Store reusable vaccine evidence without any raw scan or dose state.
+// order. Keep an original only when it matches this reusable lot.
 async function rememberRecentLots(records, chartVerified = false) {
   let rows;
   for (const data of records) {
@@ -95,9 +99,14 @@ async function rememberRecentLots(records, chartVerified = false) {
       ? recentLotVaccine(existing) || vaccine
       : vaccine;
     const sourceRecordId = keepVerified ? existing.sourceRecordId : data.id;
+    const original =
+      (keepVerified && existing.raw_barcode) ||
+      originalRecentBarcode(data) ||
+      existing?.raw_barcode;
     rows = [
       {
         ...evidence,
+        ...(original && { raw_barcode: original }),
         id: existing?.id || crypto.randomUUID(),
         ...(typeof sourceRecordId === 'string' && { sourceRecordId }),
         chartVerified: chartVerified || wasVerified
@@ -183,7 +192,7 @@ async function addRecentLotToTray(storageKey, rows, payload) {
 
   const record = buildQueueRecordFromParsed(
     { ...vaccine, barcode_expiry: vaccine.barcode_expiry ?? '' },
-    '',
+    vaccine.raw_barcode,
     {
       dose_tracking: toImmunization ? 'single_use' : 'manual',
       ...(vaccine.expiry && { expiry: vaccine.expiry }),
