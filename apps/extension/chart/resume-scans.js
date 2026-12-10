@@ -21,7 +21,8 @@ function clearLockedScanResumeNotices() {
 
 function clearWaitingGridOffer() {
   waitingGridOffer = undefined;
-  clearTimeout(lockedTrayReview?.expiry);
+  if (lockedTrayReview?.expiry !== undefined)
+    clearTimeout(lockedTrayReview.expiry);
   lockedTrayReview?.observer?.disconnect();
   lockedTrayReview = undefined;
   toastWaitingGridSlot?.replaceChildren();
