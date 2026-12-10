@@ -81,7 +81,7 @@ test('live result tokens are single-use and expire when the port reopens', async
   assert.equal(messages.at(-1).success, true);
   assert.deepEqual(
     otherBeeps().map((packet) => packet[4]),
-    [0, 6]
+    [0x00, 0x17]
   );
   await stop();
 });
