@@ -3,8 +3,8 @@ import test from 'node:test';
 import { openExtensionProfile, until } from './extension.js';
 import { chartPage } from './multiple-chart.js';
 
-async function seedTray(worker) {
-  const rows = await worker.evaluate(async () => {
+async function seedTray(worker, anotherReview = false) {
+  const rows = await worker.evaluate(async (anotherReview) => {
     const dose = (id, generic_name, lot, review) => ({
       id,
       generic_name,
@@ -21,13 +21,17 @@ async function seedTray(worker) {
     });
     const rows = [
       dose('needs-review', 'Sample MMR vaccine', 'MMR-SAMPLE', true),
-      dose('reserved', 'Sample HPV vaccine', 'HPV-SAMPLE', false)
+      dose('reserved', 'Sample HPV vaccine', 'HPV-SAMPLE', false),
+      ...(anotherReview
+        ? [dose('other-review', 'Sample second vaccine', 'SECOND-SAMPLE', true)]
+        : [])
     ];
     await chrome.storage.local.set({ [MULTIPLE_INJECT_QUEUE_KEY]: rows });
     return rows;
-  });
+  }, anotherReview);
   return {
     reserved: rows[1],
+    initialRows: rows,
     read: () =>
       worker.evaluate(
         async () =>
@@ -80,6 +84,37 @@ test('the popup opens the dose question from its row or Clear and keeps other re
     )
     .waitFor();
   assert.deepEqual(await read(), [reserved]);
+});
+
+test('the popup switches an open dose review to the row staff choose', async (t) => {
+  const { page, worker } = await openExtensionProfile(t);
+  const { initialRows, read } = await seedTray(worker, true);
+  await page.goto(new URL('popup.html', worker.url()).href);
+  const bypass = page.getByRole('button', { name: 'Continue without scanner' });
+  if (await bypass.isVisible()) await bypass.click();
+  const panel = page.getByRole('region', { name: 'Check original chart' });
+  await page
+    .getByRole('button', {
+      name: /Check original chart for Sample MMR vaccine/
+    })
+    .click();
+  assert.match(await panel.innerText(), /MMR-SAMPLE/);
+  const second = page.getByRole('button', {
+    name: /Check original chart for Sample second vaccine/
+  });
+  await second.click();
+  assert.match(await panel.innerText(), /SECOND-SAMPLE/);
+  assert.deepEqual(await read(), initialRows);
+  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  assert.ok(
+    await second.evaluate((button) => button === document.activeElement)
+  );
+  await second.click();
+  await panel
+    .getByRole('button', { name: 'Yes, remove one from tray' })
+    .click();
+  await panel.waitFor({ state: 'hidden' });
+  assert.deepEqual(await read(), initialRows.slice(0, 2));
 });
 
 test('chart Clear keeps an open question and No releases only its pending reservation', async (t) => {
