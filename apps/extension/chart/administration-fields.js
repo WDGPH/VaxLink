@@ -428,14 +428,12 @@ function readPanoramaLotList(
         node: option,
         text: option.text,
         value: option.value,
-        disabled: option.disabled
+        disabled: !isPanoramaNativeLotEnabled(option)
       }))
     : panoramaLotPanelItems(widget.panel).map((item) => ({
         node: item,
         text: panoramaLotPanelItemText(item),
-        disabled:
-          item.classList.contains('ui-state-disabled') ||
-          item.getAttribute('aria-disabled') === 'true'
+        disabled: !isPanoramaPanelLotEnabled(item)
       }));
   return rows.length ? { control, rows } : null;
 }

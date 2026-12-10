@@ -453,6 +453,15 @@ function schedulePanoramaLotOrTradeSelection(
           const feedback = runPanoramaAutofill(data, () => {
             const { agent: ready, product: productVerified } =
               readPanoramaVaccineMatch(data, !isPrimeFacesAjaxBusy());
+            if (
+              ready &&
+              hasLot &&
+              !productVerified &&
+              isMatchingPanoramaLotListed(data)
+            ) {
+              finishLotMiss(data, stop, stopUnverified);
+              return null;
+            }
             // A list read late can support Lot feedback even without a full
             // three-second miss interval. Confirm it is still the same list.
             if (

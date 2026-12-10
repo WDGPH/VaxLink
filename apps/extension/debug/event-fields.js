@@ -420,6 +420,7 @@
         'route_unavailable',
         'funding',
         'funding_exhausted',
+        'lot_listed',
         'lot_not_matched',
         'different_lot_selected',
         'expired',
@@ -586,7 +587,6 @@
       )
     );
   }
-
   globalThis.VaxLinkDebugFields = Object.freeze({
     detailReplayVersion,
     operationRange,
