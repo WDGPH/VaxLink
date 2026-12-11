@@ -293,7 +293,7 @@ reader and removes VaxLink’s saved scanner setup and Chrome serial permissions
 
 Choose **Disconnect** before moving the USB plug. Wait for the reader to stop. Moving a cable, hub or dock breaks its open connection. After reconnecting, check Settings. The browser may ask you to choose the scanner again.
 
-In **Settings → Workstation → Scanner**, choose **Set up** to pair a device or **Change scanner** to replace the saved device. Select your setup, choose **Connect scanner** and select the device. The setup window closes once the scanner connects. If the connection fails, it stays open and shows what to check.
+In **Settings → Workstation → Scanner**, choose **Set up** to pair a device or **Change scanner** to replace the saved device. New setups start with **Zebra DS8178 Live feedback**. Choose **Connect scanner**, select the device and scan a sample. Once the sample arrives, choose **Use this scanner** to start normal capture. Closing setup first restores your previous capture setting. For Standard USB CDC or Long range, open **Other scanner modes**. Existing workstations open on their saved mode.
 
 In **Settings → Workstation → Scanner**, choose **Test scanner** and scan a sample. Samples stay out of trays and charts. In Live feedback, test the three sounds after the scanner replies or delivers a sample in SSI packet format. Choose **Finish test** to restore the previous capture setting. If two identical scanners are connected, unplug the extra one and choose again. For a cordless unit, test the handheld with its intended cradle. See [DS8178 pairing instructions and setup barcodes](workstation-setup.md#program-the-zebra-ds8178).
 

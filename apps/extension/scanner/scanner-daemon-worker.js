@@ -276,6 +276,7 @@ function connectGrantedPort() {
             lastConnectedAt: new Date().toISOString(),
             lastError: '',
             ssiControl: checkSsiOnOpen ? 'checking' : 'not_checked',
+            sampleReceived: false,
             ssiScanReceived: false,
             recoverAttemptCount: 0
           });

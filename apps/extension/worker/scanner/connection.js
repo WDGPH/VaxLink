@@ -108,10 +108,26 @@ async function requireRegularScannerControls() {
   }
 }
 
-async function startScannerTest(tabId) {
+async function startScannerTest(tabId, selectedLivePort) {
   await requireRegularScannerControls();
-  const { profileId, portInfo, ssiCheckPort } =
-    await getScannerBootstrapState();
+  const candidate =
+    selectedLivePort && normalizeScannerPortInfo(selectedLivePort);
+  if (
+    selectedLivePort !== undefined &&
+    (!candidate ||
+      candidate.usbVendorId !== 0x05e0 ||
+      !candidate.usbProductId ||
+      candidate.bluetoothServiceClassId)
+  )
+    throw new Error('Choose the Zebra USB scanner for Live feedback.');
+  // Keep the saved reader intact until a sample arrives on the candidate port.
+  const { profileId, portInfo, ssiCheckPort } = candidate
+    ? {
+        profileId: LIVE_SSI_PROFILE_ID,
+        portInfo: candidate,
+        ssiCheckPort: candidate
+      }
+    : await getScannerBootstrapState();
   if (!profileId) throw new Error('Connect a scanner before testing it.');
   await chrome.tabs.get(tabId);
   await chrome.storage.session.set({ [SCANNER_TEST_OWNER_KEY]: tabId });
@@ -138,14 +154,49 @@ async function startScannerTest(tabId) {
   }
 }
 
-async function endScannerTest(tabId, tabClosed = false) {
-  if ((await getScannerTestOwner()) !== tabId) return { success: true };
+async function endScannerTest(tabId, tabClosed = false, useLivePort) {
+  if ((await getScannerTestOwner()) !== tabId) {
+    if (useLivePort !== undefined)
+      throw new Error('Open scanner setup and scan a sample again.');
+    return { success: true };
+  }
+  let verifiedPort;
+  if (useLivePort !== undefined) {
+    // Only a sample from the current isolated connection can enable clinic capture.
+    const reply = await sendScannerDaemonMessage({
+      action: SCANNER_DAEMON_ACTIONS.GET_STATUS
+    });
+    const current = normalizeScannerStatusSnapshot(reply?.status);
+    const expected = normalizeScannerPortInfo(useLivePort);
+    if (
+      !reply?.success ||
+      !current.testing ||
+      !current.ssiScanReceived ||
+      current.profileId !== LIVE_SSI_PROFILE_ID ||
+      !expected?.usbProductId ||
+      current.portInfo?.usbVendorId !== 0x05e0 ||
+      expected.usbVendorId !== current.portInfo.usbVendorId ||
+      expected.usbProductId !== current.portInfo.usbProductId
+    )
+      throw new Error(
+        'Scan a sample on the selected scanner before finishing setup.'
+      );
+    verifiedPort = current.portInfo;
+  }
   try {
     await stopConfiguredScanner();
   } catch (error) {
     // If setup has closed, let Settings retry the stop. Capture stays paused.
     if (tabClosed) await chrome.storage.session.remove(SCANNER_TEST_OWNER_KEY);
     throw error;
+  }
+  if (verifiedPort) {
+    await setStorage({
+      [SCANNER_PROFILE_STORAGE_KEY]: LIVE_SSI_PROFILE_ID,
+      [SCANNER_PORT_INFO_STORAGE_KEY]: verifiedPort,
+      [SCANNER_SSI_CHECK_PORT_KEY]: verifiedPort,
+      [SCANNER_DAEMON_ENABLED_KEY]: true
+    });
   }
   // Both pagehide and tab removal can report the same exit.
   await chrome.storage.session.remove(SCANNER_TEST_OWNER_KEY);
@@ -166,33 +217,33 @@ async function connectConfiguredScanner(request) {
   await requireRegularScannerControls();
   const bootstrap = await getScannerBootstrapState();
   const selected = request.action === SCANNER_DAEMON_ACTIONS.SELECT;
-  const requestedPort = normalizeScannerPortInfo(request.preferredPortInfo);
-  const profileId = String(
-    request.profileId || bootstrap.profileId || ''
-  ).trim();
-  const portInfo = requestedPort || bootstrap.portInfo;
+  const profileId = selected
+    ? String(request.profileId || '').trim()
+    : bootstrap.profileId;
+  const portInfo = selected
+    ? normalizeScannerPortInfo(request.preferredPortInfo)
+    : bootstrap.portInfo;
   if (!profileId) throw new Error('Connect a scanner before reconnecting.');
-  if (selected && !requestedPort)
+  if (selected && !portInfo)
     throw new Error('The selected scanner could not be identified.');
+  if (selected && profileId === LIVE_SSI_PROFILE_ID)
+    throw new Error(
+      'Open scanner setup and scan a sample to use Live feedback.'
+    );
 
   if (selected && (await hasScannerDaemonDocument())) {
     // Keep the previous selection if its port cannot be closed.
     await stopConfiguredScanner();
     await scannerStatusWriteQueue.catch(() => undefined);
   }
-  const values = {
-    [SCANNER_PROFILE_STORAGE_KEY]: profileId,
-    [SCANNER_PORT_INFO_STORAGE_KEY]: portInfo,
-    [SCANNER_DAEMON_ENABLED_KEY]:
-      selected || request.enableAutostart === true || bootstrap.enabled
-  };
-  const ssiCheckPort = selected
-    ? profileId === LIVE_SSI_PROFILE_ID
-      ? portInfo
-      : null
-    : bootstrap.ssiCheckPort;
-  if (selected) values[SCANNER_SSI_CHECK_PORT_KEY] = ssiCheckPort;
-  if (selected) await setStorage(values);
+  const ssiCheckPort = selected ? null : bootstrap.ssiCheckPort;
+  if (selected)
+    await setStorage({
+      [SCANNER_PROFILE_STORAGE_KEY]: profileId,
+      [SCANNER_PORT_INFO_STORAGE_KEY]: portInfo,
+      [SCANNER_SSI_CHECK_PORT_KEY]: ssiCheckPort,
+      [SCANNER_DAEMON_ENABLED_KEY]: true
+    });
   const reply = await sendScannerDaemonMessage({
     action: SCANNER_DAEMON_ACTIONS.CONNECT_GRANTED,
     profileId,
@@ -201,11 +252,8 @@ async function connectConfiguredScanner(request) {
   });
   if (!reply?.success)
     throw new Error(reply?.error || 'Scanner reconnect failed.');
-  if (!selected) {
-    if (!request.profileId) delete values[SCANNER_PROFILE_STORAGE_KEY];
-    if (!requestedPort) delete values[SCANNER_PORT_INFO_STORAGE_KEY];
-    await setStorage(values);
-  }
+  if (!selected && request.enableAutostart === true)
+    await setStorage({ [SCANNER_DAEMON_ENABLED_KEY]: true });
   return { success: true, accepted: true };
 }
 
@@ -274,8 +322,8 @@ function handleScannerConnectionMessage(request, sender, sendResponse) {
     }
     const result = queueScannerControl(() =>
       request.action === SCANNER_DAEMON_ACTIONS.START_TEST
-        ? startScannerTest(tabId)
-        : endScannerTest(tabId)
+        ? startScannerTest(tabId, request.selectedLivePort)
+        : endScannerTest(tabId, false, request.useLivePort)
     );
     return sendAsyncReply(sendResponse, result);
   }

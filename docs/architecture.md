@@ -162,8 +162,7 @@ section. It shows the saved device and gets current connection status from the
 reader. When the reader does not reply, Settings shows the last known capture
 time in the status tooltip if available. The popup sends connection requests
 to the background. **Reconnect** resumes capture with the saved device.
-**Disconnect** stops capture and keeps the selection. Settings shows up to
-two scanner controls based on the connection state.
+**Disconnect** stops capture and keeps the selection. Settings also provides a test for a saved scanner.
 
 Under **Scanner**, **Set up** or **Change scanner** opens a temporary standard browser window
 (`scanner-pairing.html` and `scanner-pairing.js`). Chromium needs its extensions
@@ -172,9 +171,10 @@ setup page forward while it is still open. Staff click **Connect scanner** and c
 device. Cancelling the chooser leaves the current scanner connected. When
 replacing a scanner, the background waits for the existing port to close before
 saving the new device and starting capture. For USB CDC, setup closes when
-the reader opens the port. In Live feedback, setup waits for an SSI control
-reply or an SSI barcode packet. An unanswered check leaves setup available
-and shows guidance in the workflow and Settings.
+the reader opens the port. For Live feedback, the chosen port first opens in the isolated scanner test.
+The worker saves the new scanner and enables capture only when staff choose
+**Use this scanner** and the active test confirms a sample received on that port.
+Closing setup first restores the previous capture setting.
 
 The **Test scanner** shortcut in Settings opens the same window and pauses
 regular capture. Test scans stay out of charts and trays. In Live feedback,

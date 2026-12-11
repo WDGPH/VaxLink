@@ -227,11 +227,11 @@ test('selecting a replacement waits for the old reader before saving and startin
     }
   });
   await harness.sendMessage({ action: 'scannerDaemon.ensure' });
-  const select = () =>
+  const select = (profileId = 'zebra-ds8178-usb-cdc') =>
     harness.sendMessage(
       {
         action: 'scannerDaemon.select',
-        profileId: 'zebra-ds8178-ssi-live',
+        profileId,
         preferredPortInfo: nextPort
       },
       {
@@ -239,6 +239,7 @@ test('selecting a replacement waits for the old reader before saving and startin
         url: 'chrome-extension://vaxlink-test/scanner-pairing.html'
       }
     );
+  assert.equal((await select('zebra-ds8178-ssi-live')).success, false);
   const failed = select();
   await stopping;
   assert.deepEqual(harness.storageData.get(portKey), oldPort);
@@ -257,8 +258,8 @@ test('selecting a replacement waits for the old reader before saving and startin
   assert.equal((await replacement).success, true);
   assert.equal(readerCalls.length, 3);
   assert.equal(readerCalls.at(-1).action, 'scannerDaemon.connectGranted');
-  assert.deepEqual({ ...harness.storageData.get(checkPortKey) }, nextPort);
-  assert.deepEqual({ ...readerCalls.at(-1).ssiCheckPort }, nextPort);
+  assert.equal(harness.storageData.get(checkPortKey), null);
+  assert.equal(readerCalls.at(-1).ssiCheckPort, null);
   assert.equal(harness.storageData.get(enabledKey), true);
   assert.equal(harness.storageData.has('inventory_scan_batch_v1'), false);
 
@@ -358,4 +359,68 @@ test('test exits restore only the previous capture preference, even before a sam
       assert.equal(harness.storageData.get(enabledKey), enabled);
     }
   }
+});
+
+test('Live setup tests the chosen port in isolation and saves it only after a current sample and confirmation', async () => {
+  const enabledKey = 'vaxlink_scanner_daemon_enabled_v1';
+  const profileKey = 'vaxlink_serial_scanner_profile_v1';
+  const oldProfile = 'generic-usb-cdc';
+  const liveProfile = 'zebra-ds8178-ssi-live';
+  const portInfo = { usbVendorId: 1504, usbProductId: 2 };
+  const sender = {
+    id: 'vaxlink-test',
+    url: 'chrome-extension://vaxlink-test/scanner-pairing.html',
+    tab: { id: 19 }
+  };
+  const calls = [];
+  let sample = false;
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    tabs: [sender.tab],
+    storage: { [enabledKey]: true, [profileKey]: oldProfile },
+    runtimeSendMessage(message, reply) {
+      if (message.target === 'scannerDaemon') calls.push(message);
+      reply({
+        success: true,
+        status: {
+          state: 'connected',
+          profileId: liveProfile,
+          portInfo,
+          testing: true,
+          ssiControl: 'verified',
+          ssiScanReceived: sample
+        }
+      });
+    }
+  });
+  const start = () =>
+    harness.sendMessage(
+      { action: 'scannerDaemon.startTest', selectedLivePort: portInfo },
+      sender
+    );
+  const end = (useLivePort) =>
+    harness.sendMessage(
+      { action: 'scannerDaemon.endTest', useLivePort },
+      sender
+    );
+  assert.equal((await start()).success, true);
+  assert.deepEqual(
+    calls
+      .filter((m) => m.action === 'scannerDaemon.connectGranted')
+      .map((m) => [m.profileId, m.testing]),
+    [[liveProfile, true]]
+  );
+  assert.equal((await end(portInfo)).success, false);
+  assert.equal((await end()).success, true);
+  assert.equal(harness.storageData.get(profileKey), oldProfile);
+  assert.equal(harness.storageData.get(enabledKey), true);
+  assert.equal(calls.at(-1).profileId, oldProfile);
+  assert.ok(!calls.at(-1).testing);
+  assert.equal((await start()).success, true);
+  sample = true;
+  assert.equal((await end({ ...portInfo, usbProductId: 3 })).success, false);
+  assert.equal((await end(portInfo)).success, true);
+  assert.equal(harness.storageData.get(profileKey), liveProfile);
+  assert.equal(harness.storageData.get(enabledKey), true);
+  assert.equal(calls.at(-1).profileId, liveProfile);
+  assert.ok(!calls.at(-1).testing);
 });

@@ -90,7 +90,8 @@
         font-weight: 600;
         cursor: pointer;
       }
-      #chooseScannerBtn {
+      #chooseScannerBtn,
+      #useLiveBtn {
         background: #0e6575;
         border-color: #0e6575;
         color: #ffffff;
@@ -110,20 +111,23 @@
     <main>
       <h1>Scanner setup</h1>
       <div id="profileControls">
-        <label for="scannerProfile">Setup type</label>
-        <select id="scannerProfile" aria-describedby="profileHint">
-          <option value="">Standard USB CDC</option>
-          <option value="zebra-ds8178-ssi-live">
-            Zebra DS8178 · Live feedback
-          </option>
-          <option value="zebra-ds8178-cdc-long-range">
-            Zebra DS8178 · Long range
-          </option>
-        </select>
+        <strong id="modeName">Zebra DS8178 Live feedback</strong>
         <p id="profileHint">
-          Use this for an existing USB CDC setup or a generic scanner. The
-          scanner controls its own beep.
+          Scan a sample during setup to check that VaxLink receives it.
         </p>
+        <details id="otherModes">
+          <summary>Other scanner modes</summary>
+          <label for="scannerProfile">Scanner mode</label>
+          <select id="scannerProfile" aria-describedby="profileHint">
+            <option value="zebra-ds8178-ssi-live">
+              Zebra DS8178 Live feedback
+            </option>
+            <option value="">Standard USB CDC</option>
+            <option value="zebra-ds8178-cdc-long-range">
+              Zebra DS8178 Long range
+            </option>
+          </select>
+        </details>
         <details id="zebraSetup">
           <summary>Program your Zebra DS8178</summary>
           <p>
@@ -136,7 +140,7 @@
             Scan the barcode on the setup sheet to clear custom defaults and
             apply this mode. If printing, use 100% scale.
           </p>
-          <div id="basicSetup">
+          <div id="basicSetup" hidden>
             <p>
               <a href="scanner/vaxlink-ds8178-standard-usb-cdc.pdf" download
                 >Download Standard USB CDC setup (PDF)</a
@@ -144,16 +148,15 @@
             </p>
             <p>If your scanner already uses USB CDC, skip programming.</p>
           </div>
-          <div id="liveSetup" hidden>
+          <div id="liveSetup">
             <p>
               <a href="scanner/vaxlink-ds8178-live-feedback.pdf" download
                 >Download Live feedback setup (PDF)</a
               >
             </p>
             <p>
-              To check the three sounds after connecting, choose
-              <strong>Disconnect</strong>, then
-              <strong>Settings → Workstation → Scanner → Test scanner</strong>.
+              Connect the scanner, then scan a sample. Once it arrives, you can
+              try the three sounds and choose <strong>Use this scanner</strong>.
             </p>
           </div>
           <div id="longRangeSetup" hidden>
@@ -222,6 +225,9 @@
           Connect scanner
         </button>
         <button id="testScannerBtn" type="button" hidden>Test scanner</button>
+        <button id="useLiveBtn" type="button" hidden disabled>
+          Use this scanner
+        </button>
         <button id="closePairingBtn" type="button">Close</button>
       </div>
     </main>
