@@ -188,7 +188,7 @@ function requestWorker(worker, message, timeoutMs) {
   });
 }
 
-async function requestDisconnect({ action, portInfo }) {
+async function requestDisconnect({ action, portInfo, restoreSelection }) {
   const forgetAll = action === SCANNER_DAEMON_ACTIONS.FORGET_ALL;
   desiredConnection = null;
   clearRestartTimer();
@@ -199,6 +199,7 @@ async function requestDisconnect({ action, portInfo }) {
       type: SCANNER_WORKER_MESSAGES.DISCONNECT,
       forget: action === SCANNER_DAEMON_ACTIONS.FORGET,
       ...(forgetAll && { forgetAll: true }),
+      ...(restoreSelection && { restoreSelection }),
       portInfo
     });
     applyStatus(

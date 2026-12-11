@@ -351,7 +351,13 @@ async function playScannerFeedback(data, testing) {
   if (testing) reply(data.requestId, result);
 }
 
-async function disconnectScanner({ requestId, forget, forgetAll, portInfo }) {
+async function disconnectScanner({
+  requestId,
+  forget,
+  forgetAll,
+  portInfo,
+  restoreSelection
+}) {
   desiredConnected = false;
   if (forgetAll) {
     desiredProfileId = '';
@@ -375,6 +381,11 @@ async function disconnectScanner({ requestId, forget, forgetAll, portInfo }) {
       });
       return;
     }
+    if (restoreSelection) {
+      desiredProfileId = restoreSelection.profileId || '';
+      preferredPortInfo = normalizeScannerPortInfo(restoreSelection.portInfo);
+      ssiCheckPort = null;
+    }
     let permissionRemoved = false;
     if (forget) {
       permissionRemoved = await forgetPortPermission(portInfo);
@@ -383,9 +394,10 @@ async function disconnectScanner({ requestId, forget, forgetAll, portInfo }) {
       ssiCheckPort = null;
     }
     updateStatus({
-      state: forget
-        ? SCANNER_STATUS_STATES.NEVER_CONFIGURED
-        : SCANNER_STATUS_STATES.DISABLED,
+      state:
+        forget || (restoreSelection && !desiredProfileId)
+          ? SCANNER_STATUS_STATES.NEVER_CONFIGURED
+          : SCANNER_STATUS_STATES.DISABLED,
       profileId: desiredProfileId,
       selectionRequired: false,
       testing: false,

@@ -40,9 +40,14 @@ async function startConfiguredScanner(trigger) {
 
 async function stopConfiguredScanner(
   action = SCANNER_DAEMON_ACTIONS.DISCONNECT,
-  portInfo
+  portInfo,
+  restoreSelection
 ) {
-  const reply = await sendScannerDaemonMessage({ action, portInfo });
+  const reply = await sendScannerDaemonMessage({
+    action,
+    portInfo,
+    restoreSelection
+  });
   if (reply?.success !== true) {
     throw new Error(
       reply?.error || 'Could not confirm that the scanner stopped.'
@@ -183,8 +188,14 @@ async function endScannerTest(tabId, tabClosed = false, useLivePort) {
       );
     verifiedPort = current.portInfo;
   }
+  const saved = await getScannerBootstrapState();
   try {
-    await stopConfiguredScanner();
+    // A cancelled candidate must disappear from Settings even when capture
+    // was paused or there was no previous scanner to reconnect.
+    await stopConfiguredScanner(SCANNER_DAEMON_ACTIONS.DISCONNECT, undefined, {
+      profileId: saved.profileId,
+      portInfo: saved.portInfo
+    });
   } catch (error) {
     // If setup has closed, let Settings retry the stop. Capture stays paused.
     if (tabClosed) await chrome.storage.session.remove(SCANNER_TEST_OWNER_KEY);
