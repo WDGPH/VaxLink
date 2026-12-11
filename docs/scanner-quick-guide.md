@@ -61,24 +61,26 @@ Prompts that require a decision or acknowledgement stay open while they apply. D
 | Inventory                                             | Open **Inventory** and check the tray. The same destination applies while the workstation is awake and locked.                    |
 | Immunization with a ready single form                 | With automatic entry on, check the fields in the visible chart. Review the agent, lot and other fields before saving in Panorama. |
 | Immunization with a ready Multiple Immunizations grid | Check the Immunization tray and the grid row. The tray keeps the dose for the detail step.                                        |
-| Immunization while locked                             | After unlock, open the intended form and choose **Review tray scans** when available.                                             |
+| Immunization while locked                             | After unlock, open the intended form and choose **Review scans taken while locked** when available.                               |
 
 With automatic entry off or no ready form, check the Immunization Tray. If a scan was held after a focus change, delayed response or extension update, open **Recent Scans** and check the pending scans. Check the original chart before using a scan that may have filled fields.
 
 ### Review scans after unlock
 
-Open the intended Single form or Multiple grid with its automatic scan setting
-on. Unlocking leaves the chart unchanged. For up to 30 minutes after each live scan, **Review tray scans** lists eligible
-doses saved while locked. Check the open chart, select the vaccines and lots
-that belong there, and choose **Fill selected doses**. Single takes one dose.
-Multiple fills selected doses in scan order while rows are available.
+Eligible live Immunization scans taken while Windows was locked are saved in the tray without a client assignment.
+After you unlock, the checklist can appear on another client's chart. Open the
+intended Single form or Multiple grid with automatic entry on. Choose **Review
+scans taken while locked** and confirm the client's name on the chart. Compare
+the vaccines and lots, tick only this client's doses, and choose **Fill selected
+doses**. Single takes one dose. Multiple fills the selected doses in scan order
+while rows are available. Review and save in Panorama.
 
-If the chart changes while the checklist is open, check the chart and open a
-new checklist. Check for **Resume** separately if you also scanned while away
-with Windows unlocked. Older scans remain available through **Use** in the
-Immunization tray. With a second Panorama chart tab open, use the tray on the
-intended form. If VaxLink asks you to check an original chart, follow that
-review before using the dose again. Review and save the record in Panorama.
+Each eligible scan stays on the checklist for 30 minutes from the time it was
+scanned. Older doses stay in the Immunization tray for individual **Use**. If
+the chart changes during review, open a fresh checklist and check the client
+again. With a second Panorama chart tab open, use the tray on the intended
+form. If a dose asks you to check the original chart, review that record before
+using it again.
 
 ### Resume scans on the Multiple grid
 
@@ -87,12 +89,21 @@ open on the ready grid. You can switch to another app or an unrelated Chrome
 tab, or minimize Chrome. VaxLink keeps eligible live scanner captures in the
 Immunization tray while you are away.
 
-Return to the same grid and check the open chart. When VaxLink says scans are
+Return to the same grid and confirm the client's name on the chart. VaxLink recognizes the grid and its rows. It cannot verify the client's identity. When VaxLink says scans are
 waiting for this grid, choose **Resume** to fill them in scan order. If only two
 rows fit, **Resume 2 of 3** leaves one scan in the tray. Choose **Review tray**
 to see the saved doses. After Back, Forward or Refresh, or if the form or row
 changes, check the original chart and the tray. Choose **Use** for a dose whose
 fields still need to be filled.
+
+Restarting Chrome ends the original grid's **Resume** offer. The tray keeps
+the saved doses. A dose scanned while Windows was locked can still appear in
+a fresh checklist within its own 30-minute window.
+
+VaxLink cannot verify whether Panorama is still signed in. If Panorama asks you
+to sign in again or stops responding, reopen the intended chart after signing
+in and check what was saved before using a tray dose again. Seeing fields fill
+on screen does not confirm that Panorama saved the record.
 
 Check the Agent and Date on each populated row. If VaxLink asks you to check a
 row, check it and the Immunization tray before continuing. If you turn Date

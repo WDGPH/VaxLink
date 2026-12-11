@@ -311,7 +311,7 @@ function showWaitingGridScans({ count, total }, resume) {
       ? `Resume ${count} of ${total}`
       : `Resume ${count} ${count === 1 ? 'scan' : 'scans'}`;
   slot.innerHTML = `<div class="vl-toast info persistent show" data-vl-notice="grid_resume_waiting">
-    <div role="status">${waiting} waiting for this grid. Check the open chart before resuming.</div>
+    <div role="status">${waiting} waiting for this grid. Confirm the client on the open chart before resuming.</div>
     <div class="vl-toast-actions">
       ${count ? `<button type="button" class="vl-toast-action" data-resume-grid>${action}</button>` : ''}
       <button type="button" class="vl-toast-action secondary" data-review-grid-tray>Review tray</button>

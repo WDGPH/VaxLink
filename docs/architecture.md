@@ -622,7 +622,7 @@ content script can check the tab, document and form controls. Panorama may
 reuse the page address across records, so these checks do not establish
 patient identity.
 
-Unlocking leaves the chart unchanged. **Review tray scans** lists eligible
+Unlocking leaves the chart unchanged. **Review scans taken while locked** lists eligible
 unattempted live lock captures younger than 30 minutes. Staff check the open
 chart and choose **Fill selected doses**. The worker checks the route and age
 again before reserving each selection. A Single form
