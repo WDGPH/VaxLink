@@ -122,18 +122,18 @@ function showLockedTrayReview(scans, capacity, { open, confirm, cancel }) {
   ensureToastHost();
   const slot = toastWaitingGridSlot;
   slot.innerHTML = `<div class="vl-toast info persistent show" data-vl-notice="locked_tray_review">
-    <div role="status">Scans saved while the workstation was locked.</div>
+    <div role="status">Check which doses belong to the client on screen.</div>
     <div class="vl-toast-actions">
-      <button type="button" class="vl-toast-action" data-review-locked-tray>Review tray scans</button>
+      <button type="button" class="vl-toast-action" data-review-locked-tray>Review scans taken while locked</button>
     </div>
   </div>`;
   const trigger = slot.querySelector('[data-review-locked-tray]');
   trigger.onclick = (event) => {
     if (!event.isTrusted || !open()) return;
     const limit = Math.min(capacity, scans.length);
-    slot.firstElementChild.innerHTML = `<div class="vl-toast-title">Review tray scans</div>
-      <div>Check the open chart and select up to ${limit} ${limit === 1 ? 'dose' : 'doses'} to fill.</div>
-      <div class="vl-scan-review-list" role="group" aria-label="Scans saved while locked"></div>
+    slot.firstElementChild.innerHTML = `<div class="vl-toast-title">Review scans taken while locked</div>
+      <div>Confirm the client on the open chart. Select up to ${limit} ${limit === 1 ? 'dose' : 'doses'} for this client.</div>
+      <div class="vl-scan-review-list" role="group" aria-label="Doses scanned while locked"></div>
       <div class="vl-toast-actions">
         <button type="button" class="vl-toast-action" data-confirm-locked-tray disabled>Fill selected doses</button>
         <button type="button" class="vl-toast-action secondary" data-cancel-locked-tray>Cancel</button>
