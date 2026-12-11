@@ -16,6 +16,9 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
       'dismissPairingNoticeBtn',
       'setupHint',
       'scannerProfile',
+      'otherModes',
+      'modeName',
+      'useLiveBtn',
       'profileControls',
       'profileHint',
       'basicSetup',
@@ -225,7 +228,12 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
       assert.deepEqual(chooserOptions.at(-1), {
         filters: [{ usbVendorId: 1504 }]
       });
-      assert.equal(commands.at(-1).profileId, profileId);
+      if (profileId === 'zebra-ds8178-ssi-live')
+        assert.deepEqual(commands.at(-1), {
+          action: 'scannerDaemon.startTest',
+          selectedLivePort: info
+        });
+      else assert.equal(commands.at(-1).profileId, profileId);
       releaseCommand({ success: false, error: 'Connection request failed' });
       await pending;
     }
@@ -338,6 +346,10 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
     assert.equal(nodes.testFeedbackPanel.hidden, true);
     assert.match(nodes.pairingStatus.textContent, /Scanner settings cleared/);
 
+    assert.equal(nodes.scannerProfile.value, 'zebra-ds8178-ssi-live');
+    assert.equal(nodes.otherModes.open, false);
+    nodes.scannerProfile.value = '';
+    nodes.scannerProfile.change();
     chooserReply = undefined;
     liveStatus = { state: 'starting' };
     const started = Promise.withResolvers();
@@ -353,38 +365,35 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
     assert.equal(closeCount, 3);
 
     nodes.scannerProfile.value = 'zebra-ds8178-ssi-live';
-    for (const verifiedBy of ['control reply', 'packet scan']) {
-      const beforeVerification = closeCount;
-      const accepted = Promise.withResolvers();
-      commandStarted = accepted.resolve;
-      const liveSelection = nodes.chooseScannerBtn.click();
-      await accepted.promise;
-      liveStatus = {
-        state: 'connected',
-        profileId: 'zebra-ds8178-ssi-live',
-        ssiControl: 'checking'
-      };
-      releaseCommand({ success: true, accepted: true });
-      await liveSelection;
-      assert.match(nodes.pairingStatus.textContent, /Checking live feedback/);
-      assert.equal(nodes.testScannerBtn.hidden, false);
-      assert.equal(nodes.testScannerBtn.disabled, false);
-      assert.equal(closeCount, beforeVerification);
-
-      liveStatus.ssiControl = 'unconfirmed';
-      statusNotice({ action: 'scannerDaemon.statusChanged' });
-      await Promise.resolve();
-      assert.match(nodes.pairingStatus.textContent, /No SSI reply/);
-      assert.equal(nodes.chooseScannerBtn.disabled, false);
-      assert.equal(nodes.closePairingBtn.disabled, false);
-      assert.equal(closeCount, beforeVerification);
-
-      if (verifiedBy === 'control reply') liveStatus.ssiControl = 'verified';
-      else liveStatus.ssiScanReceived = true;
-      statusNotice({ action: 'scannerDaemon.statusChanged' });
-      await Promise.resolve();
-      assert.equal(closeCount, beforeVerification + 1);
-    }
+    const accepted = Promise.withResolvers();
+    commandStarted = accepted.resolve;
+    const liveSelection = nodes.chooseScannerBtn.click();
+    await accepted.promise;
+    liveStatus = {
+      state: 'connected',
+      profileId: 'zebra-ds8178-ssi-live',
+      testing: true,
+      ssiControl: 'verified'
+    };
+    releaseCommand({ success: true });
+    await liveSelection;
+    assert.equal(nodes.useLiveBtn.hidden, false);
+    assert.equal(nodes.useLiveBtn.disabled, true);
+    assert.equal(nodes.closePairingBtn.textContent, 'Cancel setup');
+    assert.equal(nodes.testFeedbackPanel.hidden, false);
+    assert.equal(closeCount, 3);
+    liveStatus.ssiScanReceived = true;
+    statusNotice({ action: 'scannerDaemon.statusChanged' });
+    await Promise.resolve();
+    assert.equal(nodes.useLiveBtn.disabled, false);
+    const confirm = nodes.useLiveBtn.click();
+    assert.deepEqual(commands.at(-1), {
+      action: 'scannerDaemon.endTest',
+      useLivePort: info
+    });
+    releaseCommand({ success: true });
+    await confirm;
+    assert.equal(closeCount, 4);
   } finally {
     for (const key of ['document', 'window', 'navigator', 'chrome']) {
       if (saved[key]) Object.defineProperty(globalThis, key, saved[key]);

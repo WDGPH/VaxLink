@@ -32,6 +32,8 @@ const dismissFeedbackNotice = document.getElementById(
   'dismissFeedbackNoticeBtn'
 );
 const feedbackButtons = feedbackPanel.querySelectorAll('button[data-feedback]');
+const useLiveButton = document.getElementById('useLiveBtn');
+let selectedLivePort;
 let testing = false;
 let finishing = false;
 let watchingConnection = false;
@@ -55,26 +57,41 @@ dismissFeedbackNotice.addEventListener('click', () => {
 function showProfileInstructions() {
   const live = profileSelect.value === LIVE_SSI_PROFILE_ID;
   const longRange = profileSelect.value === LONG_RANGE_PROFILE_ID;
+  document.getElementById('modeName').textContent = live
+    ? 'Zebra DS8178 Live feedback'
+    : longRange
+      ? 'Zebra DS8178 Long range'
+      : 'Standard USB CDC';
   document.getElementById('basicSetup').hidden = live || longRange;
   document.getElementById('liveSetup').hidden = !live;
   document.getElementById('longRangeSetup').hidden = !longRange;
   document.getElementById('profileHint').textContent = live
-    ? 'VaxLink sounds a result after checking the barcode and catalogue. A sound does not confirm a saved record.'
+    ? 'The scanner beeps with the VaxLink result after each scan.'
     : longRange
       ? 'The scanner beeps when it captures a barcode. VaxLink checks scans when they arrive and queues them for review.'
       : 'Use this for an existing USB CDC setup or a generic scanner. The scanner controls its own beep.';
 }
 
-closeButton.addEventListener('click', async () => {
+closeButton.addEventListener('click', () => finishTest(false));
+useLiveButton.addEventListener('click', () => finishTest(true));
+async function finishTest(saveSelection) {
   if (!testing) {
     window.close();
     return;
   }
+  if (
+    finishing ||
+    (saveSelection && (!selectedLivePort || useLiveButton.disabled))
+  )
+    return;
   finishing = true;
   closeButton.disabled = true;
   try {
     showStatus('Ending test…');
-    await sendCommand(SCANNER_DAEMON_ACTIONS.END_TEST);
+    await sendCommand(
+      SCANNER_DAEMON_ACTIONS.END_TEST,
+      saveSelection ? { useLivePort: selectedLivePort } : undefined
+    );
     window.close();
   } catch (error) {
     showStatus(error.message, true);
@@ -82,7 +99,7 @@ closeButton.addEventListener('click', async () => {
     finishing = false;
     closeButton.disabled = false;
   }
-});
+}
 
 window.addEventListener('pagehide', () => {
   if (testing && !finishing) {
@@ -117,6 +134,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       testing = finishing = watchingConnection = false;
       chooseButton.hidden = closeButton.disabled = false;
       testButton.hidden = feedbackPanel.hidden = true;
+      selectedLivePort = undefined;
+      useLiveButton.hidden = true;
+      profileSelect.value = LIVE_SSI_PROFILE_ID;
+      document.getElementById('otherModes').open = false;
+      showProfileInstructions();
       closeButton.textContent = 'Close';
       document.getElementById('profileControls').hidden = false;
       document.getElementById('setupHint').hidden = true;
@@ -147,13 +169,15 @@ if (!isWebSerialSupported()) {
       if (setupVersion || testing) return;
       const savedProfileId = stored?.[SCANNER_PROFILE_STORAGE_KEY];
       testButton.hidden = !savedProfileId;
-      if (
-        savedProfileId === LIVE_SSI_PROFILE_ID ||
-        savedProfileId === LONG_RANGE_PROFILE_ID
-      ) {
-        profileSelect.value = savedProfileId;
-        showProfileInstructions();
-      }
+      profileSelect.value =
+        !savedProfileId || savedProfileId === LIVE_SSI_PROFILE_ID
+          ? LIVE_SSI_PROFILE_ID
+          : savedProfileId === LONG_RANGE_PROFILE_ID
+            ? LONG_RANGE_PROFILE_ID
+            : '';
+      document.getElementById('otherModes').open =
+        profileSelect.value !== LIVE_SSI_PROFILE_ID;
+      showProfileInstructions();
       chooseButton.disabled = profileSelect.disabled = false;
     })
     .catch(({ message }) => {
@@ -161,9 +185,9 @@ if (!isWebSerialSupported()) {
     });
 }
 
-testButton.addEventListener('click', startTest);
+testButton.addEventListener('click', () => startTest());
 
-async function startTest() {
+async function startTest(candidate) {
   if (testing || finishing || chooserOpen || !isWebSerialSupported()) return;
   const version = setupVersion;
   watchingConnection = false;
@@ -172,18 +196,29 @@ async function startTest() {
   testing = true;
   try {
     showStatus('Starting scanner test…');
-    await sendCommand(SCANNER_DAEMON_ACTIONS.START_TEST);
+    selectedLivePort = candidate;
+    await sendCommand(
+      SCANNER_DAEMON_ACTIONS.START_TEST,
+      candidate ? { selectedLivePort: candidate } : undefined
+    );
     if (version !== setupVersion) return;
     chooseButton.hidden = testButton.hidden = true;
     document.getElementById('profileControls').hidden = true;
-    document.getElementById('setupHint').hidden = false;
-    closeButton.textContent = 'Finish test';
+    const hint = document.getElementById('setupHint');
+    hint.hidden = false;
+    if (candidate)
+      hint.textContent =
+        'Scan a sample barcode. It stays out of charts and trays.';
+    useLiveButton.hidden = !candidate;
+    useLiveButton.disabled = true;
+    closeButton.textContent = candidate ? 'Cancel setup' : 'Finish test';
     closeButton.disabled = false;
     closeButton.focus();
     await readTestStatus();
   } catch (error) {
     if (version !== setupVersion) return;
     testing = false;
+    selectedLivePort = undefined;
     chooseButton.disabled = testButton.disabled = false;
     profileSelect.disabled = false;
     showStatus(error.message, true);
@@ -198,9 +233,12 @@ async function readTestStatus() {
     const result = await sendCommand(SCANNER_DAEMON_ACTIONS.GET_STATUS);
     if (version !== statusVersion || !testing || finishing) return;
     feedbackPanel.hidden = true;
+    useLiveButton.disabled = true;
     if (result.source !== 'live') {
       showStatus(
-        'Scanner status unavailable. Finish the test to return to regular capture.',
+        selectedLivePort
+          ? 'Scanner status unavailable. Cancel setup and try again.'
+          : 'Scanner status unavailable. Finish the test to return to regular capture.',
         true
       );
       return;
@@ -216,9 +254,22 @@ async function readTestStatus() {
       );
       return;
     }
+    useLiveButton.disabled = !selectedLivePort || !snapshot.ssiScanReceived;
     const mode = describeLiveSsiMode(snapshot);
+    let detail = mode?.detail;
+    if (selectedLivePort) {
+      if (snapshot.ssiScanReceived)
+        detail =
+          'Sample received. You can try the sounds, then choose Use this scanner.';
+      else if (snapshot.ssiControl === 'verified')
+        detail = 'Scanner replied. Scan a sample barcode to finish setup.';
+      else if (snapshot.ssiControl === 'unconfirmed')
+        detail =
+          'No Live feedback reply. If a sample does not arrive, cancel setup, reopen Scanner setup and follow Program your Zebra DS8178.';
+      else detail = 'Waiting for a sample barcode.';
+    }
     showStatus(
-      mode?.detail ||
+      detail ||
         (snapshot.sampleReceived
           ? 'Sample scan received through the serial port.'
           : 'Scan a sample barcode.'),
@@ -231,6 +282,7 @@ async function readTestStatus() {
       (!snapshot.ssiScanReceived && snapshot.ssiControl !== 'verified');
   } catch (error) {
     if (version === statusVersion && !finishing) {
+      useLiveButton.disabled = true;
       feedbackPanel.hidden = true;
       showStatus(error.message, true);
     }
@@ -315,6 +367,10 @@ chooseButton.addEventListener('click', async () => {
           : 'The selected scanner is no longer available.'
       );
     }
+    if (profile.id === LIVE_SSI_PROFILE_ID) {
+      await startTest(info);
+      return;
+    }
     showStatus('Connecting scanner…');
     await sendCommand(SCANNER_DAEMON_ACTIONS.SELECT, {
       profileId: profile.id,
@@ -358,23 +414,6 @@ async function readPairingStatus() {
       snapshot.state === SCANNER_STATUS_STATES.CONNECTED &&
       !snapshot.testing
     ) {
-      if (
-        snapshot.profileId === LIVE_SSI_PROFILE_ID &&
-        !snapshot.ssiScanReceived &&
-        snapshot.ssiControl !== 'verified'
-      ) {
-        const checking = snapshot.ssiControl === 'checking';
-        showStatus(
-          checking
-            ? 'Checking live feedback. Choose Test scanner to scan a sample safely.'
-            : snapshot.ssiControl === 'unconfirmed'
-              ? 'No SSI reply. Check SSI over USB CDC under Program your Zebra DS8178, or choose Test scanner.'
-              : 'Live feedback is unconfirmed. Choose Test scanner to check barcode delivery.'
-        );
-        testButton.hidden = testButton.disabled = false;
-        if (!checking) enablePairingControls();
-        return;
-      }
       watchingConnection = false;
       window.close();
     } else if (snapshot.lastError) {

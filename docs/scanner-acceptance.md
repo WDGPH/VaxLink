@@ -52,7 +52,7 @@ Record whether docking reliably starts upload after an out-of-range scan. Automa
 
 For SSI, check the cradle’s USB serial control signals (DTR and RTS) and confirm the first result after idle sounds once. If you can observe serial traffic during an interrupted connection, check what the scanner sounds when VaxLink retries a command whose acknowledgement did not arrive.
 
-With a Zebra USB endpoint explicitly selected for Live feedback, open **Settings → Workstation → Scanner** after connecting. Check that a control reply asks for a sample and that **Test scanner** is available without disconnecting first. Scan a sample and verify the packet confirmation. In a separate training run, leave the handheld in plain USB CDC while selecting Live feedback in VaxLink. Confirm that opening the port leaves SSI unconfirmed. Return the scanner to SSI over USB CDC and verify the first regular scan reaches the tray. Record the reply and capture results separately.
+On a new workstation, choose **Connect scanner** in Live feedback. Check that a control reply prompts for a sample and **Use this scanner** stays disabled. Scan a sample, try the sounds and confirm that the sample stayed out of charts and trays. Choose **Use this scanner**. In Inventory, scan a sample again and verify that the tray receives it once. Reopen Settings and check that **Test scanner** is available. In a separate training run, select Live feedback with the handheld still in Standard USB CDC. Check that setup stays open and cannot be confirmed. Cancel setup and check the previous capture setting. Program the handheld for Live feedback before returning it to use.
 
 ## Other release checks
 

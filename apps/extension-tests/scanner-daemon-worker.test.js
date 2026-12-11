@@ -78,10 +78,19 @@ test('the daemon checks only the explicitly selected Zebra USB endpoint and keep
     assert.equal(status().ssiScanReceived, true);
     assert.equal(status().sampleReceived, testing);
     assert.equal(messages.filter(({ type }) => type === 'scan').length, 1);
-    send('disconnect');
+    const savedProfile = 'generic-usb-cdc';
+    const savedPort = { usbVendorId: 1, usbProductId: 7 };
+    send('disconnect', {
+      restoreSelection: testing
+        ? { profileId: savedProfile, portInfo: savedPort }
+        : { profileId: '', portInfo: null }
+    });
     await settle();
     assert.equal(status().ssiControl, 'not_checked');
     assert.equal(status().ssiScanReceived, false);
+    assert.equal(status().state, testing ? 'disabled' : 'never_configured');
+    assert.equal(status().profileId, testing ? savedProfile : '');
+    assert.deepEqual(status().portInfo, testing ? savedPort : null);
   }
 });
 

@@ -47,8 +47,20 @@ Existing USB CDC scanners keep their saved setup. Use the Zebra options only wit
 
 1. Upload any stored scans. Choose **Disconnect** in **VaxLink → Settings → Workstation → Scanner** before programming.
 2. Connect the cradle to the workstation by USB. If the handheld needs pairing, scan the pairing barcode printed on that cradle. Wait for the low-high connection beep. Keep the handheld near the cradle while programming.
-3. Choose **Set up** or **Change scanner** in VaxLink and select the mode you want. Open the matching barcode below and scan it once. Each barcode clears custom defaults and settings before applying its mode. For a printed copy, download the mode’s PDF here or under **Program your Zebra DS8178** in the extension and print at 100% scale.
+3. Choose **Set up** or **Change scanner** in VaxLink and check the selected mode. A new workstation starts with **Zebra DS8178 Live feedback**. Open **Other scanner modes** for Standard USB CDC or Long range. Open the matching barcode below and scan it once. Each barcode clears custom defaults and settings before applying its mode. For a printed copy, download the mode’s PDF here or under **Program your Zebra DS8178** in the extension and print at 100% scale.
 4. Wait for the USB port to return, then choose **Connect scanner** and select the device. If the port stays missing, ask IT to check whether the workstation’s USB device controls allow the cradle in its new mode.
+
+??? info "Live feedback"
+
+    In Settings, choose **Test scanner** and scan a sample. Test scans stay out of charts and trays. When SSI has replied or a sample has arrived in SSI packet format, test the three result sounds. Choose **Finish test** to restore the previous capture setting.
+
+    VaxLink checks for an SSI reply when it opens an explicitly selected Zebra USB port in Live feedback. If there is no reply, check that the scanner uses **SSI over USB CDC**, then scan a sample. A reply confirms SSI commands reach the scanner. A sample in SSI packet format confirms barcode delivery. If Settings asks you to choose the scanner again, use **Change scanner** to enable the connection check on that workstation.
+
+    During setup, scan a sample while the test window is open. The sample stays out of charts and trays. Choose **Use this scanner** after the sample arrives to save the device and start regular capture. Closing the window first restores the previous capture setting. If the scanner only beeps and no sample arrives, check the Live feedback programming barcode and try again.
+
+    ![DS8178 Live feedback programming barcode](images/ds8178-live-feedback.png){ width="266" }
+
+    [Download Live feedback setup (PDF)](downloads/vaxlink-ds8178-live-feedback.pdf)
 
 ??? info "Standard USB CDC"
 
@@ -57,18 +69,6 @@ Existing USB CDC scanners keep their saved setup. Use the Zebra options only wit
     ![DS8178 Standard USB CDC programming barcode](images/ds8178-standard-usb-cdc.png){ width="240" }
 
     [Download Standard USB CDC setup (PDF)](downloads/vaxlink-ds8178-standard-usb-cdc.pdf)
-
-??? info "Live feedback"
-
-    In Settings, choose **Test scanner** and scan a sample. Test scans stay out of charts and trays. When SSI has replied or a sample has arrived in SSI packet format, test the three result sounds. Choose **Finish test** to restore the previous capture setting.
-
-    VaxLink checks for an SSI reply when it opens an explicitly selected Zebra USB port in Live feedback. If there is no reply, check that the scanner uses **SSI over USB CDC**, then scan a sample. A reply confirms SSI commands reach the scanner. A sample in SSI packet format confirms barcode delivery. If Settings asks you to choose the scanner again, use **Change scanner** to enable the connection check on that workstation.
-
-    During setup, VaxLink keeps the window open while the check runs or if it cannot confirm Live feedback. You can retry setup, choose **Test scanner**, or close the window.
-
-    ![DS8178 Live feedback programming barcode](images/ds8178-live-feedback.png){ width="266" }
-
-    [Download Live feedback setup (PDF)](downloads/vaxlink-ds8178-live-feedback.pdf)
 
 ??? info "Long range"
 
