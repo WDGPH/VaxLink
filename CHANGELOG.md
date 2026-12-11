@@ -8,6 +8,31 @@ Channels: **Alpha** (`dev` branch, "VaxLink Alpha" Web Store listing) and **Prod
 
 ---
 
+## [2.0.0-rc11](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc10...v2.0.0-rc11) (2026-12-11)
+
+
+### Added
+
+* check the paired scanner for live feedback and test it from Settings ([#208](https://github.com/WDGPH/VaxLink/issues/208)) ([70e32a4](https://github.com/WDGPH/VaxLink/commit/70e32a4ae7475b6b661a4c3c9b2b35ca811f55b2))
+* copy barcodes from saved scans and enter several at once ([#195](https://github.com/WDGPH/VaxLink/issues/195)) ([863393d](https://github.com/WDGPH/VaxLink/commit/863393d5a33523b74f5206d4b6a14cb64bdb1790))
+* play a low-high scanner cue for scans needing attention ([#189](https://github.com/WDGPH/VaxLink/issues/189)) ([e4403bc](https://github.com/WDGPH/VaxLink/commit/e4403bca40cb1c3736c4bb2cda438d466d3be9bd))
+* tell staff at scan time when the dose went only to the tray ([#198](https://github.com/WDGPH/VaxLink/issues/198)) ([3848610](https://github.com/WDGPH/VaxLink/commit/384861029204a09c1cc55d14deec9bb74cc2dec6))
+* use a barcode label for the sticker editor button ([#190](https://github.com/WDGPH/VaxLink/issues/190)) ([b988281](https://github.com/WDGPH/VaxLink/commit/b988281ae8fb845139d2ee986cce33ec38f5771d))
+* verify a sample before using a new Live feedback scanner ([#211](https://github.com/WDGPH/VaxLink/issues/211)) ([c72ab14](https://github.com/WDGPH/VaxLink/commit/c72ab1456a6b8ac44c032d78429fde4e3ba3c672))
+
+
+### Fixed
+
+* keep the chart tray clear button readable on hover ([#191](https://github.com/WDGPH/VaxLink/issues/191)) ([937510d](https://github.com/WDGPH/VaxLink/commit/937510dd6310d69a493cebfb2a64741a299afa7b))
+* keep tray review, barcode paste and expiry warnings consistent ([#204](https://github.com/WDGPH/VaxLink/issues/204)) ([4aa54ae](https://github.com/WDGPH/VaxLink/commit/4aa54ae4884f04ab479b72b870f04bd05ec8dfb2))
+* open the dose question directly when Clear tray needs an answer ([#197](https://github.com/WDGPH/VaxLink/issues/197)) ([9dabf88](https://github.com/WDGPH/VaxLink/commit/9dabf88318ff3d1f11cba63330be764e7a8ede22))
+* reopen the toolbar popup on the clinic tray ([#206](https://github.com/WDGPH/VaxLink/issues/206)) ([be7acf6](https://github.com/WDGPH/VaxLink/commit/be7acf64a80209b19e26a7cec5be7c72fdcf1e29))
+* review scans from the last 30 minutes when returning to a chart ([#196](https://github.com/WDGPH/VaxLink/issues/196)) ([e5af2a6](https://github.com/WDGPH/VaxLink/commit/e5af2a657f5ceb62604aab7d47f72e0613e600f9))
+* select the first matching duplicate lot and warn before saving ([#205](https://github.com/WDGPH/VaxLink/issues/205)) ([36f1745](https://github.com/WDGPH/VaxLink/commit/36f17458e47057724a816146b6950896acf984ec))
+* show vaccine expiry dates as YYYY-MM-DD throughout VaxLink ([#194](https://github.com/WDGPH/VaxLink/issues/194)) ([ed77797](https://github.com/WDGPH/VaxLink/commit/ed77797f24c33e69bffe135d531f8fa7170181fa))
+* tell staff what Single Immunization filled and what still needs attention ([#193](https://github.com/WDGPH/VaxLink/issues/193)) ([9b259db](https://github.com/WDGPH/VaxLink/commit/9b259dbf4f6ce2f3864e2657b7760e6a76353d87))
+* tell staff when Panorama lists a lot but cannot confirm its selection ([#192](https://github.com/WDGPH/VaxLink/issues/192)) ([85bf7a5](https://github.com/WDGPH/VaxLink/commit/85bf7a5de7b551c722a4b4ae4abf4d61204e92bf))
+
 ## [2.0.0-rc10](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc9...v2.0.0-rc10) (2026-12-09)
 
 
