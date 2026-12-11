@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "VaxLink Development",
   "version": "1.1.5",
-  "version_name": "2.0.0-rc10",
+  "version_name": "2.0.0-rc11",
   "description": "Scan vaccine barcodes and autofill immunization details in Panorama.",
   "permissions": [
     "storage",
