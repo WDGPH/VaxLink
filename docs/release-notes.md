@@ -1,21 +1,23 @@
 # What’s new in VaxLink 2.0
 
-Thank you for showing us which steps slow you down in clinic. Your feedback helped us make it easier to reuse a lot, see where a scan went and pick up where you left off.
+Thank you for showing us which steps slow you down in clinic. Your feedback helped us give you more control over what VaxLink fills in and make it easier to find out where a scan went.
 
 Each [release candidate (RC)](https://github.com/WDGPH/VaxLink/releases) is a version for testing. Here’s what’s changed since 1.1.x.
 
-## RC1 · One tray for charting
+## RC1 · More choice when charting
 
-- Use the same Immunization tray for one vaccine or several. You can pin a lot you use often and move scans between Immunization and Inventory.
-- You can choose which fields to fill automatically. If both funding options list the lot, VaxLink asks which one applies.
+- You can [choose what VaxLink fills in](scanner-quick-guide.md#choose-what-vaxlink-fills-in). For example, VaxLink can fill in today’s date while you enter the time you gave the vaccine.
+- If a field stays blank, [Debug mode](scanner-quick-guide.md#download-troubleshooting-details) can help your support team see where the scan went and which fields VaxLink checked. Recording must be on before the scan.
+- One Immunization tray works for one vaccine or several. You can pin a lot for reuse and move scans between Immunization and Inventory.
 
 ## RC2 · Clearer tray counts
 
 You can see how many entries are in each tray. Scanner setup instructions stay visible while you give Chrome permission to connect.
 
-## RC3 · Fewer repeat entries
+## RC3 · Matching doses and asking for help
 
-In Multiple Immunizations, VaxLink is better at matching each scanned dose to the right row when you choose **Enter Details**.
+- In Multiple Immunizations, VaxLink is better at matching each scanned dose to the right row when you choose **Enter Details**.
+- You can now save the troubleshooting file and open an email draft in one step. Review and attach the file yourself.
 
 ## RC4 · Two ways to scan
 

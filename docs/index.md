@@ -9,6 +9,7 @@ VaxLink helps you record immunizations in Panorama. Scan a vaccine barcode to lo
 ## Nurses and clinic teams
 
 - [Record one or more immunizations](scanner-quick-guide.md#record-an-immunization) or [use a saved dose](scanner-quick-guide.md#use-a-saved-dose).
+- [Choose what VaxLink fills in](scanner-quick-guide.md#choose-what-vaxlink-fills-in) or [adjust how long scan messages stay on screen](scanner-quick-guide.md#adjust-scan-notifications).
 - [Find a missing scan](scanner-quick-guide.md#the-scanner-beeped-but-nothing-appeared), [review scans after unlocking](scanner-quick-guide.md#review-scans-after-unlock) or [check an incomplete entry](scanner-quick-guide.md#the-scan-appeared-but-chart-entry-is-incomplete).
 
 ## Vaccine inventory staff
@@ -20,6 +21,7 @@ VaxLink helps you record immunizations in Panorama. Scan a vaccine barcode to lo
 
 - [Install or update VaxLink](workstation-setup.md#install-or-update-vaxlink) and [choose a scanner setup sheet](workstation-setup.md#program-the-zebra-ds8178).
 - [Test the workstation in Panorama Training](scanner-acceptance.md) or [troubleshoot a problem](workstation-setup.md#troubleshoot-a-workstation).
+- [Use Debug mode to trace a scan](scanner-quick-guide.md#download-troubleshooting-details).
 
 ## Privacy staff
 

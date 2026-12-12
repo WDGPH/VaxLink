@@ -9,9 +9,19 @@ Use your clinic’s browser profile. Open VaxLink from the toolbar and choose **
 3. Check the form. If the dose went only to the tray, confirm the client and choose **Use** beside the dose. For several vaccines, check each row and choose **Enter Details**.
 4. Compare the vaccine, lot and expiry with the package. Check the actual administration date and time, reason, consent and any comments. **Save the record in Panorama.**
 
-Check your defaults under **Settings → Autofill**. The default date and time reflect when VaxLink fills the form. If you gave the vaccine earlier, correct them before saving. A beep, a lower tray count or **Autofill complete** cannot confirm that Panorama saved the record.
+A beep, a lower tray count or **Autofill complete** cannot confirm that Panorama saved the record.
 
 [Review scans after unlocking](#review-scans-after-unlock) · [Find a missing scan](#the-scanner-beeped-but-nothing-appeared) · [Check an incomplete entry](#the-scan-appeared-but-chart-entry-is-incomplete) · [Test your scanner](#move-test-or-replace-the-scanner)
+
+## Choose what VaxLink fills in
+
+Open **Settings → Autofill**. Check the choices for this browser profile against your clinic’s procedures.
+
+- **Charting later today?** Leave **Administration date** on and turn **Administration time** off. Enter the time you gave the vaccine. With both on, VaxLink uses the date and time when it fills the form.
+- **Recording consent yourself?** Turn off **Consent for Service**. You can still have VaxLink fill in **Routine** as the reason for immunization.
+- **Want to check each scan first?** Turn off automatic entry for the single form, the Multiple grid or both. Check the client and the dose, then choose **Use** in the Immunization tray.
+
+VaxLink keeps the funding category you’ve selected. If neither is selected and both list the lot, it asks you to choose.
 
 ## What the scanner sounds mean
 
@@ -144,7 +154,7 @@ form.
 2. Compare each row with the label. Enter the number of doses left under **Qty** and press **Enter**. The number beside **Tray** counts rows. In the example, two rows represent 15 doses.
 3. Open **⋯** beside **Tray** and choose **Export CSV**. The spreadsheet includes the full tray and the original barcodes. Follow your clinic’s instructions for storing the file.
 
-![Inventory with 10 doses of GARDASIL 9 and five of NIMENRIX. Recent Scans lists the lots and expiry dates.](images/inventory-tray.png){ width="440" }
+![Example inventory with 10 doses of GARDASIL 9 and five of NIMENRIX. Recent Scans lists the lots and expiry dates.](images/inventory-tray.png){ width="440" }
 
 ## Choose the product barcode
 
@@ -290,12 +300,16 @@ confirmation, review the updated tray and start again.
 
 ## Download troubleshooting details
 
-Follow your clinic’s support process. Include the VaxLink version, scanner model, whether you used training or production, the package type, printed lot, catalogue status and exact message. Use a fictional training record for screenshots.
+If the scanner beeped but the lot stayed blank, **Debug mode** can help your support team trace the scan. The log can show whether the scan reached the tray, what the catalogue matched and which fields VaxLink checked.
 
-1. Check **Settings → Workstation → Record troubleshooting details**. Recording starts on in packaged Alpha and off in production. Turning it on now will record future events. If you need to repeat a problem, use a training record.
+![Report an autofill issue with Record troubleshooting details selected. Download and Request Support are available.](images/troubleshooting.png){ width="440" }
+
+1. Check **Settings → Workstation → Record troubleshooting details**. Recording is on by default in VaxLink Alpha and off in the regular release. It only captures events while it’s on. If you need to repeat a problem, use a fictional training record.
 2. For a Multiple Immunizations issue, leave the tray as you found it. Save the log before turning recording off, which clears it. In production or development, save it before closing the browser. Packaged Alpha keeps the log across restarts.
 3. Choose **Download** to save the file or **Request Support** to save it and open a draft to `innovation@wdgpublichealth.ca`. Choose **Open email again** if needed. **Report an autofill issue** opens these controls in a new tab.
 4. The file can include barcodes, lots, expiry dates and tray details. Review the file and recipients before attaching it from Downloads. Share it only through an approved private channel. [Read what the log contains](privacy-assessment.md#what-debug-adds).
+
+Include the VaxLink version, scanner model, whether you used training or production, the package type, printed lot, catalogue status and exact message. Use a fictional training record for screenshots.
 
 ### View activity totals
 
