@@ -5,6 +5,8 @@ without a bundler or a language conversion step. Its parts run in separate
 places, described below. Each has its own variables. They exchange messages
 through Chrome's extension APIs and use `chrome.storage.local` for saved data.
 
+Follow a scan from the [scanner reader](#execution-contexts) through [catalogue lookup](#nvc-catalogue-readiness-and-refresh) to [the tray](#workflows) or [Panorama](#panorama-autofill-sequence). For interrupted work, check [pending scans](#pending-scanner-scans) and [what happens after a pause or lock](#resume-on-the-original-multiple-grid).
+
 ## Finding the code for a Multiple Immunizations visit
 
 Paths in this table are relative to `apps/extension/`. The manifest lists the chart files in load order. The service worker loads its files from `background.js`.
@@ -25,7 +27,7 @@ The clinic workflow stays within one chart session from Enter Details until the 
 
 A detail observation records facts such as whether the Agent matches visit row 2 or whether the outgoing Lot control is still visible. The chart and the offline viewer run the same decision function on those facts. The chart keeps the live controls and scan identities so it can check ownership again after a wait.
 
-With Debug enabled, the visit records the action, reason and visit row. Readback confirms what appeared in Panorama. A worker reply confirms that a dose moved to Recent Scans. Staff save the clinical record in Panorama. The contributor guide explains how to replay a visit and keep an observation as a regression test.
+With Debug enabled, the visit records the action, reason and visit row. Readback confirms what appeared in Panorama. A worker reply confirms that a dose moved to Recent Scans. Staff save the clinical record in Panorama. See how to [replay a visit](contributing.md#replaying-a-multiple-detail-visit) and keep an observation as a regression test.
 
 ## Execution contexts
 
@@ -139,7 +141,7 @@ and a close button that returns to the workflow.
 Settings groups Scanner, National Vaccine Catalogue, **Record troubleshooting
 details** and **Reset** under Workstation. Autofill keeps its own controls.
 
-The **Create barcode stickers** stamp beside Local Activity and Settings opens
+The **Create barcode stickers** button beside Local Activity and Settings opens
 `stickers/index.html`. The editor searches the active catalogue by product name,
 DIN, GTIN or lot. Compare the offered GTIN with the source package. When several GTINs fit a
 product, choose the one on the package. The editor shows NVC package information
@@ -155,7 +157,7 @@ GTIN for Inventory identification. Immunization still requires an original
 scanned lot. A date entered separately in the tray stays distinct from a date
 encoded in the barcode or found in the catalogue.
 
-![VaxLink barcode sticker editor with a catalogue-matched GARDASIL 9 lot, a label preview and print settings for ten stickers](images/barcode-stickers.png)
+[See the sticker preview and printing instructions](scanner-quick-guide.md#print-barcode-stickers).
 
 `scanner-settings.js` provides connection controls directly within the Scanner
 section. It shows the saved device and gets current connection status from the
@@ -186,14 +188,14 @@ stays disconnected.
 National Vaccine Catalogue shows its version and release date. **Recheck**
 checks for updates. Loading and check errors appear in the same card.
 
-Autofill has four separate switches: administration date, administration time,
-Reason for Immunization, and Consent for Service. Each field inherits its old
+Autofill has separate switches for administration date, administration time,
+Reason for Immunization and Consent for Service. Each field inherits its old
 combined preference until staff set it separately. Date and time use the local
 time when form filling starts, for both live scans and tray items. A fill keeps
 that timestamp through retries and rerenders. The scan timestamp remains scan
 history and is not used as the administration timestamp. The Multiple
 Immunizations entry grid fills only its date field; detail forms can fill both
-fields. Disabled fields keep their existing values.
+fields. Disabled fields keep their existing values. A separate, optional note can fill an empty Comments field.
 
 The Autofill settings can ask for funding before VaxLink searches for a lot.
 With automatic funding enabled, VaxLink checks the current Lot list and uses
@@ -233,8 +235,7 @@ Agent mapping. An unmatched scanned lot can still carry a verified product
 identity.
 
 Local Activity is available from the header and shows a table with Today and All
-time columns and a JSON export button. JSON exports cover
-today in local time or all activity since the last reset. The popup reports
+time columns. **Download JSON** exports all recorded days since the last reset. The popup reports
 activity and starts downloads. The background worker saves the daily totals and
 prepares the summaries and JSON export. The totals describe extension activity,
 and staff verify and save clinical records in Panorama.
@@ -263,6 +264,8 @@ installation’s data, settings and saved scanners. Staff pair their scanner aga
 Updates between 2.0 candidates keep their own activity. If an older candidate
 added counts to a 1.x analytics store, RC6 discards the entire mixed history
 because the daily totals cannot be separated by release.
+
+### Troubleshooting logs
 
 Packaged Alpha starts with Debug on. When the log already contains events, the worker adds
 `debug_session_started` the first time it observes a new extension session.
@@ -295,7 +298,7 @@ and why the worker offers or declines a batch.
 The two scheduled late checks record their outcomes if
 the page is still running. A completed request has a source label when the page
 exposes its JSF callback and the source belongs to the observed form. Otherwise
-the cause of a replacement is unknown. The session retains up to 3,000 events and 1 MiB.
+the cause of a replacement is unknown. The log holds up to 3,000 events or 1 MiB, whichever comes first.
 
 The Debug download includes a tray snapshot and the recent-removal list at
 export. A session-specific scan reference links grid assignments and archive
@@ -318,6 +321,8 @@ record category changes as notices appear, disappear or replace one another.
 New events carry a worker receipt time and, when recorded at the source, an
 observation time. Field values, reservation tokens and patient identifiers are
 excluded from these additions.
+
+### Entering and reviewing scans
 
 Immunization and Inventory show **Set up scanner** when no scanner is
 configured or permission needs to be granted again. It opens Settings,
@@ -371,6 +376,8 @@ It records when scan order was used to match repeats. It also records staff
 selecting Reset, Next or Delete in Multiple Immunizations. For a tracked
 Next or Delete, it can record the observed step change or an unconfirmed
 transition.
+
+### Scanner feedback
 
 A hardware scan travels from the scanner worker through the hidden host to the
 background program. The background saves it to a tray or retains it in the
@@ -526,8 +533,7 @@ missing.
 Opening VaxLink from the toolbar returns to the selected tray, even if
 Settings or Local Activity was open when the popup closed. A saved Single or
 Multiple preference opens Immunization. Inventory captures stay in Inventory,
-and a chart notice identifies that mode. Each of the two automatic chart
-options can be switched off independently.
+and a chart notice identifies that mode. Automatic entry on a single form, adding a grid row and filling details after **Enter Details** each have a separate switch.
 
 An automatic scan needs one applicable Panorama page in the browser profile
 that the extension can inspect. A supported page counts even when it has no
@@ -599,8 +605,7 @@ minimize Chrome or select an unrelated tab. A second applicable Panorama tab
 or an unverified destination prevents automatic entry. A second applicable
 tab retires the old offer even if it closes before staff return.
 
-On the original visible grid, **Resume** confirms the offered scan IDs up to
-the available capacity. **Review tray** opens the saved doses. The worker
+On the original visible grid, **Resume** offers eligible scans from the last 30 minutes, up to the number of available rows. **Review tray** opens the saved doses. The worker
 checks the destination again and reserves each dose through the same tray
 writer used by deliberate **Use**. A claim reserves the dose without deducting
 it. A replaced document, form or target row ends the offer. An acknowledged
@@ -614,6 +619,8 @@ With Date autofill off, the chart can verify Agent alone. Carry to **Enter
 Details** requires a complete observed Date and verified row identity.
 Checking fields and releasing a tray reservation are local extension actions.
 Staff verify and save the clinical record in Panorama.
+
+### Review after unlocking
 
 While the workstation is locked, valid captures go straight to the selected
 workflow tray. Repeated physical scans are kept, and captures retain their
@@ -707,9 +714,7 @@ Staff verify and save the immunization in Panorama.
 - `.github/workflows/docs.yml` — runs the locked, strict MkDocs check on
   pushes to `alpha`/`main` and pull requests.
 - `.github/workflows/docs-hub-notify.yml` — opt-in notifications for `main` and
-  stable-tag changes. The PHIZ documentation hub owns publication and styling;
-  see the [contributor guide](https://github.com/WDGPH/VaxLink/blob/alpha/CONTRIBUTING.md#documentation)
-  for setup and historical release reconciliation.
+  stable-tag changes. The [release workflow](contributing.md#hub-notifications-and-versions) also notifies the PHIZ hub when it creates a stable release or Alpha prerelease.
 
 ## Constraints
 

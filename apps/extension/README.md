@@ -8,11 +8,7 @@ and fills supported Panorama forms.
 First test VaxLink in the Panorama training environment using fictional training
 records.
 
-The manifest lists the training site and the two production Panorama hosts explicitly.
-
-VaxLink needs an HTTPS page with `/recordImms/` in its path to route scans
-to Panorama, fill fields or show the tray on the chart. Reload an already-open training page after
-installing or updating the extension.
+For automatic entry, allow access to all [three Panorama hosts](../../docs/architecture.md#chart-boundary) and keep one immunization tab open. Check for unsaved work before reloading existing charts after an installation or update.
 
 Check **Immunization** on single provider-recorded and non-provider-recorded forms and on the multiple
 immunizations grid and detail steps. Check **Inventory**, then capture a scan
@@ -30,15 +26,7 @@ scanner hardware, or organization-specific access.
 
 ## Storage Model
 
-The trays, scanner settings, catalogue, and usage counts are stored on the
-current browser profile. Troubleshooting details are kept in browser
-session storage. See the [architecture guide](../../docs/architecture.md)
-for storage keys and which part of VaxLink writes each one.
-
-Under **Settings → Workstation**, **Record troubleshooting details** enables
-session recording and shows the download and support controls. Under **Reset**,
-select **Forget saved scanners** to clear the pairing. Choose **Scanner → Set up**
-to pair again. Selecting only the scanner keeps the trays and activity history.
+Trays, saved settings, catalogue data and activity counts stay in this browser profile. Packaged Alpha records troubleshooting details by default and retains them across restarts. In production and unpacked development, recording starts off and any log lasts for the browser session. See [storage keys](../../docs/architecture.md#key-storage-keys) and [what a download includes](../../docs/privacy-assessment.md#what-debug-adds).
 
 ## Dedicated Scanner Channel
 
@@ -46,12 +34,9 @@ Scanner capture uses a Chrome offscreen document and dedicated worker instead of
 
 This channel requires Chrome 114 or newer because it uses the offscreen `WORKERS` lifecycle reason.
 
-While Windows is locked, Immunization scans are held for review. Inventory
-scans stay in the Inventory Tray. After unlocking, check the chart before
-using any held barcode. Scans cannot be captured while the computer sleeps
-or hibernates.
+[Choose the scanner mode](../../docs/workstation-setup.md#choose-a-scanner-setup) that matches the device. Live feedback uses SSI packets. Standard USB CDC and Long range use text with line endings. Turn off keyboard output.
 
-The first hardware profile is `Zebra DS8178 / USB CDC` with Zebra vendor ID `0x05e0`, CR/LF framing, and ASCII scan payloads. The scanner/cradle must be configured for USB CDC / virtual COM mode and must not emit HID keyboard wedge output while the dedicated channel is in use.
+On an awake, locked workstation, scans can reach the selected tray. After unlocking, [check the client before selecting doses](../../docs/scanner-quick-guide.md#review-scans-after-unlock). Test sleep and wake separately.
 
 ## Testing
 
