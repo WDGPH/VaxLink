@@ -1,84 +1,36 @@
 # VaxLink
 
-[![Tests](https://img.shields.io/github/actions/workflow/status/WDGPH/VaxLink/extension-ci.yml?branch=main&label=tests&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOmlua3NjYXBlPSJodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy9uYW1lc3BhY2VzL2lua3NjYXBlIiB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIGRlc2MiPgo8dGl0bGUgaWQ9InRpdGxlIj5WYXhMaW5rIDE2IHB4IHRvb2xiYXIgdGlsZTwvdGl0bGU%2BCjxkZXNjIGlkPSJkZXNjIj5PcHRpY2FsbHkgc2ltcGxpZmllZCBmb3IgYnJvd3NlciBjaHJvbWUgaW4gbGlnaHQgYW5kIGRhcmsgdGhlbWVzLjwvZGVzYz4KPHJlY3QgaWQ9InRpbGUiIHg9IjAiIHk9IjAiIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgcng9IjMuNjUiIGZpbGw9IiMxMDJENDEiLz4KPHBhdGggaWQ9InNjYW4tY29ybmVycyIgZD0iTTIuNSA1LjRWNC4xNUMyLjUgMy4yNCAzLjI0IDIuNSA0LjE1IDIuNUg1LjRNMTAuNiAyLjVIMTEuODVDMTIuNzYgMi41IDEzLjUgMy4yNCAxMy41IDQuMTVWNS40TTIuNSAxMC42VjExLjg1QzIuNSAxMi43NiAzLjI0IDEzLjUgNC4xNSAxMy41SDUuNE0xMC42IDEzLjVIMTEuODVDMTIuNzYgMTMuNSAxMy41IDEyLjc2IDEzLjUgMTEuODVWMTAuNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRjhGQ0ZDIiBzdHJva2Utd2lkdGg9IjEuMjEiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8cmVjdCBpZD0idmlhbC1jYXAiIHg9IjUuMTUiIHk9IjMuNjUiIHdpZHRoPSI1LjciIGhlaWdodD0iMS43NSIgcng9IjAuNjUiIGZpbGw9IiNGOEZDRkMiLz4KPHJlY3QgaWQ9InZpYWwtYm9keSIgeD0iNC43NSIgeT0iNi42IiB3aWR0aD0iNi41IiBoZWlnaHQ9IjYuNCIgcng9IjEuNTUiIGZpbGw9IiNGOEZDRkMiLz4KPHBhdGggaWQ9ImNoZWNrIiBkPSJtNi41OCA5LjggMS4wMyAxLjA2IDEuODYgLTIuMTUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwN0Y2MyIgc3Ryb2tlLXdpZHRoPSIxLjI4IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KPC9zdmc%2BCg%3D%3D)](https://github.com/WDGPH/VaxLink/actions/workflows/extension-ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/WDGPH/VaxLink/blob/main/LICENSE)
+VaxLink helps you record immunizations in Panorama. Scan a vaccine barcode to look up the product and lot. Check the details against the package and **save the record in Panorama**. You can also count stock in Inventory without opening a chart.
 
-VaxLink is a Chrome extension that reads vaccine barcodes and helps staff
-enter vaccine details in the open Panorama chart. Wellington-Dufferin-Guelph
-Public Health built it.
+[Read what changed in 2.0](release-notes.md). If your team is testing VaxLink Alpha, use the [Alpha manual](https://docs.phiz.ca/vaxlink/prerelease/). For the regular release, use the [stable manual](https://docs.phiz.ca/vaxlink/).
 
-VaxLink looks up product barcodes on the workstation. Privacy teams can trace what the clinic browser stores, what enters the clinical record and what staff can share in the [privacy assessment guide](privacy-assessment.md).
+**Upgrading from 1.x?** [Export the reports you need first](workstation-setup.md#upgrading-from-1x-to-20). The update clears local scans, settings and scanner connections. Your Panorama records stay in place.
 
-## What it does
+## Nurses and clinic teams
 
-- Reads the product code, lot, expiry date and optional serial number from vaccine barcodes
-- Looks up vaccine information in the [National Vaccine Catalogue](https://nvc-cnv.canada.ca)
-- Selects Panorama agent and lot, lets Panorama derive vaccine details, and
-  fills enabled date/time, reason, and consent fields for staff review
-- Flags expiry state (`Expired`, `Expiring soon`, `Valid`)
-- Uses one Immunization tray for single forms and the Multiple Immunizations grid
-- Saves Inventory scans to a separate tray with CSV export
-- Keeps scans for review if automatic chart entry is uncertain
-- Connects a scanner directly and offers an optional sample test
+- [Record one or more immunizations](scanner-quick-guide.md#record-an-immunization) or [use a saved dose](scanner-quick-guide.md#use-a-saved-dose).
+- [Choose what VaxLink fills in](scanner-quick-guide.md#choose-what-vaxlink-fills-in) or [adjust how long scan messages stay on screen](scanner-quick-guide.md#adjust-scan-notifications).
+- [Find a missing scan](scanner-quick-guide.md#the-scanner-beeped-but-nothing-appeared), [review scans after unlocking](scanner-quick-guide.md#review-scans-after-unlock) or [check an incomplete entry](scanner-quick-guide.md#the-scan-appeared-but-chart-entry-is-incomplete).
 
-## Get started
+## Vaccine inventory staff
 
-**Updating from 1.x to 2.0 resets VaxLink’s local data**, including historical
-analytics, settings and saved scanners. Export the reports you need before
-updating, then pair your scanner again. [Workstation upgrade instructions](workstation-setup.md#upgrading-from-1x-to-20)
+- [Count and export inventory](scanner-quick-guide.md#count-and-export-inventory) or [move a scan between trays](scanner-quick-guide.md#organize-and-reuse-lots).
+- [Check an expiry extension](scanner-quick-guide.md#check-expiry-dates) or [print barcode stickers](scanner-quick-guide.md#print-barcode-stickers) when a unit has no 2D barcode.
 
-First test VaxLink in the Panorama training environment using fictional training
-records. After installing or updating the extension, reload the training page
-and open an immunization record. Check single forms, the Multiple Immunizations
-grid and detail step, Inventory, and how held scans appear after unlock.
+## Public health unit IT support
 
-[Staff scanner guide](scanner-quick-guide.md) · [Workstation setup](workstation-setup.md)
+- [Install or update VaxLink](workstation-setup.md#install-or-update-vaxlink) and [choose a scanner setup sheet](workstation-setup.md#program-the-zebra-ds8178).
+- [Test the workstation in Panorama Training](scanner-acceptance.md) or [troubleshoot a problem](workstation-setup.md#troubleshoot-a-workstation).
+- [Use Debug mode to trace a scan](scanner-quick-guide.md#download-troubleshooting-details).
 
-Under **Settings → Workstation**, **Record troubleshooting details** keeps
-a log across browser restarts in packaged Alpha and for the current session
-in production and development. Recording starts on in Alpha and off in the
-other builds unless you save a different choice.
-Turning it off clears the details. Local Activity counts are separate.
+## Privacy staff
 
-<div class="grid cards" markdown>
+- [Follow a scan](privacy-assessment.md#follow-one-scan), [check what stays on the workstation](privacy-assessment.md#what-stays-on-the-workstation) and [see what can leave it](privacy-assessment.md#when-can-a-copy-leave-the-profile).
+- [Review troubleshooting logs](privacy-assessment.md#what-debug-adds) and [complete your local privacy assessment](privacy-assessment.md#decisions-to-record-in-your-local-pia).
 
-- :material-source-branch: **Architecture**
+## Developers and maintainers
 
-  ***
+- [Set up the project](contributing.md), [find the code behind a scan](architecture.md) or [replay a Multiple Immunizations visit](contributing.md#replaying-a-multiple-detail-visit).
+- [Check vaccine matches](contributing.md#nvc-agent-coverage), [prepare a release](RELEASING.md) or [report a security issue privately](security.md).
 
-  How the scanner reader, background program, Panorama integration, and user
-  controls work together, plus stored data and the autofill sequence.
-
-  [:octicons-arrow-right-24: Architecture](architecture.md)
-
-- :material-package-up: **Release process**
-
-  ***
-
-  How to prepare, check and submit Alpha and production releases.
-
-  [:octicons-arrow-right-24: Release Process](RELEASING.md)
-
-- :material-account-group: **Contributing**
-
-  ***
-
-  How to set up your development environment and use sample Panorama forms in tests.
-
-  [:octicons-arrow-right-24: Contributing](contributing.md)
-
-</div>
-
-## Repository structure
-
-```text
-apps/extension/         Chrome extension (Manifest V3), no build step
-apps/extension-tests/   Extension test suite (kept out of the packaged zip)
-scripts/                Shell utilities (packaging, NVC bundle fetch)
-skills/                 Agent guides for extension tasks
-docs/                   This documentation site
-```
-
-## License
-
-[MIT](https://github.com/WDGPH/VaxLink/blob/main/LICENSE)
+Wellington-Dufferin-Guelph Public Health developed VaxLink. [MIT licence](https://github.com/WDGPH/VaxLink/blob/main/LICENSE)
