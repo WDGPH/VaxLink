@@ -67,7 +67,7 @@ Choose **5 seconds**, **15 seconds**, **45 seconds** or **Until dismissed**. You
 
 The countdown beside **×** shows how long a notice will stay open. It runs only while the Panorama page is visible and has focus. Opening VaxLink or switching away pauses it. Return to Panorama to resume, or use **×** to close the notice early. A newer scan message can replace an earlier one at the same level.
 
-![VaxLink scan confirmation for NIMENRIX showing the lot, expiry, tray count and time before the notice closes](images/notification-countdown.png){ width="416" }
+![The NIMENRIX notice closes in 15 seconds and reminds you to review and save in Panorama.](images/notification-countdown.png){ width="416" }
 
 Prompts that need a decision stay open while they apply. Dismissing a dose review leaves the dose reserved. Dismissing a funding choice stops that autofill. A missing catalogue lot warning has no timer. The Inventory mode notice stays hidden until the page address changes or you leave and return to Inventory.
 
@@ -163,7 +163,7 @@ If the unit label is hard to scan and your clinic allows a carton scan, keep the
 2. Search the National Vaccine Catalogue or enter the details from the package. Check the preview against the unit you are labelling. If you include a GTIN, use the code for that unit.
 3. Choose the sheet layout, number of stickers and first position. Choose **Print stickers** or **Save as PDF**. Print on Letter paper at 100% or actual size.
 
-![The sticker preview shows the product, lot, expiry and package code next to the barcode.](images/barcode-stickers.png)
+[![Open the full-size sticker preview to see the product, lot, expiry and package code beside the barcode.](images/barcode-stickers.png)](images/barcode-stickers.png)
 
 ## The scanner beeped but nothing appeared
 

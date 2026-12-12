@@ -14,7 +14,7 @@ A connected scanner can still capture barcodes when the popup is closed or the s
 
 ## Follow one scan
 
-![A scan and the public catalogue meet in the clinic browser. Chart entry and staff-created copies follow separate paths, as described below.](images/privacy-data-flow.svg)
+![VaxLink looks up barcodes locally. It can read and fill the open Panorama form. Staff review and save the record and choose whether to make copies.](images/privacy-data-flow.svg)
 
 | From → to                         | What moves and why                                                                                                                                                                                                                                                                                                        |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
