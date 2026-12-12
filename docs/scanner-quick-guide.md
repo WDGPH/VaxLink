@@ -159,9 +159,15 @@ If the unit label is hard to scan and your clinic allows a carton scan, keep the
 
 ## Print barcode stickers
 
-1. Open VaxLink and choose **Create barcode stickers** beside **Local Activity**. Choose **Lot and expiry** for a label you plan to use for charting. **Product GTIN only** leaves out the lot and expiry.
-2. Search the National Vaccine Catalogue or enter the details from the package. Check the preview against the unit you are labelling. If you include a GTIN, use the code for that unit.
-3. Choose the sheet layout, number of stickers and first position. Choose **Print stickers** or **Save as PDF**. Print on Letter paper at 100% or actual size.
+Follow your health unit’s labelling procedure. Open **Create barcode stickers** beside **Local Activity**.
+
+- **The vial or syringe has no usable 2D barcode.** Choose **Lot and expiry** to make a sticker VaxLink can read for charting. **Product GTIN only** identifies the product for inventory and leaves out the lot and expiry.
+- **The expiry date has changed.** [Check the expiry notice](#check-expiry-dates) and confirm the approved date for this exact lot before relabelling. Choose **Lot and expiry**. If the original barcode contains an old date that has passed, scanning it still blocks autofill.
+
+1. Search the National Vaccine Catalogue or enter the details manually. If you include a product code (GTIN), use the code for the unit you are labelling. The carton and syringe may have different codes.
+2. Check the product in the preview against the unit. For a **Lot and expiry** sticker, check the lot number and date too. If an extension applies, enter the approved date after selecting the lot and check it in the preview. Resolve any differences before printing.
+3. Choose a sheet layout, including a fold-over option for syringes. Enter the number of stickers and the first unused position on the sheet.
+4. Choose **Print stickers** or **Save as PDF**. Print on Letter paper at 100% or actual size.
 
 [![Open the full-size sticker preview to see the product, lot, expiry and package code beside the barcode.](images/barcode-stickers.png)](images/barcode-stickers.png)
 

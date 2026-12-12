@@ -10,7 +10,11 @@ VaxLink helps you record immunizations in Panorama. Scan a vaccine barcode to lo
 
 - [Record one or more immunizations](scanner-quick-guide.md#record-an-immunization) or [use a saved dose](scanner-quick-guide.md#use-a-saved-dose).
 - [Find a missing scan](scanner-quick-guide.md#the-scanner-beeped-but-nothing-appeared), [review scans after unlocking](scanner-quick-guide.md#review-scans-after-unlock) or [check an incomplete entry](scanner-quick-guide.md#the-scan-appeared-but-chart-entry-is-incomplete).
-- [Count and export inventory](scanner-quick-guide.md#count-and-export-inventory) or [print barcode stickers](scanner-quick-guide.md#print-barcode-stickers).
+
+## Vaccine inventory staff
+
+- [Count and export inventory](scanner-quick-guide.md#count-and-export-inventory) or [move a scan between trays](scanner-quick-guide.md#organize-and-reuse-lots).
+- [Check an expiry extension](scanner-quick-guide.md#check-expiry-dates) or [print barcode stickers](scanner-quick-guide.md#print-barcode-stickers) when a unit has no 2D barcode.
 
 ## Public health unit IT support
 
