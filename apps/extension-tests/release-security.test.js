@@ -81,6 +81,12 @@ test('alpha and production packaging exclude catalogue snapshots and development
   for (const channel of ['alpha', 'prod']) {
     const { names, manifest } = buildPackage(root, channel, version);
     assert.equal(manifest.version, version);
+    for (const key of ['permissions', 'optional_permissions']) {
+      assert.ok(
+        !manifest[key]?.includes('notifications'),
+        `${channel}: ${key}`
+      );
+    }
     assert.equal(
       manifest.name,
       channel === 'prod' ? 'VaxLink' : 'VaxLink Alpha'

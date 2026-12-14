@@ -61,7 +61,7 @@ If the catalogue is unavailable, choose **Settings → Workstation → National 
 
 ## Where to check after a scan
 
-The message **Scan saved to the Immunization tray** means the chart stayed unchanged. Open VaxLink from the toolbar to return to the tray. The popup can show the latest notice and time for this browser session. Check the tray itself if the notice has disappeared or review notices are off. If the chart cannot show the message, Chrome may show a silent desktop notification.
+The message **Scan saved to the Immunization tray** means the chart stayed unchanged. If you scanned while another tab was active, open VaxLink from the toolbar to check the tray. The popup can show the latest notice and time for this browser session. Check the tray itself if the notice has disappeared or review notices are off.
 
 ### Adjust scan notifications
 
