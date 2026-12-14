@@ -22,9 +22,7 @@
 ## Debug export
 
 Packaged Alpha starts with Debug enabled. Production and unpacked development
-start with it off. A saved preference overrides the starting value. Download
-the session file from Settings before turning Debug off, restarting the
-browser or updating the extension. Follow one operation through the captured
+start with it off. A saved preference overrides the starting value. Download the log from **Settings → Workstation** before turning recording off. Packaged Alpha retains the log across restarts. In production and development, download it before restarting Chrome or reloading the extension. Follow one operation through the captured
 route, lookup, prompt, field checks and outcome. The export identifies the
 installed build and settings at download. It can contain a recognized vaccine
 barcode. A lookup records the parsed GTIN, lot and expiry alongside its result
@@ -45,11 +43,7 @@ input in the checkout. See the contributor guide for the command that extracts
 one observation for a regression test.
 
 Local Activity has separate daily totals. Compare Today or All time in the
-same installation when checking counts. Turning off Debug clears its session
-history and keeps the counts. **Settings ? Local data ? Clear all data**
-clears both histories, both trays, held scans and paired scanner settings.
-**Settings ? Chart display ? Reset HUD position** restores the default
-position independently.
+same installation when checking counts. Turning off Debug clears its log and keeps the counts. Under **Settings → Workstation → Reset**, choose what to clear. **HUD position** restores the chart tray position. Even **Select all** leaves preferences and saved note text in place.
 
 ## Validation
 

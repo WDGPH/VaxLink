@@ -2,13 +2,19 @@
 
 Coding agents should read [AGENTS.md](https://github.com/WDGPH/VaxLink/blob/alpha/AGENTS.md) for shared project guidance.
 
+Start from `alpha` for the next release candidate. Use Node.js 22 to match CI. From the repository root, run `npm ci`, then `npm run setup:hooks`. See [formatting](#formatting) if you already use Git hooks.
+
+- For chart changes, [test with a fictional record](#checking-a-chart-change) or [replay a visit](#replaying-a-multiple-detail-visit).
+- For vaccine matches, [check the catalogue](#nvc-agent-coverage).
+- For guide changes, [preview the site](#documentation) and [check which version will publish](#hub-notifications-and-versions).
+
 ## Repository Layout
 
 - `apps/extension/` — Chrome extension (Manifest V3), no build step, plain JS
 - `apps/extension-tests/` — extension test suite (kept outside `apps/extension/` so the Chrome Web Store zip stays clean)
 - `scripts/` — shell utilities
 - `docs/` — source for the staff and maintainer guides
-- `skills/` — Claude Code skill definitions for common extension workflows
+- `skills/` — reference guides for common extension tasks
 
 ## Chrome Extension
 
@@ -21,10 +27,10 @@ node --check apps/extension/popup.js
 node --check apps/extension/popup-inventory.js
 
 # Run the automated test suite
-cd apps/extension-tests && npm test
+npm test
 ```
 
-See `apps/extension/README.md` for the module breakdown and storage model.
+See the [extension overview](https://github.com/WDGPH/VaxLink/blob/alpha/apps/extension/README.md) for the modules and storage model.
 
 ## Panorama DOM Fixtures
 
@@ -35,13 +41,6 @@ See `apps/extension/README.md` for the module breakdown and storage model.
 - See `apps/extension-tests/panorama-reason-consent.test.js` for the pattern: inline HTML fragments embedded directly in the test, no fixture files on disk.
 
 ## Formatting
-
-Install the formatter and enable the hooks once per clone:
-
-```bash
-npm ci
-npm run setup:hooks
-```
 
 Format the files you changed, review them, then stage and commit:
 
@@ -67,16 +66,7 @@ For example, use `fix: preserve vaccine lot numbers`, `feat: add a workflow`, or
 `ci: check release packaging`. An optional scope and `!` for breaking changes are
 supported, such as `fix(scanner)!: change scan framing`.
 
-Enable the local `commit-msg` hook once per clone (Node.js is required):
-
-```bash
-npm run setup:hooks
-```
-
-The hook rejects invalid commit subjects before Git creates the commit. Normal
-merge commits keep Git's generated message. If you already use a custom hooks
-path, integrate `.githooks/commit-msg` into your existing setup instead of
-replacing it.
+The local hook checks the title before Git commits. Merge commits keep their generated titles.
 
 The **PR title / conventional-title** check applies the same rule to PR titles
 and reruns when a title changes. Keep the conventional subject when confirming a
@@ -207,18 +197,11 @@ Set `DOCS_HUB_NOTIFY_ENABLED` to `true` to enable notifications. Set
 `DOCS_HUB_TRIGGER_TOKEN` to a GitHub token with Actions write access to
 `WDGPH/docs`. Only notification steps use that token.
 
-- Main pushes request the hub's `publish.yml` workflow for `WDGPH/VaxLink` with
-  `deploy=true`. The hub's deployment gate still controls publication.
-- Stable version tags added or deleted request the hub's `refresh-releases.yml`
-  workflow. Release Please also requests it when it creates a stable release.
-- Run **Notify documentation hub** on `main` if the automatic request was missed.
-  The manual run requests both workflows.
+- A push to `main` requests an update to the [development manual](https://docs.phiz.ca/vaxlink/latest/). A push to `alpha` checks the docs without publishing them.
+- When Release Please creates a stable release or an Alpha prerelease, it requests `refresh-releases.yml` in `WDGPH/docs`. Adding or deleting a stable tag also requests a refresh.
+- The hub records release commits in `versions.lock.json` and requests `publish.yml` when the selection changes. The [Alpha manual](https://docs.phiz.ca/vaxlink/prerelease/) follows the highest eligible published candidate. The [stable manual](https://docs.phiz.ca/vaxlink/) follows the approved release. The first version with a manual was `v1.1.2`.
 
-The hub's latest manual follows `main`. Its `versions.lock.json` pins the
-release commits used for versioned manuals. When an older stable tag is
-corrected or deleted, run **Notify documentation hub** on `main`, then review the
-hub's release-lock PR and build. Keep historical manuals tied to their release
-sources. The first release with a MkDocs manual was `v1.1.2`.
+**If the manual is missing**, check the release notification and the hub’s **Update documentation releases** run. If the notification never arrived, run **Notify documentation hub** on `main`. If the refresh saved the version but failed to request publication, rerun its failed job. The retry requests publication even when the version is already recorded. Check the publication run and the version shown on the site.
 
 ## Checking a chart change
 
@@ -237,7 +220,7 @@ See `docs/architecture.md` to locate the chart, session, tray, and Debug code fo
 
 ## Replaying a Multiple detail visit
 
-From a local checkout, open `scripts/detail-replay/index.html` in a browser. Choose the JSON downloaded from **Settings → Troubleshooting** and select the visit. Each observation shows the choice the installed build made. The viewer runs this checkout's decision code on the recorded facts and highlights the first difference in action, reason or visit row. Visit rows are numbered in the order of the populated grid at Enter Details and keep their numbers through a reorder or Delete. Expand **Decision inputs** to see which facts were available.
+From a local checkout, open `scripts/detail-replay/index.html` in a browser. Choose the JSON downloaded from **Settings → Workstation → Record troubleshooting details → Download** and select the visit. Each observation shows the choice the installed build made. The viewer runs this checkout's decision code on the recorded facts and highlights the first difference in action, reason or visit row. Visit rows are numbered in the order of the populated grid at Enter Details and keep their numbers through a reorder or Delete. Expand **Decision inputs** to see which facts were available.
 
 Follow the results as well as the choices. A submitted fill can still be interrupted. A verified fill describes the chart readback. A committed archive confirms the worker moved that scan to Recent Scans. Staff confirm a saved immunization in Panorama.
 
@@ -253,6 +236,6 @@ Pass a visit number to limit the report. Add an observation number to print a sm
 node scripts/replay-detail.js "path/to/debug.json" 1000017 12
 ```
 
-Save the printed JSON under `apps/extension-tests/detail-cases/` with a name that describes the case. Review `expected` and set it to the clinically intended action, reason and row. The recorded choice used to populate it can be the bug being fixed. Run `node --test apps/extension-tests/detail-replay.test.js` to check every saved case against `chooseNextDetailAction`. The cases also run in `npm test`. Keep the original export outside the repository.
+Check that the example contains only fictional data. Save the printed JSON under `apps/extension-tests/detail-cases/` with a name that describes the case. Review `expected` and set it to the clinically intended action, reason and row. The recorded choice used to populate it can be the bug being fixed. Run `node --test apps/extension-tests/detail-replay.test.js` to check every saved case against `chooseNextDetailAction`. The cases also run in `npm test`. Keep the original export outside the repository.
 
 The report covers the observations retained at export. It marks missing, unreadable and unsupported observations as gaps. Earlier exports may have no replayable visits. A difference describes what this checkout would decide at that point. Only a browser run can show what Panorama would display after that different action.

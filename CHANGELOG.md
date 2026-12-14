@@ -4,7 +4,7 @@ All notable changes to VaxLink are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Release process, channels, and feedback traceability: see [docs/RELEASING.md](docs/RELEASING.md).
 
-Channels: **Alpha** (`dev` branch, "VaxLink Alpha" Web Store listing) and **Prod** (`main` branch, "VaxLink" listing). Prod versions may skip numbers — gaps were alpha-only iterations.
+For clinic highlights, read [What’s new in VaxLink 2.0](docs/release-notes.md). **VaxLink Alpha** uses `alpha` for testing. **VaxLink** uses `main` for production.
 
 ---
 

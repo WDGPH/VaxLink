@@ -1,6 +1,8 @@
 # Set up a scanning workstation
 
-Designate one browser and one profile for scanning on each clinic workstation. Each browser profile and VaxLink installation has its own scanner connection and trays. Record the workstation configuration before staff start scanning.
+Use one browser profile and one copy of VaxLink for scanning on each workstation. Browser sync may install the extension elsewhere. Each installation keeps its own scans, trays and scanner connection.
+
+For an existing station, go to [scanner setup sheets](#program-the-zebra-ds8178) or [troubleshooting](#troubleshoot-a-workstation).
 
 ## Upgrading from 1.x to 2.0
 
@@ -11,6 +13,13 @@ browser can revoke their serial permissions. If a scanner was unplugged, check
 the browser’s **Serial ports** permissions or ask your administrator about managed grants.
 After the upgrade, use **Settings → Workstation → Scanner → Set up** to pair a scanner again and
 check your autofill choices before scanning. Existing Panorama records and downloaded reports stay at their destinations.
+
+## Install or update VaxLink
+
+1. Use your health unit’s approved Chrome Web Store link. **VaxLink** and **VaxLink Alpha** have separate listings. Keep other copies disabled in this profile.
+2. Confirm the approved version in the VaxLink popup. Store installations update automatically. If your team [installs from a GitHub release](RELEASING.md#installation-and-updates), verify and install each update manually.
+3. Check VaxLink’s site access in Chrome. Automatic entry requires access to [all three Panorama sites](architecture.md#chart-boundary) so VaxLink can detect other open charts, even during training.
+4. Check for unsaved work before reloading open Panorama tabs. Start with a fictional record in Panorama Training.
 
 ## Workstation details
 
@@ -25,38 +34,32 @@ check your autofill choices before scanning. Existing Panorama records and downl
 | Screen lock, sleep, hibernation and USB power settings |             |
 | Tester, date and acceptance result                     |             |
 
-1. Install the clinic channel in the designated profile. Keep training and development installations identifiable. Ordinary browser sync can install VaxLink on another computer. Tray items, held scans and pairing choices stay local to the installation.
-2. Choose a scanner setup below. Use USB serial capture and disable keyboard output. Scan a training barcode into a focused blank text editor. Characters appearing there indicate keyboard output is still enabled.
-3. Open **VaxLink → Settings → Workstation → Scanner → Set up**. Choose the setup, select **Connect scanner**, then choose the device. Scan into Inventory and confirm that the sample reaches this station’s tray.
-4. Close the popup and run the lock procedure below on an awake workstation. Record the results against the actual model, cradle, browser and profile. Test sleep and wake separately.
-5. If the clinic copies browser profiles, test a copied profile on its destination workstation, including the contents present immediately after the copy. If it uses remote desktops, verify where the USB device is attached, where the browser runs and where the scan is saved. Record each combination separately.
+If you copy a browser profile, check what data arrived on the destination computer. For remote desktops, record where the scanner connects, where the browser runs and where the scan appears. Test each arrangement separately.
 
 ## Choose a scanner setup
 
 | Setup                      | What to expect                                                                                                                                          |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Standard USB CDC           | Use an existing USB CDC configuration or a generic serial scanner. The device controls its own beep.                                                    |
-| Zebra DS8178 live feedback | The scanner uses SSI over USB CDC. VaxLink sounds a result after checking the barcode and catalogue. The normal decode beep is off.                     |
-| Zebra DS8178 long range    | The scanner uses USB CDC and can store scans away from its cradle. Its decode beep confirms capture. VaxLink queues arrivals without sounding a result. |
+| Zebra DS8178 Live feedback | The scanner uses SSI over USB CDC. VaxLink sounds a result after checking the barcode and catalogue. The normal decode beep is off.                     |
+| Zebra DS8178 Long range    | The scanner uses USB CDC and can store scans away from its cradle. Its decode beep confirms capture. VaxLink queues arrivals without sounding a result. |
 
-Existing USB CDC scanners keep their saved setup. Use the Zebra options only with the DS8178 and its USB cradle.
+![Scanner setup with Zebra DS8178 Live feedback selected and the programming instructions expanded](images/scanner-setup.png){ width="500" }
 
-![Scanner setup with Zebra DS8178 live feedback selected and the programming instructions expanded](images/scanner-setup.png){ width="500" }
+1. Open **Settings → Workstation → Scanner**. Choose **Set up** or **Change scanner**. New setups start with **Zebra DS8178 Live feedback**. Open **Other scanner modes** to change it.
+2. Match the mode to the scanner. If you need to [program the Zebra DS8178](#program-the-zebra-ds8178), follow the steps below first. For other scanners, use **Standard USB CDC** and configure the scanner for USB serial output only.
+3. With a blank text editor in focus, scan a training barcode. If text appears, disable keyboard output before continuing.
+4. Choose **Connect scanner** and select the device. For **Live feedback**, scan a sample in the setup window. This sample stays out of charts and trays. Once it arrives, try the three sounds and choose **Use this scanner**. Closing setup first restores the previous capture setting.
+5. Choose **Inventory**, scan a sample with a lot number and check that it appears once in this workstation’s tray.
 
 ### Program the Zebra DS8178
 
 1. Upload any stored scans. Choose **Disconnect** in **VaxLink → Settings → Workstation → Scanner** before programming.
 2. Connect the cradle to the workstation by USB. If the handheld needs pairing, scan the pairing barcode printed on that cradle. Wait for the low-high connection beep. Keep the handheld near the cradle while programming.
-3. Choose **Set up** or **Change scanner** in VaxLink and check the selected mode. A new workstation starts with **Zebra DS8178 Live feedback**. Open **Other scanner modes** for Standard USB CDC or Long range. Open the matching barcode below and scan it once. Each barcode clears custom defaults and settings before applying its mode. For a printed copy, download the mode’s PDF here or under **Program your Zebra DS8178** in the extension and print at 100% scale.
-4. Wait for the USB port to return, then choose **Connect scanner** and select the device. If the port stays missing, ask IT to check whether the workstation’s USB device controls allow the cradle in its new mode.
+3. **Each barcode clears custom defaults and settings.** Open the section for your chosen mode and scan its barcode once. For a printed copy, download the matching PDF here or under **Program your Zebra DS8178** in the setup window. Print at 100% scale.
+4. Wait for the USB port to return. In [scanner setup](#choose-a-scanner-setup), confirm the mode and continue with the keyboard check.
 
 ??? info "Live feedback"
-
-    In Settings, choose **Test scanner** and scan a sample. Test scans stay out of charts and trays. When SSI has replied or a sample has arrived in SSI packet format, test the three result sounds. Choose **Finish test** to restore the previous capture setting.
-
-    VaxLink checks for an SSI reply when it opens an explicitly selected Zebra USB port in Live feedback. If there is no reply, check that the scanner uses **SSI over USB CDC**, then scan a sample. A reply confirms SSI commands reach the scanner. A sample in SSI packet format confirms barcode delivery. If Settings asks you to choose the scanner again, use **Change scanner** to enable the connection check on that workstation.
-
-    During setup, scan a sample while the test window is open. The sample stays out of charts and trays. Choose **Use this scanner** after the sample arrives to save the device and start regular capture. Closing the window first restores the previous capture setting. If the scanner only beeps and no sample arrives, check the Live feedback programming barcode and try again.
 
     ![DS8178 Live feedback programming barcode](images/ds8178-live-feedback.png){ width="266" }
 
@@ -64,7 +67,7 @@ Existing USB CDC scanners keep their saved setup. Use the Zebra options only wit
 
 ??? info "Standard USB CDC"
 
-    If the scanner already uses USB CDC, skip programming and connect it in VaxLink. After connecting, scan a sample and check the selected tray.
+    Skip programming if the scanner already uses standard USB CDC.
 
     ![DS8178 Standard USB CDC programming barcode](images/ds8178-standard-usb-cdc.png){ width="240" }
 
@@ -78,7 +81,7 @@ Existing USB CDC scanners keep their saved setup. Use the Zebra options only wit
 
     [Download Long range setup (PDF)](downloads/vaxlink-ds8178-long-range.pdf)
 
-For workstation checks, see [Check the Zebra DS8178 setups](scanner-acceptance.md#check-the-zebra-ds8178-setups). For cradle settings and pairing sounds, see the [Zebra DS8178 Product Reference Guide](https://www.zebra.com/content/dam/support-dam/en/documentation/unrestricted/guide/product/ds8178-prg-en.pdf).
+[Test each scanner mode](scanner-acceptance.md#check-the-zebra-ds8178-setups). For cradle settings and pairing sounds, see the [Zebra DS8178 Product Reference Guide](https://www.zebra.com/content/dam/support-dam/en/documentation/unrestricted/guide/product/ds8178-prg-en.pdf).
 
 ## Before clinical use
 
@@ -86,6 +89,17 @@ Confirm the station’s workflow and autofill settings with the clinical and pri
 
 ![VaxLink Settings with Autofill open, showing workflow choices and chart field defaults](images/settings.png){ width="440" }
 
-Start in Inventory with representative products, formulations and package sizes. VaxLink recognizes nirsevimab as the Panorama agent RSVAb. Check each presentation against its label and the catalogue. In training, use fictional records to try a single entry, several immunizations, an interrupted scan and a missing lot. Verify scan recovery after locking and unlocking the station. Ask an authorized Panorama administrator to confirm production lots and funding choices before clinical rollout.
+1. In **Inventory**, check representative products, formulations and package sizes against the label and catalogue. For example, VaxLink identifies nirsevimab as the Panorama Agent RSVAb.
+2. In Panorama Training, try a single entry, several immunizations, an interrupted scan and a missing lot. Test [scanning while Windows is locked](scanner-acceptance.md#capture-with-windows-locked) separately from sleep and wake.
+3. Ask an authorized Panorama administrator to confirm production lots and funding choices.
 
-[Workstation acceptance procedure](scanner-acceptance.md)
+Record the [workstation test results](scanner-acceptance.md) and show staff [where to find their scans](scanner-quick-guide.md#find-your-scan).
+
+## Troubleshoot a workstation
+
+- **No USB port appears.** Check the USB connection, the scanner mode and whether workstation policies allow the device and Web Serial. If another profile or app has the port open, disconnect there first.
+- **Live feedback reports no reply.** A reply confirms that commands reach the scanner. Scan a sample to check that barcodes also reach VaxLink. If it fails, cancel setup and check that the scanner uses **SSI over USB CDC**. If prompted, use **Change scanner** to select the device again.
+- **A saved scanner stops working.** Under **Settings → Workstation → Scanner**, choose **Test scanner**. Scan a sample and choose **Finish test** to restore the previous capture setting. [Check for a missing scan](scanner-quick-guide.md#the-scanner-beeped-but-nothing-appeared) before repeating a clinical scan.
+- **The catalogue is unavailable.** Check access to `https://nvc-cnv.canada.ca/fhir/v2/Bundle/NVC`. Choose **Settings → Workstation → National Vaccine Catalogue → Recheck**.
+
+If the issue continues, [collect troubleshooting details](scanner-quick-guide.md#download-troubleshooting-details) and follow your health unit’s support process.

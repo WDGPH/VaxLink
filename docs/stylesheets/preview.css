@@ -1,0 +1,8 @@
+.md-typeset a:not(.headerlink) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.md-typeset .highlight .c1 {
+  color: #545454;
+}

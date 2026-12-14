@@ -19,6 +19,8 @@ pair the barcode scanner again and review the workstation’s autofill settings.
 
 VaxLink was built by Wellington-Dufferin-Guelph Public Health.
 
-[Set up a workstation](docs/workstation-setup.md) · [Use the scanner](docs/scanner-quick-guide.md) · [Privacy guide](docs/privacy-assessment.md)
+[What’s new in 2.0](docs/release-notes.md) · [Charting and inventory](docs/scanner-quick-guide.md) · [IT setup](docs/workstation-setup.md) · [Privacy assessment](docs/privacy-assessment.md)
+
+[Alpha manual](https://docs.phiz.ca/vaxlink/prerelease/) · [Stable manual](https://docs.phiz.ca/vaxlink/)
 
 [Contribute](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [MIT license](LICENSE)
