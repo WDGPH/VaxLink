@@ -54,6 +54,10 @@ These changes were still in development on December 12, 2026. The [proposed RC11
 - A new message can tell you when a scan went only to the tray. On a single form, VaxLink also shows which fields need a second look. If the same lot appears more than once, check the selected entry before saving.
 - In the preview, unlocking leaves the chart unchanged. [Review scans taken while locked](scanner-quick-guide.md#review-scans-after-unlock), check the client’s name and select only their doses. The list covers the last 30 minutes. Older scans stay in the tray.
 - You can paste several barcodes at once or copy one from a saved scan. Expiry dates now use the same format throughout VaxLink, such as 2028-04-30.
-- You can test a scanner from Settings. Live feedback setup asks for a sample scan. In this mode, a low beep followed by a high beep means a scan needs your attention.
+- You can test a scanner from Settings. In RC11, Live feedback setup requires a sample scan. A low beep followed by a high beep means a scan needs your attention.
+
+## In development · Live feedback
+
+Once the scanner replies, you can finish setup without a sample. We recommend a test scan to check that barcodes reach VaxLink. **Needs attention** now sounds a long high beep followed by a long low beep. **Expired** still sounds three long low beeps.
 
 [Check what to export before upgrading from 1.x](workstation-setup.md#upgrading-from-1x-to-20) · [Start charting](scanner-quick-guide.md#record-an-immunization)

@@ -373,19 +373,23 @@ test('pairing needs a click, preserves cancellation, and waits for connection ha
       state: 'connected',
       profileId: 'zebra-ds8178-ssi-live',
       testing: true,
-      ssiControl: 'verified'
+      portInfo: info,
+      ssiControl: 'checking'
     };
     releaseCommand({ success: true });
     await liveSelection;
     assert.equal(nodes.useLiveBtn.hidden, false);
     assert.equal(nodes.useLiveBtn.disabled, true);
     assert.equal(nodes.closePairingBtn.textContent, 'Cancel setup');
-    assert.equal(nodes.testFeedbackPanel.hidden, false);
+    assert.equal(nodes.testFeedbackPanel.hidden, true);
     assert.equal(closeCount, 3);
-    liveStatus.ssiScanReceived = true;
+    liveStatus.ssiControl = 'verified';
     statusNotice({ action: 'scannerDaemon.statusChanged' });
     await Promise.resolve();
     assert.equal(nodes.useLiveBtn.disabled, false);
+    assert.match(nodes.pairingStatus.textContent, /optional but recommended/);
+    assert.equal(nodes.testFeedbackPanel.hidden, false);
+    assert.equal(closeCount, 3, 'a reply alone must not save the selection');
     const confirm = nodes.useLiveBtn.click();
     assert.deepEqual(commands.at(-1), {
       action: 'scannerDaemon.endTest',

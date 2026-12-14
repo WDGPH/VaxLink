@@ -24,7 +24,10 @@ const PARTIAL_BARCODE_TIMEOUT_MS = RESPONSE_TIMEOUT_MS * (RETRIES + 1);
 const MAX_BARCODE_BYTES = 8192;
 const MAX_PENDING_FEEDBACK = 4;
 const WAKE_SETTLE_MS = 100;
-const BEEP_CODES = { works: 0x00, attention: 0x17, expired: 0x11 };
+// Zebra's high-low mix does not specify long tones. Request long high and
+// long low separately, approximating the scanner's built-in expired cadence.
+const LONG_BEEP_INTERVAL_MS = 350;
+const BEEP_CODES = { works: [0x00], attention: [0x0a, 0x0f], expired: [0x11] };
 
 function checksum(bytes) {
   return -bytes.reduce((sum, byte) => sum + byte, 0) & 0xffff;
@@ -55,6 +58,7 @@ export function createSsiTransport(writer, onFrame) {
   let rejectedFirstAt = -Infinity;
   let cancelledDecodePacket = null;
   let commandTail = Promise.resolve();
+  let lastCommandAt = 0;
   let pendingFeedback = 0;
   let onCommandReply = null;
   let cancelCommand = null;
@@ -194,7 +198,7 @@ export function createSsiTransport(writer, onFrame) {
     }
   }
 
-  function commandAttempt(opcode, data, attempt, expiresAt) {
+  function commandAttempt(opcode, data, attempt, expiresAt, notBefore = 0) {
     const capabilities = opcode === CAPABILITIES_REQUEST;
     return new Promise((resolve) => {
       let finished = false;
@@ -236,6 +240,7 @@ export function createSsiTransport(writer, onFrame) {
           return true;
         };
         sent = true;
+        lastCommandAt = Date.now();
         void write(hostPacket(opcode, attempt ? RETRANSMIT : 0, data)).then(
           (written) => {
             if (finished) return;
@@ -252,24 +257,37 @@ export function createSsiTransport(writer, onFrame) {
         );
       }
 
-      cancelCommand = () => finish('closed');
-      if (Date.now() >= expiresAt) {
-        finish('expired');
-      } else if (Date.now() - lastScannerPacketAt < WAKE_SETTLE_MS) {
-        send();
-      } else {
-        // The USB cradle may bypass wired RTS/CTS. Wake an idle scanner before
-        // a host-initiated command. A recently received scan can be ACKed at once.
-        void write(Uint8Array.of(0)).then((written) => {
-          if (finished) return;
-          if (written) wakeTimer = setTimeout(send, WAKE_SETTLE_MS);
-          else finish('writeFailed');
-        });
+      function prepare() {
+        const now = Date.now();
+        const wait = notBefore - now;
+        if (now >= expiresAt || notBefore >= expiresAt) {
+          finish('expired');
+        } else if (wait > WAKE_SETTLE_MS) {
+          // Include the wake time in the gap between tones.
+          wakeTimer = setTimeout(prepare, wait - WAKE_SETTLE_MS);
+        } else if (
+          Math.max(now, notBefore) - lastScannerPacketAt <
+          WAKE_SETTLE_MS
+        ) {
+          if (wait > 0) wakeTimer = setTimeout(send, wait);
+          else send();
+        } else {
+          // The USB cradle may bypass wired RTS/CTS. Wake an idle scanner
+          // before a host-initiated command.
+          void write(Uint8Array.of(0)).then((written) => {
+            if (finished) return;
+            if (written) wakeTimer = setTimeout(send, WAKE_SETTLE_MS);
+            else finish('writeFailed');
+          });
+        }
       }
+
+      cancelCommand = () => finish('closed');
+      prepare();
     });
   }
 
-  async function play(result, expiresAt) {
+  async function playBeep(code, expiresAt, notBefore) {
     if (closed || Date.now() >= expiresAt)
       return { success: false, error: 'Scanner feedback expired.' };
     if (!feedbackAvailable)
@@ -281,12 +299,7 @@ export function createSsiTransport(writer, onFrame) {
     let timedOut = false;
     for (let attempt = 0; attempt <= RETRIES; attempt++) {
       if (Date.now() >= expiresAt) break;
-      reply = await commandAttempt(
-        BEEP,
-        [BEEP_CODES[result]],
-        attempt,
-        expiresAt
-      );
+      reply = await commandAttempt(BEEP, [code], attempt, expiresAt, notBefore);
       timedOut ||= reply === 'timeout';
       if (reply !== 'timeout' && reply !== 'resend') break;
     }
@@ -299,6 +312,20 @@ export function createSsiTransport(writer, onFrame) {
       success: false,
       error: 'The scanner did not confirm the feedback sound.'
     };
+  }
+
+  async function play(result, expiresAt) {
+    const codes = BEEP_CODES[result];
+    // Don't start the high beep if the low one would already be too late.
+    let deadline = expiresAt - (codes.length - 1) * LONG_BEEP_INTERVAL_MS;
+    let notBefore = 0;
+    for (const code of codes) {
+      const outcome = await playBeep(code, deadline, notBefore);
+      if (!outcome.success) return outcome;
+      deadline += LONG_BEEP_INTERVAL_MS;
+      notBefore = lastCommandAt + LONG_BEEP_INTERVAL_MS;
+    }
+    return { success: true };
   }
 
   return {

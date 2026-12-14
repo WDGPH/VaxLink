@@ -5,6 +5,7 @@ import {
   classifyScannerConnectionFailure,
   createScannerStatusSnapshot,
   getScannerReconnectDelayMs,
+  isLiveScannerTestReady,
   isScannerFeedbackResult,
   normalizeScannerPortInfo,
   normalizeScannerStatusSnapshot,
@@ -335,13 +336,9 @@ async function playScannerFeedback(data, testing) {
       });
     return;
   }
-  if (
-    testing &&
-    !currentStatus.ssiScanReceived &&
-    currentStatus.ssiControl !== 'verified'
-  ) {
+  if (testing && !isLiveScannerTestReady(currentStatus)) {
     reply(data.requestId, {
-      error: 'Confirm SSI barcode delivery before testing feedback.'
+      error: 'Wait for the scanner to reply or try a sample scan.'
     });
     return;
   }

@@ -9,6 +9,7 @@ const {
   LIVE_SSI_PROFILE_ID,
   LONG_RANGE_PROFILE_ID,
   isScannerFeedbackResult,
+  isLiveScannerTestReady,
   normalizeScannerPortInfo,
   createScannerStatusSnapshot,
   normalizeScannerStatusSnapshot,

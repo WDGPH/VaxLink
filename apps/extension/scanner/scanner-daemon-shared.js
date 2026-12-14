@@ -6,6 +6,7 @@ export const {
   LIVE_SSI_PROFILE_ID,
   LONG_RANGE_PROFILE_ID,
   isScannerFeedbackResult,
+  isLiveScannerTestReady,
   SCANNER_DAEMON_ACTIONS,
   SCANNER_WORKER_MESSAGES,
   SCANNER_STATUS_STATES,
@@ -42,14 +43,17 @@ export function describeLiveSsiMode(snapshot) {
     case 'checking':
       return {
         label: 'Checking live feedback',
-        detail: 'Checking live feedback. You can scan a sample now.',
+        detail: snapshot.testing
+          ? 'Checking live feedback. You can scan a sample now.'
+          : 'Checking live feedback…',
         tone: 'info'
       };
     case 'verified':
       return {
         label: 'Live feedback replied',
-        detail:
-          'Scanner replied. Scan a sample to confirm SSI barcode delivery.',
+        detail: snapshot.testing
+          ? 'Scanner replied. Scan a sample to confirm SSI barcode delivery.'
+          : 'Scanner replied. To check barcode delivery, choose Test scanner.',
         tone: 'info'
       };
     case 'unconfirmed':
@@ -57,7 +61,7 @@ export function describeLiveSsiMode(snapshot) {
         label: 'Live feedback unconfirmed',
         detail: snapshot.testing
           ? 'No SSI reply. Try a sample scan or check the Live feedback setup in Settings.'
-          : 'No SSI reply. Try a sample or open Change scanner → Live feedback for SSI over USB CDC setup.',
+          : 'No SSI reply. Choose Test scanner or open Change scanner → Live feedback for SSI over USB CDC setup.',
         tone: 'warning'
       };
     default:
@@ -65,7 +69,7 @@ export function describeLiveSsiMode(snapshot) {
         label: 'Live feedback unconfirmed',
         detail: snapshot.testing
           ? 'Scan a sample to check SSI barcode delivery.'
-          : 'Scan a sample to check SSI barcode delivery, or choose Change scanner to enable connection checks.',
+          : 'Choose Test scanner to check barcode delivery or Change scanner to enable connection checks.',
         tone: 'info'
       };
   }

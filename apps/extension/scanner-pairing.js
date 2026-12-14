@@ -4,7 +4,9 @@ import {
   SCANNER_DAEMON_ACTIONS,
   SCANNER_STATUS_STATES,
   describeLiveSsiMode,
+  isLiveScannerTestReady,
   normalizeScannerPortInfo,
+  portInfoMatches,
   selectGrantedPort
 } from './scanner/scanner-daemon-shared.js';
 import {
@@ -207,8 +209,7 @@ async function startTest(candidate) {
     const hint = document.getElementById('setupHint');
     hint.hidden = false;
     if (candidate)
-      hint.textContent =
-        'Scan a sample barcode. It stays out of charts and trays.';
+      hint.textContent = 'Test scans stay out of charts and trays.';
     useLiveButton.hidden = !candidate;
     useLiveButton.disabled = true;
     closeButton.textContent = candidate ? 'Cancel setup' : 'Finish test';
@@ -254,7 +255,19 @@ async function readTestStatus() {
       );
       return;
     }
-    useLiveButton.disabled = !selectedLivePort || !snapshot.ssiScanReceived;
+    if (
+      selectedLivePort &&
+      !portInfoMatches(selectedLivePort, snapshot.portInfo)
+    ) {
+      showStatus(
+        'Scanner changed. Cancel setup and select the scanner again.',
+        true
+      );
+      return;
+    }
+    const ready = isLiveScannerTestReady(snapshot);
+    useLiveButton.disabled = !selectedLivePort || !ready;
+    feedbackPanel.hidden = !ready;
     const mode = describeLiveSsiMode(snapshot);
     let detail = mode?.detail;
     if (selectedLivePort) {
@@ -262,11 +275,12 @@ async function readTestStatus() {
         detail =
           'Sample received. You can try the sounds, then choose Use this scanner.';
       else if (snapshot.ssiControl === 'verified')
-        detail = 'Scanner replied. Scan a sample barcode to finish setup.';
+        detail =
+          'Scanner replied. A test scan is optional but recommended to check that barcodes reach VaxLink.';
       else if (snapshot.ssiControl === 'unconfirmed')
         detail =
           'No Live feedback reply. If a sample does not arrive, cancel setup, reopen Scanner setup and follow Program your Zebra DS8178.';
-      else detail = 'Waiting for a sample barcode.';
+      else detail = 'Checking the Live feedback connection…';
     }
     showStatus(
       detail ||
@@ -277,9 +291,6 @@ async function readTestStatus() {
       status,
       Boolean(snapshot.sampleReceived)
     );
-    feedbackPanel.hidden =
-      snapshot.profileId !== LIVE_SSI_PROFILE_ID ||
-      (!snapshot.ssiScanReceived && snapshot.ssiControl !== 'verified');
   } catch (error) {
     if (version === statusVersion && !finishing) {
       useLiveButton.disabled = true;

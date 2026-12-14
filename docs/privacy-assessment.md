@@ -57,7 +57,7 @@ Under **Settings → Autofill**, immunization notes start off in a fresh profile
 | Consent for Service                                             | Can select **Consent obtained**. The clinician still needs to confirm consent for each client.                                                                                                                  |
 | Immunization notes                                              | **Edit note** saves reusable text on this profile. It can fill blank Comments fields for many clients. Use only shared wording such as a medical directive. Leave out client details.                           |
 
-In **Settings → Workstation → Scanner**, **Test scanner** keeps samples out of charts and trays. Pairing a new Live feedback scanner requires a sample before normal capture begins. Use only sample product barcodes for testing.
+A test scan during Live feedback setup is optional. VaxLink keeps samples from setup and **Settings → Workstation → Scanner → Test scanner** out of charts and trays. Use only sample product barcodes for testing.
 
 ## What stays on the workstation?
 

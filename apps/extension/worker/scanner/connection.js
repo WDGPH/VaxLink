@@ -125,7 +125,7 @@ async function startScannerTest(tabId, selectedLivePort) {
       candidate.bluetoothServiceClassId)
   )
     throw new Error('Choose the Zebra USB scanner for Live feedback.');
-  // Keep the saved reader intact until a sample arrives on the candidate port.
+  // Keep the saved reader intact until staff choose Use this scanner.
   const { profileId, portInfo, ssiCheckPort } = candidate
     ? {
         profileId: LIVE_SSI_PROFILE_ID,
@@ -162,12 +162,12 @@ async function startScannerTest(tabId, selectedLivePort) {
 async function endScannerTest(tabId, tabClosed = false, useLivePort) {
   if ((await getScannerTestOwner()) !== tabId) {
     if (useLivePort !== undefined)
-      throw new Error('Open scanner setup and scan a sample again.');
+      throw new Error('Open scanner setup and select the scanner again.');
     return { success: true };
   }
   let verifiedPort;
   if (useLivePort !== undefined) {
-    // Only a sample from the current isolated connection can enable clinic capture.
+    // The scanner may have disconnected since the setup window last checked.
     const reply = await sendScannerDaemonMessage({
       action: SCANNER_DAEMON_ACTIONS.GET_STATUS
     });
@@ -175,16 +175,14 @@ async function endScannerTest(tabId, tabClosed = false, useLivePort) {
     const expected = normalizeScannerPortInfo(useLivePort);
     if (
       !reply?.success ||
-      !current.testing ||
-      !current.ssiScanReceived ||
-      current.profileId !== LIVE_SSI_PROFILE_ID ||
+      !isLiveScannerTestReady(current) ||
       !expected?.usbProductId ||
       current.portInfo?.usbVendorId !== 0x05e0 ||
       expected.usbVendorId !== current.portInfo.usbVendorId ||
       expected.usbProductId !== current.portInfo.usbProductId
     )
       throw new Error(
-        'Scan a sample on the selected scanner before finishing setup.'
+        'Could not confirm Live feedback on the selected scanner. Check the connection and try again.'
       );
     verifiedPort = current.portInfo;
   }
@@ -238,9 +236,7 @@ async function connectConfiguredScanner(request) {
   if (selected && !portInfo)
     throw new Error('The selected scanner could not be identified.');
   if (selected && profileId === LIVE_SSI_PROFILE_ID)
-    throw new Error(
-      'Open scanner setup and scan a sample to use Live feedback.'
-    );
+    throw new Error('Open scanner setup to use Live feedback.');
 
   if (selected && (await hasScannerDaemonDocument())) {
     // Keep the previous selection if its port cannot be closed.

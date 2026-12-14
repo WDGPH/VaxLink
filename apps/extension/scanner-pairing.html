@@ -113,7 +113,7 @@
       <div id="profileControls">
         <strong id="modeName">Zebra DS8178 Live feedback</strong>
         <p id="profileHint">
-          Scan a sample during setup to check that VaxLink receives it.
+          The scanner beeps with the VaxLink result after each scan.
         </p>
         <details id="otherModes">
           <summary>Other scanner modes</summary>
@@ -155,8 +155,8 @@
               >
             </p>
             <p>
-              Connect the scanner, then scan a sample. Once it arrives, you can
-              try the three sounds and choose <strong>Use this scanner</strong>.
+              A test scan during setup is optional but recommended. It checks
+              that barcodes reach VaxLink and stays out of charts and trays.
             </p>
           </div>
           <div id="longRangeSetup" hidden>
@@ -197,8 +197,10 @@
       </div>
       <section id="testFeedbackPanel" aria-label="Test feedback sounds" hidden>
         <p>
-          Recognized sounds one short high beep. Needs attention sounds a low
-          beep followed by a high beep. Expired sounds three long low beeps.
+          <strong>Recognized</strong> — one short high beep<br />
+          <strong>Needs attention</strong> — a long high beep, then a long low
+          beep<br />
+          <strong>Expired</strong> — three long low beeps
         </p>
         <div class="actions">
           <button type="button" data-feedback="works">Recognized</button>

@@ -95,7 +95,7 @@ test('the daemon checks only the explicitly selected Zebra USB endpoint and keep
 });
 
 test('live result tokens are single-use and expire when the port reopens', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'] });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const { port, writes, receive } = fakeSerialPort();
   const messages = [];
   const settle = () => new Promise(setImmediate);
@@ -165,11 +165,18 @@ test('live result tokens are single-use and expire when the port reopens', async
   await settle();
   receive(scannerPacket(0xd0));
   await settle();
+  t.mock.timers.tick(250);
+  await settle();
+  t.mock.timers.tick(100);
+  await settle();
+  assert.notEqual(messages.at(-1).requestId, 2);
+  receive(scannerPacket(0xd0));
+  await settle();
   assert.equal(messages.at(-1).requestId, 2);
   assert.equal(messages.at(-1).success, true);
   assert.deepEqual(
     otherBeeps().map((packet) => packet[4]),
-    [0x00, 0x17]
+    [0x00, 0x0a, 0x0f]
   );
   await stop();
 });
