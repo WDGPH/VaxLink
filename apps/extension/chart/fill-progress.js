@@ -233,8 +233,16 @@ function schedulePanoramaLotOrTradeSelection(
         if (stopDuplicateConflict()) return;
         resolved = hasPanoramaLotOrTradeSelection(data);
       }
+      if (resolved && hasLot && owner.trayDose) owner.sawMatchingLot = true;
+      if (resolved && hasLot && closeSelectedLotSearch(data)) {
+        // Clearing the filter can refresh the form or change the selection.
+        assertPanoramaAutofillWrite();
+        if (isPrimeFacesAjaxBusy() || !hasPanoramaLotSelection(data.lot)) {
+          stableSince = null;
+          return;
+        }
+      }
       if (resolved) {
-        if (hasLot && owner.trayDose) owner.sawMatchingLot = true;
         if (hasLot) showConfirmedDuplicateLotWarning(data);
         // A prefilled Lot can be verified before its dependent menu settles.
         if (hasLot) owner.consentReadyAt ??= performance.now() + 700;

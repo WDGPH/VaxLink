@@ -1173,6 +1173,7 @@ test('a fully rendered Lot menu can start rescue early and still waits after it'
     'partial',
     'disabled native',
     'late refresh',
+    'already open',
     'replaced panel item'
   ]) {
     const f = fixture();
@@ -1191,7 +1192,7 @@ test('a fully rendered Lot menu can start rescue early and still waits after it'
     const items = [item('Select')];
     if (mode !== 'partial') items.push(item(option.text));
     const filter = { isConnected: true, value: '', dispatchEvent() {} };
-    let visible = false;
+    let visible = mode === 'already open';
     let busy = false;
     const panel = {
       isConnected: true,
@@ -1201,7 +1202,13 @@ test('a fully rendered Lot menu can start rescue early and still waits after it'
     };
     const widget = {
       id: 'lot',
-      root: { isConnected: true, querySelector: () => null },
+      root: {
+        isConnected: true,
+        querySelector: (selector) =>
+          selector === '.ui-selectonemenu-trigger'
+            ? { click: () => (visible = !visible) }
+            : null
+      },
       select,
       panel
     };
@@ -1221,6 +1228,7 @@ test('a fully rendered Lot menu can start rescue early and still waits after it'
           select.value = 'target';
         if ((panelRescue || select.disabled) && !filter.value) {
           rescueTimes.push(f.state.now - started);
+          if (!visible) data._vaxlinkOwner.openedLotWidget = widget.root;
           data._vaxlinkOwner.lotSearchFilter = filter;
           filter.value = data.lot;
           visible = true;
@@ -1232,13 +1240,20 @@ test('a fully rendered Lot menu can start rescue early and still waits after it'
       }
     });
     f.state.resolved = true;
-    f.schedulePanoramaLotOrTradeSelection(
-      f.beginPanoramaAutofill({ lot: 'TRAIN' })
-    );
+    const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
+    if (mode === 'late refresh') {
+      data._vaxlinkOwner.trayDose = {};
+      filter.dispatchEvent = () => {
+        if (!filter.value) busy = true;
+      };
+    }
+    f.schedulePanoramaLotOrTradeSelection(data);
 
-    if (mode === 'late refresh' || mode === 'replaced panel item') {
+    if (
+      ['late refresh', 'already open', 'replaced panel item'].includes(mode)
+    ) {
       while (f.state.now - started < 2500) f.runTimer();
-      if (mode === 'late refresh') busy = true;
+      if (mode !== 'replaced panel item') busy = true;
       else items[1] = item(option.text);
       f.runTimer();
       assert.deepEqual(notices, []);
@@ -1248,6 +1263,19 @@ test('a fully rendered Lot menu can start rescue early and still waits after it'
       f.runTimer();
       assert.equal(select.value, 'target');
       assert.deepEqual(rescueTimes, [0]);
+      assert.equal(
+        visible,
+        mode === 'already open',
+        'only close a menu VaxLink opened'
+      );
+      if (mode === 'late refresh') {
+        assert.equal(busy, true);
+        assert.equal(data._vaxlinkOwner.sawMatchingLot, true);
+        busy = false;
+      }
+      visible = true;
+      f.runTimer();
+      assert.equal(visible, true, 'leave a reopened menu alone');
       continue;
     }
 

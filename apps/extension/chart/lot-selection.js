@@ -439,6 +439,18 @@ function openPanoramaLotDropdown(widget) {
   if (trigger.isConnected && !isVisible(widget.panel)) trigger.click();
 }
 
+function closeSelectedLotSearch(data) {
+  const owner = data._vaxlinkOwner;
+  if (!owner.openedLotWidget) return false;
+  const widget = getPanoramaLotWidget();
+  const visible =
+    widget?.root === owner.openedLotWidget && isVisible(widget.panel);
+  if (visible) closePanoramaLotSearch(data);
+  // Later checks must leave a menu reopened by staff alone.
+  owner.openedLotWidget = null;
+  return visible;
+}
+
 function closePanoramaLotSearch(data) {
   const owner = data._vaxlinkOwner;
   const widget = getPanoramaLotWidget();
