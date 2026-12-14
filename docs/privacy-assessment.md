@@ -38,7 +38,7 @@ Chrome lets VaxLink read tab addresses on three Ontario Panorama sites. Check wh
 
 VaxLink checks these addresses to count open immunization pages across windows. It keeps matching tab IDs and a change counter for the browser session. The code that reads and fills forms runs only on pages under `/phsdsm/ImmsWeb/pages/recordImms/` and `/ImmsWeb/pages/recordImms/`.
 
-If a scan goes only to the Immunization tray and the chart cannot display a notice, Chrome’s `notifications` permission lets VaxLink show a quiet desktop alert. It names the destination and next step without showing the vaccine, barcode or client details.
+When a scan goes only to the Immunization tray, VaxLink can show a notice on the active chart and in the extension popup. VaxLink does not request permission to display desktop notifications.
 
 ## How much chart entry can be automated?
 

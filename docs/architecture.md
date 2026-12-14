@@ -644,11 +644,10 @@ Long-range arrivals stay in the tray for deliberate selection. Rejected
 captures and scans with uncertain delivery stay available as pending scans in
 **Recent Scans**.
 
-An eligible live scan saved only to Immunization can show a receipt on the
-active chart or in the popup while its row remains in the tray. The extension's
-Chrome `notifications` permission allows a silent desktop receipt when the
-chart cannot show it and desktop notifications are allowed. The desktop
-message gives the destination and next step, without vaccine or client details.
+When an eligible live scan goes only to the Immunization tray, the worker
+stores the row ID, reason and time in browser session storage. The popup
+shows the latest receipt while its row remains in the tray. The worker also
+sends the reason to the original chart if it is still active.
 
 The pending inbox holds up to 250 scans and 1 MiB of JSON data. When either
 limit is reached, VaxLink keeps the existing scans and reports that the new scan

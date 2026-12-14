@@ -100,10 +100,10 @@ check that the changed tray stays intact.
 ### Check Single Immunization notices
 
 Scan while an open Single form already contains a vaccine. Confirm the saved
-tray receipt explains how to continue and the chart stays unchanged. With
-desktop notifications allowed, repeat away from Panorama and check the quiet
-notification and the receipt in the popup. Test with review notices off and
-confirm the scan still saves to the tray.
+tray receipt explains how to continue and the chart stays unchanged. Repeat
+with another tab active. Confirm that no desktop notification appears, then
+open VaxLink and check the receipt and scan time in the popup. Test with
+review notices off and confirm the scan still saves to the tray.
 
 On a Single form, scan a retail barcode without a lot and check for the 2D
 package barcode instruction. With a sample that fills only some fields,

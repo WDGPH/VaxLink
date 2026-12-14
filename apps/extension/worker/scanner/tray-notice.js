@@ -3,8 +3,7 @@ async function notifyScannerTrayDestination(
   { destination, chart, preferences },
   scannerRoute
 ) {
-  const { TRAY_RECEIPT_KEY, TRAY_RECEIPT_TITLE, trayReceiptMessage } =
-    VaxLinkWorkflow;
+  const { TRAY_RECEIPT_KEY } = VaxLinkWorkflow;
   const single = preferences[SINGLE_SCAN_AUTOFILL_KEY] !== false;
   const grid = preferences[GRID_SCAN_AUTOFILL_KEY] !== false;
   const form = chart?.formContext;
@@ -40,22 +39,11 @@ async function notifyScannerTrayDestination(
     scannerRoute &&
     (await getActiveScannerChartRoute(destination.id, scannerRoute)).success
   ) {
-    const reply = await sendScanToTab(destination.id, {
-      action: 'showScannerTrayReceipt',
-      reason
-    });
-    if (reply?.shown) return;
+    chrome.tabs.sendMessage(
+      destination.id,
+      { action: 'showScannerTrayReceipt', reason },
+      { frameId: 0 },
+      () => void chrome.runtime.lastError
+    );
   }
-  if (!['active', 'idle'].includes(await queryScannerIdleState())) return;
-  chrome.notifications?.create(
-    'vaxlink-live-tray-receipt',
-    {
-      type: 'basic',
-      iconUrl: 'assets/icon-128.png',
-      title: TRAY_RECEIPT_TITLE,
-      message: trayReceiptMessage(reason),
-      silent: true
-    },
-    () => void chrome.runtime.lastError
-  );
 }

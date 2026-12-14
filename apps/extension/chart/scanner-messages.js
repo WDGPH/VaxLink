@@ -257,7 +257,7 @@ function setupMessageListener() {
         return false;
       ensureToastHost();
       const { TRAY_RECEIPT_TITLE, trayReceiptMessage } = VaxLinkWorkflow;
-      const shown = showScanNotice(
+      showScanNotice(
         `<div class="vl-toast info show" role="status" data-vl-notice="tray_receipt">
           <div class="vl-toast-title">${TRAY_RECEIPT_TITLE}</div>
           <div class="vl-toast-detail">${trayReceiptMessage(request.reason)}</div>
@@ -265,7 +265,6 @@ function setupMessageListener() {
         'review',
         toastTrayReceiptSlot
       );
-      sendResponse({ shown });
       return false;
     }
     if (request.action === 'showScannerWorkflowCommand') {
