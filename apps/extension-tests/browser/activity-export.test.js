@@ -363,7 +363,7 @@ test('Settings forgets scanners on their own and shows any permission warning', 
     .waitFor();
 });
 
-test('a tray review blocks the combined reset but Recent Scans alone clears held scans', async (t) => {
+test('Reset clears held scans and doses awaiting review together', async (t) => {
   const { worker, page } = await openExtensionProfile(t);
   await worker.evaluate(() =>
     chrome.storage.local.set({
@@ -380,12 +380,17 @@ test('a tray review blocks the combined reset but Recent Scans alone clears held
     })
   );
   await page.goto(new URL('popup.html', worker.url()).href);
+  const bypass = page.getByRole('button', { name: 'Continue without scanner' });
+  if (await bypass.isVisible()) await bypass.click();
+  await page.locator('[data-dose-review-id]').click();
+  const panel = page.locator('#multipleDoseReview');
+  await panel.waitFor();
   await page.locator('#settingsToggleBtn').click();
-  const reset = async (trays) => {
+  const reset = async () => {
     await page.locator('#clearActivityBtn').click();
     const dialog = page.getByRole('dialog', { name: 'Reset VaxLink' });
     await dialog.getByLabel('Recent Scans, including held scans').check();
-    if (trays) await dialog.getByLabel('Empty both trays').check();
+    await dialog.getByLabel('Empty both trays, including held doses').check();
     await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
   };
   const status = page.locator('#clearActivityStatus');
@@ -396,16 +401,11 @@ test('a tray review blocks the combined reset but Recent Scans alone clears held
         MULTIPLE_INJECT_QUEUE_KEY
       ].length
     ]);
-  await reset(true);
-  await status
-    .filter({
-      hasText: 'Nothing reset. Choose Review dose in the Immunization tray.'
-    })
-    .waitFor();
   assert.deepEqual(await counts(), [1, 1]);
-  await reset(false);
+  await reset();
   await status.filter({ hasText: 'Selected items reset.' }).waitFor();
-  assert.deepEqual(await counts(), [0, 1]);
+  assert.deepEqual(await counts(), [0, 0]);
+  assert.equal(await panel.evaluate((panel) => panel.hidden), true);
   await page
     .locator('#heldScannerScans')
     .locator('tr')

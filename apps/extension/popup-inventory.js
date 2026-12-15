@@ -117,6 +117,7 @@ export class ScanQueueManager {
     if (this.activeUseId && !this.getById(this.activeUseId))
       this.activeUseId = '';
     this.trayTakeoverIds.clear();
+    this.reviewDose?.update(this.rows);
     this.render();
     this.onRowsChanged?.();
   }
@@ -507,7 +508,7 @@ function buildQueueItemMarkup(row, index, options) {
   const heldAction = !held
     ? ''
     : reservations.some((dose) => dose?.review)
-      ? `<button type="button" class="inventory-use" data-dose-review-id="${id}" aria-label="Review dose for ${doseLabel}">Review dose</button>`
+      ? `<button type="button" class="inventory-use" data-dose-review-id="${id}" aria-label="Recorded? ${doseLabel}">Recorded?</button>`
       : '<span class="tray-progress">In progress</span>';
   const pinned = row.dose_tracking === 'retained';
   const quantity =

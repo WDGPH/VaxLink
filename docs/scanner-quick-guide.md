@@ -110,7 +110,7 @@ Each eligible scan stays on the checklist for 30 minutes from the time it was
 scanned. Older doses stay in the Immunization tray for individual **Use**. If
 the chart changes during review, open a fresh checklist and check the client
 again. With a second Panorama chart tab open, use the tray on the intended
-form. If you see **Review dose**, check the saved record before reusing the dose.
+form. If you see **Recorded?**, check the saved immunization before reuse.
 
 ### Resume scans on the Multiple grid
 
@@ -147,9 +147,7 @@ compare it with the scanned lot. When Panorama offers the scanned Lot,
 dose again. When the scanned Lot is missing, choose **Delete** in the notice
 to skip that immunization using Panorama’s Delete action. If the notice directs
 you to Panorama, use the form’s **Delete** button. VaxLink can still
-carry the next dose when the Agent, date and lot verify the assignment. Use
-**Review dose** if VaxLink needs you to verify whether it wrote to the
-form.
+carry the next dose when the Agent, date and lot verify the assignment.
 
 ## Count and export inventory
 
@@ -288,12 +286,14 @@ If a dose shows **In progress**, finish the immunization in Panorama. You can st
 For Multiple Immunizations, finish **Enter Details** or remove the dose
 assignment from the Multiple grid.
 
-For a dose awaiting review, choose **Review dose** in the popup or
-chart tray. **Clear tray** can also open the question. Check the saved record
-on the original chart for the vaccine and lot shown. Choose **Yes, remove one
+If a Single lot lookup fails and VaxLink confirms it cleared the selection,
+the dose stays in the tray. Choose **Use** to try again.
+
+If VaxLink cannot verify a fill, check the original client’s saved immunization
+for the vaccine and lot in the notification. Choose **Yes, remove one
 from tray** if the record includes that dose, or **No, keep in tray** if it
-does not. Closing the question leaves the dose reserved. Each answer applies
-to that dose only.
+does not. Closing the question leaves the dose on hold. Choose **Recorded?**
+in either tray view to reopen it. Each answer applies to one dose.
 
 To empty the remaining tray, choose **Clear tray**, then **Confirm clear**.
 Fields already filled in Panorama stay as they are. If the tray changes during
@@ -328,10 +328,10 @@ Open **Settings → Workstation → Reset**. Check the items to reset or use
 **Debug log** clears recorded events and keeps your recording preference.
 **HUD position** returns the chart tray to its default position.
 **Recent Scans** clears held scans, reusable lots and the history of removed
-doses. **Empty both trays** clears Immunization and Inventory rows and their
-add-back actions. If you select both and a tray dose is in progress or needs
-review, nothing resets. To clear held scans without affecting that dose,
-select **Recent Scans** alone. **Forget saved scanners** stops the
+doses. **Empty both trays** clears Immunization and Inventory rows, including
+doses awaiting review, and their add-back actions. Select both for a clean
+workspace. If a fill is still in progress, finish it before resetting the trays.
+Reset leaves Panorama records unchanged. **Forget saved scanners** stops the
 reader and removes VaxLink’s saved scanner setup and Chrome serial permissions.
 
 ## Move, test or replace the scanner

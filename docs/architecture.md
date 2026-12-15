@@ -256,8 +256,9 @@ uses the same scanner shutdown and serial permission cleanup as a full reset.
 Clearing counts keeps the existing
 workstation identifier and label. Recent Scans includes held scans, reusable lots
 and removed-dose history. Clearing both trays removes their rows and the
-receipts used to restore a deducted dose. Staff must resolve any reserved
-dose on its original chart before clearing the trays. Staff can clear the Debug log while
+receipts used to restore a deducted dose. Reset includes doses awaiting review
+and doses confirmed inactive. A live or unconfirmed fill blocks the reset.
+Staff can clear the Debug log while
 keeping their recording preference, or restore the chart tray's default
 position while keeping its visibility preference.
 
@@ -358,15 +359,16 @@ can release its own reservation before it touches any fields. If a field may
 have changed, staff check the original chart before returning the dose or
 recording it as used. A missing response leaves the dose held. The tray shows
 **In progress** for an active reservation.
-**Review dose** lets staff remove one dose from the tray or keep it
-after checking the saved record. The popup and chart tray can answer a dose
+When a write is uncertain, the notification asks whether to remove one dose
+or keep it. **Recorded?** reopens that question. The popup and chart tray can answer a dose
 marked for review. The chart tray can also offer review after the worker
 confirms the original document is inactive. Each answer applies to the shown
 reservation only. **Clear tray** can open the dose question and leaves it open
 on a repeat click. An active assignment blocks Clear until it is resolved.
 The worker checks the remaining rows again when staff confirm a clear.
-An uninterrupted Multiple detail Lot miss can release a counted dose after
-confirming an empty Lot and no prior target selection. A verified fill updates
+After a Single lot miss, verified cleanup with no earlier lot selection
+returns the dose to **Use**. An uninterrupted Multiple detail miss can
+also release a dose when the lot was left unchanged. A verified fill updates
 the tray count. Panorama save confirmation is separate.
 After a confirmed Delete, an exact unused single-use scan can move out of the
 tray and into the list of removed scans in one local storage update. Undo and

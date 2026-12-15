@@ -81,9 +81,19 @@ export function bindPopupDoseReview(panel, tray) {
   });
 
   panel.tabIndex = -1;
-  return (rows) =>
+  const reviewDose = (rows) =>
     (active && show(rows.find((row) => row.id === active.id))) ||
     show(
       rows.find((row) => row.dose_reservations?.some((dose) => dose?.review))
     );
+  reviewDose.update = (rows) => {
+    if (!active || active.saving) return;
+    const row = rows.find((row) => row.id === active.id);
+    if (row?.dose_reservations?.some((dose) => dose.token === active.token))
+      return;
+    active = undefined;
+    panel.hidden = true;
+    panel.replaceChildren();
+  };
+  return reviewDose;
 }

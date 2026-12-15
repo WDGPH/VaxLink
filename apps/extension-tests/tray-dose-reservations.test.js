@@ -1053,7 +1053,7 @@ test('the chart tray can review a reserved dose and use any remaining dose', asy
     context.renderHudQueueList(held, true);
     list.children
       .at(-1)
-      .children.find((control) => control.textContent === 'Review dose')
+      .children.find((control) => control.textContent === 'Recorded?')
       .click();
     assert.equal(reviewToken, first);
     assert.equal(

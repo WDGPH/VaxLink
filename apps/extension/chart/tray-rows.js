@@ -138,11 +138,8 @@ function renderHudQueueList(rows, visible) {
       const allowReview = (dose) => {
         if (!review.disabled) return;
         review.disabled = false;
-        review.textContent = 'Review dose';
-        review.setAttribute(
-          'aria-label',
-          `Review dose for ${label.textContent}`
-        );
+        review.textContent = 'Recorded?';
+        review.setAttribute('aria-label', `Recorded? ${label.textContent}`);
         review.addEventListener('click', () => showDoseReview(row, dose.token));
       };
       const uncertain = reservations.find((dose) => dose?.review);
@@ -182,8 +179,19 @@ function renderHudQueueList(rows, visible) {
   }
 }
 
+function syncHudDoseReview(rows) {
+  const notice = toastDoseReviewSlot?.firstElementChild;
+  if (
+    notice &&
+    !rows.some((row) =>
+      row?.dose_reservations?.some((dose) => dose.token === notice.doseToken)
+    )
+  )
+    notice.remove();
+}
+
 function reviewReservedHudDose(rows) {
-  if (toastWarningSlot?.querySelector('[data-vl-notice="dose_review"]'))
+  if (toastDoseReviewSlot?.querySelector('[data-vl-notice="dose_review"]'))
     return true;
   const row = rows.find((row) =>
     row.dose_reservations?.some((dose) => dose.review)
@@ -199,7 +207,7 @@ function showDoseReview(row, token) {
   const description = [product, row.lot && `Lot ${row.lot}`]
     .filter(Boolean)
     .join(' · ');
-  toastWarningSlot.innerHTML = `<div class="vl-toast expired persistent show" role="alert" data-vl-notice="dose_review">
+  toastDoseReviewSlot.innerHTML = `<div class="vl-toast expired persistent show" role="alert" data-vl-notice="dose_review">
     <div class="vl-toast-title">${escapeToastHtml(description)}</div>
     <div class="vl-toast-detail">${globalThis.VaxLinkTrayDoses.doseReviewQuestion}</div>
     <div class="vl-toast-actions">
@@ -209,8 +217,9 @@ function showDoseReview(row, token) {
     <div data-dose-review-error role="status"></div>
     ${toastCloseButton}
   </div>`;
-  bindToastClose(toastWarningSlot);
-  const notice = toastWarningSlot.firstElementChild;
+  bindToastClose(toastDoseReviewSlot);
+  const notice = toastDoseReviewSlot.firstElementChild;
+  notice.doseToken = token;
   const answers = [...notice.querySelectorAll('[data-used]')];
   for (const button of answers) {
     button.addEventListener('click', async (event) => {
@@ -226,7 +235,7 @@ function showDoseReview(row, token) {
             used: button.dataset.used === 'true'
           }
         );
-        if (notice.isConnected) dismissToast(toastWarningSlot);
+        if (notice.isConnected) dismissToast(toastDoseReviewSlot);
       } catch (error) {
         notice.querySelector('[data-dose-review-error]').textContent =
           error.message;

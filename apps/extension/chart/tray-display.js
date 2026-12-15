@@ -426,6 +426,8 @@ function initHud() {
       applyMiniPosition();
     }
     updateChartCatalogueNotice(changes);
+    if (MULTIPLE_INJECT_QUEUE_KEY in changes)
+      syncHudDoseReview(changes[MULTIPLE_INJECT_QUEUE_KEY].newValue ?? []);
     if (SCANNER_LOCK_SESSION_KEY in changes) {
       updateResumeLockState(
         changes[SCANNER_LOCK_SESSION_KEY].newValue?.state === 'locked'

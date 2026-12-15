@@ -472,7 +472,7 @@ test('Site selection during a carried fill permits only readback of matching det
     if (scenario !== 'same values')
       assert.match(
         notices.at(-1)._entryWarning,
-        /could not verify Vaccine label \u00b7 Lot TRAIN\..*Review dose/
+        /could not verify Vaccine label \u00b7 Lot TRAIN\..*Check the saved immunization/
       );
   }
 });
@@ -1371,6 +1371,21 @@ test('a counted detail miss after a possible product selection preserves it for 
     notices.some((notice) => notice._doseKept),
     false
   );
+});
+
+test('an unconfirmed release reports the held dose without offering a decision', async () => {
+  const f = fixture();
+  const notices = [];
+  f.context.showVaxlinkToast = (data) => notices.push(data);
+  f.context.mutateQueueViaBackground = async () => ({});
+  const owner = {
+    writeAttempted: true,
+    trayDose: { reserved: true, token: 'dose', recordId: 'record' }
+  };
+  vm.runInContext("activeTrayReservations.add('dose')", f.context);
+  assert.equal(await f.context.stopTrayDose(owner, true), false);
+  assert.equal(notices[0]._unconfirmedDose, 'dose');
+  assert.match(notices[0]._entryWarning, /could not verify the held dose/);
 });
 
 test('a Lot that settles within two seconds skips routine progress', () => {

@@ -347,9 +347,14 @@ test('Single identifies a Lot that remains listed but disabled after the Agent r
   );
 });
 
-async function clickChartButton(page, session, label) {
+async function clickChartButton(
+  page,
+  session,
+  label,
+  attribute = 'aria-label'
+) {
   await until(`visible ${label} button`, async () => {
-    const node = await chartNotice(session, 'aria-label', label);
+    const node = await chartNotice(session, attribute, label);
     if (!node) return false;
     try {
       const { model } = await session.send('DOM.getBoxModel', {
@@ -518,7 +523,42 @@ test('Single warns when the chart fields fill but VaxLink cannot confirm the sca
   );
 });
 
-test('Single directs staff to review a partial tray fill before reuse', async (t) => {
+test('Single keeps a dose available for explicit Use after clearing an unavailable lot', async (t) => {
+  const { context, page, worker } = await openExtensionProfile(t);
+  await prepareScanner(worker, lot, { withGtin: true });
+  await seedSingleTrayDose(worker);
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: chartPage({ missingLot: true })
+    })
+  );
+  await page.goto(url);
+  await page.bringToFront();
+  const session = await context.newCDPSession(page);
+  const use = `Use Fictional measles mumps rubella vaccine · ${lot}`;
+  await clickChartButton(page, session, use);
+  await page.waitForFunction(() => !!window.refreshLot);
+  await page.evaluate(() => window.refreshLot());
+  await until('confirmed cleanup', async () =>
+    JSON.stringify(
+      await chartNotice(session, 'data-vl-notice', 'autofill_review')
+    )?.includes('The dose remains in your tray.')
+  );
+  assert.deepEqual(await page.evaluate(() => window.fieldChanges), [
+    'agent:mmr',
+    'lot:',
+    'agent:'
+  ]);
+  assert.equal(
+    await chartNotice(session, 'data-vl-notice', 'dose_review'),
+    undefined
+  );
+  await clickChartButton(page, session, use);
+  await page.waitForFunction(() => window.fieldChanges[3] === 'agent:mmr');
+});
+
+test('Single offers Keep and Remove directly when the listed lot could not be selected', async (t) => {
   const { context, page, worker } = await openExtensionProfile(t);
   await prepareScanner(worker, lot, { withGtin: true });
   await seedSingleTrayDose(worker);
@@ -545,7 +585,7 @@ test('Single directs staff to review a partial tray fill before reuse', async (t
       ) ?? '';
     return (
       !notice.includes('Finish the open form') &&
-      notice.includes('Before reuse, select Review dose in the tray.')
+      notice.includes('Lot is listed.')
     );
   });
   await until('reservation awaits review', () =>
@@ -557,6 +597,19 @@ test('Single directs staff to review a partial tray fill before reuse', async (t
         rows?.[0]?.remaining_doses === 1 &&
         rows[0].dose_reservations?.[0]?.review === true
       );
+    })
+  );
+  const question = await until('dose question', () =>
+    chartNotice(session, 'data-vl-notice', 'dose_review')
+  );
+  assert.match(JSON.stringify(question), /Yes, remove one from tray/);
+  await clickChartButton(page, session, 'false', 'data-used');
+  await until('Keep releases the dose', () =>
+    worker.evaluate(async () => {
+      const [row] = (await chrome.storage.local.get(MULTIPLE_INJECT_QUEUE_KEY))[
+        MULTIPLE_INJECT_QUEUE_KEY
+      ];
+      return row?.remaining_doses === 1 && !row.dose_reservations;
     })
   );
 });

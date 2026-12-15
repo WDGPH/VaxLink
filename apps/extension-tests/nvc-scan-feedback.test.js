@@ -707,12 +707,13 @@ test('terminal feedback names the fields or catalogue to review and counts rende
       writeAttempted: true
     },
     _fillFeedback: 'lot_not_matched',
-    _lotCleanup: 'cleared'
+    _lotCleanup: 'cleared',
+    _doseKept: true
   });
-  assert.match(warning.innerHTML, /Lot not found in Panorama training/);
-  assert.match(warning.innerHTML, /cleared the Lot in Vaccine Details/);
-  assert.match(warning.innerHTML, /Review dose in the tray/);
-  assert.equal(warning.innerHTML.match(/class="vl-toast-detail"/g).length, 2);
+  assert.match(review.innerHTML, /Lot not found in Panorama training/);
+  assert.match(review.innerHTML, /The lot was cleared./);
+  assert.match(review.innerHTML, /The dose remains in your tray./);
+  assert.equal(review.innerHTML.match(/class="vl-toast-detail"/g).length, 2);
 
   for (const training of [true, false]) {
     context.location.hostname = training
@@ -743,7 +744,7 @@ test('terminal feedback names the fields or catalogue to review and counts rende
         multiple
       );
       assert.equal(
-        slot.innerHTML.includes('Dose is still in the Immunization tray.'),
+        slot.innerHTML.includes('The dose remains in your tray.'),
         multiple
       );
       if (!training) {

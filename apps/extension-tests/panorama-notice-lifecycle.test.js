@@ -167,7 +167,7 @@ test('a listed Multiple Details Lot still shows original-chart review when revie
 
   context.showAutofillReviewToast({ ...feedback, _doseNeedsReview: true });
   assert.match(warning.innerHTML, /Lot is listed/);
-  assert.match(warning.innerHTML, /Review dose/);
+  assert.doesNotMatch(warning.innerHTML, /Review dose/);
   assert.equal(reviewNotice.innerHTML, '');
 
   context.showAutofillReviewToast({

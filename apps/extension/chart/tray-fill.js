@@ -34,7 +34,7 @@ function trayDoseReviewMessage(record) {
   const dose = [name, record?.lot && `Lot ${record.lot}`]
     .filter(Boolean)
     .join(' · ');
-  return `VaxLink could not verify ${dose || 'the held dose'}. Select Review dose in the tray before reuse.`;
+  return `VaxLink could not verify ${dose || 'the held dose'}. Check the saved immunization before reuse.`;
 }
 
 function mutateQueueViaBackground(
@@ -281,18 +281,12 @@ async function fillReservedTrayRecord(
       chartActivity?.record(owner.activity, 'stop', {
         reason: 'different_lot_selected'
       });
-      owner.lotMissNotice = true;
       if (result === 'cleared') {
         confirmedNoProductWrite = true;
         if (dose.reserved && matchesClearedGridDetailIdentity(owner))
           await releaseDetailDoseForDelete(owner, owner.activity);
         throw new Error(
           'Panorama selected a different lot. VaxLink cleared the Lot selection. Check Vaccine Details before continuing.'
-        );
-      }
-      if (owner.writeAttempted) {
-        throw new Error(
-          `${DIFFERENT_GRID_DETAIL_LOT} Select Review dose in the tray before reuse.`
         );
       }
       throw new Error(DIFFERENT_GRID_DETAIL_LOT);
@@ -430,22 +424,26 @@ async function stopTrayDose(
         written
       }
     );
-    if (!written)
-      return reply.rows?.some(
-        (row) =>
-          row.id === dose.recordId &&
-          !row.dose_reservations?.some((saved) => saved.token === dose.token) &&
-          (!requireReleaseProof ||
-            row.unused_dose_release?.token === dose.token)
+    const row = reply.rows?.find((row) => row.id === dose.recordId);
+    const saved = row?.dose_reservations?.find(
+      (item) => item.token === dose.token
+    );
+    if (saved?.review)
+      return showVaxlinkToast({ _doseReview: { row, token: dose.token } });
+    if (!written && row && !saved)
+      return (
+        !requireReleaseProof || row.unused_dose_release?.token === dose.token
       );
   } catch (error) {
     console.warn('VaxLink could not confirm the tray stop:', error);
   } finally {
     activeTrayReservations.delete(dose.token);
   }
-  if (!owner.lotMissNotice && !toastWarningSlot?.innerHTML) {
-    showVaxlinkToast({ _entryWarning: trayDoseReviewMessage(dose.record) });
-  }
+  showVaxlinkToast({
+    _entryWarning: trayDoseReviewMessage(dose.record),
+    _unconfirmedDose: dose.token
+  });
+  return false;
 }
 
 async function consumeQueueRecordAfterDeferredAutofill(queueContext) {

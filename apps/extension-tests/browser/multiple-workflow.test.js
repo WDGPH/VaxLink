@@ -1016,7 +1016,7 @@ for (const scenario of [
               node.nodeValue ===
               (blankLot
                 ? 'Lot listed in the vaccine catalogue.'
-                : 'VaxLink cleared the Lot in Vaccine Details.')
+                : 'The lot was cleared.')
           )
         );
         assert.equal(
@@ -1035,8 +1035,7 @@ for (const scenario of [
           assert.equal(
             await findChartNode(
               session,
-              (node) =>
-                node.nodeValue === 'VaxLink cleared the Lot in Vaccine Details.'
+              (node) => node.nodeValue === 'The lot was cleared.'
             ),
             undefined
           );

@@ -348,7 +348,7 @@ for (const [name, confirmRelease] of [
     assert.equal(saved()[2].dose_reservations[0].token, pendingToken);
     holds.release.resolve();
     if (!confirmRelease) {
-      await assert.rejects(using, /Select Review dose in the tray/);
+      await assert.rejects(using, /Check the saved immunization/);
       assert.equal(fills.length, 0);
       assert.equal(saved()[2].dose_reservations[0].token, pendingToken);
       return;

@@ -35,8 +35,7 @@
 
   const clearReservedMessage =
     'Finish doses in progress or remove them from the Multiple grid.';
-  const doseReviewQuestion =
-    'Does the original client’s saved record show this vaccine and lot?';
+  const doseReviewQuestion = 'Was this dose recorded for the original client?';
   const clearChangedMessage =
     'The tray changed. Review the scans and try again.';
   const formNotReadyMessage =
