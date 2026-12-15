@@ -85,7 +85,8 @@ test('Inventory saves a product-only sticker and opens the editor for matching p
     new RegExp(gtin)
   );
 
-  await page.locator('#inventoryEntryToggleBtn').click();
+  await menu.click();
+  await page.getByRole('button', { name: 'Add by text' }).click();
   await page.locator('#inventoryBarcodeInput').fill('01' + gtin);
   await page.locator('#addBatchBtn').click();
   const row = await until('saved product-only stock', () =>
@@ -107,7 +108,8 @@ test('Inventory saves a product-only sticker and opens the editor for matching p
   );
   if (await bypass.isVisible()) await bypass.click();
   await page.getByText('Test vaccine', { exact: true }).waitFor();
-  await page.locator('#inventoryEntryToggleBtn').click();
+  await menu.click();
+  await page.getByRole('button', { name: 'Add by text' }).click();
   await page
     .locator('#inventoryBarcodeInput')
     .fill('lot=A21-TEST;expiry=2099-02-28');

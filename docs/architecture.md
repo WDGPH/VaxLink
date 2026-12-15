@@ -119,7 +119,7 @@ With **Autofill vaccine details after Enter Details** enabled, the grid holds th
 
 **Correcting a Lot.** Panorama can preselect its only Lot. VaxLink can clear a conflicting default when one row matches the Agent and date and the native selection and visible label agree. The scan stays pending. Staff selecting a Lot ends automatic correction. A blank field with an exact available Lot can lead to a funding choice. When VaxLink cannot verify a listed Lot, it asks staff to select and check it. A confirmed miss closes the Lot search and offers Delete on the current detail. If the local catalogue recognizes a missing Lot, Training explains the gap in its Lot list. Production offers a draft email to the Panorama Resolution Coordinator.
 
-**Duplicate Lot entries.** Panorama can give two stock records different internal values and display the same lot and expiry for both. On a blank Lot field, Single and Multiple Details choose the first enabled exact match when the full labels, option group and funding category agree. The fill tracks the chosen option and checks the native selection and displayed label after a refresh. A chart warning asks staff to check the entry before saving. An existing matching selection is preserved. Entries with different displayed expiries still need staff review, and matches in both funding categories still prompt for a choice.
+**Duplicate Lot entries.** Panorama can give two stock records different internal values and display the same lot and expiry for both. On a blank Lot field, Single and Multiple Details choose the first enabled exact match when the full labels, option group and funding category agree. The fill tracks the chosen option and checks the native selection and displayed label after a refresh. The warning identifies the selected entry and shows its expiry as YYYY-MM-DD. An existing matching selection is preserved. Entries with different displayed expiries still need staff review, and matches in both funding categories still prompt for a choice.
 
 **Following Next and Delete.** Both stop the outgoing fill. Panorama may move to `#topPageAnchor` while replacing the table. VaxLink recognizes that navigation on the original active form, then checks the replacement controls, position, dose identity and worker route. The notice's Delete button rechecks the current detail and native button before submitting. The last Delete may return to the overview.
 
@@ -332,7 +332,7 @@ configured or permission needs to be granted again. It opens Settings,
 expands Workstation and focuses Scanner. **Continue without scanner** allows
 manual input and access to saved queues for the current popup.
 
-In either tray, **Add barcodes** opens batch entry. Both trays accept commas
+In either tray, **⋯ → Add by text** opens batch entry. Both trays accept commas
 or line breaks as separators and retain commas in quoted barcodes. The parser,
 catalogue lookup and background queue writer preserve entry order. After a
 partial save, the failed entries remain for correction. An unconfirmed save

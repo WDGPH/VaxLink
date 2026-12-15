@@ -685,27 +685,6 @@
         font-variant-numeric: tabular-nums;
       }
 
-      .tray-tools {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-left: auto;
-      }
-
-      .tray-entry-toggle {
-        padding: 5px 8px;
-        border: 1px solid var(--tray-line);
-        border-radius: 5px;
-        background: var(--panel);
-        color: var(--tray-accent);
-        font-size: 12px;
-        font-weight: 600;
-      }
-
-      .tray-entry-toggle:hover:not(:disabled) {
-        background: #edf7f6;
-      }
-
       .inventory-item-actions .row-menu-trigger {
         width: 23px;
         height: 27px;
@@ -716,10 +695,6 @@
         padding: 5px 9px;
         color: var(--subtle);
         font-size: 12px;
-      }
-
-      .tray-tools .tray-menu {
-        margin-left: 0;
       }
 
       .tray-menu {
@@ -1857,40 +1832,37 @@
                     aria-label="Saved vaccines"
                     >0</span
                   >
-                  <div class="tray-tools">
-                    <button
-                      id="queueEntryToggleBtn"
-                      class="tray-entry-toggle"
-                      type="button"
-                      aria-expanded="false"
-                      aria-controls="queueEntryPanel"
-                      disabled
+                  <details id="immunizationTrayMenu" class="tray-menu">
+                    <summary
+                      aria-label="Immunization Tray actions"
+                      title="Immunization Tray actions"
                     >
-                      Add barcodes
-                    </button>
-                    <details id="immunizationTrayMenu" class="tray-menu">
-                      <summary
-                        aria-label="Immunization Tray actions"
-                        title="Immunization Tray actions"
+                      ⋯
+                    </summary>
+                    <div class="tray-menu-options">
+                      <button
+                        id="queueEntryToggleBtn"
+                        type="button"
+                        aria-expanded="false"
+                        aria-controls="queueEntryPanel"
+                        disabled
                       >
-                        ⋯
-                      </summary>
-                      <div class="tray-menu-options">
-                        <button id="moveToInventoryBtn" type="button" disabled>
-                          Move selected to Inventory
-                        </button>
-                        <div id="immunizationTrayReports"></div>
-                        <button
-                          id="clearMultipleBtn"
-                          type="button"
-                          aria-label="Clear Immunization Tray"
-                          disabled
-                        >
-                          Clear tray
-                        </button>
-                      </div>
-                    </details>
-                  </div>
+                        Add by text
+                      </button>
+                      <button id="moveToInventoryBtn" type="button" disabled>
+                        Move selected to Inventory
+                      </button>
+                      <div id="immunizationTrayReports"></div>
+                      <button
+                        id="clearMultipleBtn"
+                        type="button"
+                        aria-label="Clear Immunization Tray"
+                        disabled
+                      >
+                        Clear tray
+                      </button>
+                    </div>
+                  </details>
                 </div>
                 <div id="queueEntryPanel" class="queue-entry" hidden>
                   <label for="queueBarcodeInput">Barcodes</label>
@@ -1939,47 +1911,40 @@
                     aria-label="Saved inventory scans"
                     >0</span
                   >
-                  <div class="tray-tools">
-                    <button
-                      id="inventoryEntryToggleBtn"
-                      class="tray-entry-toggle"
-                      type="button"
-                      aria-expanded="false"
-                      aria-controls="inventoryEntryPanel"
-                      disabled
+                  <details id="inventoryTrayMenu" class="tray-menu">
+                    <summary
+                      aria-label="Inventory Tray actions"
+                      title="Inventory Tray actions"
                     >
-                      Add barcodes
-                    </button>
-                    <details id="inventoryTrayMenu" class="tray-menu">
-                      <summary
-                        aria-label="Inventory Tray actions"
-                        title="Inventory Tray actions"
+                      ⋯
+                    </summary>
+                    <div class="tray-menu-options">
+                      <button
+                        id="inventoryEntryToggleBtn"
+                        type="button"
+                        aria-expanded="false"
+                        aria-controls="inventoryEntryPanel"
+                        disabled
                       >
-                        ⋯
-                      </summary>
-                      <div class="tray-menu-options">
-                        <button
-                          id="moveToImmunizationBtn"
-                          type="button"
-                          disabled
-                        >
-                          Move selected to Immunization
-                        </button>
-                        <button id="exportCsvBtn" type="button" disabled>
-                          Export CSV
-                        </button>
-                        <div id="inventoryTrayReports"></div>
-                        <button
-                          id="clearInventoryBtn"
-                          type="button"
-                          aria-label="Clear Inventory Tray"
-                          disabled
-                        >
-                          Clear tray
-                        </button>
-                      </div>
-                    </details>
-                  </div>
+                        Add by text
+                      </button>
+                      <button id="moveToImmunizationBtn" type="button" disabled>
+                        Move selected to Immunization
+                      </button>
+                      <button id="exportCsvBtn" type="button" disabled>
+                        Export CSV
+                      </button>
+                      <div id="inventoryTrayReports"></div>
+                      <button
+                        id="clearInventoryBtn"
+                        type="button"
+                        aria-label="Clear Inventory Tray"
+                        disabled
+                      >
+                        Clear tray
+                      </button>
+                    </div>
+                  </details>
                 </div>
                 <div id="inventoryEntryPanel" class="queue-entry" hidden>
                   <label for="inventoryBarcodeInput">Barcodes</label>

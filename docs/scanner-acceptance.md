@@ -76,7 +76,7 @@ For the update check, record if the browser removed the old chart script. In tha
 
 ### Copy and paste barcodes
 
-In both trays, paste a mixed batch through **Add barcodes**, using commas,
+In both trays, paste a mixed batch through **⋯ → Add by text**, using commas,
 line breaks and a quoted barcode with a comma. Check that successful entries
 stay in order and only failed entries remain to correct. Copy a barcode from a
 tray and from **Recent Scans**. Compare the copied text with the original and

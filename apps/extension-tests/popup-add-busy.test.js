@@ -79,6 +79,12 @@ async function popup(failSave = false, mode = 'inventory') {
         listeners: {},
         classList: { toggle() {} },
         attributes: {},
+        closest(selector) {
+          assert.equal(selector, 'details');
+          return {
+            querySelector: () => ({ focus: () => (focused = id + ' menu') })
+          };
+        },
         matches() {
           return false;
         },
@@ -214,7 +220,7 @@ test('both queues keep entry drafts and close only after a confirmed save', asyn
       p.click(cancel);
       assert.equal(p.nodes[panel].hidden, true);
       assert.equal(p.nodes[input].value, barcode('TESTLOT'));
-      assert.equal(p.focused(), toggle);
+      assert.equal(p.focused(), toggle + ' menu');
       p.click(toggle);
       const adding = p.click(add);
       await p.pending;
@@ -227,7 +233,7 @@ test('both queues keep entry drafts and close only after a confirmed save', asyn
       assert.equal(p.nodes[panel].hidden, !fail);
       assert.equal(p.nodes[input].value, fail ? barcode('TESTLOT') : '');
       assert.equal(p.nodes[toggle].attributes['aria-expanded'], String(fail));
-      if (!fail) assert.equal(p.focused(), toggle);
+      if (!fail) assert.equal(p.focused(), toggle + ' menu');
     }
   }
 });
