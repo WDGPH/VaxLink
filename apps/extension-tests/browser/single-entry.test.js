@@ -461,7 +461,10 @@ for (const nonProvider of [false, true]) {
           'data-vl-notice',
           'duplicate_lot'
         );
-        assert.match(JSON.stringify(warning) || '', /first/i);
+        const notice = JSON.stringify(warning) || '';
+        assert.match(notice, /first/i);
+        assert.match(notice, /2099-12-31/);
+        assert.doesNotMatch(notice, /before saving/);
         assert.equal(
           await page
             .locator('#lot-widget select')

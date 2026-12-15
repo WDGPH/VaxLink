@@ -10,7 +10,7 @@ import './shared/tray-clear.js';
 import './shared/gs1-parser.js';
 import './shared/scan-data.js';
 import { popupExpiry } from './popup/expiry.js';
-import { escapeHtml } from './popup-ui.js';
+import { escapeHtml, formatPopupTimestamp } from './popup-ui.js';
 import {
   bookIcon,
   monographProduct,
@@ -485,7 +485,7 @@ function buildQueueItemMarkup(row, index, options) {
     ? ''
     : `Lot ${lot}${tone === 'expired' && extensionNotice ? '<br>' : ' · '}`;
   const description = escapeHtml(
-    [row.manufacturer, formatInventoryTimestamp(row.scanned_at)]
+    [row.manufacturer, formatPopupTimestamp(row.scanned_at)]
       .filter(Boolean)
       .join(' · ')
   );
@@ -547,13 +547,6 @@ function buildQueueItemMarkup(row, index, options) {
       ${extensionNotice ? `<details class="tray-expiry-details"><summary>Catalogue expiry extended</summary><div class="dismissible-notice">${escapeHtml(extensionNotice)}<button type="button" class="notice-close" data-close-expiry aria-label="Close expiry details for lot ${lot}">&times;</button></div></details>` : ''}
     </div>
   `;
-}
-
-function formatInventoryTimestamp(value) {
-  if (!value) return 'Unknown time';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
 }
 
 export function downloadScanCsv(rows, filenamePrefix) {

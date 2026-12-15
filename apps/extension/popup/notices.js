@@ -1,3 +1,5 @@
+import { formatPopupTimestamp } from '../popup-ui.js';
+
 export function unidentifiedProductNotice(count = 1, total = 1) {
   const message =
     total === 1
@@ -78,7 +80,7 @@ export function watchScannerTrayReceipt(element, trayKey) {
     element.textContent = visible
       ? TRAY_RECEIPT_TITLE +
         ' · ' +
-        new Date(receipt.savedAt).toLocaleString() +
+        formatPopupTimestamp(receipt.savedAt) +
         '. ' +
         trayReceiptMessage(receipt.reason)
       : '';

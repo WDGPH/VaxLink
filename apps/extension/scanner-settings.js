@@ -6,6 +6,7 @@ import {
   describeLiveSsiMode,
   normalizeScannerStatusSnapshot
 } from './scanner/scanner-daemon-shared.js';
+import { formatPopupTimestamp } from './popup-ui.js';
 import { formatUsbId, ZEBRA_USB_VENDOR_ID } from './scanner/serial-profiles.js';
 import { isWebSerialSupported } from './scanner/serial-provider.js';
 
@@ -196,7 +197,7 @@ function scannerDetails(snapshot, source) {
     vendor && product && `USB ${vendor}:${product}`,
     source !== 'live' &&
       snapshot.lastKnownCaptureAt &&
-      `Last scan received ${new Date(snapshot.lastKnownCaptureAt).toLocaleString()}`,
+      `Last scan received ${formatPopupTimestamp(snapshot.lastKnownCaptureAt)}`,
     snapshot.profileId === LONG_RANGE_PROFILE_ID &&
       'Long-range scans show when VaxLink received them.'
   ]

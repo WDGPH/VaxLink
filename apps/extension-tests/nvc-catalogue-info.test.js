@@ -6,6 +6,7 @@ import {
 } from './helpers/clinic-sim.js';
 import {
   formatNVCRefreshMessage,
+  formatPopupTimestamp,
   renderNVCStatus
 } from '../extension/popup-ui.js';
 
@@ -102,9 +103,14 @@ test('accepted publication metadata survives reopening and popup renders upstrea
   renderNVCStatus(restored, container);
   assert.equal(
     details.textContent,
-    'Version <img src=x onerror=alert(1)> · Nov 5, 2026'
+    'Version <img src=x onerror=alert(1)> · 2026-11-05'
   );
   assert.equal(details.hidden, false);
+  renderNVCStatus(
+    { ...restored, releaseDate: '2026-11-05T23:30:00-05:00' },
+    container
+  );
+  assert.match(details.textContent, /2026-11-05$/);
   assert.equal(container.textContent, '');
   assert.equal(container.hidden, true);
   const missing = await status(
@@ -115,6 +121,12 @@ test('accepted publication metadata survives reopening and popup renders upstrea
   renderNVCStatus(missing, container);
   assert.equal(details.hidden, true);
   assert.equal(container.hidden, true);
+});
+
+test('popup scan times use the local calendar day and a 24-hour clock', () => {
+  const instant = new Date(2026, 0, 5, 19, 4, 3).toISOString();
+  assert.equal(formatPopupTimestamp(instant), '2026-01-05 19:04:03');
+  assert.equal(formatPopupTimestamp('invalid'), 'Unknown time');
 });
 
 test('lookups follow accepted updates and failed refreshes keep accepted metadata', async () => {

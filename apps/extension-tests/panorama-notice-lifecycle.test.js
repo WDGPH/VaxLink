@@ -256,7 +256,7 @@ test('the duplicate Lot warning persists through completion and clears with its 
       detailOutcome: 'verified',
       duplicateLotSelection: {
         count: 2,
-        label: '94-SAMPLE - Exp. 2027-08-31',
+        label: '94-SAMPLE - Exp. 2027 Aug 31',
         funding: 'PUBLICLY_FUNDED'
       }
     };
@@ -272,6 +272,19 @@ test('the duplicate Lot warning persists through completion and clears with its 
   );
   assert.match(warning.innerHTML, /selected the first matching entry/);
   assert.match(warning.innerHTML, /94-SAMPLE - Exp\. 2027-08-31/);
+  assert.doesNotMatch(warning.innerHTML, /before saving/);
+  assert.equal(
+    first._vaxlinkOwner.duplicateLotSelection.label,
+    '94-SAMPLE - Exp. 2027 Aug 31'
+  );
+  assert.equal(
+    context.displayPanoramaLotLabel('N-ABC - Exp. 2027/02/03 (NPF)'),
+    'N-ABC - Exp. 2027-02-03 (NPF)'
+  );
+  assert.equal(
+    context.displayPanoramaLotLabel('ABC - Exp. 2027 Feb 29'),
+    'ABC - Exp. 2027 Feb 29'
+  );
   assert.equal(context.VaxLinkRecentActivity.noticeType('duplicate_lot'), true);
   const original = warning.innerHTML;
   context.showDuplicateLotSelectionWarning(first);
