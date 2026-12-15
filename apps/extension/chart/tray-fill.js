@@ -281,6 +281,8 @@ async function fillReservedTrayRecord(
       chartActivity?.record(owner.activity, 'stop', {
         reason: 'different_lot_selected'
       });
+      // The detail notice owns Delete even when the dose returns to the tray.
+      owner.lotMissNotice = true;
       if (result === 'cleared') {
         confirmedNoProductWrite = true;
         if (dose.reserved && matchesClearedGridDetailIdentity(owner))
