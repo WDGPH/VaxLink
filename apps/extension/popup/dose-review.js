@@ -26,7 +26,6 @@ export function bindPopupDoseReview(panel, tray) {
       .join(' · ');
     panel.innerHTML = `<strong>${escapeHtml(description)}</strong>
       <p>${globalThis.VaxLinkTrayDoses.doseReviewQuestion}</p>
-      <p>Check the saved record on the original Panorama chart before answering.</p>
       <div class="queue-entry-actions">
         <button type="button" data-used="true">Yes, remove one from tray</button>
         <button type="button" data-used="false">No, keep in tray</button>

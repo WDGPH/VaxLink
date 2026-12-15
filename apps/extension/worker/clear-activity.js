@@ -1,10 +1,13 @@
 async function checkTrayResetAllowed() {
   const stored = await getStorage([MULTIPLE_INJECT_QUEUE_KEY]);
   const tray = stored[MULTIPLE_INJECT_QUEUE_KEY];
-  if (Array.isArray(tray) && tray.some((row) => doseReservations(row).length))
+  if (!Array.isArray(tray)) return;
+  if (tray.some((row) => doseReservations(row).some((dose) => dose?.review)))
     throw new Error(
-      'Review the reserved dose on the original chart before clearing activity.'
+      'Nothing reset. Choose Review dose in the Immunization tray.'
     );
+  if (tray.some((row) => doseReservations(row).length))
+    throw new Error('Nothing reset. Check the dose in progress in Panorama.');
 }
 
 function clearLocalActivity() {

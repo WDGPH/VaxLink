@@ -298,7 +298,7 @@ test('only one chart reserves the last dose and a possible write requires review
   await change(chart(2), 'stop_dose', 'one', second, { written: false });
   assert.match(
     (await change(chart(1), 'reserve_dose', 'one', first)).error,
-    /Check the original chart/
+    /Check the immunization record/
   );
   assert.equal(
     (await change(chart(1), 'review_dose', 'one', second, { used: true }))
@@ -1036,11 +1036,15 @@ test('the chart tray can review a reserved dose and use any remaining dose', asy
     const controls = list.children[0].children;
     assert.deepEqual(
       controls.map(({ textContent }) => textContent),
-      ['Vaccine · LOT', 'Use', 'Reserved on chart']
+      [
+        'Vaccine · LOT',
+        ...(remaining_doses === 2 ? ['Use'] : []),
+        'In progress'
+      ]
     );
     assert.equal(catalogue.innerHTML, '');
     assert.equal(
-      controls.find((control) => control.textContent === 'Reserved on chart')
+      controls.find((control) => control.textContent === 'In progress')
         .disabled,
       true
     );
@@ -1049,19 +1053,17 @@ test('the chart tray can review a reserved dose and use any remaining dose', asy
     context.renderHudQueueList(held, true);
     list.children
       .at(-1)
-      .children.find(
-        (control) => control.textContent === 'Check original chart'
-      )
+      .children.find((control) => control.textContent === 'Review dose')
       .click();
     assert.equal(reviewToken, first);
     assert.equal(
       list.children
         .at(-1)
-        .children.find((control) => control.textContent === 'Use').disabled,
-      remaining_doses !== 2
+        .children.some((control) => control.textContent === 'Use'),
+      remaining_doses === 2
     );
     const use = controls.find((control) => control.textContent === 'Use');
-    assert.equal(use.disabled, remaining_doses !== 2);
+    assert.equal(use?.disabled, remaining_doses === 2 ? false : undefined);
     if (remaining_doses === 2) {
       use.click({ isTrusted: true });
       assert.equal((await pending).status, 'pending');

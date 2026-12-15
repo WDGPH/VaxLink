@@ -231,7 +231,7 @@ test('Delete leaves the skipped single-use dose until confirmation and keeps sca
       id: '0',
       expectedSingleUseLot: 'SAMPLE-0'
     }),
-    /original chart/
+    /dose in progress/
   );
   detail.ready = true;
   await context.observeMultipleSession();

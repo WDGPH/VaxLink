@@ -10,8 +10,7 @@ const DOSE_RESERVATION_OPERATIONS = [
   'restore_verified_dose'
 ];
 const DOSE_IN_USE = 'This dose is already in use in another chart.';
-const DOSE_REVIEW =
-  'The chart may already contain this scan. Check the original chart before using it again.';
+const DOSE_REVIEW = 'Check the immunization record before reusing this dose.';
 
 function withDoseReservations(row, reservations) {
   const updated = { ...row };
@@ -182,7 +181,9 @@ async function changeTrayDose(
       typeof payload.written !== 'boolean' ||
       (reservation && !ownsReservation)
     )
-      throw new Error('Only the original chart can stop using this dose.');
+      throw new Error(
+        'Return to the immunization where you started this dose.'
+      );
     if (!reservation || reservation.review) return { rows };
   } else {
     const inactiveOriginal =
@@ -194,7 +195,9 @@ async function changeTrayDose(
       !reservation ||
       (!reservation.review && (popupReview || !inactiveOriginal))
     )
-      throw new Error('Check the original chart before resolving this dose.');
+      throw new Error(
+        'Check the immunization record before resolving this dose.'
+      );
     if (payload.used)
       return consumeTrayDose(
         storageKey,

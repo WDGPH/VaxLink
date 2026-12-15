@@ -167,7 +167,7 @@ test('a listed Multiple Details Lot still shows original-chart review when revie
 
   context.showAutofillReviewToast({ ...feedback, _doseNeedsReview: true });
   assert.match(warning.innerHTML, /Lot is listed/);
-  assert.match(warning.innerHTML, /Check original chart/);
+  assert.match(warning.innerHTML, /Review dose/);
   assert.equal(reviewNotice.innerHTML, '');
 
   context.showAutofillReviewToast({
@@ -175,10 +175,7 @@ test('a listed Multiple Details Lot still shows original-chart review when revie
     _fillFeedback: 'different_lot_selected'
   });
   assert.match(warning.innerHTML, /Panorama changed the lot entry/);
-  assert.doesNotMatch(
-    warning.innerHTML,
-    /Check original chart|data-delete-detail/
-  );
+  assert.doesNotMatch(warning.innerHTML, /Review dose|data-delete-detail/);
 });
 
 test('the duplicate Lot warning persists through completion and clears with its chart record', () => {

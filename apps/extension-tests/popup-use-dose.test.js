@@ -109,8 +109,10 @@ test('popup Use tracks reserved doses and discards stale chart answers', async (
     listEl: list,
     onUseRecord() {}
   });
-  const useDisabled = () =>
-    /<button[^>]+data-use-id="chosen-scan"[^>]+ disabled/.test(list.innerHTML);
+  const useUnavailable = () =>
+    !/<button[^>]+data-use-id="chosen-scan"(?![^>]* disabled)/.test(
+      list.innerHTML
+    );
   bindPopupTrayControls(manager, 'multiple', 'Immunization');
   assert.equal(view.queries.length, 0);
   const row = {
@@ -121,33 +123,42 @@ test('popup Use tracks reserved doses and discards stale chart answers', async (
   };
   manager.setRows([row]);
   await setImmediate();
-  assert.equal(useDisabled(), false);
+  assert.equal(useUnavailable(), false);
 
   const reserved = { ...row, remaining_doses: 1 };
   manager.setRows([reserved]);
   await setImmediate();
-  assert.equal(useDisabled(), true);
+  assert.equal(useUnavailable(), true);
+  assert.match(list.innerHTML, /In progress/);
   probes[0].resolve({ trayTakeovers: [row.id] });
   await setImmediate();
-  assert.equal(useDisabled(), true, 'the older tray snapshot must be ignored');
+  assert.equal(
+    useUnavailable(),
+    true,
+    'the older tray snapshot must be ignored'
+  );
   probes[1].resolve({ trayTakeovers: [row.id] });
   await setImmediate();
   assert.equal(
-    useDisabled(),
+    useUnavailable(),
     false,
     'the original detail may take over its dose'
   );
 
   view.chartChanged();
   await setImmediate();
-  assert.equal(useDisabled(), true);
+  assert.equal(useUnavailable(), true);
   const refresh = view.activate(23);
   await setImmediate();
   probes[3].resolve({ trayTakeovers: [] });
   await refresh;
   probes[2].resolve({ trayTakeovers: [row.id] });
   await setImmediate();
-  assert.equal(useDisabled(), true, 'the previous tab can no longer grant Use');
+  assert.equal(
+    useUnavailable(),
+    true,
+    'the previous tab can no longer grant Use'
+  );
 });
 
 test('checking Use availability leaves the detail reservation and click token intact', async () => {

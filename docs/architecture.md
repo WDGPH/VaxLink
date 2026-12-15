@@ -357,8 +357,8 @@ another reservation only when the saved quantity still covers it. A chart
 can release its own reservation before it touches any fields. If a field may
 have changed, staff check the original chart before returning the dose or
 recording it as used. A missing response leaves the dose held. The tray shows
-**Reserved on chart** for an active reservation.
-**Check original chart** lets staff remove one dose from the tray or keep it
+**In progress** for an active reservation.
+**Review dose** lets staff remove one dose from the tray or keep it
 after checking the saved record. The popup and chart tray can answer a dose
 marked for review. The chart tray can also offer review after the worker
 confirms the original document is inactive. Each answer applies to the shown

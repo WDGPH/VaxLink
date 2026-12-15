@@ -34,7 +34,7 @@ function trayDoseReviewMessage(record) {
   const dose = [name, record?.lot && `Lot ${record.lot}`]
     .filter(Boolean)
     .join(' · ');
-  return `VaxLink could not verify ${dose || 'the held dose'}. In the Immunization tray, select “Check original chart” and compare the vaccine and lot before using this dose again.`;
+  return `VaxLink could not verify ${dose || 'the held dose'}. Select Review dose in the tray before reuse.`;
 }
 
 function mutateQueueViaBackground(
@@ -292,7 +292,7 @@ async function fillReservedTrayRecord(
       }
       if (owner.writeAttempted) {
         throw new Error(
-          `${DIFFERENT_GRID_DETAIL_LOT} Choose Check original chart in the VaxLink tray before reusing this dose.`
+          `${DIFFERENT_GRID_DETAIL_LOT} Select Review dose in the tray before reuse.`
         );
       }
       throw new Error(DIFFERENT_GRID_DETAIL_LOT);

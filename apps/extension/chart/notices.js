@@ -473,7 +473,7 @@ function updateInventoryModeNotice() {
   ensureToastHost();
   toastInventorySlot.innerHTML = `<div class="vl-toast info show" role="status" data-vl-notice="inventory_mode">
     <div class="vl-toast-title">Inventory mode</div>
-    <div class="vl-toast-detail">Scans go to Inventory. Select Immunization in VaxLink to fill a chart.</div>
+    <div class="vl-toast-detail">Select Immunization in VaxLink to fill a chart.</div>
     ${toastCloseButton}
   </div>`;
   bindToastClose(toastInventorySlot, () =>

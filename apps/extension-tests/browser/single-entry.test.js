@@ -419,9 +419,7 @@ for (const nonProvider of [false, true]) {
             JSON.stringify(
               await chartNotice(session, 'data-vl-notice', 'barcode_feedback')
             ) ?? ''
-          ).includes(
-            'Scan the 2D package barcode that includes the lot number.'
-          )
+          ).includes('Scan the 2D package barcode with the lot number.')
         );
         assert.deepEqual(await page.evaluate(() => window.fieldChanges), []);
         const { result } = await scan(worker, lot, fictionalPackage);
@@ -520,7 +518,7 @@ test('Single warns when the chart fields fill but VaxLink cannot confirm the sca
   );
 });
 
-test('Single explains how to finish a partial tray fill and preserves the dose for review', async (t) => {
+test('Single directs staff to review a partial tray fill before reuse', async (t) => {
   const { context, page, worker } = await openExtensionProfile(t);
   await prepareScanner(worker, lot, { withGtin: true });
   await seedSingleTrayDose(worker);
@@ -546,12 +544,8 @@ test('Single explains how to finish a partial tray fill and preserves the dose f
         await chartNotice(session, 'data-vl-notice', 'autofill_review')
       ) ?? '';
     return (
-      notice.includes(
-        'Finish the open form, then review and save it in Panorama.'
-      ) &&
-      notice.includes(
-        'Before reusing it, choose Check original chart in the Immunization tray.'
-      )
+      !notice.includes('Finish the open form') &&
+      notice.includes('Before reuse, select Review dose in the tray.')
     );
   });
   await until('reservation awaits review', () =>

@@ -1013,7 +1013,10 @@ for (const scenario of [
           await findChartNode(
             session,
             (node) =>
-              node.nodeValue === 'This lot is listed in the vaccine catalogue.'
+              node.nodeValue ===
+              (blankLot
+                ? 'Lot listed in the vaccine catalogue.'
+                : 'VaxLink cleared the Lot in Vaccine Details.')
           )
         );
         assert.equal(
@@ -1029,19 +1032,11 @@ for (const scenario of [
             await lotSelect.locator('option').last().textContent(),
             lotText('OTHER')
           );
-          assert.ok(
-            await findChartNode(
-              session,
-              (node) =>
-                node.nodeValue === 'The training lot list may be incomplete.'
-            )
-          );
           assert.equal(
             await findChartNode(
               session,
               (node) =>
-                node.nodeValue ===
-                'VaxLink cleared the Lot. Check Vaccine Details.'
+                node.nodeValue === 'VaxLink cleared the Lot in Vaccine Details.'
             ),
             undefined
           );

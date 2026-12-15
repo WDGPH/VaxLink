@@ -180,7 +180,9 @@ async function addRecentLotToTray(storageKey, rows, payload) {
           : recentLotKey(row) === key)
     )
   )
-    throw new Error('Check the original chart before adding this lot again.');
+    throw new Error(
+      'Check the immunization record before adding this lot again.'
+    );
 
   const record = globalThis.VaxLinkScanData.buildQueueRecord(
     { ...vaccine, barcode_expiry: vaccine.barcode_expiry ?? '' },

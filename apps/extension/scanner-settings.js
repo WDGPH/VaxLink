@@ -127,14 +127,21 @@ function describeScanner(snapshot, live) {
   switch (state) {
     case states.CONNECTED: {
       const mode = describeLiveSsiMode(snapshot);
+      const setup = Boolean(
+        mode &&
+        !snapshot.ssiScanReceived &&
+        ['not_checked', 'unconfirmed'].includes(snapshot.ssiControl)
+      );
+      let message = mode?.label || 'Serial port open.';
+      if (setup)
+        message =
+          snapshot.ssiControl === 'not_checked'
+            ? ''
+            : 'No scanner reply. Check Live feedback in Change scanner.';
       return {
-        message: mode?.detail || 'Serial port open.',
+        message,
         tone: mode?.tone || 'info',
-        setup: Boolean(
-          mode &&
-          !snapshot.ssiScanReceived &&
-          ['not_checked', 'unconfirmed'].includes(snapshot.ssiControl)
-        ),
+        setup,
         disconnect: true
       };
     }

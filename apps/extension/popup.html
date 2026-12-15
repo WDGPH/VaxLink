@@ -645,6 +645,13 @@
         font-size: inherit;
       }
 
+      .tray-progress,
+      .inventory-item-actions [data-dose-review-id] {
+        font-size: 12px;
+        white-space: nowrap;
+        align-self: center;
+      }
+
       .inventory-lot-report [data-dose-review-id] {
         border: 1px solid #b8d5db;
         background: #f4fafb;
@@ -1657,9 +1664,7 @@
               class="settings-section"
             >
               <summary><h3>Scan notifications</h3></summary>
-              <p class="settings-hint">
-                Countdowns run only while the Panorama page has focus.
-              </p>
+              <p class="settings-hint">Timers pause when you leave Panorama.</p>
               <label class="setting-option">
                 <span>Routine confirmations</span>
                 <select data-notice-level="routine" disabled></select>
@@ -1895,8 +1900,8 @@
                     aria-describedby="queueBarcodeHint"
                   ></textarea>
                   <p id="queueBarcodeHint" class="barcode-entry-hint">
-                    Separate barcodes with commas or new lines. Put barcodes
-                    containing commas in double quotes.
+                    Use commas or new lines. Double-quote barcodes containing
+                    commas.
                   </p>
                   <div class="queue-entry-actions">
                     <button id="cancelQueueEntryBtn" type="button">
@@ -1914,7 +1919,7 @@
                 <section
                   id="multipleDoseReview"
                   class="queue-entry"
-                  aria-label="Check original chart"
+                  aria-label="Review dose"
                   hidden
                 ></section>
                 <div id="multipleQueueList" class="inventory-list"></div>
@@ -1984,8 +1989,8 @@
                     aria-describedby="inventoryBarcodeHint"
                   ></textarea>
                   <p id="inventoryBarcodeHint" class="barcode-entry-hint">
-                    Separate barcodes with commas or new lines. Put barcodes
-                    containing commas in double quotes.
+                    Use commas or new lines. Double-quote barcodes containing
+                    commas.
                   </p>
                   <div class="queue-entry-actions">
                     <button id="cancelInventoryEntryBtn" type="button">
@@ -2090,8 +2095,7 @@
       <form method="dialog">
         <h2 id="immunizationNotesTitle">Immunization notes</h2>
         <p id="immunizationNotesDescription">
-          Save reusable medical directive text on this browser profile. VaxLink
-          uses it to fill a blank Comments field during immunization autofill.
+          Save in this profile to fill blank Comments.
         </p>
         <label for="immunizationNotesText">Note text</label>
         <textarea
@@ -2146,7 +2150,7 @@
           >
           <label class="settings-check"
             ><input type="checkbox" name="section" value="recent" /> Recent
-            Scans</label
+            Scans, including held scans</label
           >
           <label class="settings-check"
             ><input type="checkbox" name="section" value="trays" /> Empty both
@@ -2228,10 +2232,7 @@
           &times;
         </button>
         <h2 id="barcodePasteTitle">Paste barcode text</h2>
-        <p id="barcodePasteMessage">
-          This text matches a saved barcode. Paste it as one barcode or split it
-          at the commas.
-        </p>
+        <p id="barcodePasteMessage">Saved barcode. Split at commas?</p>
         <div class="queue-entry-actions">
           <button value="list">Paste as list</button>
           <button value="one">Paste as one barcode</button>

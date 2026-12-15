@@ -132,7 +132,7 @@ function showLockedTrayReview(scans, capacity, { open, confirm, cancel }) {
     if (!event.isTrusted || !open()) return;
     const limit = Math.min(capacity, scans.length);
     slot.firstElementChild.innerHTML = `<div class="vl-toast-title">Review scans taken while locked</div>
-      <div>Confirm the client on the open chart. Select up to ${limit} ${limit === 1 ? 'dose' : 'doses'} for this client.</div>
+      <div>Confirm the client, then select up to ${limit} ${limit === 1 ? 'dose' : 'doses'}.</div>
       <div class="vl-scan-review-list" role="group" aria-label="Doses scanned while locked"></div>
       <div class="vl-toast-actions">
         <button type="button" class="vl-toast-action" data-confirm-locked-tray disabled>Fill selected doses</button>

@@ -1323,7 +1323,7 @@ test('Enter Details follows the foreground chart and the assigned date', async (
     }
     assert.equal(chart.saved()[0].dose_reservations, undefined, scenario);
     if (scenario === 'lock cycle')
-      assert.match(warnings[0], /could not confirm the original chart/);
+      assert.match(warnings[0], /Check Immunization Details and the tray/);
     else assert.deepEqual(warnings, []);
   }
 });

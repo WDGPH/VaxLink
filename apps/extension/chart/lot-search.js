@@ -162,8 +162,8 @@ function warnAboutInterruptedLotSearch(data) {
 
   showVaxlinkToast({
     _entryWarning: differentLot
-      ? `Panorama has a different Lot (${differentLot}). The scan needs lot ${data.lot}. VaxLink could not confirm the active chart. Clear the different Lot on the original chart before saving.`
-      : `VaxLink could not confirm the active chart before verifying lot ${data.lot}. Check the original chart. If Panorama selected a different Lot, clear it before saving.`
+      ? `Vaccine Details showed ${differentLot}, but you scanned ${data.lot}. Clear the wrong lot before saving.`
+      : `Could not verify lot ${data.lot} in Vaccine Details. Clear any different lot before saving.`
   });
 }
 

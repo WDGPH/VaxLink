@@ -22,7 +22,7 @@ test('only a confirmed popup request can clear activity, after reserved doses ar
     assert.equal((await worker.sendMessage(message, sender)).success, false);
   const response = await worker.sendMessage(request, popupSender);
   assert.equal(response.success, false);
-  assert.match(response.error, /reserved dose/);
+  assert.match(response.error, /Nothing reset\..*dose in progress/);
   assert.deepEqual(worker.storageData.get(tray), rows);
   assert.equal(worker.storageData.get(workflow), 'inventory');
 });
@@ -149,7 +149,10 @@ test('selected sections clear only their own data, while a reserved tray blocks 
     [{ ...action, extra: true }, popupSender]
   ])
     assert.equal((await worker.sendMessage(request, sender)).success, false);
-  assert.match((await resetSections(worker, sections)).error, /reserved dose/);
+  assert.match(
+    (await resetSections(worker, sections)).error,
+    /Nothing reset\..*dose in progress/
+  );
   assert.ok(worker.storageData.has(position));
   assert.ok(sessionStorage.has(recent));
   assert.deepEqual(worker.storageData.get(inventory), data);

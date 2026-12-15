@@ -336,7 +336,7 @@ function confirmHeldScannerAction(operation, selected, destination) {
         selected.some((scan) =>
           ['checking_chart', 'check_chart'].includes(scan.reviewState)
         )
-          ? 'Check the original chart before using this scan again.'
+          ? 'Check the immunization record before reusing this scan.'
           : '',
         destination !== 'inventory' &&
         selected.some(

@@ -127,21 +127,21 @@ function renderHudQueueList(rows, visible) {
           warnPanoramaEntryBlocked(error.message);
         });
     });
-    item.appendChild(use);
+    if (!reservations.length || !useIssue) item.appendChild(use);
 
     if (reservations.length) {
       const review = document.createElement('button');
       review.type = 'button';
       review.className = 'vl-hud-btn';
       review.disabled = true;
-      review.textContent = 'Reserved on chart';
+      review.textContent = 'In progress';
       const allowReview = (dose) => {
         if (!review.disabled) return;
         review.disabled = false;
-        review.textContent = 'Check original chart';
+        review.textContent = 'Review dose';
         review.setAttribute(
           'aria-label',
-          `Check original chart for ${label.textContent}`
+          `Review dose for ${label.textContent}`
         );
         review.addEventListener('click', () => showDoseReview(row, dose.token));
       };

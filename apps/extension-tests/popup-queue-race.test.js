@@ -332,7 +332,7 @@ test('Clear requires the same confirmed rows and dose counts in both trays', asy
       [
         [reserved],
         { expectedRows: [trayClearRow(first)] },
-        /reserved doses.*original chart/
+        /doses in progress/
       ],
       [[changed], { expectedRows: [trayClearRow(first)] }, /tray changed/],
       [[pinned], { expectedRows: [trayClearRow(second)] }, /tray changed/],
@@ -505,7 +505,7 @@ test('moving a selected set with a reserved dose preserves every source row', as
     },
     popupSender
   );
-  assert.match(result.error, /reserved dose/);
+  assert.match(result.error, /dose in progress/);
   assert.equal(harness.storageData.get(QUEUE_KEY).length, 2);
   assert.equal(harness.storageData.has('inventory_scan_batch_v1'), false);
 });

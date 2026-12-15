@@ -500,9 +500,15 @@ function buildQueueItemMarkup(row, index, options) {
   const useIssue = options.showUseAction
     ? trayDoseUseIssue(row, options.canTakeOver)
     : '';
-  const useActionMarkup = options.showUseAction
-    ? `<button class="inventory-use" type="button" data-use-id="${id}" aria-label="Use ${doseLabel}, for chart"${useIssue ? ` disabled title="${escapeHtml(useIssue)}"` : ''}>Use</button>`
-    : '';
+  const useActionMarkup =
+    options.showUseAction && !(held && useIssue)
+      ? `<button class="inventory-use" type="button" data-use-id="${id}" aria-label="Use ${doseLabel}, for chart"${useIssue ? ` disabled title="${escapeHtml(useIssue)}"` : ''}>Use</button>`
+      : '';
+  const heldAction = !held
+    ? ''
+    : reservations.some((dose) => dose?.review)
+      ? `<button type="button" class="inventory-use" data-dose-review-id="${id}" aria-label="Review dose for ${doseLabel}">Review dose</button>`
+      : '<span class="tray-progress">In progress</span>';
   const pinned = row.dose_tracking === 'retained';
   const quantity =
     getTrayRemainingDoses(
@@ -531,12 +537,12 @@ function buildQueueItemMarkup(row, index, options) {
       </div>
       <input class="inventory-quantity" type="text" inputmode="numeric" value="${quantity}" placeholder="${pinned ? '∞' : '—'}" data-set-doses-id="${id}" data-dose-fields="${escapeHtml(getTrayDoseFields(row))}" aria-label="Remaining doses for ${doseLabel}" title="Press Enter to save or Escape to cancel">
       <div class="inventory-item-actions" data-barcode-row="${index}">
-        ${useActionMarkup}
+        ${useActionMarkup || heldAction}
         ${pinMarkup}
         ${held ? '' : `<button class="tray-tool tray-remove" type="button" data-remove-id="${id}" aria-label="Remove ${doseLabel}" title="Remove">×</button>`}
       </div>
       ${row.reference_only ? '<div class="inventory-lot-report">Reference only</div>' : ''}
-      ${held ? `<div class="inventory-lot-report">${reservations.some((dose) => dose?.review) ? `<button type="button" data-dose-review-id="${id}" aria-label="Check original chart for ${doseLabel}">Check original chart</button>` : 'Reserved on chart'}</div>` : ''}
+      ${held && useActionMarkup ? `<div class="inventory-lot-report">${heldAction}</div>` : ''}
       ${extensionNotice ? `<details class="tray-expiry-details"><summary>Catalogue expiry extended</summary><div class="dismissible-notice">${escapeHtml(extensionNotice)}<button type="button" class="notice-close" data-close-expiry aria-label="Close expiry details for lot ${lot}">&times;</button></div></details>` : ''}
     </div>
   `;

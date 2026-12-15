@@ -472,7 +472,7 @@ test('Site selection during a carried fill permits only readback of matching det
     if (scenario !== 'same values')
       assert.match(
         notices.at(-1)._entryWarning,
-        /could not verify Vaccine label \u00b7 Lot TRAIN\..*Check original chart/
+        /could not verify Vaccine label \u00b7 Lot TRAIN\..*Review dose/
       );
   }
 });

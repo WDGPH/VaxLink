@@ -32,7 +32,7 @@ test('Reset releases grid reservations so staff can clear the tray', async () =>
   reset(false, form);
   reset(true, {});
   assert.ok(saved().every((row) => row.dose_reservations?.length === 1));
-  assert.match((await clear()).error, /reserved doses.*original chart/);
+  assert.match((await clear()).error, /doses in progress/);
   reset(true, form);
   await new Promise(setImmediate);
   assert.ok(saved().every((row) => !row.dose_reservations));
@@ -333,7 +333,7 @@ for (const [name, confirmRelease] of [
       const prior = saved();
       await assert.rejects(
         context.useTrayVaccine(other.id, token),
-        /reserved on a chart/
+        /doses are in progress/
       );
       assert.equal(saved(), prior);
       assert.equal(fills.length, 0);
@@ -348,10 +348,7 @@ for (const [name, confirmRelease] of [
     assert.equal(saved()[2].dose_reservations[0].token, pendingToken);
     holds.release.resolve();
     if (!confirmRelease) {
-      await assert.rejects(
-        using,
-        /Immunization tray, select .*Check original chart/
-      );
+      await assert.rejects(using, /Select Review dose in the tray/);
       assert.equal(fills.length, 0);
       assert.equal(saved()[2].dose_reservations[0].token, pendingToken);
       return;
