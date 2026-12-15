@@ -1412,6 +1412,69 @@ test('a Lot that settles within two seconds skips routine progress', () => {
   assert.deepEqual(notices, []);
 });
 
+test('a slow Single finishes only the stability check that started before timeout', () => {
+  for (const change of [
+    'none',
+    'busy',
+    'consent',
+    'lot',
+    'duplicate',
+    'form',
+    'late'
+  ]) {
+    const f = fixture();
+    const started = f.state.now;
+    const verified = [];
+    let busy = false;
+    let lot = true;
+    Object.assign(f.context, {
+      hasPanoramaLotSelection: () => lot,
+      isPrimeFacesAjaxBusy: () => busy,
+      finalizeDeferredPanoramaAutofill: () =>
+        verified.push(f.state.now - started),
+      showVaxlinkToast() {}
+    });
+    const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
+    f.schedulePanoramaLotSelection(data);
+    while (f.state.timers[0]?.at < started + 9500) f.runTimer();
+    f.state.resolved = true;
+    f.runTimer();
+    assert.equal(f.state.now - started, 9500);
+    const writes = f.state.fills;
+    if (change === 'busy') busy = true;
+    if (change === 'duplicate') {
+      const text = 'TRAIN - Exp. 2099 Aug 31';
+      const options = [
+        { text, value: 'first' },
+        { text, value: 'second' }
+      ];
+      const select = { options, selectedIndex: 0, value: 'first' };
+      f.context.getPanoramaLotWidget = () => ({ id: 'lot', select });
+      f.context.showDuplicateLotSelectionWarning = () => {};
+    }
+    f.runTimer();
+    assert.equal(f.state.now - started, 10000);
+    assert.deepEqual(verified, []);
+    if (change !== 'busy') {
+      assert.equal(f.state.timers[0]?.at - started, 10200);
+      if (change === 'consent') f.state.resolved = false;
+      if (change === 'lot') lot = false;
+      if (change === 'duplicate') {
+        assert.equal(data._vaxlinkOwner.duplicateLotSelection.value, 'first');
+        const { select } = f.context.getPanoramaLotWidget();
+        select.selectedIndex = 1;
+        select.value = 'second';
+      }
+      if (change === 'form') f.state.form = { isConnected: true };
+      if (change === 'late') f.state.timers[0].at += 2000;
+      f.runTimer();
+    }
+    assert.deepEqual(verified, change === 'none' ? [10200] : [], change);
+    assert.equal(f.state.fills, writes, change);
+    assert.equal(f.state.timers.length, 0, change);
+  }
+});
+
 test('a long Lot wait shows progress and a repeatedly repaired Time reaches review', () => {
   const f = fixture();
   const notices = [];

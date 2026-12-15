@@ -1,9 +1,3 @@
-function isPanoramaSingleFill(data) {
-  return ['provider_single', 'non_provider_single'].includes(
-    data._vaxlinkOwner?.kind
-  );
-}
-
 function schedulePanoramaLotSelection(data) {
   if (!isPanoramaAutofillCurrent(data) || !data.lot?.trim()) return;
   if (typeof stopPanoramaLotWatcher === 'function') {
@@ -110,15 +104,7 @@ function schedulePanoramaLotSelection(data) {
     }
     owner.detailFieldsObserved = false;
     if (owner.detailReadOnly) {
-      const funding = getPanoramaFundedRadioValue();
-      if (
-        !readPanoramaVaccineMatch(data).product ||
-        (data._fundedRadioChoice &&
-          isExplicitPanoramaFundingValue(funding) &&
-          funding !== data._fundedRadioChoice) ||
-        (shouldFillDeferredFields &&
-          !hasPanoramaDeferredDetailFieldsFilled(data))
-      ) {
+      if (!matchesPanoramaDetailReadback(data, shouldFillDeferredFields)) {
         stopUnverified('context');
         return;
       }
@@ -378,7 +364,9 @@ function schedulePanoramaLotSelection(data) {
           nextFallbackAt,
           stableSince === null ? Infinity : stableSince + stableGapMs
         );
-    const desiredAt = Math.min(deadline, Math.max(earliest, requested));
+    const limit =
+      lastCheckAt >= deadline ? stableSince + stableGapMs : deadline;
+    const desiredAt = Math.min(limit, Math.max(earliest, requested));
     if (desiredAt >= timerAt) return;
     clearTimeout(timer);
     timerAt = desiredAt;
@@ -415,7 +403,7 @@ function schedulePanoramaLotSelection(data) {
       }
     }
     const now = performance.now();
-    if (owner.holdingPointRefresh) {
+    if (owner.holdingPointRefresh && lastCheckAt < deadline) {
       deadline = Math.max(
         deadline,
         owner.holdingPointRefresh.until + stableGapMs
@@ -443,6 +431,46 @@ function schedulePanoramaLotSelection(data) {
           fallbackGapMs;
     }
     try {
+      // A slow Single can first match just before timeout. Finish only that
+      // stability check, without repairing fields or starting a new interval.
+      if (
+        now >= deadline &&
+        stableSince !== null &&
+        isPanoramaSingleFill(data)
+      ) {
+        if (blockIneligibleChartUse(data)) {
+          recordDeferredAutofillResult(data, false);
+          return stopUnverified(null);
+        }
+        const matched =
+          now <= deadline + stableGapMs &&
+          !owner.holdingPointRefresh &&
+          !isPrimeFacesAjaxBusy() &&
+          runPanoramaAutofill(data, () => {
+            if (
+              confirmDuplicateLotConflict(data) ||
+              !matchesPanoramaDetailReadback(data, shouldFillDeferredFields)
+            )
+              return false;
+            showConfirmedDuplicateLotWarning(data);
+            return true;
+          });
+        if (matched) {
+          owner.detailReadOnly = true;
+          settle(now);
+          armNextCheck();
+        } else {
+          const fields = getPanoramaDeferredDetailFieldsNeedingReview(data);
+          recordDeferredAutofillResult(data, false);
+          showVaxlinkToast({
+            ...data,
+            _fillFeedback: 'deadline_details',
+            _reviewFields: fields
+          });
+          stopUnverified('deadline', { lastDeferredFields: fields });
+        }
+        return;
+      }
       if (
         owner.duplicateLotSelection &&
         runPanoramaAutofill(data, stopDuplicateConflict)
