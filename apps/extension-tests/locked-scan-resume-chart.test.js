@@ -701,7 +701,7 @@ test('Date autofill off verifies the observed Agent and leaves the empty Date al
 });
 
 test('pending Single resume is counted as assigned only after field verification', async () => {
-  for (const verified of [true, false]) {
+  for (const verified of [true, false, 'relocked']) {
     const chart = clinic('provider_single');
     const grant = chart.grant();
     await settle();
@@ -710,11 +710,12 @@ test('pending Single resume is counted as assigned only after field verification
     grant.approve('first');
     await settle();
     assert.deepEqual(chart.resumeResults, ['started', 'pending']);
-    chart.finishSingle(verified);
+    if (verified === 'relocked') chart.scannerState('locked');
+    else chart.finishSingle(verified);
     assert.deepEqual(chart.resumeResults, [
       'started',
       'pending',
-      verified ? 'assigned' : 'fill_stopped'
+      verified === true ? 'assigned' : 'fill_stopped'
     ]);
   }
 });

@@ -10,7 +10,7 @@ VaxLink is a Chrome extension. Staff choose **Inventory** to count stock or **Im
 
 Chrome updates the installed Store listing, either **VaxLink Alpha** for testing or **VaxLink** for production. For manual installations, IT [verifies and installs each approved release](RELEASING.md#installation-and-updates). A GitHub release and a Store update can reach staff at different times.
 
-A connected scanner can still capture barcodes when the popup is closed or the screen is locked if the workstation stays awake. **Scans taken while locked have no client assigned.** After unlocking, staff may see [a checklist of recent scans](scanner-quick-guide.md#review-scans-after-unlock) on a different client’s chart. They must check the name and select only that client’s doses. The 30-minute limit applies to the checklist. Older scans can remain in the tray.
+A connected scanner can still capture barcodes when the popup is closed or the screen is locked if the workstation stays awake. **After unlock, VaxLink can fill the original form if the visible Client ID and form still match.** The comparison happens in memory in the chart tab. VaxLink does not send the ID to the extension worker or save it in storage, logs or the tray. A matching chart cannot establish who a scanned dose is for. Staff must check the client and doses before saving. The [review checklist](scanner-quick-guide.md#review-scans-after-unlock) can include scans from other clients in the last 30 minutes.
 
 ## Follow one scan
 
@@ -24,7 +24,7 @@ A connected scanner can still capture barcodes when the popup is closed or the s
 | Browser ↔ open Panorama chart     | In the Immunization workflow, VaxLink reads the available product and funding choices and checks the selected vaccine and lot. Settings also control date, time, reason, consent and comments. These values are linked to the client whose chart is open. Panorama can communicate with its own servers as fields change. |
 | Reviewed chart → Panorama record  | Staff check the client, product, lot and clinical details, then save in Panorama. A tray count can decrease as soon as a fill is verified. Only the clinical record can confirm what was saved.                                                                                                                           |
 
-VaxLink uses the staff member’s signed-in session and can read information visible on supported immunization pages. Both packaged channels can fill training and production charts. VaxLink checks for changes to the form and page address, but cannot confirm the client’s identity. Trays and activity records have no dedicated fields for client names, birth dates, health numbers or chart numbers.
+VaxLink uses the staff member’s signed-in session and can read information visible on supported immunization pages. Both packaged channels can fill training and production charts. VaxLink checks the form and page address. During locked scan recovery it also checks the visible Client ID when available. Trays and activity records have no dedicated fields for client names, birth dates, health numbers or chart numbers.
 
 A vaccine lot alone usually tells you little about a person. A rare product, scan time and workstation label together may identify a client or staff member when compared with appointments or shift records. A patient label scanned by mistake could identify someone directly.
 

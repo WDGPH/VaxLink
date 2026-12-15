@@ -19,7 +19,7 @@ const LOCK_FOCUS_EVENT_WAIT_MS = 250;
 let scannerResumeWitness;
 let scannerForegroundChanges = 0;
 let interruptedScannerLockId;
-let changedGridResumeSessionId;
+let changedResumeSessionId;
 
 let lastScannerIdleState = null;
 
@@ -62,18 +62,18 @@ function interruptScannerLock(id) {
   });
 }
 
-function clearChangedGridResumeTarget(windowId, tabId) {
+function clearChangedResumeTarget(windowId, tabId) {
   // No Focus and a return to the original window are normal during unlock.
-  // Selecting a different Chrome destination retires the stored grid target.
+  // Selecting a different Chrome destination retires the stored lock target.
   void withScannerLockSession(async (session) => {
     const target = session?.resumeTarget;
-    if (target?.kind !== 'multiple_grid') return;
+    if (!target) return;
     const changed =
       tabId === undefined
         ? windowId !== target.windowId
         : windowId === target.windowId && tabId !== target.tabId;
     if (!changed) return;
-    changedGridResumeSessionId = session.id;
+    changedResumeSessionId = session.id;
     try {
       await setStorage({
         [SCANNER_LOCK_SESSION_KEY]: {
@@ -137,7 +137,7 @@ async function clearScannerLockActivity() {
     )
   ]);
   interruptedScannerLockId = undefined;
-  changedGridResumeSessionId = undefined;
+  changedResumeSessionId = undefined;
   resumeActivity.clear();
 }
 
@@ -247,7 +247,7 @@ async function observeScannerLockWitness(observation, lockedAt) {
     current.windowId === target.windowId;
   if (!sameForeground(tab)) return { result: 'foreground_changed' };
 
-  const anchor = await readLockedScanAnchor(target);
+  const anchor = await readLockedScanAnchor(target, true);
   if (!sameForeground(tab)) return { result: 'foreground_changed' };
   if (!anchor) return { result: 'anchor_unavailable' };
   // The same selected Multiple grid can wait for foreground to be verified
@@ -352,7 +352,7 @@ function initializeScannerLockMonitoring() {
     cancelScannerLockWitness();
     forgetScannerForeground();
     invalidateScannerChartRoute();
-    clearChangedGridResumeTarget(windowId, tabId);
+    clearChangedResumeTarget(windowId, tabId);
   });
   chrome.windows?.onFocusChanged?.addListener((windowId) => {
     // The focus loss caused by locking can arrive on either side of the
@@ -371,7 +371,7 @@ function initializeScannerLockMonitoring() {
         }
       }
       forgetScannerForeground();
-      clearChangedGridResumeTarget(windowId);
+      clearChangedResumeTarget(windowId);
     } else {
       scannerForegroundChanges++;
       void saveScannerResumeWitness(null, Date.now());

@@ -92,25 +92,17 @@ Prompts that need a decision stay open while they apply. Dismissing a dose revie
 | Inventory                                             | Open **Inventory** and check the tray. The same destination applies while the workstation is awake and locked.                    |
 | Immunization with a ready single form                 | With automatic entry on, check the fields in the visible chart. Review the agent, lot and other fields before saving in Panorama. |
 | Immunization with a ready Multiple Immunizations grid | Check the Immunization tray and the grid row. The tray keeps the dose for the detail step.                                        |
-| Immunization while locked                             | After unlock, open the intended form and choose **Review scans taken while locked** when available.                               |
+| Immunization while locked                             | Return to the same client and form. If prompted, choose **Review scans taken while locked**.                                      |
 
 With automatic entry off or no ready form, check the Immunization Tray. If a scan was held after a focus change, delayed response or extension update, open **Recent Scans** and check the pending scans. Check the original chart before using a scan that may have filled fields.
 
 ### Review scans after unlock
 
-Eligible live Immunization scans taken while Windows was locked are saved in the tray without a client assignment.
-After you unlock, the checklist can appear on another client's chart. Open the
-intended Single form or Multiple grid with automatic entry on. Choose **Review
-scans taken while locked** and confirm the client's name on the chart. Compare
-the vaccines and lots, tick only this client's doses, and choose **Fill selected
-doses**. Single takes one dose. Multiple fills the selected doses in scan order
-while rows are available. Review and save in Panorama.
+With automatic entry on, VaxLink can fill the original form after unlock when the visible Panorama Client ID and form still match. Single takes one scan. Multiple needs enough empty rows for the entire batch. Check the client and each dose before saving. A barcode cannot tell VaxLink who should receive the dose.
 
-Each eligible scan stays on the checklist for 30 minutes from the time it was
-scanned. Older doses stay in the Immunization tray for individual **Use**. If
-the chart changes during review, open a fresh checklist and check the client
-again. With a second Panorama chart tab open, use the tray on the intended
-form. If you see **Recorded?**, check the saved immunization before reuse.
+If prompted, open the intended chart and choose **Review scans taken while locked**. Confirm the client, tick their doses and choose **Fill selected doses**. Multiple fills in scan order. The checklist can include scans from other clients in the last 30 minutes.
+
+Choose **Keep in tray** or dismiss the prompt to leave the doses for individual **Use**. Unchecked doses also stay in the tray without another prompt. If the chart changes during review, check the client again.
 
 ### Resume scans on the Multiple grid
 

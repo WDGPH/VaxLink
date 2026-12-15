@@ -650,20 +650,11 @@ Staff verify and save the clinical record in Panorama.
 
 While the workstation is locked, valid captures go straight to the selected
 workflow tray. Repeated physical scans are kept, and captures retain their
-original lock session even if a write finishes after unlock. The worker and
-content script can check the tab, document and form controls. Panorama may
-reuse the page address across records, so these checks do not establish
-patient identity.
+original lock session even if a write finishes after unlock. The worker checks the exclusive tab, document, lock session and form anchor. The chart tab compares the visible numeric Client ID in the Panorama context header. The ID stays in memory in that tab for the handoff and any related Multiple Details work. The ID never goes to the worker, storage or debug events.
 
-Unlocking leaves the chart unchanged. **Review scans taken while locked** lists eligible
-unattempted live lock captures younger than 30 minutes. Staff check the open
-chart and choose **Fill selected doses**. The worker checks the route and age
-again before reserving each selection. A Single form
-takes one dose and can stay pending while Panorama updates. Multiple uses
-the empty rows captured for that checklist. A visible page change invalidates
-the open checklist even if Panorama reuses its address and controls. Lock
-captures use the checklist when other scans are waiting for **Resume** on
-the same grid.
+Automatic entry can start within 12 seconds of unlock on the same active form. It requires a complete, eligible batch from one uninterrupted lock and enough original empty rows. Single requires exactly one scan. The worker reserves each dose in order, and the chart checks the client and controls again before writing. A changed client stops the handoff even when Panorama reuses the page address and controls.
+
+Otherwise **Review scans taken while locked** can offer unattempted live captures from the last 30 minutes. Staff confirm the client and select the doses. If no Client ID is available, the checklist watches for changes to the page, ignoring Panorama’s layout markers. Dismissal, **Keep in tray** and unchecked doses retire the corresponding offers without deducting doses.
 
 Unassigned tray doses remain available through **Use** on the intended form.
 Long-range arrivals stay in the tray for deliberate selection. Rejected

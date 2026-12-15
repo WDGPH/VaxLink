@@ -77,10 +77,7 @@ function lockedScanSessionBlock(target, session, panoramaRoute) {
   if (session?.state !== 'active' || !session.unlockedAt) return 'lock_active';
   if (session.interrupted || session.id === interruptedScannerLockId)
     return 'interrupted';
-  if (
-    session.resumeDestinationChanged ||
-    session.id === changedGridResumeSessionId
-  )
+  if (session.resumeDestinationChanged || session.id === changedResumeSessionId)
     return 'destination_changed';
   if (!session.resumeTarget) return 'no_lock_witness';
   if (!sameScannerChartRoute(session.resumeTarget.panoramaRoute, panoramaRoute))
@@ -268,9 +265,22 @@ async function getLockedScanResume(
   if (!current()) return reportFocusLoss('foreground_changed');
   if (review && capacity && lastScannerIdleState !== 'locked') {
     const recent = recentLockedTrayScans(rows);
-    if (recent.length)
+    if (recent.length) {
+      // Only a complete, ordered batch from this uninterrupted lock can
+      // resume. A mix of sessions, a rejected scan or a full grid needs review.
+      const automatic =
+        recent.length <= capacity &&
+        !lockedScanSessionBlock(target, session, route.panoramaRoute) &&
+        recent.length === session.resumeCaptureCount &&
+        recent.every(
+          (row, index) =>
+            row.lock_session_id === session.id &&
+            !row.grid_pause &&
+            row.locked_resume_order === index + 1
+        );
       return {
         ...empty,
+        ...(automatic && { autoSessionId: session.id }),
         review: recent.map((row) => ({
           id: row.id,
           label: globalThis.vaxlinkVaccineLabel(row) || row.din,
@@ -278,6 +288,7 @@ async function getLockedScanResume(
           expiresAt: Date.parse(row.scanned_at) + TRAY_SCAN_REVIEW_MS
         }))
       };
+    }
   }
   const waiting = grid && eligibleResumeScans(rows, grid.id, true);
   if (waiting?.length) {
@@ -334,7 +345,15 @@ async function lockedRetryBlocked(target, session) {
 
 async function resumeLockedScan(
   target,
-  { sessionId, captureId, token, manual = false, pauseAnchor, review = false }
+  {
+    sessionId,
+    captureId,
+    token,
+    manual = false,
+    pauseAnchor,
+    review = false,
+    autoSessionId
+  }
 ) {
   const unavailable = {
     success: false,
@@ -361,7 +380,7 @@ async function resumeLockedScan(
   // Resume and ordinary Use reserve the same existing tray dose. Holding the
   // tray writer here prevents either action from claiming it twice.
   return queueTrayWrite(() =>
-    withScannerLockSession(async () => {
+    withScannerLockSession(async (session) => {
       const snapshot = scannerChartRoute;
       const [active, probe, stored, grid, witness] = await Promise.all([
         getActiveScannerChartRoute(
@@ -415,6 +434,14 @@ async function resumeLockedScan(
       )
         return report('scan_unavailable');
 
+      if (
+        autoSessionId &&
+        (session?.id !== autoSessionId ||
+          lockedScanSessionBlock(target, session, active.panoramaRoute) ||
+          eligibleResumeScans(tray, autoSessionId, false)[0] !== next)
+      )
+        return report('destination_changed');
+
       const updated = await refreshOlderTrayEvidence(next);
       // A same-tab form replacement can leave the background route intact.
       // Keep the scan eligible for review if the checked form changed during lookup.
@@ -425,6 +452,11 @@ async function resumeLockedScan(
         return report('destination_changed');
       if (snapshot !== scannerChartRoute) return report('route_unavailable');
       if (lastScannerIdleState === 'locked') return report('lock_active');
+      if (
+        autoSessionId &&
+        lockedScanSessionBlock(target, session, active.panoramaRoute)
+      )
+        return report('destination_changed');
       if (!isRecentTrayScan(next)) return report('scan_unavailable');
       const blockedUse =
         globalThis.VaxLinkScanData.productUseIssue(updated) ||
@@ -461,7 +493,44 @@ async function resumeLockedScan(
   );
 }
 
+// Keeping a dose in the tray retires only its pending offer. Its scan and
+// quantity stay available for explicit Use, even after reopening the chart.
+async function keepLockedScansInTray(ids) {
+  return queueTrayWrite(async () => {
+    const stored = await getStorage([MULTIPLE_INJECT_QUEUE_KEY]);
+    const rows = stored[MULTIPLE_INJECT_QUEUE_KEY] || [];
+    const keep = new Set(ids);
+    let changed = false;
+    for (const row of recentLockedTrayScans(rows)) {
+      if (!keep.has(row.id)) continue;
+      delete row.locked_resume_order;
+      delete row.grid_pause;
+      changed = true;
+    }
+    if (changed) await setStorage({ [MULTIPLE_INJECT_QUEUE_KEY]: rows });
+    return { success: true };
+  });
+}
+
 function handleScannerResumeMessage(request, sender, sendResponse) {
+  if (request.action === 'keepLockedScansInTray') {
+    const ids = request.ids;
+    if (
+      !lockedScanTarget(request, sender) ||
+      !Array.isArray(ids) ||
+      !ids.length ||
+      !ids.every(
+        (id) => typeof id === 'string' && id.length <= 120 && id.trim()
+      )
+    ) {
+      sendResponse({ success: false });
+      return false;
+    }
+    keepLockedScansInTray(ids).then(sendResponse, () =>
+      sendResponse({ success: false })
+    );
+    return true;
+  }
   if (['getLockedScanResume', 'resumeLockedScan'].includes(request.action)) {
     const target = lockedScanTarget(request, sender);
     const offer = request.action === 'getLockedScanResume';
@@ -479,6 +548,8 @@ function handleScannerResumeMessage(request, sender, sendResponse) {
         (request.review !== true ||
           (!offer &&
             (request.manual || request.sessionId !== 'recent-tray')))) ||
+      (request.autoSessionId !== undefined &&
+        (offer || !request.review || !validId(request.autoSessionId))) ||
       (!offer && !request.manual && !request.review) ||
       (offer
         ? !Number.isSafeInteger(request.capacity) ||

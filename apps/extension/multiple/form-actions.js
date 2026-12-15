@@ -299,7 +299,11 @@ function handleMultipleFormClick(event) {
     if (!entry) continue;
     let reason;
     if (entry.url !== location.href) reason = 'chart_url_changed';
-    else if (entry.form !== form) reason = 'grid_form_changed';
+    else if (
+      entry.form !== form ||
+      (entry.clientCurrent && !entry.clientCurrent())
+    )
+      reason = 'grid_form_changed';
     else if (row.row !== entry.row) reason = 'row_replaced';
     else if (!sameGridAssignment(row, entry)) reason = 'row_changed';
     if (reason) {

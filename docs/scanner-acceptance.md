@@ -24,9 +24,10 @@ Keep the browser running and Windows awake during lock checks. Use Live feedback
 
 Choose **Immunization** and turn on automatic entry. Scan recognized, unexpired single-use samples with a lot number in the checks below. The checklist can include doses from earlier tests and other clients. Confirm the client’s name on the chart before selecting doses.
 
-1. Leave a Multiple Immunizations grid in the foreground with room for three doses. Lock Windows and scan three samples, including two with the same Agent and different lots. Unlock to the same grid and check that it stays empty. Choose **Review scans taken while locked**, select the two same-Agent doses and choose **Fill selected doses**. Check that they fill in capture order and the unselected dose stays available. Check the repeated-Agent warning, select **Enter Details**, cancel once, then confirm and check the Agent and Lot at each step.
-2. Repeat with a second supported Panorama tab open. Confirm there is no lock review checklist and the scans stay in the tray. Repeat with one chart, open the checklist, then switch to another sample record or replace the form. Confirm the old checklist cannot fill the changed chart.
-3. Open a ready Single Immunization training form. Lock Windows, scan two eligible samples and unlock. Check that the form stays unchanged until **Fill selected doses** and that you can select only one dose. Repeat on an empty form with automatic entry off and check that the checklist stays hidden. Turn it back on. Each unused dose should leave the checklist 30 minutes after its scan and remain in the tray for **Use**.
+1. Start with an empty tray and one Multiple grid with a visible Client ID. Lock Windows and scan three eligible samples. Return to that client and form. Check that the three rows fill once in scan order without a checklist. Check each lot in **Enter Details**.
+2. Repeat with one scan on a ready Single form. Change the client or replace the form during a separate run. Confirm that the changed form stays empty. Repeat with a second Panorama tab open and check that the doses stay in the tray.
+3. Scan two doses while locked on a Single form. Confirm that the checklist allows one selection. Choose **Fill selected doses** and check that the other dose remains available through **Use** without another prompt. Repeat with **Keep in tray**, then leave and return. Neither dose should fill or prompt again.
+4. Change the client during review without changing the address. Check that confirmation leaves the new chart untouched and shows only one prompt. With automatic entry off, check that the chart stays empty and the checklist stays hidden.
 
 ## Resume live scans after stepping away
 

@@ -52,7 +52,7 @@ For scans waiting for review, **Recent Scans** shows the vaccine and expiry date
 These changes were still in development on December 12, 2026. The [proposed RC11](https://github.com/WDGPH/VaxLink/pull/209) may change. **In the published RC10, unlocking can still fill the original chart automatically.**
 
 - A new message can tell you when a scan went only to the tray. On a single form, VaxLink also shows which fields need a second look. If the same lot appears more than once, check the selected entry before saving.
-- In the preview, unlocking leaves the chart unchanged. [Review scans taken while locked](scanner-quick-guide.md#review-scans-after-unlock), check the client’s name and select only their doses. The list covers the last 30 minutes. Older scans stay in the tray.
+- The preview checks the visible Client ID and original form before filling after unlock. If prompted, [review scans taken while locked](scanner-quick-guide.md#review-scans-after-unlock) and choose only the doses for the client on screen.
 - You can paste several barcodes at once or copy one from a saved scan. Expiry dates now use the same format throughout VaxLink, such as 2028-04-30.
 - You can test a scanner from Settings. In RC11, Live feedback setup requires a sample scan. A low beep followed by a high beep means a scan needs your attention.
 

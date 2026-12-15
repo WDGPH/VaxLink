@@ -148,6 +148,7 @@ function setupMessageListener() {
       if (!isScannerWorkerSender(sender) || window.top !== window.self)
         return false;
       const ready = getLockedScanChart();
+      if (request.atLock) rememberClientAtLock(ready);
       const context = ready || getLockedScanChart({ includeUnready: true });
       sendResponse({
         anchor: context?.anchor,
