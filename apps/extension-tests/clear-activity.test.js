@@ -6,7 +6,7 @@ import {
   popupSender
 } from './helpers/clinic-sim.js';
 
-test('only a confirmed popup request can clear activity, after reserved doses are reviewed', async () => {
+test('a full reset requires confirmation and clears held doses once active writes stop', async () => {
   const tray = 'multiple_inject_queue_v1';
   const workflow = 'vaxlink_workflow_mode_v1';
   const rows = [{ id: 'in-use', dose_reservations: [{ token: 'reserved' }] }];
@@ -25,6 +25,46 @@ test('only a confirmed popup request can clear activity, after reserved doses ar
   assert.match(response.error, /Nothing reset\..*dose in progress/);
   assert.deepEqual(worker.storageData.get(tray), rows);
   assert.equal(worker.storageData.get(workflow), 'inventory');
+  worker.storageData.set(tray, [
+    { id: 'held', dose_reservations: [{ token: 'held', review: true }] }
+  ]);
+  assert.equal((await worker.sendMessage(request, popupSender)).success, true);
+  assert.equal(worker.storageData.has(tray), false);
+});
+
+test('Reset clears a previous chart hold only after confirming inactivity and checking for new fills', async () => {
+  const key = 'multiple_inject_queue_v1';
+  const dose = { token: 'old', tabId: 1, documentId: 'old-chart' };
+  const rows = (token) => [
+    {
+      id: 'held',
+      dose_reservations: [
+        { ...dose, token },
+        { token: 'other', review: true }
+      ]
+    }
+  ];
+  let response;
+  let replace = false;
+  const worker = createBackgroundHarness(makeTestNvcBundle(), {
+    storage: { [key]: rows('old') },
+    tabsApi: {
+      sendMessage(id, message, options, reply) {
+        assert.equal(message.action, 'isDoseReservationActive');
+        if (replace) worker.storageData.set(key, rows('new'));
+        reply(response);
+      }
+    }
+  });
+  for (response of [undefined, { active: true }])
+    assert.equal((await resetSections(worker, ['trays'])).success, false);
+  response = { active: false };
+  replace = true;
+  assert.equal((await resetSections(worker, ['trays'])).success, false);
+  assert.deepEqual(worker.storageData.get(key), rows('new'));
+  replace = false;
+  assert.equal((await resetSections(worker, ['trays'])).success, true);
+  assert.equal(worker.storageData.get(key).length, 0);
 });
 
 test('a manual entry from another popup cannot restore a tray after clear', async () => {

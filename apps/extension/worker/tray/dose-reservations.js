@@ -308,9 +308,13 @@ async function findInactiveDoseDocument(storageKey, payload) {
   );
   if (!reservation || reservation.review) return null;
 
+  return (await isDoseDocumentInactive(reservation)) ? reservation : null;
+}
+
+function isDoseDocumentInactive(reservation) {
   // Ask the original document outside the queue writer. An inactive or frozen
   // tab cannot delay an unrelated capture.
-  const inactive = await new Promise((resolve) => {
+  return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(false), 900);
     chrome.tabs.sendMessage(
       reservation.tabId,
@@ -328,5 +332,4 @@ async function findInactiveDoseDocument(storageKey, payload) {
       }
     );
   });
-  return inactive ? reservation : null;
 }

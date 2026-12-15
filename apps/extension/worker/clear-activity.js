@@ -1,12 +1,41 @@
-async function checkTrayResetAllowed() {
+async function pendingTrayWrites() {
   const stored = await getStorage([MULTIPLE_INJECT_QUEUE_KEY]);
   const tray = stored[MULTIPLE_INJECT_QUEUE_KEY];
-  if (!Array.isArray(tray)) return;
-  if (tray.some((row) => doseReservations(row).some((dose) => dose?.review)))
-    throw new Error(
-      'Nothing reset. Choose Review dose in the Immunization tray.'
-    );
-  if (tray.some((row) => doseReservations(row).length))
+  return Array.isArray(tray)
+    ? tray.flatMap(doseReservations).filter((dose) => !dose?.review)
+    : [];
+}
+
+async function inactiveTrayDoses() {
+  const pending = await pendingTrayWrites();
+  return Promise.all(
+    pending.map(async (dose) =>
+      Number.isInteger(dose?.tabId) &&
+      dose.documentId &&
+      dose.token &&
+      (await isDoseDocumentInactive(dose))
+        ? dose
+        : null
+    )
+  );
+}
+
+async function checkTrayResetAllowed(inactive) {
+  // Recheck inside the writer. A new fill may have started while the
+  // previous chart was answering, even for the same tray row.
+  const pending = await pendingTrayWrites();
+  if (
+    pending.some(
+      (dose) =>
+        !inactive.some(
+          (old) =>
+            old &&
+            old.token === dose.token &&
+            old.tabId === dose.tabId &&
+            old.documentId === dose.documentId
+        )
+    )
+  )
     throw new Error('Nothing reset. Check the dose in progress in Panorama.');
 }
 
@@ -20,11 +49,12 @@ function clearLocalActivity() {
     SETTINGS_PANEL_OPEN_KEY
   } = globalThis.VaxLinkWorkflow;
   return withScannerActivityPaused(async () => {
+    const inactive = await inactiveTrayDoses();
     // A held scan can move into a tray. Hold both writers in the same order
     // as that move so it cannot restore a row after the reset.
     await queueTrayWrite(() =>
       mutatePendingInbox(async () => {
-        await checkTrayResetAllowed();
+        await checkTrayResetAllowed(inactive);
         await deleteLegacyInventoryDatabase();
         await chrome.storage.local.remove([
           MULTIPLE_INJECT_QUEUE_KEY,
@@ -67,6 +97,7 @@ function clearLocalActivity() {
 async function resetSelectedData(sections) {
   const trays = sections.includes('trays');
   const recent = sections.includes('recent');
+  const inactive = trays ? await inactiveTrayDoses() : [];
   // Check the reservation inside the tray writer before clearing any section.
   // A held scan can move into either tray and uses these writers in this order.
   if (trays || recent)
@@ -74,7 +105,7 @@ async function resetSelectedData(sections) {
       queueTrayWrite(() =>
         mutatePendingInbox(async () => {
           if (trays) {
-            await checkTrayResetAllowed();
+            await checkTrayResetAllowed(inactive);
             await setStorage({
               [MULTIPLE_INJECT_QUEUE_KEY]: [],
               [INVENTORY_BATCH_KEY]: [],
