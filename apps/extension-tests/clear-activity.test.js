@@ -67,8 +67,10 @@ test('reset restores local defaults and retains the catalogue if Chrome leaves a
         vaxlink_recent_activity_enabled: !enabled,
         vaxlink_serial_scanner_profile_v1: 'sample-profile',
         vaxlink_workflow_mode_v1: 'inventory',
-        vaxlink_administered_datetime_autofill_v1: false,
-        vaxlink_reason_consent_autofill_v1: false,
+        vaxlink_administered_date_autofill_v1: false,
+        vaxlink_administered_time_autofill_v1: false,
+        vaxlink_reason_autofill_v1: false,
+        vaxlink_consent_autofill_v1: false,
         vaxlink_audio_feedback_enabled_v1: false
       },
       runtimeSendMessage(message, reply) {
@@ -92,8 +94,10 @@ test('reset restores local defaults and retains the catalogue if Chrome leaves a
       'vaxlink_recent_activity_enabled',
       'vaxlink_serial_scanner_profile_v1',
       'vaxlink_workflow_mode_v1',
-      'vaxlink_administered_datetime_autofill_v1',
-      'vaxlink_reason_consent_autofill_v1',
+      'vaxlink_administered_date_autofill_v1',
+      'vaxlink_administered_time_autofill_v1',
+      'vaxlink_reason_autofill_v1',
+      'vaxlink_consent_autofill_v1',
       'vaxlink_audio_feedback_enabled_v1'
     ])
       assert.equal(worker.storageData.has(key), false, key);

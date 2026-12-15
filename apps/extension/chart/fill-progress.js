@@ -4,37 +4,25 @@ function isPanoramaSingleFill(data) {
   );
 }
 
-function schedulePanoramaLotOrTradeSelection(
-  data,
-  initialDelayMs = 0,
-  options = {}
-) {
-  if (!isPanoramaAutofillCurrent(data)) return;
-  if (typeof stopPanoramaLotTradeWatcher === 'function') {
-    stopPanoramaLotTradeWatcher();
-    stopPanoramaLotTradeWatcher = null;
+function schedulePanoramaLotSelection(data) {
+  if (!isPanoramaAutofillCurrent(data) || !data.lot?.trim()) return;
+  if (typeof stopPanoramaLotWatcher === 'function') {
+    stopPanoramaLotWatcher();
+    stopPanoramaLotWatcher = null;
   }
 
-  const hasLot = !!String(data?.lot || '').trim();
-  const hasTrade = getPanoramaTradeCandidates(data).length > 0;
   const hasAgent = getPanoramaAgentCandidates(data).length > 0;
-  const shouldTryLotOrTrade = hasLot || hasTrade;
   const shouldFillDeferredFields = hasPanoramaDeferredDetailData(data);
   const trace = data._vaxlinkOwner.activity;
-  if (!shouldTryLotOrTrade && !shouldFillDeferredFields && !hasAgent) {
-    return;
-  }
 
   const scheduleStartedAt = performance.now();
-  const firstCheckAt =
-    scheduleStartedAt + Math.max(0, Number(initialDelayMs) || 0);
-  let deadline = firstCheckAt + 10000;
+  let deadline = scheduleStartedAt + 10000;
   const minCheckGapMs = 110;
   const fallbackGapMs = 500;
   const stableGapMs = 700;
   const progressDelayMs = 2000;
   let lastCheckAt = -Infinity;
-  let nextFallbackAt = firstCheckAt;
+  let nextFallbackAt = scheduleStartedAt;
   let stableSince = null;
   let domHint = false;
   let timer;
@@ -47,8 +35,6 @@ function schedulePanoramaLotOrTradeSelection(
   let usableMiss;
   let lastProgress;
 
-  const finalizeOnResolved = options.finalizeOnResolved === true;
-
   const stop = (reason = 'context', fields = {}) => {
     if (stopped) return;
     stopped = true;
@@ -60,11 +46,11 @@ function schedulePanoramaLotOrTradeSelection(
       toastRoutineSlot?.querySelector('[data-vl-fill-progress]')
     )
       toastRoutineSlot.innerHTML = '';
-    if (stopPanoramaLotTradeWatcher === stop) {
-      stopPanoramaLotTradeWatcher = null;
+    if (stopPanoramaLotWatcher === stop) {
+      stopPanoramaLotWatcher = null;
     }
   };
-  stopPanoramaLotTradeWatcher = stop;
+  stopPanoramaLotWatcher = stop;
 
   const stopUnverified = (reason, fields) => {
     stop(reason, fields);
@@ -90,7 +76,7 @@ function schedulePanoramaLotOrTradeSelection(
   const settle = (now) => {
     stableSince ??= now;
     if (now - stableSince < stableGapMs) return;
-    if (finalizeOnResolved) void finalizeDeferredPanoramaAutofill(data);
+    void finalizeDeferredPanoramaAutofill(data);
     // Panorama's dependent refreshes can still clear a value we set. These
     // late passes repair eligible values while the fill still owns them.
     // A confirmed locked Single stops writing when its review settles.
@@ -102,12 +88,12 @@ function schedulePanoramaLotOrTradeSelection(
         setTimeout(() => runDeferredPass(delay), delay);
     }
     // The finalizer records its verified outcome after any queue write.
-    stop(finalizeOnResolved ? null : 'settled');
+    stop(null);
   };
 
   const attempt = (now, wake) => {
     if (blockIneligibleChartUse(data)) {
-      if (finalizeOnResolved) recordDeferredAutofillResult(data, false);
+      recordDeferredAutofillResult(data, false);
       stopUnverified(null);
       return;
     }
@@ -137,21 +123,21 @@ function schedulePanoramaLotOrTradeSelection(
         return;
       }
       owner.detailFieldsObserved = true;
-      if (hasLot) showConfirmedDuplicateLotWarning(data);
+      showConfirmedDuplicateLotWarning(data);
       settle(now);
       return true;
     }
     preserveExistingPanoramaNotes(owner);
     let hasResolvedAgent = panoramaDetailAgentMatches(data);
     if (!hasResolvedAgent) {
-      if (hasLot) owner.consentReadyAt = undefined;
+      owner.consentReadyAt = undefined;
       stableSince = null;
       usableMiss = undefined;
-      const previousList = hasLot ? readPanoramaLotList() : null;
+      const previousList = readPanoramaLotList();
       const priorAgent = getPanoramaCurrentAgentSelectionText(owner.form);
       const started = tryFillPanoramaAgent(data);
       hasResolvedAgent = panoramaDetailAgentMatches(data);
-      if (hasLot && started && hasResolvedAgent) {
+      if (started && hasResolvedAgent) {
         const currentAgent = getPanoramaCurrentAgentSelectionText(owner.form);
         if (currentAgent && currentAgent !== priorAgent)
           owner.filledAgent = currentAgent;
@@ -163,8 +149,8 @@ function schedulePanoramaLotOrTradeSelection(
     }
 
     const choice = data._fundedRadioChoice;
-    const currentFunding = hasLot ? getPanoramaFundedRadioValue() : '';
-    if (hasLot && hasResolvedAgent && choice && !isPrimeFacesAjaxBusy()) {
+    const currentFunding = getPanoramaFundedRadioValue();
+    if (hasResolvedAgent && choice && !isPrimeFacesAjaxBusy()) {
       const conflicting =
         isExplicitPanoramaFundingValue(currentFunding) &&
         currentFunding !== choice;
@@ -188,13 +174,11 @@ function schedulePanoramaLotOrTradeSelection(
       }
     }
 
-    let resolved = !shouldTryLotOrTrade;
-    if (!resolved && hasResolvedAgent) {
-      const widget = hasLot ? getPanoramaLotWidget() : null;
-      const funding = hasLot
-        ? getPanoramaLotFundingChoices(widget, data.lot)
-        : [];
-      if (hasLot && chartActivity?.isCurrent(trace))
+    let resolved = false;
+    if (hasResolvedAgent) {
+      const widget = getPanoramaLotWidget();
+      const funding = getPanoramaLotFundingChoices(widget, data.lot);
+      if (chartActivity?.isCurrent(trace))
         chartActivity.record(
           trace,
           'options',
@@ -207,11 +191,11 @@ function schedulePanoramaLotOrTradeSelection(
         return;
       }
 
-      resolved = hasPanoramaLotOrTradeSelection(data);
+      resolved = hasPanoramaLotSelection(data.lot);
       const normalRescue = now - scheduleStartedAt >= 2000;
       let earlyRescue = false;
       if (!resolved && !isPrimeFacesAjaxBusy()) {
-        if (hasLot) owner.consentReadyAt = undefined;
+        owner.consentReadyAt = undefined;
         stableSince = null;
         // A complete native list mirrored in the linked panel lets us start
         // the rescue sooner. We still wait for the resulting search to settle.
@@ -227,14 +211,14 @@ function schedulePanoramaLotOrTradeSelection(
           ((prepared && usableMiss?.panel?.control === widget.panel) ||
             canRescueMirroredLotMenu(widget, data.lot));
         if (usableMiss?.panel && !prepared) usableMiss = undefined;
-        tryFillPanoramaLotOrTrade(data, {
+        tryFillPanoramaLot(data.lot, {
           panelRescue: normalRescue || earlyRescue
         });
         if (stopDuplicateConflict()) return;
-        resolved = hasPanoramaLotOrTradeSelection(data);
+        resolved = hasPanoramaLotSelection(data.lot);
       }
-      if (resolved && hasLot && owner.trayDose) owner.sawMatchingLot = true;
-      if (resolved && hasLot && closeSelectedLotSearch(data)) {
+      if (resolved && owner.trayDose) owner.sawMatchingLot = true;
+      if (resolved && closeSelectedLotSearch(data)) {
         // Clearing the filter can refresh the form or change the selection.
         assertPanoramaAutofillWrite();
         if (isPrimeFacesAjaxBusy() || !hasPanoramaLotSelection(data.lot)) {
@@ -243,12 +227,12 @@ function schedulePanoramaLotOrTradeSelection(
         }
       }
       if (resolved) {
-        if (hasLot) showConfirmedDuplicateLotWarning(data);
+        showConfirmedDuplicateLotWarning(data);
         // A prefilled Lot can be verified before its dependent menu settles.
-        if (hasLot) owner.consentReadyAt ??= performance.now() + 700;
+        owner.consentReadyAt ??= performance.now() + 700;
         usableMiss = undefined;
         if (funding.length === 1) recordFundingComparison(data, 'single');
-      } else if (hasLot && !isPrimeFacesAjaxBusy()) {
+      } else if (!isPrimeFacesAjaxBusy()) {
         const list = readUsableLotList(data);
         const observedEarlyRescue =
           earlyRescue &&
@@ -292,8 +276,8 @@ function schedulePanoramaLotOrTradeSelection(
       chartActivity.record(trace, 'check', {
         wake,
         agent: status(hasAgent, true, hasResolvedAgent),
-        lot: status(hasLot, hasResolvedAgent, resolved),
-        trade: status(!hasLot && hasTrade, hasResolvedAgent, resolved),
+        lot: status(true, hasResolvedAgent, resolved),
+        trade: 'not_requested',
         deferred: status(
           shouldFillDeferredFields,
           hasResolvedAgent && resolved,
@@ -304,7 +288,7 @@ function schedulePanoramaLotOrTradeSelection(
     }
 
     const productVerified = resolved && readPanoramaVaccineMatch(data).product;
-    if (shouldTryLotOrTrade && productVerified && fillPanoramaNotes(data)) {
+    if (productVerified && fillPanoramaNotes(data)) {
       stableSince = null;
       return false;
     }
@@ -345,11 +329,7 @@ function schedulePanoramaLotOrTradeSelection(
         if (before) hasPanoramaDeferredDetailFieldsFilled(data, before);
         preserveExistingPanoramaNotes(owner);
         const repaired = fillPanoramaDeferredDetailFields(data);
-        if (
-          immunizationNotes &&
-          shouldTryLotOrTrade &&
-          readPanoramaVaccineMatch(data).product
-        )
+        if (immunizationNotes && readPanoramaVaccineMatch(data).product)
           fillPanoramaNotes(data);
         if (!before) return;
         if (!isPanoramaAutofillCurrent(data)) return report('detail_changed');
@@ -379,8 +359,8 @@ function schedulePanoramaLotOrTradeSelection(
         chartActivity.record(trace, 'check', {
           wake: 'late',
           agent: status(hasAgent, true, agent),
-          lot: status(hasLot, agent, product),
-          trade: status(!hasLot && hasTrade, agent, product),
+          lot: status(true, agent, product),
+          trade: 'not_requested',
           deferred: status(shouldFillDeferredFields, true, deferred),
           deferredCheck: { before, after }
         });
@@ -391,7 +371,7 @@ function schedulePanoramaLotOrTradeSelection(
   };
   function armNextCheck() {
     if (stopped || checkingRoute) return;
-    const earliest = Math.max(firstCheckAt, lastCheckAt + minCheckGapMs);
+    const earliest = Math.max(scheduleStartedAt, lastCheckAt + minCheckGapMs);
     const requested = domHint
       ? earliest
       : Math.min(
@@ -458,8 +438,9 @@ function schedulePanoramaLotOrTradeSelection(
     if (now >= nextFallbackAt) {
       // Keep checking on quiet pages even when DOM hints are frequent.
       nextFallbackAt =
-        firstCheckAt +
-        (Math.floor((now - firstCheckAt) / fallbackGapMs) + 1) * fallbackGapMs;
+        scheduleStartedAt +
+        (Math.floor((now - scheduleStartedAt) / fallbackGapMs) + 1) *
+          fallbackGapMs;
     }
     try {
       if (
@@ -481,13 +462,12 @@ function schedulePanoramaLotOrTradeSelection(
       }
       if (now >= deadline) {
         let lastDeferredFields;
-        if (finalizeOnResolved && !owner.detailReadOnly) {
+        if (!owner.detailReadOnly) {
           const feedback = runPanoramaAutofill(data, () => {
             const { agent: ready, product: productVerified } =
               readPanoramaVaccineMatch(data, !isPrimeFacesAjaxBusy());
             if (
               ready &&
-              hasLot &&
               !productVerified &&
               isMatchingPanoramaLotListed(data)
             ) {
@@ -512,7 +492,6 @@ function schedulePanoramaLotOrTradeSelection(
             // still undo the Agent this fill selected on an empty Single form.
             if (
               ready &&
-              hasLot &&
               !productVerified &&
               !owner.initialAgent &&
               owner.filledAgent &&
@@ -521,7 +500,7 @@ function schedulePanoramaLotOrTradeSelection(
               finishLotMiss(data, stop, stopUnverified, true);
               return null;
             }
-            if (hasLot && !productVerified) recordLotSearchEnd(data, true);
+            if (!productVerified) recordLotSearchEnd(data, true);
             return productVerified
               ? {
                   _fillFeedback: 'deadline_details',
@@ -548,7 +527,6 @@ function schedulePanoramaLotOrTradeSelection(
       );
       if (
         !stopped &&
-        hasLot &&
         (!productVerified || shouldFillDeferredFields) &&
         now - scheduleStartedAt >= progressDelayMs &&
         isPanoramaAutofillCurrent(data)
@@ -560,7 +538,7 @@ function schedulePanoramaLotOrTradeSelection(
         }
       }
     } catch (error) {
-      if (finalizeOnResolved && isPanoramaAutofillCurrent(data))
+      if (isPanoramaAutofillCurrent(data))
         recordDeferredAutofillResult(data, false);
       stopUnverified('error');
     }

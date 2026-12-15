@@ -1,6 +1,6 @@
 const { getTrayRemainingDoses, getTrayReservations: doseReservations } =
   globalThis.VaxLinkTrayDoses;
-const [drainImmunizationTrayKey] =
+const drainImmunizationTrayKey =
   globalThis.VaxLinkWorkflow.AUTOFILL_PREFERENCES.drainImmunizationTray;
 
 const DOSE_RESERVATION_OPERATIONS = [
@@ -129,12 +129,8 @@ async function changeTrayDose(
 
   if (operation === 'reserve_dose') {
     if (
-      ![
-        current?.lot,
-        current?.tradename,
-        current?.name,
-        current?.generic_name
-      ].some((value) => typeof value === 'string' && value.trim()) ||
+      typeof current?.lot !== 'string' ||
+      !current.lot.trim() ||
       rows.findLastIndex((row) => row?.id === payload.id) !== index
     )
       throw new Error('This vaccine is unavailable. Choose a tray item again.');
@@ -166,6 +162,7 @@ async function changeTrayDose(
         throw new Error(currentIssue);
       }
     }
+    current = defaultChartDose(current);
     const remaining = getTrayRemainingDoses(current);
     if (remaining === null) return { record: current, reserved: false };
     if (reservation) return { record: current, reserved: true };
@@ -246,7 +243,11 @@ async function consumeTrayDose(storageKey, rows, index, reservation, source) {
   const consumed = rows[index] ?? null;
   let record = null;
   if (consumed) {
-    const remaining = getTrayRemainingDoses(consumed);
+    const remaining = getTrayRemainingDoses(
+      storageKey === MULTIPLE_INJECT_QUEUE_KEY
+        ? defaultChartDose(consumed)
+        : consumed
+    );
     const otherReservations = doseReservations(consumed).filter(
       (dose) => dose !== reservation
     );

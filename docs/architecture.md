@@ -191,8 +191,8 @@ National Vaccine Catalogue shows its version and release date. **Recheck**
 checks for updates. Loading and check errors appear in the same card.
 
 Autofill has separate switches for administration date, administration time,
-Reason for Immunization and Consent for Service. Each field inherits its old
-combined preference until staff set it separately. Date and time use the local
+Reason for Immunization and Consent for Service. Each defaults to on unless
+staff disable that field. Date and time use the local
 time when form filling starts, for both live scans and tray items. A fill keeps
 that timestamp through retries and rerenders. The scan timestamp remains scan
 history and is not used as the administration timestamp. The Multiple
@@ -261,11 +261,11 @@ dose on its original chart before clearing the trays. Staff can clear the Debug 
 keeping their recording preference, or restore the chart tray's default
 position while keeping its visibility preference.
 
-Starting with 2.0.0-rc6, a packaged update from 1.x discards the previous
-installation’s data, settings and saved scanners. Staff pair their scanner again.
-Updates between 2.0 candidates keep their own activity. If an older candidate
-added counts to a 1.x analytics store, RC6 discards the entire mixed history
-because the daily totals cannot be separated by release.
+A packaged upgrade from 1.x to 2.0 clears local data, settings and saved
+scanner selections before the worker starts scanning. Staff pair their scanner
+again. Updates between 2.0 release candidates skip this reset, but compatibility
+between preview builds is not guaranteed. Local Activity rejects mixed 1.x and
+2.0 counts because the daily totals cannot be separated by release.
 
 ### Troubleshooting logs
 
@@ -341,9 +341,9 @@ require a lot number. VaxLink checks the earliest available expiry for chart
 entry. Staff can confirm adding an expired lot for reference. Inventory keeps
 expired lots for stock checks and supports CSV export.
 
-A newly saved chart-tray row with no explicit quantity has one use. Older rows
-without a count keep their existing reuse behaviour. Staff can pin an
-uncounted chart row or type the number of remaining doses. The background
+An Immunization tray row without a quantity defaults to one use. Only a
+pinned row bypasses dose reservations. Staff can pin a single-use row for
+reuse or enter the number of remaining doses. The background
 checks the saved dose fields before applying the change, so a quantity edit
 does not overwrite a use that already occurred. The popup refreshes **Use**
 when the tray or active chart changes. Its availability check can identify a
@@ -423,7 +423,8 @@ time. Existing USB CDC profiles keep their usual delivery behaviour.
   daylight-saving shifts. Background, content, and popup code share it.
 - **`panorama-agent-rules.js`** contains the matching rules for vaccine choices.
   Chrome loads it before `content.js` on supported pages.
-- **`queue-record.js`** normalizes popup queue records;
+- **`shared/scan-data.js`** builds tray records for both popup and scanner input.
+  An unknown Inventory quantity stays blank. Immunization defaults to one dose.
   **`popup-inventory.js`** manages the popup display and CSV columns, requesting
   saved row changes through the background writer.
 - **`scanner/scanner-daemon-protocol.js`** defines scanner commands and saved status.
@@ -432,24 +433,22 @@ time. Existing USB CDC profiles keep their usual delivery behaviour.
 
 ## Key storage keys
 
-| Key                                         | Writers         | Purpose                                            |
-| ------------------------------------------- | --------------- | -------------------------------------------------- |
-| `multiple_inject_queue_v1`                  | background      | Immunization tray rows                             |
-| `inventory_scan_batch_v1`                   | background      | Inventory tray rows                                |
-| `vaxlink_pending_scan_inbox_v1`             | background      | Scans held for staff review                        |
-| `vaxlink_scanner_capture_error_v1`          | background      | Latest capture warning ID awaiting acknowledgement |
-| `vaxlink_scanner_status_snapshot_v1`        | background      | Last saved scanner status and capture history      |
-| `nvc_bundle_override`                       | background      | Cached NVC catalogue                               |
-| `vaxlink_administered_date_autofill_v1`     | popup           | Date Administered autofill preference              |
-| `vaxlink_administered_time_autofill_v1`     | popup           | Time Administered autofill preference              |
-| `vaxlink_administered_datetime_autofill_v1` | legacy popup    | Default for unset date and time switches           |
-| `vaxlink_reason_autofill_v1`                | popup           | Reason for Immunization autofill preference        |
-| `vaxlink_consent_autofill_v1`               | popup           | Consent for Service autofill preference            |
-| `vaxlink_reason_consent_autofill_v1`        | legacy popup    | Default for unset reason and consent switches      |
-| `vaxlink_immunization_notes_enabled_v1`     | popup           | Opt-in for filling empty immunization notes        |
-| `vaxlink_immunization_notes_text_v1`        | popup           | Reusable note text for this browser profile        |
-| `vaxlink_workflow_mode_v1`                  | popup + content | Current workflow mode                              |
-| `vaxlink_analytics_v1`                      | background      | Local Activity daily totals                        |
+| Key                                     | Writers         | Purpose                                            |
+| --------------------------------------- | --------------- | -------------------------------------------------- |
+| `multiple_inject_queue_v1`              | background      | Immunization tray rows                             |
+| `inventory_scan_batch_v1`               | background      | Inventory tray rows                                |
+| `vaxlink_pending_scan_inbox_v1`         | background      | Scans held for staff review                        |
+| `vaxlink_scanner_capture_error_v1`      | background      | Latest capture warning ID awaiting acknowledgement |
+| `vaxlink_scanner_status_snapshot_v1`    | background      | Last saved scanner status and capture history      |
+| `nvc_bundle_override`                   | background      | Cached NVC catalogue                               |
+| `vaxlink_administered_date_autofill_v1` | popup           | Date Administered autofill preference              |
+| `vaxlink_administered_time_autofill_v1` | popup           | Time Administered autofill preference              |
+| `vaxlink_reason_autofill_v1`            | popup           | Reason for Immunization autofill preference        |
+| `vaxlink_consent_autofill_v1`           | popup           | Consent for Service autofill preference            |
+| `vaxlink_immunization_notes_enabled_v1` | popup           | Opt-in for filling empty immunization notes        |
+| `vaxlink_immunization_notes_text_v1`    | popup           | Reusable note text for this browser profile        |
+| `vaxlink_workflow_mode_v1`              | popup + content | Current workflow mode                              |
+| `vaxlink_analytics_v1`                  | background      | Local Activity daily totals                        |
 
 Queue appends, popup edits, HUD removals, and dose consumption share the
 background writer. Each change reads the latest rows after earlier writes finish,
@@ -494,9 +493,9 @@ candidate identifiers alongside the existing chart verification events.
 
 The missing-lot notification policy in `shared/nvc-lot-report.js` suppresses
 routine lot reports for resolved products marked as passive immunizing agents by
-the NVC. Older saved scans use the generic concept recorded at lookup. The
-underlying lot status still controls verification. An unidentified package with
-a scanned GTIN can open a draft to VaxLink support for a packaging review.
+the NVC. The underlying lot status still controls verification. An unidentified
+package with a scanned GTIN can open a draft to VaxLink support for a packaging
+review.
 
 Without a usable catalogue, a lookup waits up to five seconds for the existing
 initialization attempt. Downloads stop after fifteen seconds. Lookup errors use
@@ -657,6 +656,10 @@ stores the row ID, reason and time in browser session storage. The popup
 shows the latest receipt while its row remains in the tray. The worker also
 sends the reason to the original chart if it is still active.
 
+Moving, exporting or discarding a pending scan requires a unique capture ID.
+The worker also checks the barcode and capture time against the saved row.
+A row with a missing or duplicate ID remains visible for review.
+
 The pending inbox holds up to 250 scans and 1 MiB of JSON data. When either
 limit is reached, VaxLink keeps the existing scans and reports that the new scan
 was not saved. An unconfirmed-capture warning stays pending until staff account
@@ -671,8 +674,8 @@ VaxLink fills Agent and then checks the Lot list for the selected funding
 category. It uses an existing choice. Automatic funding can select a sole
 match and asks staff when both categories match. When automatic choice is off,
 staff choose before the search and can try the other category after a miss.
-VaxLink verifies the selected Lot on the current widget. For older saved
-rows without a Lot, it verifies the Trade. Panorama supplies dependent product
+A tray row needs a lot number before VaxLink can reserve it or fill a chart.
+VaxLink verifies the selected Lot on the current widget. Panorama supplies dependent product
 fields after selection. VaxLink fills the enabled Date, Time, Reason and
 Consent details only after the product is confirmed and preserves entered
 values. A bounded watcher handles both visible updates and quiet pages.

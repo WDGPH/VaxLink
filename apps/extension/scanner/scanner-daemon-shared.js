@@ -75,27 +75,6 @@ export function describeLiveSsiMode(snapshot) {
   }
 }
 
-export function getScannerConnectionLabel(status, source = 'live') {
-  const snapshot = normalizeScannerStatusSnapshot(status);
-  const state = snapshot.state;
-  if (state === SCANNER_STATUS_STATES.NEVER_CONFIGURED && !snapshot.profileId)
-    return '';
-  if (state === SCANNER_STATUS_STATES.PERMISSION_LOST) return 'Pair again';
-  if (source !== 'live') return 'Connection unknown';
-  if (snapshot.testing) return 'Scanner test in progress';
-  if (state === SCANNER_STATUS_STATES.CONNECTED)
-    return describeLiveSsiMode(snapshot)?.label || 'Connected';
-  if (
-    state === SCANNER_STATUS_STATES.STARTING ||
-    state === SCANNER_STATUS_STATES.RECOVERING
-  )
-    return 'Checking';
-  if (state === SCANNER_STATUS_STATES.STOPPING) return 'Disconnecting';
-  if (state === SCANNER_STATUS_STATES.UNAVAILABLE) return 'Connection unknown';
-  if (state === SCANNER_STATUS_STATES.BUSY) return 'Scanner in use';
-  return 'Disconnected';
-}
-
 export function getScannerReconnectDelayMs(attemptCount) {
   const attempt = Math.max(0, Number.parseInt(attemptCount, 10) || 0);
   return RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)];

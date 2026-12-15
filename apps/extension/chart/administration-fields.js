@@ -467,15 +467,15 @@ function isPanoramaLotListAwaitingRefresh(data) {
 }
 
 function panoramaDetailProductMatches(data) {
-  return data.lot
-    ? !isPanoramaLotListAwaitingRefresh(data) &&
-        hasPanoramaLotSelection(data.lot)
-    : !getPanoramaTradeCandidates(data).length ||
-        hasPanoramaTradeSelection(data);
+  return (
+    !!data.lot?.trim() &&
+    !isPanoramaLotListAwaitingRefresh(data) &&
+    hasPanoramaLotSelection(data.lot)
+  );
 }
 
 // Reading the Lot may confirm that Panorama has refreshed its options.
-// Wait for the matching Agent before inspecting the Lot or Trade.
+// Wait for the matching Agent before inspecting the Lot.
 function readPanoramaVaccineMatch(data, canRead = true) {
   const agent = canRead && panoramaDetailAgentMatches(data);
   return { agent, product: agent && panoramaDetailProductMatches(data) };

@@ -3,33 +3,6 @@
   const cc = 'innovation@wdgpublichealth.ca';
   const project = 'https://github.com/WDGPH/VaxLink';
 
-  // Saved scans from before VaxLink kept the NVC passive-agent flag still
-  // carry their generic concept. These concepts were marked passive in v1.140.
-  const savedPassiveGenerics = new Set([
-    '108723008',
-    '108725001',
-    '19331000087104',
-    '21911000087100',
-    '19431000087108',
-    '333711001',
-    '416653007',
-    '7941000087100',
-    '86337009',
-    '77048008',
-    '9778000',
-    '62294009',
-    '80834004',
-    '79873000',
-    '9542007',
-    '7991000087107',
-    '86080005',
-    '58321000087103',
-    '58311000087106',
-    '777050007',
-    '61231000087107',
-    '58531000087106'
-  ]);
-
   function isCatalogueMiss(data) {
     if (data?.barcode_lot_missing || !String(data?.lot || '').trim())
       return false;
@@ -41,9 +14,7 @@
   function showCatalogueMiss(data) {
     if (!isCatalogueMiss(data) || data.catalogue_notice_dismissed === true)
       return false;
-    const passive = Object.hasOwn(data, 'nvc_passive_immunizing_agent')
-      ? data.nvc_passive_immunizing_agent === true
-      : savedPassiveGenerics.has(data.nvc_generic_code);
+    const passive = data.nvc_passive_immunizing_agent === true;
     return !(identifiedProduct(data) && passive) && !showProductSupport(data);
   }
 

@@ -19,39 +19,6 @@ function getQueueStorageKeyForWorkflow(mode) {
   return '';
 }
 
-function buildQueueRecordFromParsed(data, rawBarcode, context = {}) {
-  const { queueRecordVaccineFields } = globalThis.VaxLinkScanData;
-  const { positiveDoseCount } = globalThis.VaxLinkTrayDoses;
-  const totalDoses = positiveDoseCount(data.total_doses);
-  const inventoryExpiry =
-    data.inventory_expiry || data.expiry || data.nvc_lot_expiry || '';
-  const expiryStatus =
-    globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(data);
-  const barcodeExpiry = data.barcode_expiry ?? data.expiry ?? '';
-  const expirySource = barcodeExpiry
-    ? 'barcode'
-    : data.nvc_lot_expiry
-      ? 'nvc'
-      : data.expiry_source || 'none';
-
-  return {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    scanned_at: data.scanned_at || new Date().toISOString(),
-    raw_barcode: rawBarcode || '',
-    ...queueRecordVaccineFields(data, data.din),
-    barcode_expiry: barcodeExpiry,
-    inventory_expiry: inventoryExpiry,
-    nvc_lot_expiry: data.nvc_lot_expiry || '',
-    expiry_flag: expiryStatus.flag || '',
-    expiry_days_remaining: expiryStatus.daysRemaining ?? '',
-    expiry_source: expirySource,
-    total_doses: totalDoses,
-    remaining_doses:
-      positiveDoseCount(data.remaining_doses) ?? positiveDoseCount(totalDoses),
-    ...context
-  };
-}
-
 async function prepareScannerQueueRecord(scan, mode, options) {
   const parser = globalThis.VaxLinkGS1Parser;
   if (!parser || typeof parser.parseGS1Barcode !== 'function') {
@@ -147,7 +114,7 @@ async function prepareScannerQueueRecord(scan, mode, options) {
     globalThis.VaxLinkScanData.applyScannerLookup(parsed, vaccineInfo);
   }
 
-  const draft = buildQueueRecordFromParsed(
+  const draft = globalThis.VaxLinkScanData.buildQueueRecord(
     parsed,
     scan.rawText,
     options.fromReview ? { scanned_at: scan.capturedAt || '' } : options.context

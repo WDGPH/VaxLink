@@ -114,7 +114,6 @@ test('unresolved presentations offer no Agent, including name, brand and DIN fal
     assert.equal(context.getAuthoritativePanoramaAgent(data), null, label);
     assert.equal(context.getMappedPanoramaAgents(data).length, 0, label);
     assert.equal(context.getPanoramaAgentCandidates(data).length, 0, label);
-    assert.equal(context.getPanoramaTradeCandidates(data).length, 0, label);
     assert.equal(
       context.queueRecordMatchesPanoramaAgentText(data, 'HB'),
       false,
@@ -226,7 +225,6 @@ test('a display fallback equal to the scanned lot is never an Agent candidate', 
   for (const nvc_product_status of ['unavailable', 'unidentified']) {
     const data = { name: 'HB', lot: 'HB', nvc_product_status };
     assert.equal(context.getPanoramaAgentCandidates(data).length, 0);
-    assert.equal(context.getPanoramaTradeCandidates(data).length, 0);
   }
 });
 

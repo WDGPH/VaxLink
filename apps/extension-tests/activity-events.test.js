@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import '../extension/shared/activity-events.js';
-import { enrichParsedData } from '../extension/popup/scan-data.js';
+import { preparePopupQueueRecord } from '../extension/popup/scan-data.js';
 
 test('shared workflow observations produce the expected Local Activity counts', () => {
   const cases = [
@@ -134,7 +134,7 @@ test('popup enrichment counts batch lookups once and leaves product-only failure
         }
       }
     };
-    await enrichParsedData({ lot: 'SAMPLE' }, 'inventory');
+    await preparePopupQueueRecord({ lot: 'SAMPLE' }, 'inventory');
     assert.deepEqual(requests, [
       'lookupVaccineInfo',
       ...(metric ? ['logAnalyticsEvent'] : [])
@@ -143,7 +143,7 @@ test('popup enrichment counts batch lookups once and leaves product-only failure
     if (response.error) {
       requests.length = counts.length = 0;
       const gtin = '09504000059118';
-      const result = await enrichParsedData({ gtin }, 'inventory', {
+      const result = await preparePopupQueueRecord({ gtin }, 'inventory', {
         rawBarcode: '01' + gtin
       });
       assert.equal(result.lookup_error_category, response.errorCategory);

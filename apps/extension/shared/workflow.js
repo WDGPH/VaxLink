@@ -27,11 +27,9 @@
   function noticeDuration(level, stored) {
     const { key, seconds } = NOTICE_LEVELS[level];
     const saved = stored?.[key];
-    // Stored zero has always meant "until dismissed".
+    // Zero means "until dismissed". Critical notices cannot be turned off.
     if (saved === 'off' && level !== 'critical') return 'off';
-    return NOTICE_SECONDS.includes(saved) || [30, 60, 120, 300].includes(saved)
-      ? saved
-      : seconds;
+    return NOTICE_SECONDS.includes(saved) ? saved : seconds;
   }
   const SETTINGS_PANEL_OPEN_KEY = 'vaxlink_settings_panel_open_v1';
   const SINGLE_SCAN_AUTOFILL_KEY = 'vaxlink_single_scan_autofill_v1';
@@ -41,39 +39,30 @@
   const IMMUNIZATION_NOTES_ENABLED_KEY =
     'vaxlink_immunization_notes_enabled_v1';
   const IMMUNIZATION_NOTES_TEXT_KEY = 'vaxlink_immunization_notes_text_v1';
-  const legacyDateTime = 'vaxlink_administered_datetime_autofill_v1';
-  const legacyReasonConsent = 'vaxlink_reason_consent_autofill_v1';
   const AUTOFILL_PREFERENCES = {
-    singleImmunization: [SINGLE_SCAN_AUTOFILL_KEY],
-    multipleImmunizationsGrid: [GRID_SCAN_AUTOFILL_KEY],
-    multipleImmunizationsDetails: [GRID_DETAIL_AUTOFILL_KEY],
-    administrationDate: [
-      'vaxlink_administered_date_autofill_v1',
-      legacyDateTime
-    ],
-    administrationTime: [
-      'vaxlink_administered_time_autofill_v1',
-      legacyDateTime
-    ],
-    routineReason: ['vaxlink_reason_autofill_v1', legacyReasonConsent],
-    consentObtained: ['vaxlink_consent_autofill_v1', legacyReasonConsent],
-    immunizationNotes: [IMMUNIZATION_NOTES_ENABLED_KEY],
-    autoResolveFunding: [AUTO_RESOLVE_FUNDING_KEY],
-    drainImmunizationTray: ['vaxlink_drain_immunization_tray_v1']
+    singleImmunization: SINGLE_SCAN_AUTOFILL_KEY,
+    multipleImmunizationsGrid: GRID_SCAN_AUTOFILL_KEY,
+    multipleImmunizationsDetails: GRID_DETAIL_AUTOFILL_KEY,
+    administrationDate: 'vaxlink_administered_date_autofill_v1',
+    administrationTime: 'vaxlink_administered_time_autofill_v1',
+    routineReason: 'vaxlink_reason_autofill_v1',
+    consentObtained: 'vaxlink_consent_autofill_v1',
+    immunizationNotes: IMMUNIZATION_NOTES_ENABLED_KEY,
+    autoResolveFunding: AUTO_RESOLVE_FUNDING_KEY,
+    drainImmunizationTray: 'vaxlink_drain_immunization_tray_v1'
   };
   const AUTOFILL_STORAGE_KEYS = [
-    ...new Set(Object.values(AUTOFILL_PREFERENCES).flat()),
+    ...Object.values(AUTOFILL_PREFERENCES),
     IMMUNIZATION_NOTES_TEXT_KEY
   ];
 
-  // The combined settings supply the default until each field is set separately.
   function readAutofillPreferences(stored) {
     return Object.fromEntries(
-      Object.entries(AUTOFILL_PREFERENCES).map(([name, [key, legacyKey]]) => [
+      Object.entries(AUTOFILL_PREFERENCES).map(([name, key]) => [
         name,
         key === IMMUNIZATION_NOTES_ENABLED_KEY
           ? stored?.[key] === true
-          : (stored?.[key] ?? (legacyKey && stored?.[legacyKey])) !== false
+          : stored?.[key] !== false
       ])
     );
   }

@@ -79,7 +79,7 @@ async function setAutofillSetting(key, enabled) {
 function bindAutofillSettings() {
   for (const [name, id] of Object.entries(toggleIds)) {
     const field = document.getElementById(id);
-    const [key] = AUTOFILL_PREFERENCES[name];
+    const key = AUTOFILL_PREFERENCES[name];
     field?.addEventListener(
       'change',
       () => void setAutofillSetting(key, field.checked)

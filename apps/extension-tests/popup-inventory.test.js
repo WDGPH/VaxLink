@@ -36,6 +36,17 @@ test('buildQueueRecord preserves popup inventory export fields', () => {
   assert.equal(row.expiry_days_remaining > 0, true);
 });
 
+test('explicit counts and pinned doses survive Immunization defaults', () => {
+  const chart = (data) => buildQueueRecord(data, '', { chartDose: true });
+  const pinned = chart({ dose_tracking: 'retained' });
+  assert.equal(pinned.dose_tracking, 'retained');
+  assert.equal(pinned.remaining_doses, null);
+  const counted = chart({ total_doses: '5', remaining_doses: '2' });
+  assert.equal(counted.dose_tracking, 'manual');
+  assert.equal(counted.remaining_doses, 2);
+  assert.equal(buildQueueRecord({ remaining_doses: 0 }).remaining_doses, 0);
+});
+
 test('saved rows offer an NVC draft only for a confirmed catalogue miss', () => {
   const previousChrome = globalThis.chrome;
   globalThis.chrome = { storage: { onChanged: { addListener() {} } } };
@@ -96,7 +107,7 @@ test('saved rows offer an NVC draft only for a confirmed catalogue miss', () => 
   }
 });
 
-test('a passive product skips the lot notice while the scan retains its missing-lot status', () => {
+test('resolved products skip the missing-lot notice only with an explicit passive flag', () => {
   const report = globalThis.VaxLinkNvcLotReport;
   const saved = {
     lot: 'SAMPLE',
@@ -107,13 +118,11 @@ test('a passive product skips the lot notice while the scan retains its missing-
     nvc_concept_code: '58301000087109',
     nvc_generic_code: '58531000087106'
   };
-  assert.equal(report.isCatalogueMiss(saved), true);
-  assert.equal(report.makeDraft(saved), '');
-  const current = { ...saved, nvc_generic_code: 'another-generic' };
-  assert.equal(
-    report.makeDraft({ ...current, nvc_passive_immunizing_agent: true }),
-    ''
-  );
+  const passive = { ...saved, nvc_passive_immunizing_agent: true };
+  assert.equal(report.isCatalogueMiss(passive), true);
+  assert.equal(report.showCatalogueMiss(passive), false);
+  assert.equal(report.makeDraft(passive), '');
+  assert.equal(report.showCatalogueMiss(saved), true);
   for (const flag of [false, null])
     assert.match(
       report.makeDraft({ ...saved, nvc_passive_immunizing_agent: flag }),

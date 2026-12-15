@@ -59,7 +59,6 @@ function fixture() {
     },
     isAutofillSuccess: () => true,
     isAutofillPending: () => false,
-    getPanoramaTradeCandidates: () => [],
     getPanoramaAgentCandidates: () => [],
     hasPanoramaDeferredDetailData: () => true,
     hasPanoramaDeferredDetailFieldsFilled: () => state.resolved,
@@ -210,7 +209,7 @@ test('a Lot selected while scan-order carry waits stops the fill', async () => {
   const data = f.beginPanoramaAutofill({ lot: 'SAMPLE-1' });
   data._vaxlinkOwner.gridDetail = { scanOrder: true };
   f.context.showCarryProblem = (message) => feedback.push(message);
-  f.schedulePanoramaLotOrTradeSelection(data);
+  f.schedulePanoramaLotSelection(data);
   f.context.readMultipleLot = () => ({ nativeOptions: [], displayed: 'OTHER' });
 
   await f.runTimer();
@@ -249,7 +248,7 @@ test('route loss warns about an unverified Single Lot without touching either ch
         }
       };
     };
-    f.schedulePanoramaLotOrTradeSelection(data);
+    f.schedulePanoramaLotSelection(data);
     const pending = f.runTimer();
     if (scenario === 'new chart') f.state.form = { ...f.form };
     route.resolve({ success: false, reason: 'route_changed' });
@@ -364,8 +363,9 @@ test('a funding click cannot fall through to a stale radio write', () => {
 test('a delayed retry cannot write after a newer fill takes ownership', () => {
   for (const invalidate of [false, true]) {
     const f = fixture();
-    const data = f.beginPanoramaAutofill({});
-    f.schedulePanoramaLotOrTradeSelection(data);
+    f.context.hasPanoramaLotSelection = () => true;
+    const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
+    f.schedulePanoramaLotSelection(data);
     const retry = f.state.timers[0];
     if (invalidate) f.beginPanoramaAutofill({});
     f.runTimer(retry);
@@ -376,9 +376,11 @@ test('a delayed retry cannot write after a newer fill takes ownership', () => {
 test('late corrective passes do not write after manual takeover', () => {
   for (const cancel of [false, true]) {
     const f = fixture();
+    f.context.showVaxlinkToast = () => {};
     f.state.resolved = true;
-    const data = f.beginPanoramaAutofill({});
-    f.schedulePanoramaLotOrTradeSelection(data);
+    f.context.hasPanoramaLotSelection = () => true;
+    const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
+    f.schedulePanoramaLotSelection(data);
     f.runTimer();
     f.runTimer();
     f.runTimer();
@@ -442,9 +444,7 @@ test('Site selection during a carried fill permits only readback of matching det
     };
     vm.runInContext("activeTrayReservations.add('dose')", f.context);
     f.state.resolved = scenario !== 'not yet matched';
-    f.schedulePanoramaLotOrTradeSelection(data, 0, {
-      finalizeOnResolved: true
-    });
+    f.schedulePanoramaLotSelection(data);
     await f.runTimer();
     busy = true;
     await f.runTimer();
@@ -502,14 +502,15 @@ test('a scanner receipt claims one outcome and late repair checks its foreground
     }
     return { success: routeActive };
   };
-  const fill = f.beginPanoramaAutofill({});
+  f.context.hasPanoramaLotSelection = () => true;
+  const fill = f.beginPanoramaAutofill({ lot: 'TRAIN' });
   fill._vaxlinkOwner.scannerDelivery = {
     captureId: 'scanner-capture',
     contextToken: 'owned-form',
     scannerRoute: { epoch: 'epoch', generation: 1, startBy: 5000 }
   };
   f.state.resolved = true;
-  f.schedulePanoramaLotOrTradeSelection(fill, 0, { finalizeOnResolved: true });
+  f.schedulePanoramaLotSelection(fill);
   await f.runTimer();
   await f.runTimer();
   await f.runTimer();
@@ -769,9 +770,10 @@ test('one pending watcher restarts stability and reports both late checks', asyn
     f.state.fills++;
     return 1;
   };
-  const data = f.beginPanoramaAutofill({});
+  f.context.hasPanoramaLotSelection = () => true;
+  const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
   data._vaxlinkOwner.activity = {};
-  f.schedulePanoramaLotOrTradeSelection(data, 0, { finalizeOnResolved: true });
+  f.schedulePanoramaLotSelection(data);
   assert.equal(f.state.timers.length, 1);
   f.runTimer();
   f.state.resolved = false;
@@ -913,7 +915,7 @@ test('a chosen funding category waits for its Lot list and a miss can try the ot
     },
     getPanoramaLotWidget: () => ({ select }),
     hasPanoramaLotSelection: () => selected.lot,
-    tryFillPanoramaLotOrTrade(_data, { panelRescue }) {
+    tryFillPanoramaLot(_lot, { panelRescue }) {
       searches++;
       if (panelRescue) rescueStartedAt ??= f.state.now;
       selected.lot = select.options[0].text === 'N-TRAIN';
@@ -1097,8 +1099,7 @@ test('automatic comparison waits for the Agent refresh before offering both fund
     tryFillPanoramaAgent: () => (agentMatches = true),
     getPanoramaLotWidget: () => ({ select }),
     getPanoramaFundedRadioValue: () => 'SHOW_ALL',
-    tryFillPanoramaLotOrTrade: () =>
-      assert.fail('both entries need staff choice'),
+    tryFillPanoramaLot: () => assert.fail('both entries need staff choice'),
     showVaxlinkToast: (data) => {
       if (data._fundingChoiceRequired)
         prompts.push(data._fundingChoiceRequired);
@@ -1106,7 +1107,7 @@ test('automatic comparison waits for the Agent refresh before offering both fund
     logAnalyticsEvent: (event, payload) =>
       reports.push([event, payload.outcome])
   });
-  f.schedulePanoramaLotOrTradeSelection(
+  f.schedulePanoramaLotSelection(
     f.beginPanoramaAutofill({
       lot: 'TRAIN',
       tradename: 'Test vaccine',
@@ -1132,7 +1133,7 @@ test('turning automatic funding off stops a pending Lot selection', () => {
   f.context.initHandsFreeScanner();
   const onChange = f.storageListeners.at(-1);
   const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
-  f.schedulePanoramaLotOrTradeSelection(data);
+  f.schedulePanoramaLotSelection(data);
   assert.equal(f.state.timers.length, 1);
   onChange(
     { vaxlink_auto_resolve_funding_v1: { oldValue: true, newValue: false } },
@@ -1149,7 +1150,7 @@ test('an unreadable Lot list does not establish a miss before the ten-second dea
   Object.assign(f.context, {
     getPanoramaLotWidget: () => null,
     hasPanoramaLotSelection: () => false,
-    tryFillPanoramaLotOrTrade: () => false,
+    tryFillPanoramaLot: () => false,
     showVaxlinkToast: (data) => {
       if (data._fillFeedback) notices.push(data._fillFeedback);
     },
@@ -1158,7 +1159,7 @@ test('an unreadable Lot list does not establish a miss before the ten-second dea
   });
   const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
   const started = f.state.now;
-  f.schedulePanoramaLotOrTradeSelection(data, 0, { finalizeOnResolved: true });
+  f.schedulePanoramaLotSelection(data);
   for (let attempt = 0; attempt < 24 && f.state.timers.length; attempt++)
     f.runTimer();
   assert.equal(f.state.now - started, 10000);
@@ -1223,14 +1224,14 @@ test('a fully rendered Lot menu can start rescue early and still waits after it'
       getPanoramaLotWidget: () => widget,
       isPrimeFacesAjaxBusy: () => busy,
       hasPanoramaLotSelection: () => select.value === 'target',
-      tryFillPanoramaLotOrTrade(data, { panelRescue }) {
+      tryFillPanoramaLot(lot, { panelRescue }) {
         if (select.options.some(({ value }) => value === 'target'))
           select.value = 'target';
         if ((panelRescue || select.disabled) && !filter.value) {
           rescueTimes.push(f.state.now - started);
           if (!visible) data._vaxlinkOwner.openedLotWidget = widget.root;
           data._vaxlinkOwner.lotSearchFilter = filter;
-          filter.value = data.lot;
+          filter.value = lot;
           visible = true;
         }
       },
@@ -1247,7 +1248,7 @@ test('a fully rendered Lot menu can start rescue early and still waits after it'
         if (!filter.value) busy = true;
       };
     }
-    f.schedulePanoramaLotOrTradeSelection(data);
+    f.schedulePanoramaLotSelection(data);
 
     if (
       ['late refresh', 'already open', 'replaced panel item'].includes(mode)
@@ -1296,7 +1297,7 @@ test('a Lot miss first observed late uses the current list at the deadline', () 
     Object.assign(f.context, {
       getPanoramaLotWidget: () => ({ select }),
       hasPanoramaLotSelection: () => false,
-      tryFillPanoramaLotOrTrade: () => false,
+      tryFillPanoramaLot: () => false,
       clearPanoramaNonMatchingLot: () => {
         cleanups++;
         return 'review';
@@ -1311,9 +1312,7 @@ test('a Lot miss first observed late uses the current list at the deadline', () 
     });
     const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
     const started = f.state.now;
-    f.schedulePanoramaLotOrTradeSelection(data, 0, {
-      finalizeOnResolved: true
-    });
+    f.schedulePanoramaLotSelection(data);
     while (f.state.now - started < 7500) f.runTimer();
     select.options = [{ text: 'OTHER', value: 'other' }];
     while (f.state.now - started < 9500) f.runTimer();
@@ -1349,7 +1348,7 @@ test('a counted detail miss after a possible product selection preserves it for 
     }),
     getPanoramaLotWidget: () => ({ select }),
     hasPanoramaLotSelection: () => false,
-    tryFillPanoramaLotOrTrade: () => false,
+    tryFillPanoramaLot: () => false,
     cleanUpPanoramaLotMiss: () => 'empty',
     showVaxlinkToast: (data) => notices.push(data),
     mutateQueueViaBackground: async (_key, op, payload) => {
@@ -1364,9 +1363,7 @@ test('a counted detail miss after a possible product selection preserves it for 
     sawMatchingLot: true
   });
   vm.runInContext("activeTrayReservations.add('dose')", f.context);
-  f.schedulePanoramaLotOrTradeSelection(data, 0, {
-    finalizeOnResolved: true
-  });
+  f.schedulePanoramaLotSelection(data);
   while (f.state.timers.length) await f.runTimer();
   await new Promise(setImmediate);
   assert.deepEqual(changes, [['stop_dose', true]]);
@@ -1383,7 +1380,7 @@ test('a Lot that settles within two seconds skips routine progress', () => {
   let lotMatches = false;
   Object.assign(f.context, {
     hasPanoramaLotSelection: () => lotMatches,
-    tryFillPanoramaLotOrTrade: () => false,
+    tryFillPanoramaLot: () => false,
     finalizeDeferredPanoramaAutofill() {
       verified++;
     },
@@ -1391,11 +1388,7 @@ test('a Lot that settles within two seconds skips routine progress', () => {
   });
   f.state.resolved = true;
   const started = f.state.now;
-  f.schedulePanoramaLotOrTradeSelection(
-    f.beginPanoramaAutofill({ lot: 'TRAIN' }),
-    0,
-    { finalizeOnResolved: true }
-  );
+  f.schedulePanoramaLotSelection(f.beginPanoramaAutofill({ lot: 'TRAIN' }));
   f.runTimer();
   lotMatches = true;
   while (f.state.timers[0]?.at < started + 2000) f.runTimer();
@@ -1410,7 +1403,7 @@ test('a long Lot wait shows progress and a repeatedly repaired Time reaches revi
   let lotMatches = false;
   Object.assign(f.context, {
     hasPanoramaLotSelection: () => lotMatches,
-    tryFillPanoramaLotOrTrade: () => false,
+    tryFillPanoramaLot: () => false,
     fillPanoramaDeferredDetailFields() {
       f.state.resolved = true;
       return 1;
@@ -1425,7 +1418,7 @@ test('a long Lot wait shows progress and a repeatedly repaired Time reaches revi
   });
   const data = f.beginPanoramaAutofill({ lot: 'TRAIN' });
   const started = f.state.now;
-  f.schedulePanoramaLotOrTradeSelection(data, 0, { finalizeOnResolved: true });
+  f.schedulePanoramaLotSelection(data);
   while (f.state.timers[0].at < started + 2000) f.runTimer();
   assert.deepEqual(notices, []);
   f.runTimer();

@@ -7,10 +7,8 @@ const { NOTICE_LEVELS, NOTICE_SECONDS, NOTICE_STORAGE_KEYS, noticeDuration } =
 function renderDuration(field, stored) {
   const level = field.dataset.noticeLevel;
   const selected = noticeDuration(level, stored);
-  const durations = [...NOTICE_SECONDS];
-  if (selected > 0 && !durations.includes(selected))
-    durations.splice(-1, 0, selected);
-  if (level !== 'critical') durations.unshift('off');
+  const durations =
+    level === 'critical' ? NOTICE_SECONDS : ['off', ...NOTICE_SECONDS];
   field.replaceChildren();
   for (const duration of durations) {
     const label =

@@ -262,14 +262,8 @@ async function fillReservedTrayRecord(
       );
     }
     const data = buildAutofillPayloadFromQueueRecord(record);
-    if (
-      !data ||
-      (!String(data.lot || '').trim() &&
-        !getPanoramaTradeCandidates(data).length)
-    )
-      throw new Error(
-        'The saved vaccine has no Lot or Trade that Panorama can verify.'
-      );
+    if (!data?.lot?.trim())
+      throw new Error('The saved vaccine needs a lot number.');
     data._scannerResultSound = ownerData._scannerResultSound;
     const blocked = blockIneligibleChartUse(data);
     if (blocked) return blocked;
@@ -465,8 +459,7 @@ async function consumeQueueRecordAfterDeferredAutofill(queueContext) {
   let record;
   let nextRows;
   if (dose && !dose.reserved) {
-    // A pin or older unknown count remains unchanged even if another popup
-    // gives that row a count while this fill is in progress.
+    // A fill started on a pinned row must not deduct a count set later.
     record = dose.record;
     nextRows = (await getLocalStorage([storageKey]))[storageKey] || [];
   } else {

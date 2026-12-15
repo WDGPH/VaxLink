@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
-import { buildLegacyQueueRecord } from '../extension/queue-record.js';
+import { buildQueueRecord } from '../extension/popup-inventory.js';
+import { preparePopupQueueRecord } from '../extension/popup/scan-data.js';
 import { parseInputData } from '../extension/popup-parser.js';
 import {
   addTestGtin,
@@ -192,35 +193,62 @@ test('a fast expiry result cannot sound before the preceding live scan', async (
   assert.deepEqual(feedback, ['works', 'expired']);
 });
 
-test('inventory keeps catalogue expiry separate from barcode expiry', async () => {
+test('popup and scanner agree on uncounted doses and catalogue expiry in both trays', async (t) => {
+  t.after(() => delete globalThis.chrome);
   const expiry = '2099-12-31T00:00:00Z';
   const bundle = makeTestNvcBundle();
   bundle.entry[1].resource.concept[0].property.push({
     code: 'expiryDate',
     valueDateTime: expiry
   });
-  const harness = createBackgroundHarness(bundle, {
-    storage: { vaxlink_workflow_mode_v1: 'inventory' }
-  });
+  const rawBarcode = '10TESTLOT';
+  for (const [workflow, key, mode, tracking] of [
+    ['inventory', 'inventory_scan_batch_v1', 'inventory', 'manual'],
+    ['immunization', 'multiple_inject_queue_v1', 'multiple', 'single_use']
+  ]) {
+    const harness = createBackgroundHarness(bundle, {
+      storage: { vaxlink_workflow_mode_v1: workflow }
+    });
+    globalThis.chrome = {
+      runtime: {
+        sendMessage(request, reply) {
+          if (request.action === 'logAnalyticsEvent') return reply({});
+          return harness.sendMessage(request).then(reply);
+        }
+      }
+    };
+    await capture(harness, rawBarcode);
+    const [record] = harness.storageData.get(key);
+    const popup = await preparePopupQueueRecord(
+      parseInputData(rawBarcode),
+      mode,
+      { rawBarcode }
+    );
+    assert.notEqual(popup.id, record.id);
+    assert.deepEqual(popup, {
+      ...record,
+      id: popup.id,
+      scanned_at: popup.scanned_at
+    });
+    assert.equal(record.tradename, 'Test vaccine');
+    assert.equal(record.barcode_expiry, '');
+    assert.equal(record.nvc_lot_expiry, expiry);
+    assert.equal(record.inventory_expiry, expiry);
+    assert.equal(record.expiry_source, 'nvc');
+    assert.equal(record.total_doses, null);
+    assert.equal(record.remaining_doses, null);
+    assert.equal(record.dose_tracking, tracking);
+  }
 
-  await capture(harness, '10TESTLOT');
-  const [record] = harness.storageData.get('inventory_scan_batch_v1');
-  assert.equal(record.tradename, 'Test vaccine');
-  assert.equal(record.barcode_expiry, '');
-  assert.equal(record.nvc_lot_expiry, expiry);
-  assert.equal(record.inventory_expiry, expiry);
-  assert.equal(record.expiry_source, 'nvc');
-  assert.equal(record.remaining_doses, null);
-
-  const popupRecord = buildLegacyQueueRecord({
-    lot: 'TESTLOT',
-    nvc_lot_expiry: expiry,
-    remaining_doses: 0
-  });
-  assert.equal(popupRecord.barcode_expiry, '');
-  assert.equal(popupRecord.inventory_expiry, expiry);
-  assert.equal(popupRecord.expiry_source, 'nvc');
-  assert.equal(popupRecord.remaining_doses, 0);
+  const manual = await preparePopupQueueRecord(
+    parseInputData('lot=TESTLOT;expiry=2001-01-01'),
+    'inventory'
+  );
+  assert.equal(manual.barcode_expiry, '');
+  assert.equal(manual.inventory_expiry, '2001-01-01');
+  assert.equal(manual.nvc_lot_expiry, expiry);
+  assert.equal(manual.expiry_source, 'manual');
+  assert.equal(manual.expiry_flag, 'expired');
 });
 
 test('a package barcode saved without a scanned lot stays out of chart use after a rename', async () => {
@@ -234,7 +262,7 @@ test('a package barcode saved without a scanned lot stays out of chart use after
   assert.equal(row.nvc_product_status, 'unidentified');
   assert.equal(row.nvc_lot_status, 'missing');
   const { context } = createContentHarness();
-  const renamed = buildLegacyQueueRecord({ ...row, name: 'Training vaccine' });
+  const renamed = buildQueueRecord({ ...row, name: 'Training vaccine' });
   const payload = context.buildAutofillPayloadFromQueueRecord(renamed);
   assert.match(
     context.VaxLinkScanData.productUseIssue(payload),
@@ -401,7 +429,7 @@ test('chart fill retains barcode fields on lookup failure and normalizes a catal
     } else if (lookup.nvc_product_status) {
       assert.equal(result.pending, true);
       assert.deepEqual(sounds, []);
-      const record = buildLegacyQueueRecord(fillPayload, raw);
+      const record = buildQueueRecord(fillPayload, raw);
       const reused = context.buildAutofillPayloadFromQueueRecord(record);
       assert.equal(reused.nvc_lot_matched, false);
       assert.equal(reused.nvc_lot_status, 'missing');
@@ -530,11 +558,11 @@ test('confirmed expiry extensions reach chart feedback without overriding an exp
   assert.equal(held.vaccine.nvc_original_expiry, original);
 });
 
-test('partial new resolution cannot turn into legacy Trade-only eligibility', () => {
+test('partial catalogue evidence blocks use even after a tray round trip', () => {
   const { context } = createContentHarness();
   const { productUseIssue } = context.VaxLinkScanData;
   const imported = { gtin: '00123456789012', tradename: 'Training vaccine' };
-  assert.equal(productUseIssue(buildLegacyQueueRecord(imported)), '');
+  assert.equal(productUseIssue(buildQueueRecord(imported)), '');
 
   for (const evidence of [
     { nvc_concept_code: '123' },
@@ -556,13 +584,13 @@ test('partial new resolution cannot turn into legacy Trade-only eligibility', ()
   ]) {
     const raw = { ...imported, ...evidence };
     assert.ok(productUseIssue(raw));
-    const saved = buildLegacyQueueRecord(raw);
+    const saved = buildQueueRecord(raw);
     assert.ok(
       productUseIssue(context.buildAutofillPayloadFromQueueRecord(saved))
     );
   }
 
-  const equivalents = buildLegacyQueueRecord({
+  const equivalents = buildQueueRecord({
     ...imported,
     lot: 'LOT1',
     nvc_product_status: 'resolved',

@@ -52,8 +52,7 @@ function recordCaptureWarning() {
 }
 
 function captureWarningId(value) {
-  if (value === true) return 'legacy';
-  return typeof value === 'string' && value.length <= 64 && value
+  return typeof value === 'string' && value.length <= 64 && value.trim()
     ? value
     : null;
 }
@@ -143,7 +142,6 @@ function handleToolbarMessage(request, sender, sendResponse) {
       !isChartMessageSender(sender) ||
       (acknowledge
         ? !captureWarningId(request.warningId) ||
-          typeof request.warningId !== 'string' ||
           Object.keys(request).length !== 2
         : Object.keys(request).length !== 1)
     ) {
