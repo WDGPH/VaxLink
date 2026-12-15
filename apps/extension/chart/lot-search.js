@@ -98,12 +98,18 @@ function canRescueMirroredLotMenu(widget, lot) {
   );
 }
 
+function ownedPanoramaLotFilter(widget, owner) {
+  const search = owner.lotSearchFilter;
+  return search &&
+    widget?.panel?.contains(search.field) &&
+    search.field.value === search.value
+    ? search.field
+    : null;
+}
+
 function hasPreparedLotSearch(widget, data) {
-  const filter = data._vaxlinkOwner.lotSearchFilter;
   return (
-    filter?.isConnected &&
-    widget?.panel?.contains(filter) &&
-    filter.value === String(data.lot) &&
+    ownedPanoramaLotFilter(widget, data._vaxlinkOwner)?.isConnected &&
     isVisible(widget.panel)
   );
 }

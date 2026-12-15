@@ -173,7 +173,12 @@ test('a terminal miss clears the owned filter and closes only the same open Lot 
     let current = widget;
     f.context.getPanoramaLotWidget = () => current;
     f.context.KeyboardEvent = f.context.Event;
-    data._vaxlinkOwner.lotSearchFilter = filter;
+    data._vaxlinkOwner.lotSearchFilter = { field: filter, value: 'N-TRAIN' };
+    filter.value = 'STAFF';
+    f.context.closePanoramaLotSearch(data);
+    assert.equal(filter.value, 'STAFF');
+    assert.deepEqual(events, []);
+    filter.value = 'N-TRAIN';
     f.context.closePanoramaLotSearch(data);
     assert.equal(filter.value, '');
     assert.deepEqual(
@@ -297,10 +302,10 @@ test('only a unique enabled exact Lot is selectable and verified on the refreshe
   assert.equal(f.context.hasPanoramaLotSelection(target), false);
 });
 
-function duplicateNativeLot() {
+function duplicateNativeLot(prefix = '') {
   const f = fixture();
   const lot = '94-SAMPLE';
-  const label = lot + ' - Exp. 2099 Aug 31';
+  const label = prefix + lot + ' - Exp. 2099 Aug 31';
   const field = f.select('FIRST-UNRELATED');
   field.options.push(
     { text: label, value: 'first-stock' },
@@ -399,8 +404,13 @@ test('different expiry, label, group, or no displayed expiry keeps duplicates am
 });
 
 test('a duplicate panel rescue clicks only once and verifies only its intended native value', () => {
-  for (const alternate of [false, true]) {
-    const f = duplicateNativeLot();
+  for (const [prefix, alternate] of [
+    ['', false],
+    ['', true],
+    ['N-', false],
+    ['N-', true]
+  ]) {
+    const f = duplicateNativeLot(prefix);
     assert.equal(f.fill(), false);
     const panelId = `${id}_panel`;
     const items = f.field.options.map((option) =>
@@ -408,12 +418,27 @@ test('a duplicate panel rescue clicks only once and verifies only its intended n
     );
     const panel = f.state.nodes.get(panelId);
     panel.querySelectorAll = () => items;
+    const filter = {
+      id: id + '_filter',
+      value: '',
+      isConnected: true,
+      focus() {},
+      dispatchEvent() {}
+    };
+    f.context.KeyboardEvent = f.context.Event;
+    f.state.nodes.set(filter.id, filter);
+    panel.contains = (node) => node === filter || items.includes(node);
     items[2].click = () => {
       items[2].clicks++;
       f.field.selectedIndex = alternate ? 3 : 2;
       f.label.textContent = f.fullLabel;
     };
     assert.equal(f.fill({ panelRescue: true }), !alternate);
+    assert.equal(filter.value, prefix + f.lot);
+    assert.equal(
+      f.context.hasPreparedLotSearch(f.context.getPanoramaLotWidget(), f.data),
+      true
+    );
     assert.equal(items[2].clicks, 1);
     assert.equal(items[3].clicks, 0);
     assert.equal(f.fill({ panelRescue: true }), !alternate);

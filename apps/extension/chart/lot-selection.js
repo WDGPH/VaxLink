@@ -455,14 +455,10 @@ function closePanoramaLotSearch(data) {
   const owner = data._vaxlinkOwner;
   const widget = getPanoramaLotWidget();
   if (!widget?.panel || !isPanoramaAutofillCurrent(data)) return;
-  const filter = owner.lotSearchFilter;
-  const searched =
-    filter &&
-    widget.panel.contains(filter) &&
-    filter.value === String(data.lot);
-  if (!searched && (!widget.root || owner.openedLotWidget !== widget.root))
+  const filter = ownedPanoramaLotFilter(widget, owner);
+  if (!filter && (!widget.root || owner.openedLotWidget !== widget.root))
     return;
-  if (searched) {
+  if (filter) {
     filter.value = '';
     filter.dispatchEvent(new Event('input', { bubbles: true }));
     if (
@@ -487,7 +483,13 @@ function fillPanoramaLotFromPanelItems(widget, lotValue) {
   const panel = widget.panel;
   if (!panel) return false;
   const filter = document.getElementById(`${widget.id}_filter`);
-  const lotText = String(lotValue || '');
+  // Panorama filters from the start of the option text. Searching the
+  // bare scan hides both N- entries even after the native selection succeeded.
+  const duplicate = currentDuplicateLotSelection();
+  const lotText =
+    duplicate?.funding === 'NON_PUBLICLY_FUNDED'
+      ? getPanoramaLotText(duplicate.text)
+      : String(lotValue || '');
   if (
     panel.contains(filter) &&
     canFillPanoramaControl(filter) &&
@@ -499,7 +501,10 @@ function fillPanoramaLotFromPanelItems(widget, lotValue) {
     assertPanoramaAutofillWrite();
     if (!filter.isConnected) return false;
     if (panoramaWritingData?._vaxlinkOwner)
-      panoramaWritingData._vaxlinkOwner.lotSearchFilter = filter;
+      panoramaWritingData._vaxlinkOwner.lotSearchFilter = {
+        field: filter,
+        value: lotText
+      };
     filter.value = lotText;
     filter.dispatchEvent(new Event('input', { bubbles: true }));
     assertPanoramaAutofillWrite();
