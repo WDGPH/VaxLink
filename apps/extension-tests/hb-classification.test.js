@@ -296,8 +296,26 @@ test('product-only identification requires one supported exact Agent', () => {
     [{ generic_name: '[COVID-19] COVID-19 vaccine' }, null],
     [
       {
+        tradename: 'IXCHIQ',
         generic_name: '[Chik] Chikungunya vaccine',
         nvc_generic_code: '1345036005'
+      },
+      'Chik'
+    ],
+    [
+      {
+        tradename: 'IMVAMUNE',
+        generic_name: '[Sma and SMV] Smallpox and monkeypox vaccine',
+        nvc_generic_code: '232871000087103'
+      },
+      'Sma'
+    ],
+    [{ generic_name: '[Chik] Chikungunya vaccine' }, null],
+    [
+      {
+        tradename: 'VAXCHORA',
+        generic_name: '[Chol-O] Cholera live attenuated oral vaccine',
+        nvc_generic_code: '1011000221100'
       },
       null
     ]
