@@ -591,6 +591,6 @@ function getLotReportMarkup(
           bothFundingCategories: data._fillFeedback === 'funding_exhausted'
         });
   return reportUrl
-    ? `<a class="vl-toast-action vl-toast-report" href="${escapeToastHtml(reportUrl)}">${catalogueMatched ? 'Draft email to Panorama support' : 'Draft catalogue report'}</a>`
+    ? `<a class="vl-toast-action vl-toast-report" href="${escapeToastHtml(reportUrl)}">${catalogueMatched ? 'Draft email to Panorama support' : 'Contact VaxLink support'}</a>`
     : '';
 }

@@ -663,7 +663,9 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     new URL(
       slot.innerHTML.match(/href="(mailto:[^"]+)"/)[1].replaceAll('&amp;', '&')
     );
-  assert.equal(draft(catalogue).pathname, 'NVC-CNV@phac-aspc.gc.ca');
+  assert.match(catalogue.innerHTML, /Contact VaxLink support/);
+  assert.equal(draft(catalogue).pathname, 'innovation@wdgpublichealth.ca');
+  assert.equal(draft(catalogue).searchParams.has('cc'), false);
   assert.match(catalogue.innerHTML, /verify the vaccine on the package/i);
   const catalogueNotice = catalogue.innerHTML;
   context.showVaxlinkToast({ _gridAdded: true });
@@ -675,6 +677,21 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     }
   });
   assert.equal(catalogue.innerHTML, '');
+  const localLot = {
+    lot: 'TRAIN&LOT',
+    gtin: '09506000134352',
+    tradename: 'Training vaccine',
+    nvc_concept_code: '12345',
+    nvc_product_status: 'resolved',
+    nvc_product_source: 'gtin',
+    nvc_lot_source: 'lot_addition',
+    nvc_lot_status: 'missing'
+  };
+  context.showChartCatalogueNotice(localLot, 'local');
+  assert.match(catalogue.innerHTML, /VaxLink reviewed this lot/);
+  assert.match(catalogue.innerHTML, /Check the expiry on the package/);
+  assert.doesNotMatch(catalogue.innerHTML, /mailto:|Contact VaxLink support/);
+  context.clearChartCatalogueNotice();
   const catalogueMatch = {
     lot: 'TRAIN&LOT',
     tradename: 'Training vaccine',

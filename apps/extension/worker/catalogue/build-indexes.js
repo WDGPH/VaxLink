@@ -5,15 +5,7 @@ function buildNVCIndexes(bundle) {
   }
 
   const tradenames = collectTradenameConceptsFromBundle(bundle);
-  const lots = collectLotConceptsFromBundle(bundle).filter(({ code }) => {
-    const key = normalizeCodeKey(code);
-    return key && !/[\s\x00-\x1f\x7f]/.test(key);
-  });
-
-  const lotByCode = Object.create(null);
-  for (const concept of lots) {
-    lotByCode[normalizeCodeKey(concept.code)] = concept;
-  }
+  const lots = buildLotIndexes(collectLotConceptsFromBundle(bundle));
   const mapping = buildLotAgentMappingIndex(bundle);
   const lotResource = bundle.entry.find(
     ({ resource }) =>
@@ -21,9 +13,10 @@ function buildNVCIndexes(bundle) {
       resource.id === 'nvc-vaccine-lot-id'
   )?.resource;
   return {
-    ...buildProductIndexes(bundle, tradenames, lots),
+    ...buildProductIndexes(bundle, tradenames),
+    ...lots,
     catalogueInfo: {
-      lotCount: Object.keys(lotByCode).length,
+      lotCount: Object.keys(lots.lotByCode).length,
       releaseVersion:
         typeof lotResource?.version === 'string'
           ? lotResource.version.trim() || null
@@ -33,7 +26,6 @@ function buildNVCIndexes(bundle) {
           ? lotResource.date.trim() || null
           : null
     },
-    lotByCode,
     lotMappingsByCode: mapping.byCode,
     lotMappingsByNumber: mapping.byNumber
   };
@@ -87,6 +79,56 @@ function collectLotConceptsFromBundle(bundle) {
     }
   }
   return concepts;
+}
+
+function buildLotIndexes(concepts) {
+  const lotByCode = Object.create(null);
+  const lotsByNumber = Object.create(null);
+  const conflictingLotNumbers = new Set();
+  for (const concept of concepts) {
+    const code = normalizeCodeKey(concept.code);
+    const numbers = (concept.property || []).filter(
+      (p) => p.code === 'lotNumber'
+    );
+    const validCode = code && !/[\s\x00-\x1f\x7f]/.test(code);
+    // A malformed record cannot establish that any of its printed lots are missing.
+    if (!validCode || numbers.length > 1) {
+      for (const p of numbers)
+        conflictingLotNumbers.add(normalizeCodeKey(p.valueString));
+      if (!validCode) continue;
+    }
+    const previous = lotByCode[code] || [];
+    if (
+      previous.some(
+        (record) => JSON.stringify(record) === JSON.stringify(concept)
+      )
+    )
+      continue;
+    const number = numbers[0]?.valueString;
+    if (previous.length) {
+      conflictingLotNumbers.add(normalizeCodeKey(number));
+      conflictingLotNumbers.add(
+        normalizeCodeKey(extractLotNumber(previous[0]))
+      );
+    }
+    addNvcIndexValue(lotByCode, code, concept);
+    if (typeof number === 'string')
+      addNvcIndexValue(lotsByNumber, normalizeCodeKey(number), concept);
+  }
+  return { lotByCode, lotsByNumber, conflictingLotNumbers };
+}
+
+function hasForeignCoding(concept, refs = getLotTradenameReferences(concept)) {
+  const foreignDin = (concept.property || []).some(
+    (p) =>
+      p.code === 'drugIdentificationNumber' &&
+      [p.valueCoding, ...(p.valueCodeableConcept?.coding || [])].some(
+        isForeignNvcDinCoding
+      )
+  );
+  return (
+    foreignDin || refs.some((ref) => isForeignNvcTradenameSystem(ref.system))
+  );
 }
 
 function parseLotAgentMappingConcept(concept) {

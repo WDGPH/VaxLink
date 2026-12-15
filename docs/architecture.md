@@ -475,11 +475,27 @@ presentation. Only a compatible batch supplies a catalogue expiry. The barcode
 expiry stays on the scan and either date can block use.
 
 The worker reads WDGPH's packaged FHIR catalogue overlay when it prepares the
-official indexes. The overlay version, reviewed GTINs and exact lot associations
-stay separate from the NVC bundle, checksum and release metadata. A new
-extension version can apply a revised overlay to the existing cache. Conflicting
-evidence leaves the affected lookup for review. Inventory, stickers, chart
-lookups and the offline audit use the same reconciliation and resolver.
+official indexes. It holds package and lot associations, presentation labels
+and reviewed equivalences. A label requires the expected tradename and generic.
+An equivalence requires the full set of tradenames on the DIN and agreement on
+clinical fields. It cannot select a manufacturer. Panorama Agent translations
+remain separate. A DIN alone cannot select an Agent.
+
+The extension reads the NVC release from the cached lot CodeSystem. Only
+rules whose `nvcVersions` intervals include that release can supply a
+correction. A missing version or conflicting evidence leaves the correction
+unapplied. The PR that introduced each rule records the supporting evidence.
+
+A reviewed local lot requires the exact GTIN and printed lot. The package
+must independently identify the reviewed DIN, tradename and generic. Any NVC
+record for that lot number takes precedence. A local review adds
+`nvc_lot_source: lot_addition` while the NVC lot status stays `missing`.
+It supplies no expiry and never confirms a Panorama selection. The notice
+prompts staff to check the package instead of reporting the same lot again.
+
+A new extension can apply an updated overlay to the same cache. The NVC
+bundle, checksum and release metadata stay intact. Inventory, stickers,
+chart lookups and the offline audit use the same reconciliation and resolver.
 
 Saved scans carry separate `nvc_product_status` and `nvc_lot_status` fields,
 with the resolution source, catalogue version and applicable concept and DIN.
@@ -493,9 +509,10 @@ candidate identifiers alongside the existing chart verification events.
 
 The missing-lot notification policy in `shared/nvc-lot-report.js` suppresses
 routine lot reports for resolved products marked as passive immunizing agents by
-the NVC. The underlying lot status still controls verification. An unidentified
-package with a scanned GTIN can open a draft to VaxLink support for a packaging
-review.
+the NVC. The underlying lot status still controls verification.
+Reports about unidentified GTINs and missing catalogue lots open an email
+draft addressed only to VaxLink support. A production Panorama miss for
+an NVC-matched lot still goes to a coordinator chosen by the user.
 
 Without a usable catalogue, a lookup waits up to five seconds for the existing
 initialization attempt. Downloads stop after fifteen seconds. Lookup errors use

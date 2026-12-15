@@ -21,6 +21,7 @@ function review(change) {
   const codes = overlay.entry[1].resource;
   codes.concept = codes.concept.filter(({ code }) => code === lotCode);
   const bundle = makeTestNvcBundle();
+  bundle.entry[1].resource.version = '1.140';
   const products = bundle.entry[0].resource.compose.include[0].concept;
   const lots = bundle.entry[1].resource.concept;
   const makeProduct = (code, generic) => ({

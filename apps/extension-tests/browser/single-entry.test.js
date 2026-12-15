@@ -783,7 +783,9 @@ test(
     await popup.locator('#recentScansSummary').click();
     const review = popup.locator('#heldScannerScans');
     await review.getByRole('button', { name: /^Actions for/ }).click();
-    const report = review.getByRole('link', { name: 'Draft catalogue report' });
+    const report = review.getByRole('link', {
+      name: 'Contact VaxLink support'
+    });
     const draft = new URL(await report.getAttribute('href'));
     assert.match(draft.searchParams.get('body'), /Lot number: HELDTRAINING/);
     await review
@@ -810,6 +812,11 @@ test(
       true
     );
     const otherDraft = new URL(await trayReport.getAttribute('href'));
+    for (const email of [draft, otherDraft]) {
+      assert.equal(email.pathname, 'innovation@wdgpublichealth.ca');
+      assert.equal(email.searchParams.has('cc'), false);
+      assert.match(email.searchParams.get('body'), /VaxLink catalogue overlay/);
+    }
     assert.match(
       otherDraft.searchParams.get('body'),
       /Lot number: OTHERTRAINING/

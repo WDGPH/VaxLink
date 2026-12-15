@@ -15,6 +15,9 @@ function describe(info, coverage) {
     agent: agent ?? null,
     agentReason: reason ?? null,
     lotStatus: info.nvc_lot_status ?? 'missing',
+    ...(info.nvc_lot_source === 'lot_addition' && {
+      lotSource: info.nvc_lot_source
+    }),
     expiry: info.lot_expiry ?? null,
     originalExpiry: info.nvc_original_expiry ?? null,
     extensionApproved: info.nvc_extension_approved ?? null
@@ -48,7 +51,9 @@ function compareExperiment(record, experiment, indexes, api) {
   const unavailable = (limitation) => ({ status: 'unavailable', limitation });
   if (record.kind === 'lot')
     return unavailable(
-      'The experiment needs an observed GTIN. It cannot resolve a lot-only input.'
+      record.intent === 'addition'
+        ? 'The package experiment cannot establish a lot association.'
+        : 'The experiment needs an observed GTIN. It cannot resolve a lot-only input.'
     );
   if (experiment.limitation) return unavailable(experiment.limitation);
   const row = experiment.rows.get(record.identifier);
@@ -111,19 +116,22 @@ export function reviewCatalogueOverlay(
   const experiment = readExperiment(input, bundleHash);
   const records = overlay.records.map((record) => {
     const isLot = record.kind === 'lot';
+    const localLot = isLot && record.intent === 'addition';
     const code = api.normalizeCodeKey(record.identifier);
     const [lot, gtin] = isLot
-      ? [record.lotNumber, null]
+      ? [record.lotNumber, record.gtin ?? null]
       : [null, record.identifier];
     const select = (map, key) =>
       new Map(map.has(key) ? [[key, map.get(key)]] : []);
     // Keep the results of validating the whole overlay. Isolating a duplicate
     // before validation could make a rejected record look safe in the report.
     const isolated = {
-      ...overlay,
+      labels: new Map(),
+      equivalences: new Map(),
       gtins: select(overlay.gtins, isLot ? undefined : code),
+      lotAdditions: select(overlay.lotAdditions, localLot ? gtin + lot : null),
       lots: new Map(
-        isLot
+        isLot && !localLot
           ? [...overlay.lots].filter(
               ([concept]) => concept.code === record.identifier
             )
@@ -137,10 +145,32 @@ export function reviewCatalogueOverlay(
     const isolatedEntry = resolve({ ...indexes, overlay: isolated });
     const experimental = compareExperiment(record, experiment, indexes, api);
     const assessed =
+      record.inRange === true &&
       isolatedEntry.productStatus === 'resolved' &&
       (!isLot || isolatedEntry.lotStatus === 'matched');
+    // Lot additions check for an exact upstream replacement. For corrections,
+    // a disappearing lot can be routine. Only flag ambiguity while the
+    // original lot concept is still present under the same printed number.
+    const retirementGap = localLot
+      ? record.retirementGap
+      : record.afterRange === true &&
+        (isLot
+          ? (official.productStatus === 'ambiguous' ||
+              official.lotStatus === 'ambiguous') &&
+            !!indexes.lotsByNumber[api.normalizeCodeKey(lot)]?.some(
+              (concept) => concept.code === record.identifier
+            )
+          : official.productStatus !== 'resolved');
     let necessity = null;
+    // A local lot can depend on a reviewed GTIN. It never creates a match in
+    // the NVC, even when the same scan resolves the product independently.
     if (
+      localLot &&
+      record.applied &&
+      reviewedOverlay.lotSource === 'lot_addition'
+    )
+      necessity = 'Still necessary on this snapshot';
+    else if (
       assessed &&
       ['no_longer_requires_overlay', 'consistent_with_overlay'].includes(
         record.upstreamState
@@ -160,6 +190,7 @@ export function reviewCatalogueOverlay(
       reviewedOverlay,
       isolatedEntry,
       necessity,
+      retirementGap,
       experimentalCouldReplace:
         assessed && !experimental.limitation
           ? sameResolution(experimental.resolution, isolatedEntry)
@@ -169,6 +200,38 @@ export function reviewCatalogueOverlay(
   return {
     version: overlay.version,
     issues: overlay.issues,
+    presentations: overlay.presentations.map(
+      ({ identifier, intent, key, din, nvcVersions, inRange }) => {
+        const group =
+          (din ? indexes.productsByDin : indexes.productsByCode)[key] || [];
+        // Supplier records can share a product name even when the NVC
+        // cannot resolve the DIN to a single tradename concept.
+        const product = api.commonNvcValue(group.map((c) => c.info.tradename));
+        const official = din
+          ? api.assembleNvcProduct(group, din).nvc_product_status
+          : product;
+        const row = {
+          identifier,
+          intent,
+          key,
+          nvcVersions,
+          inRange,
+          product,
+          official
+        };
+        if (inRange === false) return { ...row, assessment: 'Inactive' };
+        const reviewed =
+          din && overlay.equivalences.has(din)
+            ? api.assembleNvcProduct(group, din, overlay).nvc_product_status
+            : overlay.labels.get(key);
+        const assessment = !reviewed
+          ? 'Check evidence'
+          : reviewed === official
+            ? 'Retirement review'
+            : 'Still needed';
+        return { ...row, reviewed, assessment };
+      }
+    ),
     experiment: experiment.limitation
       ? { limitation: experiment.limitation }
       : {
@@ -177,6 +240,30 @@ export function reviewCatalogueOverlay(
         },
     records
   };
+}
+
+export function formatPresentationReview(overlay, escape) {
+  if (!overlay.presentations.length) return [];
+  return [
+    '',
+    '| Presentation rule | NVC product | Tradename code or DIN | NVC versions | VaxLink result | Assessment |',
+    '|---|---|---|---|---|---|',
+    ...overlay.presentations.map((row) => {
+      const result = row.reviewed || '—';
+      const cells = [
+        row.identifier,
+        row.product || '—',
+        row.key,
+        row.nvcVersions || '—',
+        row.intent === 'equivalence' && row.official
+          ? row.official + ' → ' + result
+          : result,
+        row.assessment
+      ];
+      return '| ' + cells.map(escape).join(' | ') + ' |';
+    }),
+    ''
+  ];
 }
 
 export function formatOverlayReview(overlay, escape) {
@@ -191,7 +278,11 @@ export function formatOverlayReview(overlay, escape) {
     const agent =
       result.agent ||
       ['review', result.agentReason].filter(Boolean).join(' · ');
-    return `${product} · Agent ${agent} · lot ${result.lotStatus}`;
+    const lot =
+      result.lotSource === 'lot_addition'
+        ? 'reviewed locally, missing from the NVC, expiry unverified'
+        : result.lotStatus;
+    return `${product} · Agent ${agent} · lot ${lot}`;
   };
   return [
     '## WDGPH catalogue overlay review',
@@ -202,6 +293,7 @@ export function formatOverlayReview(overlay, escape) {
       : `Compared with experimental GTIN presentation resolution ${escape(overlay.experiment.algorithmVersion)} for this bundle.`,
     '',
     ...overlay.issues.map((issue) => `- ${escape(issue)}`),
+    ...formatPresentationReview(overlay, escape),
     ...overlay.records.map((record) => {
       const {
         kind,
@@ -221,8 +313,20 @@ export function formatOverlayReview(overlay, escape) {
       } = record;
       const reference =
         kind === 'lot' && lotNumber
-          ? `${lotNumber} (${identifier})`
+          ? `${lotNumber} (${identifier})${record.gtin ? ' · GTIN ' + record.gtin : ''}`
           : identifier || '(missing code)';
+      const heading = `### ${kind === 'lot' ? 'Lot' : 'GTIN'} ${escape(reference)} · NVC ${escape(record.nvcVersions || '—')}`;
+      if (record.inRange === false)
+        return [
+          '',
+          heading,
+          '',
+          record.retirementGap
+            ? 'Inactive · Unresolved after retirement.'
+            : 'Inactive for this NVC release.',
+          '',
+          `- Official NVC · ${escape(describeResult(official))}`
+        ].join('\n');
       const experiment = [
         experimental.status,
         experimental.tradename,
@@ -239,7 +343,7 @@ export function formatOverlayReview(overlay, escape) {
             : 'Experiment does not reproduce the result';
       return [
         '',
-        `### ${kind === 'lot' ? 'Lot' : 'GTIN'} ${escape(reference)}`,
+        heading,
         '',
         `${escape(intent || 'Unknown intent')} · DIN ${escape(din || 'unknown')} · Tradename ${escape(tradename || 'resolved by DIN')}.`,
         `${escape(upstreamState.replaceAll('_', ' '))}${detail ? ` · ${escape(detail.replace(/\.$/, ''))}` : ''}. ${necessity || 'Necessity not assessed'}.`,

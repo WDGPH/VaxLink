@@ -2,27 +2,27 @@ function overlayDecision(upstreamState, detail, evidence) {
   return { upstreamState, detail, evidence };
 }
 
+// Never use an inactive target to resolve ambiguity. Require a known GTIN
+// or lot to stand on its own before letting the other narrow the result.
+function outsideOverlayRange(official, block) {
+  const resolved =
+    official &&
+    !official.contradictory &&
+    !official.unverifiedCodes?.length &&
+    assembleNvcProduct(official.candidates, official.din).nvc_product_status ===
+      'resolved';
+  return overlayDecision(
+    'outside_version_range',
+    'No matching NVC release interval.',
+    resolved ? null : block
+  );
+}
+
 function sameOverlayCodes(actual, expected) {
   const distinct = new Set(actual);
   return (
     distinct.size === expected.length &&
     expected.every((code) => distinct.has(code))
-  );
-}
-
-function hasForeignCoding(concept) {
-  const foreignDin = (concept.property || []).some(
-    (p) =>
-      p.code === 'drugIdentificationNumber' &&
-      [p.valueCoding, ...(p.valueCodeableConcept?.coding || [])].some(
-        isForeignNvcDinCoding
-      )
-  );
-  return (
-    foreignDin ||
-    getLotTradenameReferences(concept).some((ref) =>
-      isForeignNvcTradenameSystem(ref.system)
-    )
   );
 }
 
@@ -45,6 +45,20 @@ function reviewedCandidates(record, indexes) {
     : [];
 }
 
+function packageConflict(concept, din, tradename) {
+  const dins = (concept.property || []).filter(
+    (p) => p.code === 'drugIdentificationNumber'
+  );
+  if (
+    !dins.length ||
+    dins.some((p) => p.valueCoding?.code !== din) ||
+    hasForeignCoding(concept)
+  )
+    return 'The upstream package has a missing, changed or conflicting DIN or coding system.';
+  if (getLotTradenameReferences(concept).some((ref) => ref.code !== tradename))
+    return 'An upstream tradename disagrees with the reviewed presentation.';
+}
+
 function reconcileOverlayGtin(record, indexes) {
   const gtin = record.identifier;
   const official = readOfficialGtinProduct(gtin, indexes);
@@ -56,6 +70,7 @@ function reconcileOverlayGtin(record, indexes) {
     source: official.source,
     contradictory: true
   };
+  if (!record.inRange) return outsideOverlayRange(official, block);
   const candidates = reviewedCandidates(record, indexes);
   if (!candidates.length)
     return overlayDecision(
@@ -76,43 +91,32 @@ function reconcileOverlayGtin(record, indexes) {
     // Some older releases predate the entire GS1 table. The reviewed packages
     // still identify the same presentations in those specific cached releases.
     const historical =
-      indexes.hasGtinCodeSystem === false &&
-      record.legacyVersions.includes(indexes.catalogueInfo.releaseVersion) &&
+      record.intent === 'disambiguation' &&
+      !indexes.hasGtinCodeSystem &&
+      predatesNvcGtinTable(indexes.catalogueInfo.releaseVersion) &&
       sameOverlayCodes(
         nvcCandidateCodes(indexes.productsByDin[record.din] || []),
         record.expectedCodes
+      );
+    // Without a reviewed package, a conflicting lot could select a different presentation.
+    if (!historical && record.intent === 'disambiguation')
+      return overlayDecision(
+        'reference_missing_or_changed',
+        'The package needed to verify this correction is missing.',
+        block
       );
     return overlayDecision(
       'still_missing',
       historical
         ? 'This reviewed historical release predates the GTIN table.'
         : 'The official catalogue has no record for this GTIN.',
-      record.intent === 'addition' || historical ? reviewed : null
+      reviewed
     );
   }
-  const directCodes = [];
   for (const concept of concepts) {
-    const dins = (concept.property || []).filter(
-      (p) => p.code === 'drugIdentificationNumber'
-    );
-    if (
-      !dins.length ||
-      dins.some((p) => p.valueCoding?.code !== record.din) ||
-      hasForeignCoding(concept)
-    )
-      return overlayDecision(
-        'contradictory_evidence',
-        'The upstream package has a missing, changed or conflicting DIN or coding system.',
-        block
-      );
-    const refs = getLotTradenameReferences(concept);
-    if (refs.some((ref) => !ref.code || ref.code !== candidates[0].code))
-      return overlayDecision(
-        'contradictory_evidence',
-        'An upstream tradename disagrees with the reviewed presentation.',
-        block
-      );
-    directCodes.push(...refs.map((ref) => ref.code));
+    const conflict = packageConflict(concept, record.din, candidates[0].code);
+    if (conflict)
+      return overlayDecision('contradictory_evidence', conflict, block);
     for (const [key, value] of Object.entries(record.packaging)) {
       const observed = (concept.property || []).filter((p) => p.code === key);
       // A new upstream addition may omit package fields. A disambiguation needs
@@ -137,10 +141,7 @@ function reconcileOverlayGtin(record, indexes) {
       'no_longer_requires_overlay',
       'The official GTIN and DIN resolve to the reviewed presentation.'
     );
-  if (
-    directCodes.length &&
-    concepts.every((c) => getLotTradenameReferences(c).length)
-  )
+  if (concepts.every((c) => getLotTradenameReferences(c).length))
     return overlayDecision(
       'consistent_with_overlay',
       'The upstream tradename agrees with the reviewed target.',
@@ -171,21 +172,23 @@ function reconcileOverlayGtin(record, indexes) {
 }
 
 function reconcileOverlayLot(record, indexes, concepts) {
-  if (concepts.length !== 1)
+  const [concept] = concepts;
+  const official = concepts.length === 1 && readLotEvidence(concept, indexes);
+  const blocked = { contradictory: true };
+  if (!record.inRange && record.intent === 'correction')
+    return outsideOverlayRange(official, blocked);
+  if (!official)
     return overlayDecision(
       'reference_missing_or_changed',
       concepts.length
-        ? 'Several upstream records use this lot concept code.'
+        ? 'Several upstream records match this lot rule.'
         : 'The reviewed lot concept is missing.',
-      { contradictory: true }
+      blocked
     );
-  const [concept] = concepts;
-  const official = readLotEvidence(concept, indexes);
   const numbers = (concept.property || []).filter(
     (p) => p.code === 'lotNumber'
   );
   const candidates = reviewedCandidates(record, indexes);
-  const blocked = { contradictory: true };
   if (
     !candidates.length ||
     numbers.length !== 1 ||
@@ -214,7 +217,6 @@ function reconcileOverlayLot(record, indexes, concepts) {
     official.din !== record.din ||
     official.contradictory ||
     official.unverifiedCodes.length ||
-    hasForeignCoding(concept) ||
     getLotTradenameReferences(concept).some((ref) => !ref.code)
   )
     return overlayDecision(
@@ -231,7 +233,10 @@ function reconcileOverlayLot(record, indexes, concepts) {
       'no_longer_requires_overlay',
       'The exact upstream lot now points to the reviewed presentation.'
     );
-  if (!sameOverlayCodes(official.codes, record.expectedCodes))
+  if (
+    record.intent === 'addition' ||
+    !sameOverlayCodes(official.codes, record.expectedCodes)
+  )
     return overlayDecision(
       'contradictory_evidence',
       'The upstream lot associations differ from the reviewed set.',
@@ -244,44 +249,170 @@ function reconcileOverlayLot(record, indexes, concepts) {
   );
 }
 
+// The package must already identify the presentation, even without a lot.
+// A local addition can only annotate the exact scan. Never invent an NVC lot.
+function reconcileLotAddition(record, indexes, overlay) {
+  const { gtin, din, tradename, lotNumber } = record;
+  if (
+    overlay.records.some(
+      (other) =>
+        other !== record && other.gtin === gtin && other.lotNumber === lotNumber
+    )
+  ) {
+    const message = 'Duplicate local GTIN and lot for ' + record.identifier;
+    overlay.issues.push(message);
+    return overlayDecision('not_assessable', message);
+  }
+  const pkg = readGtinProduct(gtin, { ...indexes, overlay });
+  if (
+    pkg.contradictory ||
+    pkg.din !== din ||
+    assembleNvcProduct(pkg.candidates, din).nvc_concept_code !== tradename ||
+    !reviewedCandidates(record, indexes).length
+  )
+    return overlayDecision(
+      'reference_missing_or_changed',
+      'The GTIN does not independently identify the reviewed presentation.'
+    );
+  for (const concept of indexes.gtinConceptsByCode[gtin] || []) {
+    const conflict = packageConflict(concept, din, tradename);
+    if (conflict) return overlayDecision('contradictory_evidence', conflict);
+  }
+
+  const key = normalizeCodeKey(lotNumber);
+  if (indexes.conflictingLotNumbers.has(key))
+    return overlayDecision(
+      'contradictory_evidence',
+      'An upstream lot record has conflicting identifiers or printed lot numbers.'
+    );
+  const concepts = indexes.lotsByNumber[key];
+  if (concepts?.length) {
+    const { upstreamState, detail } = reconcileOverlayLot(
+      record,
+      indexes,
+      concepts
+    );
+    // Even a conflicting upstream lot takes precedence over the local entry.
+    return overlayDecision(upstreamState, detail);
+  }
+  if (indexes.lotMappingsByNumber[key]?.length)
+    return overlayDecision(
+      'contradictory_evidence',
+      'An upstream lot mapping exists without a corresponding lot record.'
+    );
+  return overlayDecision(
+    'still_missing',
+    'The NVC has no record for this lot. VaxLink recognizes the GTIN and lot together without verifying expiry.',
+    record
+  );
+}
+
+// Reconcile against the complete DIN group before a lot can narrow it.
+// A supplier transfer never authorizes a choice of manufacturer.
+function matchesEquivalentProducts(candidates, expectedCodes) {
+  return (
+    sameOverlayCodes(nvcCandidateCodes(candidates), expectedCodes) &&
+    candidates.every(
+      (c) => c.passiveImmunizingAgent === candidates[0].passiveImmunizingAgent
+    ) &&
+    Object.keys(candidates[0].info).every(
+      (field) =>
+        field === 'manufacturer' ||
+        commonNvcValue(candidates.map((c) => c.info[field]))
+    )
+  );
+}
+
+function reconcilePresentations(result, indexes) {
+  for (const rule of result.presentations) {
+    if (!rule.inRange) continue;
+    const { key, din, intent, expectedCodes, expectedGeneric } = rule;
+    if (
+      result.presentations.some(
+        (other) =>
+          other !== rule &&
+          other.inRange &&
+          other.key === key &&
+          other.din === din
+      )
+    ) {
+      result.issues.push('Duplicate presentation rule for ' + key);
+      continue;
+    }
+    const candidates = (din ? indexes.productsByDin : indexes.productsByCode)[
+      key
+    ];
+    if (
+      !candidates?.length ||
+      candidates.some(
+        (c) =>
+          c.foreignDin || c.foreignGeneric || c.genericCode !== expectedGeneric
+      )
+    )
+      continue;
+
+    if (din) {
+      if (matchesEquivalentProducts(candidates, expectedCodes))
+        result.equivalences.set(din, expectedCodes);
+      continue;
+    }
+    const brand = commonNvcValue(candidates.map((c) => c.info.tradename));
+    const name = commonNvcValue(candidates.map((c) => c.clinicalName));
+    if (!brand || !name || (intent === 'adult-label' && name !== brand))
+      continue;
+    result.labels.set(
+      key,
+      intent === 'adult-label' && !/\badult\b/i.test(brand)
+        ? brand + ' (adult)'
+        : name
+    );
+  }
+}
+
 function reconcileCatalogueOverlay(bundle, indexes) {
   const result = {
     version: null,
     issues: [],
     records: [],
+    labels: new Map(),
+    equivalences: new Map(),
+    presentations: [],
     gtins: new Map(),
-    lots: new Map()
+    lots: new Map(),
+    lotAdditions: new Map()
   };
   try {
-    readCatalogueOverlay(bundle, result);
+    Object.assign(
+      result,
+      readCatalogueOverlay(bundle, indexes.catalogueInfo.releaseVersion)
+    );
   } catch (error) {
     result.issues.push(error.message);
     return result;
   }
-  // A reused lot number does not identify the reviewed batch. Even a reused
-  // concept code needs attention if two different upstream records claim it.
-  const lotCodes = new Set(
-    result.records.filter((r) => r.kind === 'lot').map((r) => r.identifier)
-  );
-  const lots = new Map();
-  for (const group of Object.values(indexes.lotsByNumber)) {
-    for (const concept of group) {
-      if (lotCodes.has(concept.code)) {
-        if (!lots.has(concept.code)) lots.set(concept.code, []);
-        lots.get(concept.code).push(concept);
-      }
-    }
-  }
+  reconcilePresentations(result, indexes);
+  // readCatalogueOverlay processes the GTIN CodeSystem before lot rules.
   for (const record of result.records) {
     if (record.upstreamState) continue;
     const gtin = record.kind === 'gtin';
-    const concepts = lots.get(record.identifier) || [];
-    const decision =
-      record.reviewStatus !== 'reviewed'
-        ? overlayDecision('not_assessable', 'This mapping awaits review.')
-        : gtin
-          ? reconcileOverlayGtin(record, indexes)
-          : reconcileOverlayLot(record, indexes, concepts);
+    const concepts =
+      record.intent === 'correction'
+        ? (indexes.lotByCode[normalizeCodeKey(record.identifier)] || []).filter(
+            (concept) => concept.code === record.identifier
+          )
+        : [];
+    let decision;
+    if (record.gtin) {
+      decision = reconcileLotAddition(record, indexes, result);
+      record.retirementGap =
+        record.afterRange &&
+        decision.upstreamState !== 'no_longer_requires_overlay';
+      if (!record.inRange) decision = outsideOverlayRange();
+    } else {
+      decision = gtin
+        ? reconcileOverlayGtin(record, indexes)
+        : reconcileOverlayLot(record, indexes, concepts);
+    }
     const { evidence, upstreamState, detail } = decision;
     Object.assign(record, {
       upstreamState,
@@ -289,7 +420,9 @@ function reconcileCatalogueOverlay(bundle, indexes) {
       applied: Boolean(evidence && !evidence.contradictory)
     });
     if (!evidence) continue;
-    if (gtin) result.gtins.set(record.identifier, evidence);
+    if (record.gtin)
+      result.lotAdditions.set(record.gtin + record.lotNumber, evidence);
+    else if (gtin) result.gtins.set(record.identifier, evidence);
     else for (const concept of concepts) result.lots.set(concept, evidence);
   }
   return result;

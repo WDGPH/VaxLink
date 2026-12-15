@@ -87,8 +87,7 @@ function getPanoramaAgentCandidates(data) {
     data?.tradename,
     data?.generic_name,
     panoramaProductName(data),
-    ...getMappedPanoramaAgents(data),
-    data?.din
+    ...getMappedPanoramaAgents(data)
   ]);
 }
 

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   auditBundle,
   formatReport,
+  markdownText,
   sha256
 } from '../../scripts/nvc-agent-audit.js';
 import { formatCoverageIssue } from '../../scripts/format-nvc-agent-audit.js';
@@ -10,7 +11,14 @@ import {
   prepareReleaseComparison,
   publishCoverage
 } from '../../scripts/publish-nvc-agent-audit.js';
-import { makeTestNvcBundle } from './helpers/clinic-sim.js';
+import {
+  addTestGtin,
+  loadTestCatalogueOverlay,
+  makeTestCatalogueOverlay,
+  makeTestNvcBundle,
+  makeTestLotAddition,
+  nimenrixClinicalFields
+} from './helpers/clinic-sim.js';
 
 const extensionUrl = 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/';
 const run = { ref: 'alpha', commit: 'alpha-head', date: '2026-12-01' };
@@ -89,7 +97,8 @@ test('dashboard renders discrepancies and overlay assessments with escaped sourc
       kind: 'gtin',
       identifier: '01',
       intent: 'disambiguation',
-      reviewStatus: 'reviewed',
+      nvcVersions: '1.140+',
+      inRange: true,
       isolatedEntry: { presentation: 'Pediatric' },
       official: { presentation: null },
       necessity: 'Still necessary on this snapshot',
@@ -109,6 +118,120 @@ test('dashboard renders discrepancies and overlay assessments with escaped sourc
   assert.match(formatCoverageIssue(report, []), /Candidates to retire: 0 of 1/);
   mapping.upstreamState = 'no_longer_requires_overlay';
   assert.match(formatCoverageIssue(report, []), /Candidates to retire: 1 of 1/);
+});
+
+test('the dashboard excludes inactive rules from retirement and flags gaps only after the final interval', () => {
+  const bundle = fixture();
+  const gtin = '00000000000017';
+  const din = '00000001';
+  addTestGtin(bundle, first(bundle)[0], gtin, din);
+  const catalogueOverlay = makeTestCatalogueOverlay([{ gtin, din }]);
+  const range = catalogueOverlay.entry[0].resource.concept[0].property.find(
+    (p) => p.code === 'nvcVersions'
+  );
+  range.valueString = '1.140-1.142, 1.145+';
+  const audit = () => auditBundle(bundle, { ...run, catalogueOverlay });
+  const dashboard = () => formatCoverageIssue(audit(), []);
+  assert.match(dashboard(), /Candidates to retire: 1 of 1/);
+  bundle.entry[1].resource.version = '1.143';
+  const [inactive] = auditBundle(bundle, {
+    ...run,
+    catalogueOverlay,
+    experimentalPresentations: {
+      catalogue: { hash: sha256(bundle) },
+      presentations: {
+        algorithmVersion: '1.0',
+        status: 'complete',
+        rows: [{ gtin, strategies: { E: { status: 'ambiguous' } } }]
+      }
+    }
+  }).overlay.records;
+  assert.equal(inactive.inRange, false);
+  assert.equal(inactive.official.productStatus, 'resolved');
+  assert.equal(inactive.necessity, null);
+  assert.equal(inactive.experimental.status, 'ambiguous');
+  assert.equal(inactive.experimentalCouldReplace, null);
+  const body = dashboard();
+  assert.match(body, /Candidates to retire: 0 of 0/);
+  assert.match(body, /Added barcodes \| 0 \| 0 \| 0/);
+  assert.match(body, /00000000000017 .*Inactive/);
+  assert.ok(body.includes(markdownText(range.valueString)));
+  assert.ok(formatReport(audit()).includes(markdownText(range.valueString)));
+  bundle.entry.pop();
+  assert.doesNotMatch(dashboard(), /Unresolved after retirement/);
+  range.valueString = '1.140-1.142';
+  assert.match(dashboard(), /Unresolved after retirement.*00000000000017/);
+  assert.match(formatReport(audit()), /Unresolved after retirement/);
+
+  range.valueString = 'incorrect';
+  assert.match(dashboard(), /Mapping data/);
+  assert.doesNotMatch(dashboard(), /00000000000017 \|/);
+  assert.doesNotMatch(dashboard(), /Inactive|Unresolved after retirement/);
+});
+
+test('a reviewed local lot needs an exact upstream replacement for retirement', () => {
+  const bundle = fixture();
+  const gtin = '00000000000017';
+  const din = '00000001';
+  const target = '12345';
+  const [product] = first(bundle);
+  product.code = target;
+  product.extension.push(generic('67890'));
+  addTestGtin(bundle, product, gtin, din);
+  const [lot] = lots(bundle);
+  lot.extension = [linked(lot, target)];
+  lot.property.push({
+    code: 'drugIdentificationNumber',
+    valueCoding: { code: din }
+  });
+
+  const catalogueOverlay = makeTestCatalogueOverlay([{ gtin, din, target }]);
+  const addition = makeTestLotAddition({
+    gtin,
+    din,
+    target,
+    generic: '67890',
+    lotNumber: 'LOCAL1'
+  });
+  catalogueOverlay.entry[1].resource.concept.push(addition);
+  const audit = () => auditBundle(bundle, { ...run, catalogueOverlay });
+  const local = () => audit().overlay.records.find((r) => r.kind === 'lot');
+  const dashboard = () => formatCoverageIssue(audit(), []);
+
+  // A local GTIN can support the lot, but a lot in isolation cannot identify a product.
+  const packages = bundle.entry.pop();
+  const dependent = local();
+  assert.equal(dependent.isolatedEntry.productStatus, 'unidentified');
+  assert.equal(dependent.isolatedEntry.lotSource, undefined);
+  assert.equal(dependent.reviewedOverlay.lotSource, 'lot_addition');
+  assert.equal(dependent.reviewedOverlay.lotStatus, 'missing');
+  assert.equal(dependent.reviewedOverlay.expiry, null);
+  assert.equal(dependent.experimentalCouldReplace, null);
+  assert.equal(audit().counts.indexedLots, 1);
+  assert.match(dashboard(), /Added barcodes \| 1 \| 0 \| 0/);
+  assert.match(dashboard(), /Added lots \| 1 \| 0 \| 0/);
+  assert.match(dashboard(), /LOCAL1 · GTIN 00000000000017 · addition&#45;001/);
+  assert.match(formatReport(audit()), /reviewed locally.*expiry unverified/);
+
+  bundle.entry.push(packages);
+  catalogueOverlay.entry[0].resource.concept = [];
+  assert.equal(local().isolatedEntry.lotSource, 'lot_addition');
+  const upstream = structuredClone(lot);
+  upstream.code = 'LOCAL1_[1]';
+  upstream.property[0].valueString = 'LOCAL1';
+  lots(bundle).push(upstream);
+  assert.equal(local().official.lotStatus, 'matched');
+  assert.equal(local().reviewedOverlay.lotSource, undefined);
+  assert.match(dashboard(), /Added lots \| 0 \| 1 \| 0/);
+  const range = addition.property.find((p) => p.code === 'nvcVersions');
+  range.valueString = '1.139';
+  assert.doesNotMatch(dashboard(), /Unresolved after retirement/);
+  lots(bundle).pop();
+  assert.match(dashboard(), /Unresolved after retirement.*LOCAL1/);
+  range.valueString = '1.140+';
+  upstream.property.at(-1).valueCoding.code = '00000002';
+  lots(bundle).push(upstream);
+  assert.match(dashboard(), /Added lots \| 0 \| 0 \| 1/);
 });
 
 test('reviewed Beyfortus GTINs retain provenance and do not create official lot links', () => {
@@ -297,6 +420,79 @@ test('offline Panorama comparison distinguishes Agent availability from mapping 
   }
 });
 
+test('the audit separates reviewed labels from GTIN and lot corrections', () => {
+  const bundle = fixture('VAQTA');
+  first(bundle).push({
+    code: '6891000087102',
+    display: 'VAQTA',
+    designation: [
+      {
+        language: 'en',
+        use: { code: '900000000000013009' },
+        value: '[HA] VAQTA pediatric'
+      }
+    ],
+    extension: [status('active'), generic('9811000087103')]
+  });
+  const check = () =>
+    auditBundle(bundle, run).overlay.presentations.find(
+      (r) => r.key === '6891000087102'
+    );
+  assert.equal(check().identifier, 'clinical-label-001');
+  assert.equal(check().product, 'VAQTA');
+  assert.equal(check().assessment, 'Inactive');
+  assert.equal(check().nvcVersions, '1.142+');
+  assert.match(
+    formatCoverageIssue(auditBundle(bundle, run), []),
+    /6891000087102 .*Inactive/
+  );
+  bundle.entry[1].resource.version = '1.142';
+  assert.equal(check().assessment, 'Still needed');
+  const child = first(bundle).at(-1);
+  child.display = 'VAQTA pediatric';
+  assert.equal(check().assessment, 'Retirement review');
+  child.extension.pop();
+  assert.equal(check().assessment, 'Check evidence');
+  assert.match(formatReport(auditBundle(bundle, run)), /Presentation rule/);
+});
+
+test('the dashboard and audit identify supplier rules by NVC product and DIN', () => {
+  const bundle = fixture();
+  bundle.entry[1].resource.version = '1.142';
+  const suppliers = ['19351000087108', '21781000087106'].map((code) => ({
+    code,
+    display: 'NIMENRIX',
+    extension: [
+      status('active'),
+      generic('7121000087107'),
+      coded('nvc-din', '02402904'),
+      ...nimenrixClinicalFields()
+    ]
+  }));
+  first(bundle).push(...suppliers);
+  const rule = (report) =>
+    report.overlay.presentations.find(
+      (r) => r.identifier === 'equivalence-001'
+    );
+  const report = auditBundle(bundle, run);
+  assert.equal(rule(report).product, 'NIMENRIX');
+  for (const body of [formatReport(report), formatCoverageIssue(report, [])]) {
+    assert.ok(
+      body.includes(markdownText('equivalence-001') + ' | NIMENRIX | 02402904')
+    );
+    assert.match(body, /ambiguous → resolved/);
+  }
+
+  suppliers[1].display = 'Other product';
+  const conflict = auditBundle(bundle, run);
+  assert.equal(rule(conflict).product, null);
+  assert.equal(rule(conflict).assessment, 'Check evidence');
+  first(bundle).splice(-2);
+  const missing = auditBundle(bundle, run);
+  assert.equal(rule(missing).product, null);
+  assert.equal(rule(missing).assessment, 'Check evidence');
+});
+
 test('overlay review distinguishes necessary, redundant and missing lot corrections', () => {
   const bundle = fixture('RECOMBIVAX HB Pediatric 5 mcg/0.5 mL');
   first(bundle)[0].code = '6931000087109';
@@ -379,6 +575,18 @@ test('overlay review distinguishes necessary, redundant and missing lot correcti
   assert.equal(addition.official.productStatus, 'unidentified');
   assert.equal(addition.isolatedEntry.agent, 'HB');
   assert.equal(addition.isolatedEntry.lotStatus, 'missing');
+
+  const catalogueOverlay = loadTestCatalogueOverlay();
+  for (const concept of catalogueOverlay.entry[1].resource.concept)
+    concept.property.find((p) => p.code === 'nvcVersions').valueString =
+      '1.139';
+  const closed = auditBundle(bundle, { ...run, catalogueOverlay });
+  assert.deepEqual(
+    [...closed.overlay.records]
+      .filter((r) => r.retirementGap)
+      .map((r) => r.lotNumber),
+    ['Y016312']
+  );
 
   const experimentalPresentations = {
     catalogue: { hash: sha256(bundle) },

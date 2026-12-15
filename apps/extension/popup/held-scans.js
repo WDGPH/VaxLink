@@ -248,9 +248,7 @@ function appendHeldCatalogueNotice(container, scan, parsed) {
   if (draft) {
     const link = document.createElement('a');
     link.href = draft;
-    link.textContent = productDraft
-      ? 'Contact VaxLink support'
-      : 'Draft catalogue report';
+    link.textContent = 'Contact VaxLink support';
     notice.append(link);
   }
   const dismiss = document.createElement('button');

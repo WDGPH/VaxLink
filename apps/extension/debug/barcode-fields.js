@@ -158,7 +158,7 @@
       'lot_correction',
       'gtin_lot'
     ),
-    nvc_lot_source: choices('lot_correction'),
+    nvc_lot_source: choices('lot_correction', 'lot_addition'),
     nvc_concept_code: conceptCode,
     nvc_generic_code: conceptCode,
     nvc_gtin_din: (value) => typeof value === 'string' && /^\d{8}$/.test(value),

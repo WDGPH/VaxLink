@@ -102,6 +102,28 @@
     return data?.name;
   }
 
+  function savedDin(value) {
+    return /^\s*(?:DIN\s*[:#-]?\s*)?(\d{8})\s*$/i.exec(value)?.[1];
+  }
+
+  // A saved nickname or a DIN by itself cannot verify a formulation.
+  function hasOnlyDin(data) {
+    const labels = [data?.tradename, data?.generic_name];
+    return (
+      (data?.din ||
+        data?.drug_code ||
+        savedDin(data?.name) ||
+        labels.some(savedDin)) &&
+      !labels.some(
+        (label) =>
+          String(label || '').trim() &&
+          !savedDin(label) &&
+          label !== data.lot &&
+          label !== data.gtin
+      )
+    );
+  }
+
   // An exact Agent code limits selection to that Agent. Null means review is
   // needed. Undefined leaves Agent matching to the existing general rules.
   function decide(data) {
@@ -122,6 +144,7 @@
       return { agent: nasal ? 'LAIV' : 'Inf (TIV)' };
     }
 
+    if (hasOnlyDin(data)) return { agent: null, reason: 'formulation' };
     const formulation = classifyHepatitisAgent(data);
     if (formulation === null) return { agent: null, reason: 'formulation' };
     if (formulation !== undefined || data?.nvc_product_status !== 'resolved')
@@ -210,10 +233,7 @@
     const standaloneA = hepatitisA || /\b(?:vaqta|havrix|avaxim)\b/.test(text);
     const standaloneB =
       hepatitisB || /\b(?:recombivax|engerix|heplisav)\b/.test(text);
-    if (!combined && !standaloneA && !standaloneB) {
-      // These shared DINs cannot identify a presentation in older saved scans.
-      return ['02229702', '02243676'].includes(data?.din) ? null : undefined;
-    }
+    if (!combined && !standaloneA && !standaloneB) return undefined;
     if ((adult && (pediatric || dialysis)) || (pediatric && dialysis))
       return null;
     if (combined) return pediatric ? 'HAHB-pediatric' : adult ? 'HAHB' : null;
@@ -238,6 +258,7 @@
   root.VaxLinkPanoramaAgentMapping = Object.freeze({
     decide,
     evaluate,
+    savedDin,
     normalizeForMatch,
     normalizePanoramaAgentCode,
     extractBracketAgentCode,

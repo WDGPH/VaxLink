@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createBackgroundHarness,
-  makeTestNvcBundle
+  loadTestCatalogueOverlay,
+  makeTestNvcBundle,
+  nimenrixClinicalFields
 } from './helpers/clinic-sim.js';
 
 // Selected identifiers and links from the public NVC FHIR bundle v1.140.
@@ -67,8 +69,8 @@ const reviewedPackage = (code, din, brand, english, french, form) =>
     sizeUOM: 'EA',
     totalUnits: '1'
   });
-const lookup = (bundle) => {
-  const worker = createBackgroundHarness(bundle);
+const lookup = (bundle, catalogueOverlay) => {
+  const worker = createBackgroundHarness(bundle, { catalogueOverlay });
   return (lot, gtin) =>
     worker.sendMessage({ action: 'lookupVaccineInfo', lot, gtin });
 };
@@ -82,7 +84,7 @@ const secondSpikevax = '60671000087102';
 const firstNimenrix = '19351000087108';
 const secondNimenrix = '21781000087106';
 
-function catalogue() {
+function catalogue(version = '1.140') {
   const bundle = makeTestNvcBundle();
   const concepts = bundle.entry[0].resource.compose.include[0].concept;
   concepts.push(
@@ -112,7 +114,10 @@ function catalogue() {
         'NIMENRIX',
         '7121000087107',
         ['02402904'],
-        [extension('linked-to-market-authorization-holder', [code])]
+        [
+          extension('linked-to-market-authorization-holder', [code]),
+          ...nimenrixClinicalFields()
+        ]
       )
     ),
     product('6941000087103', 'RECOMBIVAX HB dialysis', '8781000087106', [
@@ -120,7 +125,7 @@ function catalogue() {
     ])
   );
   const lots = bundle.entry[1].resource;
-  lots.version = '1.140';
+  if (version) lots.version = version;
   lots.concept.push(
     batch('A003114', 'A003114_[4108]', '02561484', [adultHb]),
     batch('Y020519', 'Y020519_[3725]', '02243676', [pediatricHb, adultHb]),
@@ -212,6 +217,96 @@ test('exact GTINs identify product presentations independently of a missing lot'
   const vial = await send('SYNTHETIC-ABSENT', '00067055045233');
   assert.equal(vial.strength, '10');
   assert.equal(vial.dose_value, null);
+});
+
+function withoutPresentations() {
+  const overlay = loadTestCatalogueOverlay();
+  overlay.entry.find(
+    ({ resource }) => resource.id === 'vaxlink-presentations'
+  ).resource.concept = [];
+  return overlay;
+}
+
+test('presentation labels require a reviewed tradename and generic pair', async () => {
+  for (const [code, gtin, expected] of [
+    [adultHb, '00067055051005', 'RECOMBIVAX HB (adult)'],
+    [pediatricHb, '00067055051012', 'RECOMBIVAX HB pediatric']
+  ]) {
+    const bundle = catalogue(null);
+    const products = bundle.entry[0].resource.compose.include[0].concept;
+    const concept = products.find((item) => item.code === code);
+    concept.designation = [
+      {
+        language: 'en',
+        use: { code: '900000000000013009' },
+        value:
+          code === adultHb
+            ? '[HB] RECOMBIVAX HB'
+            : '[HB] RECOMBIVAX HB pediatric'
+      }
+    ];
+    const label = async (rules) =>
+      (await lookup(bundle, rules)('ABSENT', gtin)).tradename;
+    const lots = bundle.entry[1].resource;
+    assert.equal(await label(), concept.display);
+    lots.version = '1.141';
+    assert.equal(await label(), concept.display);
+    lots.version = '1.142';
+    assert.equal(await label(), expected);
+    assert.equal(await label(withoutPresentations()), concept.display);
+    concept.designation.push({
+      ...concept.designation[0],
+      value: '[HB] Conflicting label'
+    });
+    assert.equal(await label(), concept.display);
+    concept.designation.pop();
+    concept.extension[0] = extension('linked-generic-concept', ['999999999']);
+    assert.equal(await label(), concept.display);
+  }
+});
+
+test('NIMENRIX equivalence requires exactly the reviewed products and consistent clinical fields', async () => {
+  for (const change of [
+    'no rule',
+    'extra product',
+    'different route',
+    'missing dose',
+    'passive flag',
+    'duplicate rule'
+  ]) {
+    const bundle = catalogue('1.142');
+    const products = bundle.entry[0].resource.compose.include[0].concept;
+    const first = products.find(({ code }) => code === firstNimenrix);
+    if (change === 'extra product')
+      products.push({ ...first, code: '999999999' });
+    if (change === 'different route')
+      first.extension.unshift(extension('route-of-admin', ['different']));
+    if (change === 'missing dose')
+      for (const p of products.filter((c) => c.display === 'NIMENRIX'))
+        p.extension = p.extension.filter(
+          (x) => !x.url.endsWith('nvc-typical-dose-size')
+        );
+    if (change === 'passive flag')
+      first.extension.push({
+        url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-passive-immunizing-agent',
+        valueBoolean: true
+      });
+    const overlay =
+      change === 'no rule'
+        ? withoutPresentations()
+        : loadTestCatalogueOverlay();
+    if (change === 'duplicate rule') {
+      const rules = overlay.entry.find(
+        (e) => e.resource.id === 'vaxlink-presentations'
+      ).resource.concept;
+      const transfer = rules.find((r) =>
+        r.property.some((p) => p.valueCode === 'equivalence')
+      );
+      rules.push({ ...transfer, code: 'equivalence-002' });
+    }
+    const result = await lookup(bundle, overlay)('ABSENT', '00062021255500');
+    assert.equal(result.nvc_product_status, 'ambiguous', change);
+  }
 });
 
 test('the reviewed lot corrections verify only the exact matching NVC lot concept', async () => {
@@ -333,12 +428,75 @@ test('exact lot and DIN narrow shared products, with no expiry on conflicts or d
       assert.equal(evidence.nvc_lot_matched, false);
       assert.equal(evidence.lot_expiry, undefined);
     }
-    const nimenrix = await send('ABSENT', '00062021255500');
+  }
+});
+
+test('NIMENRIX equivalence starts at NVC 1.142', async () => {
+  for (const version of [null, '1.141']) {
+    const nimenrix = await lookup(catalogue(version))(
+      'ABSENT',
+      '00062021255500'
+    );
+    assert.equal(nimenrix.nvc_product_status, 'ambiguous');
+  }
+  for (const version of ['1.142', '1.143']) {
+    const bundle = catalogue(version);
+    if (version === '1.143')
+      bundle.entry[0].resource.compose.include[0].concept.reverse();
+    const nimenrix = await lookup(bundle)('ABSENT', '00062021255500');
     assert.equal(nimenrix.nvc_product_status, 'resolved');
     assert.equal(nimenrix.nvc_generic_code, '7121000087107');
     assert.equal(nimenrix.nvc_concept_code, null);
     assert.equal(nimenrix.manufacturer, null);
   }
+});
+
+test('inactive lot corrections cannot verify a shared lot against either package', async () => {
+  for (const version of ['1.100', '1.139']) {
+    const bundle = catalogue(version);
+    bundle.entry.pop();
+    const send = lookup(bundle);
+    for (const gtin of [null, '00067055042966', '00067055042997']) {
+      const result = await send('Y018089', gtin);
+      assert.equal(result.nvc_lot_matched, false);
+      assert.equal(result.nvc_lot_source, undefined);
+      assert.equal(result.lot_expiry, undefined);
+    }
+  }
+});
+
+test('a missing pediatric package cannot fall through to an adult lot', async () => {
+  const gtin = '00067055042997';
+  for (const version of [null, '1.100', '1.138', '1.139', '1.142']) {
+    const bundle = catalogue(version);
+    const lot = bundle.entry[1].resource.concept.find(
+      ({ code }) => code === 'Y018089_[3697]'
+    );
+    lot.extension = [extension('linked-tradename-concept', [adultVaqta])];
+    bundle.entry.pop();
+    const send = lookup(bundle);
+    assert.equal((await send('Y018089')).nvc_concept_code, adultVaqta, version);
+    const result = await send('Y018089', gtin);
+    if (version === '1.100' || version === '1.139')
+      assert.equal(result.nvc_concept_code, pediatricVaqta, version);
+    else assert.equal(result.nvc_product_status, 'ambiguous', version);
+    assert.equal(result.nvc_lot_status, 'conflict', version);
+    assert.equal(result.lot_expiry, undefined, version);
+  }
+
+  const bundle = catalogue();
+  const packages = bundle.entry.at(-1).resource;
+  packages.concept = packages.concept.filter((c) => c.code !== gtin);
+  const send = lookup(bundle);
+  const result = await send('Y018089', gtin);
+  assert.equal(result.nvc_product_status, 'ambiguous');
+  assert.equal(result.nvc_lot_status, 'conflict');
+  assert.equal(result.lot_expiry, undefined);
+  assert.equal((await send('Y018089')).nvc_concept_code, adultVaqta);
+  assert.equal(
+    (await send('ABSENT', '00067055046339')).nvc_product_source,
+    'gtin_supplement'
+  );
 });
 
 test('older catalogues support exact lot fallback and contradictory GTINs stay unresolved', async () => {
