@@ -1,3 +1,17 @@
+const repeatedGridStyles = `
+  .vl-repeated-lot { margin-top: 8px; }
+  .vl-repeated-lot .vl-toast-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+    margin-top: 4px;
+  }
+  .vl-repeated-lot .vl-toast-action {
+    min-width: 0;
+    padding-inline: 5px;
+    overflow-wrap: anywhere;
+  }
+`;
+
 let repeatedGridConfirmation = null;
 let repeatedGridCorrection = false;
 let updateRepeatedGridNotice;
@@ -22,7 +36,12 @@ function snapshotGridConfirmation(form, rows) {
       ...document.querySelectorAll(
         'tbody[id*="historicalfactoryTable:dataTable_data"] input[id*="dateIn"][id$="dateInput_input"]'
       )
-    ].map((field) => ({ field, value: field.value })),
+    ].map((field) => ({
+      field,
+      // Blurring a cleared Panorama date can remove its empty input mask
+      // between pointerdown and click. Keep partial and entered dates exact.
+      value: field.value === '____/__/__' ? '' : field.value
+    })),
     assignments: [...gridAssignments.values()]
   };
 }
@@ -212,7 +231,7 @@ function watchRepeatedGridAgents() {
       .join('');
     toastRepeatedAgentSlot.innerHTML = `<div class="vl-toast info persistent show" role="status" data-vl-notice="repeated_agent">
         <div class="vl-toast-title">Repeated Agent</div>
-        <div class="vl-toast-detail">${choices.length ? 'Choose a scan to keep. The other listed scans for that Agent move to Recent Scans.' : 'Check the rows with the same Agent before entering details.'}</div>
+        <div class="vl-toast-detail">${choices.length ? 'Choose a row to keep. Other listed scans for that Agent move to Recent Scans.' : 'Check the rows with the same Agent before entering details.'}</div>
         ${rowChoices}
         <div class="vl-toast-actions">
           <button class="vl-toast-action secondary" type="button" data-dismiss-repeated-grid>Keep all rows</button>

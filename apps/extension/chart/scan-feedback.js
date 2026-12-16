@@ -168,7 +168,7 @@ function showScanStatusToast(data) {
 }
 
 function showScanReceiptToast(data) {
-  const label = data.tradename || data.generic_name || data.name || 'Vaccine';
+  const label = data.tradename || data.generic_name || data.name;
   const lot = data.lot || '';
   const gridDetail = data._vaxlinkOwner?.gridDetail;
   const { date: expiry, flag: currentFlag } =
@@ -191,39 +191,44 @@ function showScanReceiptToast(data) {
     VaxLinkExpiryDate.getExpiryStatus(data.barcode_expiry).flag === 'expired';
 
   const expiryDate = VaxLinkExpiryDate.formatExpiryDate(expiry);
+  const evidence =
+    !extension && globalThis.VaxLinkScanData.conflictingExpiryDates(data);
   let expiryText = '';
   if (expiredBarcodeWithExtension) {
-    expiryText = `Barcode expiry ${VaxLinkExpiryDate.formatExpiryDate(data.barcode_expiry)}`;
+    expiryText = `Expired barcode date ${VaxLinkExpiryDate.formatExpiryDate(data.barcode_expiry)}`;
+  } else if (isExpired && currentFlag !== 'expired') {
+    expiryText = expiryDate
+      ? `Marked expired · ${evidence || `Expiry ${expiryDate}`}`
+      : 'Marked expired';
   } else if (!expiryDate) {
-    expiryText = 'Expiry · Unknown';
+    expiryText = 'Expiry unknown';
   } else if (flag !== 'expiring_soon' || showExpiring) {
-    const flagLabels = {
-      valid: 'Valid',
-      expiring_soon: 'Expiring soon',
-      expired: 'Expired'
-    };
-    const evidence =
-      !extension && globalThis.VaxLinkScanData.conflictingExpiryDates(data);
-    expiryText = `${flagLabels[flag] || 'Unknown'} (${evidence || `exp ${expiryDate}`})`;
+    expiryText = evidence
+      ? `${isExpired ? 'Expired · ' : ''}${evidence}`
+      : `${isExpired ? 'Expired' : 'Expires'} ${expiryDate}`;
   }
   const detail = [lot ? `Lot ${lot}` : '', expiryText]
     .filter(Boolean)
-    .join(' \u2014 ');
+    .join(' · ');
 
+  const product = escapeToastHtml(
+    label || (isExpired ? 'Expired vaccine' : 'Vaccine')
+  );
+  const heading = `<div class="vl-toast-title">${product}</div>
+    ${detail ? `<div class="vl-toast-detail">${escapeToastHtml(detail)}</div>` : ''}
+    ${showExpiring ? '<div class="vl-toast-detail">Expiring soon</div>' : ''}`;
   if (data._duplicateIgnored) {
     showScanNotice(
       `<div class="vl-toast duplicate show" data-vl-notice="duplicate_scan">
-      <div class="vl-toast-title">Duplicate scan ignored</div>
-      <div class="vl-toast-detail">${escapeToastHtml(label)} is already in the tray</div>
-      ${detail ? `<div class="vl-toast-detail">${escapeToastHtml(detail)}</div>` : ''}
+      ${heading}
+      <div class="vl-toast-detail">Duplicate scan ignored. Already in the tray.</div>
       ${toastCloseButton}
     </div>`
     );
     return;
   }
 
-  const cssClass =
-    flag === 'expired' ? 'expired' : showExpiring ? 'expiring' : 'valid';
+  const cssClass = isExpired ? 'expired' : showExpiring ? 'expiring' : 'valid';
   if (gridDetail && !data.lookup_error && !showExpiring && !isExpired) return;
   const blockedDetail = data.reference_only
     ? 'Saved for reference only.'
@@ -232,25 +237,14 @@ function showScanReceiptToast(data) {
       : extension
         ? 'Autofill stopped. Check the recorded expiry before using this lot.'
         : 'Autofill stopped. Use an in-date vaccine.';
-  const expiredTitle = expiredBarcodeWithExtension
-    ? 'Expired barcode date'
-    : extension
-      ? 'Chart entry blocked'
-      : 'Expired vaccine';
   const queuedNote = data._queuedCount
     ? `<div class="vl-toast-detail">Added to tray (${Number(data._queuedCount)} saved)</div>`
     : '';
 
-  const notice = isExpired
-    ? 'expired'
-    : showExpiring
-      ? 'expiring'
-      : 'scan_feedback';
+  const notice = cssClass === 'valid' ? 'scan_feedback' : cssClass;
   const toastHtml = `<div class="vl-toast ${cssClass}${isExpired ? ' persistent' : ''} show" data-vl-notice="${notice}">
-    <div class="vl-toast-title">${isExpired ? expiredTitle : escapeToastHtml(label)}</div>
+    ${heading}
     ${data._chartUseBlocked ? `<div class="vl-toast-detail">${blockedDetail}</div>` : ''}
-    ${isExpired ? `<div class="vl-toast-detail">${escapeToastHtml(label)}</div>` : ''}
-    ${detail ? `<div class="vl-toast-detail">${escapeToastHtml(detail)}</div>` : ''}
     ${expiryExtensionMarkup(extension)}
     ${queuedNote}
     ${isPanoramaSingleFill(data) && data._vaxlinkOwner.detailOutcome === 'verified' ? '<div class="vl-toast-detail">Autofill complete. Review and save in Panorama.</div>' : ''}
@@ -284,19 +278,20 @@ function showGridScanNotice(data, rowNumber) {
     daysRemaining === 0
       ? 'Expires today'
       : `Expires in ${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'}`;
+  const label = data.tradename || data.generic_name || data.name || 'Vaccine';
   const detail = [
-    data.tradename || data.generic_name || data.name,
     data.lot && `Lot ${data.lot}`,
-    `Row ${rowNumber}`,
-    `Expiry ${VaxLinkExpiryDate.formatExpiryDate(date)}`
+    `Expires ${VaxLinkExpiryDate.formatExpiryDate(date)}`,
+    `Row ${rowNumber}`
   ]
     .filter(Boolean)
     .join(' \u00b7 ');
   ensureToastHost();
   const shown = showScanNotice(
     `<div class="vl-toast expiring show" role="status" data-vl-notice="expiring">
-    <div class="vl-toast-title">${title}</div>
+    <div class="vl-toast-title">${escapeToastHtml(label)}</div>
     <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
+    <div class="vl-toast-detail">${title}</div>
     ${expiryExtensionMarkup(extension)}
     ${toastCloseButton}
   </div>`,
