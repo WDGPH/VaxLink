@@ -429,6 +429,137 @@ for (const navigation of ['Refresh', 'Back and Forward']) {
   });
 }
 
+test('Multiple Details verifies duplicate non-public lots with a starts-with filter', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  const lot = lots[2];
+  const agent = agents[2];
+  await simulateUnlockedWorkstation(worker);
+  await worker.evaluate(
+    async ({ bundle, lot, agent }) => {
+      await chrome.storage.local.set({
+        nvc_bundle_override: bundle,
+        nvc_bundle_last_check_at: new Date().toISOString(),
+        vaxlink_administered_date_autofill_v1: false,
+        vaxlink_administered_time_autofill_v1: true,
+        [MULTIPLE_INJECT_QUEUE_KEY]: [
+          { id: 'sample', generic_name: agent, lot, remaining_doses: 1 }
+        ]
+      });
+      bundleLoadPromise = null;
+      await loadNVCBundle();
+    },
+    { bundle: catalogue(), lot, agent }
+  );
+  const detail = detailForm('Delete', '2026/11/24', false).replace(
+    'value="09:30"',
+    'value=""'
+  );
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<form id="recordImmsForm">${detail}</form>`
+    })
+  );
+  await page.goto(url);
+  await page.bringToFront();
+  // PrimeFaces highlights the first filter match without changing the native
+  // value. Closing the menu restores the label for the selected stock entry.
+  await page.evaluate(
+    ({ id, label }) => {
+      const root = document.getElementById(id);
+      const select = document.getElementById(id + '_input');
+      const display = document.getElementById(id + '_label');
+      select.replaceChildren(
+        new Option('', ''),
+        new Option(label, 'public'),
+        new Option('N-' + label, 'first'),
+        new Option('N-' + label, 'second')
+      );
+      display.textContent = '\u00a0';
+      const panel = document.createElement('div');
+      panel.id = id + '_panel';
+      panel.hidden = true;
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.textContent = 'Open';
+      trigger.className = 'ui-selectonemenu-trigger';
+      trigger.onclick = () => {
+        panel.hidden = !panel.hidden;
+        if (panel.hidden) display.textContent = select.selectedOptions[0].text;
+      };
+      root.append(trigger);
+      const filter = document.createElement('input');
+      filter.id = id + '_filter';
+      panel.append(filter);
+      for (const option of select.options) {
+        const item = document.createElement('li');
+        item.className = 'ui-selectonemenu-item';
+        item.dataset.label = option.text || '&nbsp;';
+        item.textContent = option.text || '\u00a0';
+        panel.append(item);
+      }
+      filter.onkeyup = () => {
+        const prefix = filter.value.toUpperCase();
+        const items = panel.querySelectorAll('li');
+        for (const [i, item] of items.entries())
+          item.hidden = !select.options[i].text
+            .toUpperCase()
+            .startsWith(prefix);
+        const first = panel.querySelector('li:not([hidden])');
+        if (first) display.textContent = first.textContent;
+      };
+      document.body.append(panel);
+    },
+    { id: lotField, label: lotText(lot) }
+  );
+  const session = await context.newCDPSession(page);
+  await clickNotice(page, session, 'aria-label', `Use ${agent} · ${lot}`);
+  const select = page.locator(`[id="${lotField}_input"]`);
+  await clickNotice(
+    page,
+    session,
+    'data-vl-funded-choice',
+    'NON_PUBLICLY_FUNDED'
+  );
+  await until(
+    'non-public native selection',
+    async () => (await select.inputValue()) === 'first'
+  );
+  await until(
+    'duplicate stock label on the chart',
+    async () =>
+      (await page.locator(`[id="${lotField}_label"]`).textContent()) ===
+      'N-' + lotText(lot)
+  );
+  await until('verified dose deducted', () =>
+    worker.evaluate(
+      async () =>
+        (await chrome.storage.local.get(MULTIPLE_INJECT_QUEUE_KEY))[
+          MULTIPLE_INJECT_QUEUE_KEY
+        ]?.length === 0
+    )
+  );
+  assert.equal(await select.inputValue(), 'first');
+  assert.equal(await page.locator(`[id="${lotField}_panel"]`).isHidden(), true);
+  assert.equal(
+    await page.locator(`[id="${lotField}_label"]`).textContent(),
+    'N-' + lotText(lot)
+  );
+  assert.match(
+    await page.locator('input[id$="timeInput:timeInput"]').inputValue(),
+    /^\d\d:\d\d$/
+  );
+  assert.equal(
+    await page.locator(`[id="${lotField}_filter"]`).inputValue(),
+    ''
+  );
+  assert.ok(
+    await findChartNode(session, (node) =>
+      hasAttribute(node, 'data-vl-notice', 'duplicate_lot')
+    )
+  );
+});
+
 test('a confirmed native Reset can restore the verified dose to the tray', async (t) => {
   const { context, worker, page } = await openExtensionProfile(t);
   await simulateUnlockedWorkstation(worker);

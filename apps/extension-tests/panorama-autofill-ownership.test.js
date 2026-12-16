@@ -1230,7 +1230,7 @@ test('a fully rendered Lot menu can start rescue early and still waits after it'
         if ((panelRescue || select.disabled) && !filter.value) {
           rescueTimes.push(f.state.now - started);
           if (!visible) data._vaxlinkOwner.openedLotWidget = widget.root;
-          data._vaxlinkOwner.lotSearchFilter = filter;
+          data._vaxlinkOwner.lotSearchFilter = { field: filter, value: lot };
           filter.value = lot;
           visible = true;
         }
