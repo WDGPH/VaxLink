@@ -782,7 +782,10 @@ test('review moves retain scan copies and commit both lists together', async () 
 });
 
 test('review export returns readable fields and the raw capture for unreadable scans', async () => {
-  const scans = [row('(10)TESTLOT'), row('unreadable')];
+  const scans = [
+    { ...row('(10)TESTLOT'), captureId: 'readable' },
+    { ...row('unreadable'), captureId: 'unreadable' }
+  ];
   const h = harness({ storage: { [inbox]: scans } });
   const response = await h.sendMessage(heldAction('export', scans), popup);
   assert.equal(response.success, true);
@@ -919,14 +922,33 @@ test('late acknowledgement cannot remove a newer identical capture', async () =>
   assert.equal(h.storageData.get(inbox)[0].captureId, newer.captureId);
 });
 
-test('discarding a legacy scan removes only one identical row', async () => {
-  const legacy = row('legacy');
-  const h = harness({
-    tabs: [],
-    storage: { [inbox]: [legacy, { ...legacy }] }
-  });
-  await h.sendMessage(heldAction('clear', [legacy]), popup);
-  assert.equal(h.storageData.get(inbox).length, 1);
+test('review actions require a unique capture ID even for identical barcodes', async () => {
+  const scan = row('(10)TESTLOT');
+  const valid = { ...scan, captureId: 'first' };
+  const duplicate = { ...scan, captureId: 'repeated' };
+  const scans = [scan, valid, duplicate, { ...duplicate }];
+  const h = harness({ storage: { [inbox]: scans } });
+  for (const action of ['clear', 'move', 'export']) {
+    for (const selection of [scan, { ...scan, captureId: ' ' }]) {
+      const request = heldAction(action, [selection], 'inventory');
+      assert.equal((await h.sendMessage(request, popup)).success, false);
+    }
+    const result = await h.sendMessage(
+      heldAction(action, [duplicate], 'inventory'),
+      popup
+    );
+    if (action === 'export') assert.equal(result.success, false);
+    else assert.equal(result.count, 0);
+  }
+  assert.equal(h.storageData.has(inventoryTray), false);
+  assert.equal(h.storageData.get(inbox).length, 4);
+  const cleared = await h.sendMessage(heldAction('clear', [valid]), popup);
+  assert.equal(cleared.count, 1);
+  assert.deepEqual(Array.from(h.storageData.get(inbox)), [
+    scan,
+    duplicate,
+    duplicate
+  ]);
 });
 
 test('a same-tab chart change during autofill setting reads cannot select a new context', async () => {

@@ -352,13 +352,23 @@ test('a new capture failure during acknowledgement keeps the warning', async () 
   assert.equal(status.captureError, true);
 });
 
-test('only the active chart can acknowledge a warning, and an old close cannot dismiss a newer warning', async () => {
+test('capture warnings require a stored warning ID', async () => {
   const harness = createBackgroundHarness(makeTestNvcBundle(), {
     tabs: [warningChart],
     storage: { [warningKey]: true }
   });
+  assert.equal((await getWarning(harness)).warningId, null);
+  assert.notEqual(harness.getBadgeText(), '!');
+  assert.equal((await dismissWarning(harness, true)).success, false);
+});
+
+test('only the active chart can acknowledge a warning, and an old close cannot dismiss a newer warning', async () => {
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    tabs: [warningChart],
+    storage: { [warningKey]: 'first-warning' }
+  });
   const { warningId } = await getWarning(harness);
-  assert.equal(warningId, 'legacy');
+  assert.equal(warningId, 'first-warning');
   assert.equal(
     (await dismissWarning(harness, warningId, popupSender)).success,
     false

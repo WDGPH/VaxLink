@@ -23,7 +23,7 @@ async function heldScanDisplay(scan) {
     // A held capture may contain a partial barcode.
   }
   let name = scan.vaccine?.tradename || scan.vaccine?.generic_name;
-  // Older expired captures kept the barcode but omitted the resolved product.
+  // The catalogue may have been unavailable when the expired barcode was scanned.
   if (!scan.vaccine && scan.reviewState === 'expired' && parsed?.lot) {
     const info = await sendRuntimeMessage({
       action: 'lookupVaccineInfo',
@@ -49,16 +49,18 @@ async function renderHeldScannerScans() {
     list.hidden = !result.scans.length;
     list.replaceChildren();
     heldScans.clear();
-    const legacyOccurrences = new Map();
+    // Ambiguous captures are still readable, but cannot be acted on by ID.
+    const seen = new Set();
+    for (const { scan } of rows) {
+      const key = scan.captureId;
+      if (typeof key !== 'string' || !key.trim()) continue;
+      if (seen.has(key)) heldScans.delete(key);
+      else heldScans.set(key, scan);
+      seen.add(key);
+    }
     for (const { scan, parsed, name } of rows) {
-      let key = scan.captureId;
-      if (!key) {
-        const snapshot = JSON.stringify(scan);
-        const occurrence = (legacyOccurrences.get(snapshot) || 0) + 1;
-        legacyOccurrences.set(snapshot, occurrence);
-        key = `${occurrence}:${snapshot}`;
-      }
-      heldScans.set(key, scan);
+      const key = scan.captureId;
+      const identified = heldScans.has(key);
       const row = document.createElement('tr');
       const lot = parsed?.lot || scan.vaccine?.lot;
       const title =
@@ -126,8 +128,9 @@ async function renderHeldScannerScans() {
       row.setAttribute('aria-describedby', attention.id);
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
-      checkbox.hidden = result.scans.length < 2;
-      checkbox.checked = selectedHeldScans.has(key);
+      checkbox.hidden = heldScans.size < 2;
+      checkbox.disabled = !identified;
+      checkbox.checked = identified && selectedHeldScans.has(key);
       checkbox.setAttribute('aria-label', `Select ${title}, ${time}`);
       checkbox.addEventListener('change', () => {
         if (checkbox.checked) selectedHeldScans.add(key);
@@ -156,6 +159,7 @@ async function renderHeldScannerScans() {
         show.focus();
       });
       const discard = document.createElement('button');
+      discard.disabled = !identified;
       discard.textContent = 'Discard scan';
       discard.addEventListener('click', () => {
         options.hidePopover();
@@ -163,6 +167,7 @@ async function renderHeldScannerScans() {
         void runHeldScannerAction('clear', [scan]);
       });
       const download = document.createElement('button');
+      download.disabled = !identified;
       download.textContent = 'Export CSV';
       download.addEventListener('click', () => {
         options.hidePopover();
@@ -172,6 +177,7 @@ async function renderHeldScannerScans() {
       options.append(attention);
       appendCopyBarcode(options, trigger, scan.rawText);
       const add = document.createElement('button');
+      add.disabled = !identified;
       add.type = 'button';
       add.textContent = 'Add';
       add.setAttribute(
@@ -192,7 +198,7 @@ async function renderHeldScannerScans() {
       row.insertCell().textContent = lot || 'Unknown';
       row.insertCell().textContent = expiry.text;
       row.insertCell().append(add, menu);
-      appendHeldCatalogueNotice(options, scan, parsed);
+      if (identified) appendHeldCatalogueNotice(options, scan, parsed);
       if (scan.reviewState === 'unknown_agent') {
         const draft = globalThis.VaxLinkNvcLotReport.makeAgentMappingDraft(
           { ...scan.vaccine, lot: parsed?.lot, barcode_expiry: parsed?.expiry },
@@ -213,7 +219,7 @@ async function renderHeldScannerScans() {
       list.append(row);
     }
     const count = result.scans.length;
-    document.getElementById('pendingBulkActions').hidden = count < 2;
+    document.getElementById('pendingBulkActions').hidden = heldScans.size < 2;
     document.getElementById('recentScanAttention').textContent = count
       ? `${count} ${count === 1 ? 'needs' : 'need'} review`
       : '';
@@ -301,7 +307,7 @@ function bindHeldScannerActions(currentMode) {
     for (const checkbox of document.querySelectorAll(
       '#heldScannerScans input[type="checkbox"]'
     ))
-      checkbox.checked = selectAll.checked;
+      checkbox.checked = selectAll.checked && !checkbox.disabled;
     updateHeldScannerControls();
   });
   for (const operation of ['move', 'export', 'clear']) {

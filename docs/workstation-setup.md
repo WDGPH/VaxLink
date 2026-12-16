@@ -6,13 +6,23 @@ For an existing station, go to [scanner setup sheets](#program-the-zebra-ds8178)
 
 ## Upgrading from 1.x to 2.0
 
-Starting with 2.0.0-rc6, updating a 1.x installation clears its trays, held scans,
+Upgrading a 1.x installation to 2.0 resets VaxLink. It clears both trays, held scans,
 historical analytics, troubleshooting data, preferences and saved barcode scanners.
 Export any reports you need before updating. Keep the scanners connected so the
 browser can revoke their serial permissions. If a scanner was unplugged, check
 the browser’s **Serial ports** permissions or ask your administrator about managed grants.
 After the upgrade, use **Settings → Workstation → Scanner → Set up** to pair a scanner again and
 check your autofill choices before scanning. Existing Panorama records and downloaded reports stay at their destinations.
+
+**Testing VaxLink Alpha?** Release candidates are previews. Scans, settings and
+scanner connections may not carry over between builds. Finish pending work and
+export any reports you need before updating. Check the scanner, notification
+durations and autofill settings afterwards. Date, time, reason and consent each
+default to on unless you turned that field off individually.
+
+If an older pending scan is visible but its actions are disabled, check the
+original chart before rescanning. [Resetting Recent Scans](scanner-quick-guide.md#reset-workstation-items)
+clears all pending scans, reusable lots and removed-dose history together.
 
 ## Install or update VaxLink
 

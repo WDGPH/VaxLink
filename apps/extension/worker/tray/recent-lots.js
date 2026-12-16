@@ -9,14 +9,6 @@ async function getRecentChartLots() {
     : [];
 }
 
-function recentLotDate(value) {
-  const date = globalThis.VaxLinkExpiryDate.parseDateToLocal(value);
-  if (!date) return '';
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
 function recentLotKey(vaccine) {
   const product =
     vaccine.gtin ||
@@ -31,10 +23,11 @@ function recentLotKey(vaccine) {
       .toUpperCase()
   );
 
-  const { getVaccineExpiryStatus } = globalThis.VaxLinkExpiryDate;
-  const barcode = recentLotDate(vaccine.barcode_expiry);
-  const inventory = recentLotDate(vaccine.inventory_expiry);
-  const catalogue = recentLotDate(vaccine.nvc_lot_expiry);
+  const { getVaccineExpiryStatus, formatExpiryDate } =
+    globalThis.VaxLinkExpiryDate;
+  const barcode = formatExpiryDate(vaccine.barcode_expiry);
+  const inventory = formatExpiryDate(vaccine.inventory_expiry);
+  const catalogue = formatExpiryDate(vaccine.nvc_lot_expiry);
   // Keep printed and independently recorded evidence if a catalogue date
   // currently controls chart eligibility but is later revised.
   const recorded = getVaccineExpiryStatus({
@@ -44,9 +37,9 @@ function recentLotKey(vaccine) {
   });
   return JSON.stringify([
     ...identity,
-    recentLotDate(getVaccineExpiryStatus(vaccine).date),
+    formatExpiryDate(getVaccineExpiryStatus(vaccine).date),
     barcode,
-    recentLotDate(recorded.date)
+    formatExpiryDate(recorded.date)
   ]);
 }
 
@@ -92,8 +85,7 @@ async function rememberRecentLots(records, chartVerified = false) {
     rows ??= await getRecentChartLots();
     const key = recentLotKey(vaccine);
     const existing = rows.find((row) => recentLotKey(row) === key);
-    // Entries from before tray history were written only by verified fills.
-    const wasVerified = !!existing && existing.chartVerified !== false;
+    const wasVerified = existing?.chartVerified === true;
     const keepVerified = wasVerified && !chartVerified;
     const evidence = keepVerified
       ? recentLotVaccine(existing) || vaccine
@@ -130,7 +122,7 @@ function recentLotVaccine(data) {
     vaccine.barcode_expiry,
     vaccine.expiry
   ]
-    .map(recentLotDate)
+    .map(globalThis.VaxLinkExpiryDate.formatExpiryDate)
     .find(Boolean);
   if (expiry) vaccine.inventory_expiry = expiry;
   if (data.expiry_flag === 'expired') vaccine.expiry_flag = 'expired';
@@ -190,7 +182,7 @@ async function addRecentLotToTray(storageKey, rows, payload) {
   )
     throw new Error('Check the original chart before adding this lot again.');
 
-  const record = buildQueueRecordFromParsed(
+  const record = globalThis.VaxLinkScanData.buildQueueRecord(
     { ...vaccine, barcode_expiry: vaccine.barcode_expiry ?? '' },
     vaccine.raw_barcode,
     {

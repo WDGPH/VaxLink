@@ -3,6 +3,16 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { createContentHarness } from './helpers/clinic-sim.js';
 
+test('retired notice durations fall back to the default for each level', () => {
+  const { context } = createContentHarness();
+  const { NOTICE_LEVELS, noticeDuration } = context.VaxLinkWorkflow;
+  for (const [level, { key, seconds }] of Object.entries(NOTICE_LEVELS)) {
+    for (const saved of [30, 60, 120, 300]) {
+      assert.equal(noticeDuration(level, { [key]: saved }), seconds);
+    }
+  }
+});
+
 test('charts use saved durations and pick up changes for the next scan', () => {
   const { context, storageReads, storageListeners } = createContentHarness({
     document: { createElement: () => ({ setAttribute() {} }) },
@@ -13,9 +23,9 @@ test('charts use saved durations and pick up changes for the next scan', () => {
   storageReads
     .find(({ keys }) => keys.includes(routine.key))
     .callback({
-      [routine.key]: 120,
+      [routine.key]: 5,
       [review.key]: 0,
-      [critical.key]: 300
+      [critical.key]: 45
     });
   context.ensureToastHost = () => {};
   context.escapeToastHtml = (text) => text;
@@ -40,10 +50,10 @@ test('charts use saved durations and pick up changes for the next scan', () => {
   context.showVaxlinkToast({ _barcodeFeedback: 'parse_error' });
   context.showVaxlinkToast({ expiry_flag: 'expired' });
   const [receipt, warning, alert] = context.slots;
-  assert.equal(receipt.firstElementChild.label.textContent, 'Closes in 120s');
+  assert.equal(receipt.firstElementChild.label.textContent, 'Closes in 5s');
   assert.match(warning.innerHTML, /barcode_feedback/);
   assert.equal(warning.firstElementChild.label, undefined);
-  assert.equal(alert.firstElementChild.label.textContent, 'Closes in 300s');
+  assert.equal(alert.firstElementChild.label.textContent, 'Closes in 45s');
 
   for (const listener of storageListeners)
     listener(

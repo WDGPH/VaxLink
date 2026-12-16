@@ -503,10 +503,27 @@ test('a failed tray write leaves both the dose and its recovery token available 
   assert.equal(get('one').dose_reservations, undefined);
 });
 
-test('pinned and uncounted rows bypass counting only when the lot is eligible', async () => {
+test('an uncounted dose requires a reservation unless pinned', async () => {
+  const { change, get } = tray([{ id: 'one', lot: 'LOT2' }]);
+  const token = randomUUID();
+  const reserved = await change(chart(1), 'reserve_dose', 'one', token);
+  assert.equal(reserved.reserved, true);
+  assert.equal(reserved.record.dose_tracking, 'single_use');
+  assert.equal(
+    (await change(chart(2), 'reserve_dose', 'one', randomUUID())).success,
+    false
+  );
+  assert.equal(
+    (await change(chart(1), 'consume', 'one', token)).deducted,
+    true
+  );
+  assert.equal(get('one'), undefined);
+});
+
+test('pinned rows bypass counting only when the lot is eligible', async () => {
   const rows = [
     { id: 'pinned', lot: 'LOT1', dose_tracking: 'retained' },
-    { id: 'legacy', lot: 'LOT2' },
+    { id: 'lotless', tradename: 'Priorix', dose_tracking: 'retained' },
     {
       id: 'expired',
       lot: 'LOT3',
@@ -519,7 +536,7 @@ test('pinned and uncounted rows bypass counting only when the lot is eligible', 
   const { change, get } = tray(rows);
   for (const row of rows) {
     const result = await change(chart(1), 'reserve_dose', row.id, randomUUID());
-    const usable = ['pinned', 'legacy'].includes(row.id);
+    const usable = row.id === 'pinned';
     assert.equal(result.success, usable);
     if (usable) assert.equal(result.reserved, false);
     assert.deepEqual(get(row.id), row);

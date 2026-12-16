@@ -1,7 +1,7 @@
 import { writeOutput, sendRuntimeMessage } from './browser.js';
 import { recordPopupEvent } from './activity.js';
 import { parseInputData } from '../popup-parser.js';
-import '../shared/scan-data.js';
+import { buildQueueRecord } from '../popup-inventory.js';
 
 function showBarcodeHelp(status, reason) {
   const { title, detail } = globalThis.VaxLinkScanData.barcodeHelp(
@@ -48,7 +48,7 @@ async function lookupVaccineInfo(data, popupMode, startedAt) {
   return sendRuntimeMessage(message);
 }
 
-async function enrichParsedData(
+async function preparePopupQueueRecord(
   baseData,
   mode,
   { startedAt = Date.now(), rawBarcode } = {}
@@ -76,18 +76,11 @@ async function enrichParsedData(
   }
   const { applyScannerLookup } = globalThis.VaxLinkScanData;
   applyScannerLookup(merged, vaccineInfo);
-  const expiryStatus =
-    globalThis.VaxLinkExpiryDate.getVaccineExpiryStatus(merged);
-  merged.inventory_expiry = merged.expiry || merged.nvc_lot_expiry || null;
-  merged.expiry_flag = expiryStatus.flag;
-  merged.expiry_days_remaining = expiryStatus.daysRemaining;
-  merged.expiry_source = merged.barcode_expiry
-    ? 'barcode'
-    : baseData.expiry
-      ? 'manual'
-      : merged.nvc_lot_expiry
-        ? 'nvc'
-        : 'none';
+  if (baseData.expiry && !baseData.barcode_input)
+    merged.expiry_source = 'manual';
+  const record = buildQueueRecord(merged, rawBarcode, {
+    chartDose: mode === 'multiple'
+  });
   // This counter measures batch lookups, including failures for a scanned lot.
   if (hasLot) {
     const observation = globalThis.VaxLinkActivityEvents.lookupObservation(
@@ -100,10 +93,10 @@ async function enrichParsedData(
       startedAt,
       vaccineLabel: merged.tradename || merged.generic_name || '',
       manufacturer: merged.manufacturer || '',
-      expiryFlag: expiryStatus.flag
+      expiryFlag: record.expiry_flag
     });
   }
-  return merged;
+  return record;
 }
 
-export { showBarcodeHelp, enrichParsedData, parseImmunizationInput };
+export { showBarcodeHelp, preparePopupQueueRecord, parseImmunizationInput };

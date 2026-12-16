@@ -86,8 +86,7 @@ test('one held scan can show its actions without scrolling the list', async (t) 
       expiryAtCapture: '2001-01-31'
     });
     await enqueuePendingScan({
-      captureId: 'legacy',
-      rawText: '10LEGACY',
+      rawText: '10INCOMPLETE',
       reviewState: 'expired'
     });
   }, makeTestNvcBundle('FROMNVC'));
@@ -100,11 +99,17 @@ test('one held scan can show its actions without scrolling the list', async (t) 
     .filter({ hasText: 'FROMNVC' })
     .getByRole('cell', { name: '2001-01-31' })
     .waitFor();
-  const legacy = held.getByRole('row').filter({ hasText: 'LEGACY' });
+  const incomplete = held.getByRole('row').filter({ hasText: 'INCOMPLETE' });
   assert.match(
-    await legacy.getAttribute('title'),
+    await incomplete.getAttribute('title'),
     /Flagged as expired when scanned. Expiry date unavailable/
   );
+  assert.ok(
+    await incomplete.getByRole('button', { name: /^Add / }).isDisabled()
+  );
+  await page.locator('#selectHeldScans').check();
+  assert.equal(await incomplete.getByRole('checkbox').isChecked(), false);
+  assert.equal(await held.getByRole('checkbox', { checked: true }).count(), 2);
 });
 
 test('opening populated Recent Scans keeps tray and history scrolling separate', async (t) => {

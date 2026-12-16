@@ -129,6 +129,23 @@ test('new worker capture counts are kept separate from historical capture times'
   assert.equal(status.captureSource, 'cached');
 });
 
+test('a connected status reports the live port without saving it as a pairing', async () => {
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    storage: { vaxlink_scanner_daemon_enabled_v1: true }
+  });
+  const portInfo = { usbVendorId: 1504, usbProductId: 1 };
+  const result = await harness.sendMessage({
+    target: 'scannerDaemonBackground',
+    action: 'scannerDaemon.statusUpdate',
+    status: { state: 'connected', portInfo }
+  });
+  assert.deepEqual({ ...result.status.portInfo }, portInfo);
+  assert.equal(
+    harness.storageData.has('vaxlink_serial_scanner_port_info_v1'),
+    false
+  );
+});
+
 test('selection-required status disables autostart and survives a background restart', async () => {
   const key = 'vaxlink_scanner_status_snapshot_v1';
   const enabled = 'vaxlink_scanner_daemon_enabled_v1';

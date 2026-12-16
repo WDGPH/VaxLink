@@ -79,12 +79,14 @@ async function prepareHeldScannerScan(scan) {
   return prepared;
 }
 
-function sameHeldScan(current, selection) {
-  return selection.captureId
-    ? current.captureId === selection.captureId &&
-        current.rawText === selection.rawText &&
-        current.capturedAt === selection.capturedAt
-    : JSON.stringify(current) === JSON.stringify(selection);
+function matchHeldScan(rows, selection) {
+  const matches = rows.filter((row) => row?.captureId === selection.captureId);
+  const [current] = matches;
+  return matches.length === 1 &&
+    current.rawText === selection.rawText &&
+    current.capturedAt === selection.capturedAt
+    ? current
+    : null;
 }
 
 async function actOnHeldScannerScans({ operation, scans, destination }) {
@@ -97,7 +99,8 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
       (scan) =>
         !scan ||
         typeof scan.rawText !== 'string' ||
-        (scan.captureId !== undefined && typeof scan.captureId !== 'string')
+        typeof scan.captureId !== 'string' ||
+        !scan.captureId.trim()
     ) ||
     (operation === 'move' && !['inventory', 'multiple'].includes(destination))
   )
@@ -106,14 +109,17 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
   const stored = operation === 'clear' ? [] : await getHeldScannerScans();
   const prepared = await Promise.all(
     scans.map(async (selection) => {
-      const current = stored.find((row) => sameHeldScan(row, selection));
+      const current = matchHeldScan(stored, selection);
       return current
         ? { current, ...(await prepareHeldScannerScan(current)) }
         : null;
     })
   );
-  if (operation === 'export')
-    return { records: prepared.filter(Boolean).map(({ record }) => record) };
+  if (operation === 'export') {
+    if (prepared.includes(null))
+      throw new Error('The pending scans changed. Select them again.');
+    return { records: prepared.map(({ record }) => record) };
+  }
 
   const update = () =>
     mutatePendingInbox(async () => {
@@ -122,14 +128,10 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
       const moved = [];
       const storageKey = getQueueStorageKeyForWorkflow(destination);
       for (const [index, scan] of scans.entries()) {
-        // Match each legacy snapshot once, even when it has an identical copy.
-        const position = rows.findIndex(
-          (row, i) => !processed.has(i) && sameHeldScan(row, scan)
-        );
-        if (position < 0) continue;
+        const current = matchHeldScan(rows, scan);
+        if (!current || processed.has(current)) continue;
         if (operation === 'move') {
           const entry = prepared[index];
-          const current = rows[position];
           if (
             !entry ||
             entry.rejection ||
@@ -156,11 +158,11 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
             record.reference_only = true;
           moved.push(immunization ? defaultChartDose(record) : record);
         }
-        processed.add(position);
+        processed.add(current);
       }
       if (processed.size) {
         const next = {
-          [PENDING_SCAN_INBOX_KEY]: rows.filter((_, i) => !processed.has(i))
+          [PENDING_SCAN_INBOX_KEY]: rows.filter((row) => !processed.has(row))
         };
         if (moved.length) {
           const stored = await getStorage([storageKey]);
@@ -171,8 +173,8 @@ async function actOnHeldScannerScans({ operation, scans, destination }) {
         }
         // Keep both writers held through the single storage update.
         await setStorage(next);
-        for (const position of processed)
-          activeScannerDeliveries.delete(rows[position].captureId);
+        for (const row of processed)
+          activeScannerDeliveries.delete(row.captureId);
       }
       return { count: processed.size };
     });
@@ -207,7 +209,9 @@ function handleHeldScannerMessage(request, sender, sendResponse) {
       request.action === 'getHeldScannerScans'
         ? getHeldScannerScans().then((scans) => ({
             success: true,
-            scans: scans.map(({ acknowledgedDelivery, ...scan }) => scan)
+            scans: scans
+              .filter(Boolean)
+              .map(({ acknowledgedDelivery, ...scan }) => scan)
           }))
         : actOnHeldScannerScans(request).then((data) => ({
             success: true,

@@ -580,20 +580,6 @@ function tryFillPanoramaLot(lotValue, { panelRescue = false } = {}) {
   );
 }
 
-function tryFillPanoramaLotOrTrade(data, options) {
-  if (!data) return false;
-  if (data.lot) return tryFillPanoramaLot(data.lot, options);
-  return fillPanoramaTradeName(data);
-}
-
 function hasPanoramaLotSelection(lotValue) {
   return panoramaLotSelectionMatches(getPanoramaLotWidget(), lotValue);
-}
-
-function hasPanoramaLotOrTradeSelection(data) {
-  if (!data) return false;
-  if (data.lot) {
-    return hasPanoramaLotSelection(data.lot);
-  }
-  return hasPanoramaTradeSelection(data);
 }

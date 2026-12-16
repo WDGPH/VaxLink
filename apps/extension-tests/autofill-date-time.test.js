@@ -8,7 +8,6 @@ import {
   makeTestNvcBundle
 } from './helpers/clinic-sim.js';
 
-const legacyKey = 'vaxlink_administered_datetime_autofill_v1';
 const dateKey = 'vaxlink_administered_date_autofill_v1';
 const timeKey = 'vaxlink_administered_time_autofill_v1';
 
@@ -70,7 +69,7 @@ function fixture(settings = {}, bounded = false) {
     },
     hasPanoramaLotSelection: (lot) => lot === selectedLot,
     ...(!bounded && {
-      schedulePanoramaLotOrTradeSelection(data) {
+      schedulePanoramaLotSelection(data) {
         context.runPanoramaAutofill(data, () => {
           context.tryFillPanoramaLot(data.lot);
           context.fillPanoramaDeferredDetailFields(data);
@@ -92,7 +91,8 @@ function fixture(settings = {}, bounded = false) {
     }
   });
   storageReads[0].callback({
-    vaxlink_reason_consent_autofill_v1: false,
+    vaxlink_reason_autofill_v1: false,
+    vaxlink_consent_autofill_v1: false,
     ...settings
   });
   return {
@@ -115,13 +115,13 @@ function fixture(settings = {}, bounded = false) {
   };
 }
 
-test('date and time switches preserve legacy choices and leave disabled fields untouched', () => {
+test('date and time switches default on independently and leave disabled fields untouched', () => {
   for (const [settings, date, time] of [
     [{}, true, true],
-    [{ [legacyKey]: false }, false, false],
-    [{ [legacyKey]: true }, true, true],
-    [{ [legacyKey]: false, [dateKey]: true }, true, false],
-    [{ [legacyKey]: false, [timeKey]: true }, false, true],
+    [{ vaxlink_administered_datetime_autofill_v1: false }, true, true],
+    [{ [dateKey]: false }, false, true],
+    [{ [timeKey]: false }, true, false],
+    [{ [dateKey]: false, [timeKey]: false }, false, false],
     [{ [dateKey]: true, [timeKey]: false }, true, false],
     [{ [dateKey]: false, [timeKey]: true }, false, true]
   ]) {
@@ -134,12 +134,12 @@ test('date and time switches preserve legacy choices and leave disabled fields u
     assert.equal(f.context.hasPanoramaDeferredDetailFieldsFilled(data), true);
     assert.equal(f.writes.length, Number(date) + Number(time));
   }
-  const f = fixture({ [legacyKey]: false });
+  const f = fixture({ [dateKey]: false, [timeKey]: false });
   for (const [key, value, date, time] of [
     [timeKey, true, false, true],
     [dateKey, true, true, true],
     [timeKey, false, true, false],
-    [legacyKey, true, true, false]
+    [timeKey, undefined, true, true]
   ]) {
     f.change(key, value);
     const values = f.context.getPanoramaAdministeredDateTimeValues(

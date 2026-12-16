@@ -1,4 +1,3 @@
-import { buildQueueRecord } from '../popup-inventory.js';
 import { getExpiryStatus, parseInputData } from '../popup-parser.js';
 import { escapeHtml, setButtonBusy } from '../popup-ui.js';
 import { unidentifiedProductNotice } from './notices.js';
@@ -6,7 +5,10 @@ import { readDialogChoice, writeOutput } from './browser.js';
 import { logAnalyticsEvent, recordPopupEvent } from './activity.js';
 import { canReplaceBarcodeEntries, readBarcodeBatch } from './barcode-batch.js';
 import { hasSavedBarcode, wasBarcodeCopied } from './row-menu.js';
-import { enrichParsedData, parseImmunizationInput } from './scan-data.js';
+import {
+  preparePopupQueueRecord,
+  parseImmunizationInput
+} from './scan-data.js';
 export function bindTrayTransfer(button, source, destination) {
   button?.addEventListener('click', async () => {
     const rows = source.getSelectedRows();
@@ -261,11 +263,10 @@ export function bindTrayEntry(
           continue;
         }
       }
-      const enriched = await enrichParsedData(baseData, workflow, {
+      const record = await preparePopupQueueRecord(baseData, workflow, {
         startedAt,
         rawBarcode: barcode
       });
-      const record = buildQueueRecord(enriched, barcode, { chartDose });
       if (chartDose && globalThis.VaxLinkExpiryDate.isExpiredVaccine(record)) {
         const notice = globalThis.VaxLinkScanData.expiryExtensionNotice(record);
         const expirySource =

@@ -8,7 +8,6 @@
   function getTrayRemainingDoses(row) {
     if (row?.dose_tracking === 'retained') return null;
     if (row?.dose_tracking === 'single_use') return 1;
-    // Old rows without a count stay in the tray after use.
     return (
       positiveDoseCount(row?.remaining_doses) ??
       positiveDoseCount(row?.total_doses)
@@ -24,7 +23,9 @@
       return 'This lot is expired or saved for reference. Choose another tray item.';
     const issue = globalThis.VaxLinkScanData.productUseIssue(row);
     if (issue) return issue;
-    const remaining = getTrayRemainingDoses(row);
+    if (typeof row?.lot !== 'string' || !row.lot.trim())
+      return 'The saved vaccine needs a lot number. Scan the barcode with the lot number.';
+    const remaining = getTrayRemainingDoses(defaultChartDose(row));
     const reservations = getTrayReservations(row);
     if (remaining === null || reservations.length < remaining) return '';
     if (reservations.some((dose) => dose?.review))

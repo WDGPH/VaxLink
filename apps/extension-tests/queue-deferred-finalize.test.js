@@ -10,7 +10,7 @@ const key = 'multiple_inject_queue_v1';
 const chartUrl =
   'https://panorama.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/form';
 
-test('one deferred use consumes once, distinct uses consume again, and unknown counts remain unlimited', async () => {
+test('one deferred use consumes once, distinct uses consume again, and uncounted doses have one use', async () => {
   let release;
   let started;
   const pending = new Promise((resolve) => {
@@ -65,7 +65,7 @@ test('one deferred use consumes once, distinct uses consume again, and unknown c
   await context.finalizeDeferredPanoramaAutofill(makeUse('vial'));
   assert.equal(harness.storageData.get(key)[0].remaining_doses, 1);
   await context.finalizeDeferredPanoramaAutofill(makeUse('unknown'));
-  assert.equal(harness.storageData.get(key)[1].id, 'unknown');
+  assert.equal(harness.storageData.get(key).length, 1);
 });
 
 test('Local Activity preserves product names and skips lot aliases from saved rows', async () => {

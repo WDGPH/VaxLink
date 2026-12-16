@@ -6,7 +6,6 @@ import {
   SCANNER_STATUS_STATES,
   SerialPortOpenError,
   buildScannerStatusDescriptor,
-  getScannerConnectionLabel,
   classifyScannerConnectionFailure,
   getScannerReconnectDelayMs,
   selectGrantedPort
@@ -133,21 +132,6 @@ test('scanner reconnect delay backs off and then caps', () => {
   assert.equal(getScannerReconnectDelayMs(1), 1000);
   assert.equal(getScannerReconnectDelayMs(4), 30000);
   assert.equal(getScannerReconnectDelayMs(99), 60000);
-});
-
-test('connection labels do not present a cached connection as confirmed', () => {
-  assert.equal(
-    getScannerConnectionLabel({ state: 'connected' }, 'cached'),
-    'Connection unknown'
-  );
-  assert.equal(
-    getScannerConnectionLabel({ state: 'connected' }, 'live'),
-    'Connected'
-  );
-  assert.equal(
-    getScannerConnectionLabel({ state: 'never_configured' }, 'cached'),
-    ''
-  );
 });
 
 test('serial failure classification distinguishes read failures, confirmed busy ports and unknown open failures', () => {

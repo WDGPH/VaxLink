@@ -142,6 +142,10 @@ function isPanoramaImmunizationPage() {
 function fillPanoramaImmunizationFields(data) {
   const blocked = blockIneligibleChartUse(data);
   if (blocked) return blocked;
+  if (!data.lot?.trim())
+    return createAutofillResult('failed', {
+      error: 'A lot number is required for chart entry.'
+    });
   const owner = data._vaxlinkOwner;
   owner.activity ??= chartActivity?.begin(
     owner.kind === 'multiple_detail' ? 'multiple' : 'single',
@@ -152,67 +156,28 @@ function fillPanoramaImmunizationFields(data) {
     observePanoramaAjax();
     observePanoramaDetail(data);
   }
-  if (data.lot) {
-    owner.lotRecoveryData = data;
-    if (!Object.hasOwn(owner, 'initialLot')) {
-      const widget = getPanoramaLotWidget();
-      owner.initialLot = widget ? getPanoramaDisplayedLot(widget) : null;
-      owner.initialAgreedLot = readAgreedNativeLot(widget);
-      owner.initialAgent = getPanoramaCurrentAgentSelectionText(owner.form);
-    }
-    const selectedFunding = getPanoramaFundedRadioValue();
-    if (
-      !data._fundedRadioChoice &&
-      isExplicitPanoramaFundingValue(selectedFunding)
-    )
-      data._fundedRadioChoice = selectedFunding;
-    if (!owner.autoResolveFunding && !data._fundedRadioChoice) {
-      showVaxlinkToast({ ...data, _fundingChoiceRequired: 'manual' });
-      return createAutofillResult('pending', {
-        reason: 'funding_choice_required'
-      });
-    }
-    markPanoramaAutofillStarted(data);
-    schedulePanoramaLotOrTradeSelection(data, 0, { finalizeOnResolved: true });
+  owner.lotRecoveryData = data;
+  if (!Object.hasOwn(owner, 'initialLot')) {
+    const widget = getPanoramaLotWidget();
+    owner.initialLot = widget ? getPanoramaDisplayedLot(widget) : null;
+    owner.initialAgreedLot = readAgreedNativeLot(widget);
+    owner.initialAgent = getPanoramaCurrentAgentSelectionText(owner.form);
+  }
+  const selectedFunding = getPanoramaFundedRadioValue();
+  if (
+    !data._fundedRadioChoice &&
+    isExplicitPanoramaFundingValue(selectedFunding)
+  )
+    data._fundedRadioChoice = selectedFunding;
+  if (!owner.autoResolveFunding && !data._fundedRadioChoice) {
+    showVaxlinkToast({ ...data, _fundingChoiceRequired: 'manual' });
     return createAutofillResult('pending', {
-      reason: 'waiting_for_required_selection'
+      reason: 'funding_choice_required'
     });
   }
-
   markPanoramaAutofillStarted(data);
-
-  const agentRequested = getPanoramaAgentCandidates(data).length > 0;
-  let agentMatches = hasPanoramaAgentSelection(data);
-  if (agentRequested && !agentMatches && !isPrimeFacesAjaxBusy()) {
-    tryFillPanoramaAgent(data);
-    agentMatches = hasPanoramaAgentSelection(data);
-  }
-
-  const tradeRequested = getPanoramaTradeCandidates(data).length > 0;
-  let fillCount = agentMatches ? 1 : 0;
-  if ((!agentRequested || agentMatches) && tradeRequested) {
-    if (!panoramaDetailProductMatches(data) && !isPrimeFacesAjaxBusy())
-      tryFillPanoramaLotOrTrade(data);
-    if (panoramaDetailProductMatches(data)) fillCount += 1;
-  }
-  fillCount += fillPanoramaDeferredDetailFields(data);
-  if (!isPanoramaAutofillCurrent(data))
-    return createAutofillResult('failed', {
-      error: 'Autofill stopped: form changed or manual takeover'
-    });
-
-  const waitingForSelection = !readPanoramaVaccineMatch(data).product;
-  const pending = waitingForSelection || !!data._vaxlinkQueueContext?.dose;
-  if (agentRequested || tradeRequested || hasPanoramaDeferredDetailData(data)) {
-    schedulePanoramaLotOrTradeSelection(data, agentMatches ? 200 : 100, {
-      finalizeOnResolved: pending
-    });
-  }
-
-  return pending
-    ? createAutofillResult('pending', {
-        reason: 'waiting_for_required_selection',
-        fillCount
-      })
-    : createAutofillResult(fillCount > 0 ? 'success' : 'failed', { fillCount });
+  schedulePanoramaLotSelection(data);
+  return createAutofillResult('pending', {
+    reason: 'waiting_for_required_selection'
+  });
 }

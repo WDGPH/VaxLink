@@ -447,7 +447,7 @@ function showAutofillReviewToast(data, row) {
       ? `Check the ${new Intl.ListFormat('en').format(data._reviewFields.map((field) => PANORAMA_DETAIL_FIELD_LABELS[field]))} in Panorama.`
       : 'Review the autofilled fields in Panorama.';
   } else if (single && data._productFieldMissing)
-    detail = `Check the ${data.lot ? 'Lot' : 'Trade Name'} in Panorama.`;
+    detail = 'Check the Lot in Panorama.';
   const trayReview =
     data._doseNeedsReview || (single && dose?.reserved && writeAttempted);
   const multipleDetailMiss =

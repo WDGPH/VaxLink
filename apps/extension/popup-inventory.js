@@ -7,7 +7,8 @@ import { trayIssueMarkup } from './popup/tray-issues.js';
 import { bindPopupDoseReview } from './popup/dose-review.js';
 import './shared/tray-doses.js';
 import './shared/tray-clear.js';
-import { buildLegacyQueueRecord } from './queue-record.js';
+import './shared/gs1-parser.js';
+import './shared/scan-data.js';
 import { popupExpiry } from './popup/expiry.js';
 import { escapeHtml } from './popup-ui.js';
 import {
@@ -30,8 +31,7 @@ const {
   trayDoseUseIssue,
   getTrayDoseFields,
   canPinTrayDose,
-  defaultChartDose,
-  positiveDoseCount
+  defaultChartDose
 } = globalThis.VaxLinkTrayDoses;
 
 const CSV_COLUMNS = [
@@ -462,16 +462,12 @@ export class ScanQueueManager {
 }
 
 export function buildQueueRecord(data, rawBarcode, { chartDose = false } = {}) {
-  if (chartDose) data = defaultChartDose(data);
-  const totalDoses = positiveDoseCount(data.total_doses);
-  return buildLegacyQueueRecord(
-    {
-      ...data,
-      total_doses: totalDoses,
-      remaining_doses: positiveDoseCount(data.remaining_doses) ?? totalDoses
-    },
-    rawBarcode
+  const record = globalThis.VaxLinkScanData.buildQueueRecord(
+    data,
+    rawBarcode || data.raw_barcode,
+    { id: data.id ? String(data.id) : undefined, fallbackName: data.lot || '' }
   );
+  return chartDose ? defaultChartDose(record) : record;
 }
 
 function buildQueueItemMarkup(row, index, options) {
@@ -508,7 +504,10 @@ function buildQueueItemMarkup(row, index, options) {
     ? `<button class="inventory-use" type="button" data-use-id="${id}" aria-label="Use ${doseLabel}, for chart"${useIssue ? ` disabled title="${escapeHtml(useIssue)}"` : ''}>Use</button>`
     : '';
   const pinned = row.dose_tracking === 'retained';
-  const quantity = getTrayRemainingDoses(row) ?? '';
+  const quantity =
+    getTrayRemainingDoses(
+      options.showUseAction ? defaultChartDose(row) : row
+    ) ?? '';
   const monographMarkup =
     id && monographProduct(row)
       ? `<button class="tray-tool inventory-monograph" type="button" data-monograph-id="${id}" title="Product monograph (opens in a new tab)" aria-label="Product monograph for ${doseLabel} (opens in a new tab)">${bookIcon}</button>`

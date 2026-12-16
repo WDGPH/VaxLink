@@ -572,79 +572,23 @@ test('Multiple Details names a listed Lot when a different Lot is selected', asy
   assert.equal(select.value, 'lot-option');
 });
 
-test('an older Trade-only row waits for the current select to retain its choice', () => {
+test('a saved trade name without a lot cannot reserve a dose or fill the chart', async () => {
   const f = fixture();
-  const field = f.select('Priorix');
-  const replacement = f.select('Priorix');
-  field.id = replacement.id =
-    'recordImmsForm:immsDetailssection_createImms_tradenameinput:selectOneMenu_input';
-  field.dispatchEvent = ({ type }) => {
-    if (type !== 'change') return;
-    field.isConnected = false;
-    f.state.trade = [replacement];
-  };
-  f.state.trade = [field];
-  const data = f.context.beginPanoramaAutofill({ tradename: 'Priorix' });
-  const fill = () =>
-    f.context.runPanoramaAutofill(data, () =>
-      f.context.tryFillPanoramaLotOrTrade(data)
-    );
-  assert.equal(fill(), false);
-  assert.equal(replacement.value, '');
-  assert.equal(fill(), true);
-  assert.equal(f.context.hasPanoramaLotOrTradeSelection(data), true);
-});
-
-test('an older finite Trade-only row reserves before entry and consumes only after Trade readback', async () => {
-  const f = fixture();
-  const operations = [];
-  const { worker } = connectMultipleTray(
-    f.context,
-    [{ id: 'old-trade', tradename: 'Priorix', remaining_doses: 1 }],
-    (message, send) => {
-      if (message.action === 'mutateQueue') operations.push(message);
-      return send(message);
-    }
-  );
+  const row = { id: 'old-trade', tradename: 'Priorix', remaining_doses: 1 };
+  const { worker } = connectMultipleTray(f.context, [row]);
   f.context.getPanoramaFormContext = () => ({
     kind: 'provider_single',
     ready: true
   });
-  f.context.showVaxlinkToast = () => {};
   const trade = f.select('Priorix');
   trade.id =
     'recordImmsForm:immsDetailssection_createImms_tradenameinput:selectOneMenu_input';
   f.state.trade = [trade];
-  f.context.isPanoramaImmunizationPage = () => true;
-  f.context.hasPanoramaAgentSelection = () => true;
-  let verified;
-  f.context.schedulePanoramaLotOrTradeSelection = (
-    data,
-    _delay,
-    { finalizeOnResolved }
-  ) => {
-    assert.equal(
-      worker.storageData.get(storageKey)[0].dose_reservations.length,
-      1
-    );
-    assert.equal(finalizeOnResolved, true);
-    assert.equal(f.context.hasPanoramaLotOrTradeSelection(data), true);
-    verified = data;
-  };
   const token = f.context.getScannerDeliveryContext('provider_single', true);
-  assert.equal(
-    (await f.context.useTrayVaccine('old-trade', token)).status,
-    'pending'
-  );
-  assert.equal(worker.storageData.get(storageKey).length, 1);
-  await f.context.finalizeDeferredPanoramaAutofill(verified);
-  assert.equal(trade.value, 'lot-option');
-  assert.deepEqual(
-    operations.map(({ operation }) => operation),
-    ['reserve_dose', 'consume']
-  );
-  assert.equal(operations[0].payload.token, operations[1].payload.token);
-  assert.equal(worker.storageData.get(storageKey).length, 0);
+  assert.match(f.context.VaxLinkTrayDoses.trayDoseUseIssue(row), /lot number/);
+  await assert.rejects(f.context.useTrayVaccine(row.id, token), /unavailable/);
+  assert.equal(trade.value, '');
+  assert.deepEqual(worker.storageData.get(storageKey), [row]);
 });
 
 test('only current product readback permits Date and another refresh stops Time', () => {
@@ -660,7 +604,7 @@ test('only current product readback permits Date and another refresh stops Time'
     hasPanoramaAgentSelection: () => agentMatches,
     tryFillPanoramaAgent: () => true,
     getPanoramaFundedRadioValue: () => 'SHOW_ALL',
-    schedulePanoramaLotOrTradeSelection() {},
+    schedulePanoramaLotSelection() {},
     getPanoramaAdministeredDateTimeFields: () => ({
       dateField: date,
       timeField: time

@@ -40,11 +40,7 @@ function persistScannerStatusSnapshot(snapshot) {
   const result = scannerStatusWriteQueue
     .catch(() => undefined)
     .then(async () => {
-      const stored = await getStorage([
-        SCANNER_STATUS_SNAPSHOT_KEY,
-        SCANNER_DAEMON_ENABLED_KEY,
-        SCANNER_PORT_INFO_STORAGE_KEY
-      ]);
+      const stored = await getStorage([SCANNER_STATUS_SNAPSHOT_KEY]);
       const previous = normalizeScannerStatusSnapshot(
         stored[SCANNER_STATUS_SNAPSHOT_KEY]
       );
@@ -72,16 +68,6 @@ function persistScannerStatusSnapshot(snapshot) {
       };
       if (normalized.selectionRequired && !normalized.testing)
         values[SCANNER_DAEMON_ENABLED_KEY] = false;
-      // An old install can have a profile without a saved port identity.
-      if (
-        normalized.state === SCANNER_STATUS_STATES.CONNECTED &&
-        !normalized.testing &&
-        normalized.portInfo &&
-        stored[SCANNER_DAEMON_ENABLED_KEY] === true &&
-        !stored[SCANNER_PORT_INFO_STORAGE_KEY]
-      ) {
-        values[SCANNER_PORT_INFO_STORAGE_KEY] = normalized.portInfo;
-      }
       await setStorage(values);
       return normalized;
     });

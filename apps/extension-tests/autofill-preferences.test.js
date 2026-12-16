@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createContentHarness } from './helpers/clinic-sim.js';
 
-const legacyKey = 'vaxlink_reason_consent_autofill_v1';
 const reasonKey = 'vaxlink_reason_autofill_v1';
 const consentKey = 'vaxlink_consent_autofill_v1';
 
@@ -67,7 +66,8 @@ function fixture(settings) {
   };
   context.canFillPanoramaControl = () => true;
   storageReads[0].callback({
-    vaxlink_administered_datetime_autofill_v1: false,
+    vaxlink_administered_date_autofill_v1: false,
+    vaxlink_administered_time_autofill_v1: false,
     ...settings
   });
   return {
@@ -103,18 +103,12 @@ function fixture(settings) {
   };
 }
 
-test('reason and consent independently preserve defaults, legacy choices, and manual values', () => {
+test('reason and consent default on independently and respect each switch', () => {
   for (const [settings, reason, consent] of [
     [{}, true, true],
-    [{ [legacyKey]: false }, false, false],
-    [{ [legacyKey]: true }, true, true],
-    [{ [legacyKey]: false, [reasonKey]: true }, true, false],
-    [
-      { [legacyKey]: false, [reasonKey]: null, [consentKey]: true },
-      false,
-      true
-    ],
-    [{ [legacyKey]: false, [consentKey]: true }, false, true],
+    [{ vaxlink_reason_consent_autofill_v1: false }, true, true],
+    [{ [reasonKey]: false }, false, true],
+    [{ [consentKey]: false }, true, false],
     [{ [reasonKey]: false, [consentKey]: true }, false, true],
     [{ [reasonKey]: true, [consentKey]: false }, true, false],
     [{ [reasonKey]: false, [consentKey]: false }, false, false]
@@ -123,12 +117,11 @@ test('reason and consent independently preserve defaults, legacy choices, and ma
 });
 
 test('open chart tabs follow separate changes without losing the other preference', () => {
-  const f = fixture({ [legacyKey]: false });
+  const f = fixture({ [reasonKey]: false, [consentKey]: false });
   for (const [key, value, reason, consent] of [
     [reasonKey, true, true, false],
     [consentKey, true, true, true],
     [reasonKey, false, false, true],
-    [legacyKey, true, false, true],
     [reasonKey, undefined, true, true],
     [consentKey, false, true, false]
   ]) {
@@ -229,7 +222,7 @@ test('a prefilled Lot still waits before writing blank Consent', () => {
   };
 
   const data = context.beginPanoramaAutofill({ lot: 'PREFILLED' });
-  context.schedulePanoramaLotOrTradeSelection(data);
+  context.schedulePanoramaLotSelection(data);
   runNext();
   runNext();
   assert.equal(state.now, 1500);

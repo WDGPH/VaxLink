@@ -92,15 +92,6 @@ function getPanoramaAgentCandidates(data) {
   ]);
 }
 
-function getPanoramaTradeCandidates(data) {
-  if (getAuthoritativePanoramaAgent(data) === null) return [];
-  return distinctVaccineNames([
-    data?.tradename,
-    panoramaProductName(data),
-    data?.generic_name
-  ]);
-}
-
 function getPanoramaTradeSelectors() {
   return [
     'select[id*="immsDetailssection_createImms_tradenameinput:selectOneMenu_input"]',
@@ -108,49 +99,6 @@ function getPanoramaTradeSelectors() {
     'select[id*="createImms_tradenameinput:selectOneMenu_input"]',
     'input[id*="createImms_tradenameinput:selectOneMenu_focus"]'
   ];
-}
-
-function hasPanoramaTradeSelection(data) {
-  const candidates = getPanoramaTradeCandidates(data).map(normalizeForMatch);
-  if (!candidates.length) return false;
-  const fields = getFields(
-    getPanoramaTradeSelectors(),
-    data?._vaxlinkOwner?.form
-  );
-  return panoramaSelectionControls(fields)
-    .filter((field) => field.tagName !== 'SELECT' || !!field.value)
-    .some((field) =>
-      candidates.includes(normalizeForMatch(getFieldFilledText(field)))
-    );
-}
-
-function fillPanoramaTradeName(data) {
-  const candidates = getPanoramaTradeCandidates(data);
-  if (!candidates.length) return false;
-  const fields = getFields(
-    getPanoramaTradeSelectors(),
-    data?._vaxlinkOwner?.form
-  );
-  for (const field of panoramaSelectionControls(fields).filter(
-    canFillPanoramaControl
-  )) {
-    for (const candidate of candidates) {
-      if (field.tagName === 'SELECT') {
-        const matches = Array.from(field.options || []).filter(
-          (option) =>
-            option.value &&
-            !option.disabled &&
-            normalizeForMatch(option.text) === normalizeForMatch(candidate)
-        );
-        if (matches.length !== 1) continue;
-        fillSelectField(field, matches[0].value);
-      } else if (!fillField(field, candidate)) {
-        continue;
-      }
-      return hasPanoramaTradeSelection(data);
-    }
-  }
-  return false;
 }
 
 function getPanoramaAgentSelectors() {

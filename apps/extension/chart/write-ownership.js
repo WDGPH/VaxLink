@@ -1,4 +1,4 @@
-let stopPanoramaLotTradeWatcher = null;
+let stopPanoramaLotWatcher = null;
 
 let panoramaAutofillOwner = null;
 let panoramaWritingData = null;
@@ -128,7 +128,7 @@ function cancelPanoramaAutofill({ focusOnly = false } = {}) {
   panoramaContextGeneration += 1;
   if (!focusOnly) trayUseContextGeneration += 1;
   stopPanoramaFillOwner(panoramaAutofillOwner);
-  if (stopPanoramaLotTradeWatcher) stopPanoramaLotTradeWatcher();
+  if (stopPanoramaLotWatcher) stopPanoramaLotWatcher();
 }
 
 function stopPanoramaFillOwner(owner) {

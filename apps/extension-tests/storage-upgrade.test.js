@@ -147,7 +147,7 @@ test('an explicit new scanner selection supersedes the upgrade retry', async () 
   assert.equal(scannerCommands.includes('scannerDaemon.forgetAll'), false);
 });
 
-test('updates between 2.0 release candidates retain data', async () => {
+test('the 1.x reset does not run on an update within 2.0', async () => {
   const databases = new Set(['vaxlink_inventory_ops_v2']);
   const rows = [{ id: 'current-dose' }];
   const worker = createBackgroundHarness(makeTestNvcBundle(), {

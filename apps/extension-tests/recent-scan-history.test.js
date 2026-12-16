@@ -34,6 +34,7 @@ function change(harness, storageKey, operation, payload) {
 test('ordinary saves from either tray share one lot and preserve verified history', async () => {
   const previous = {
     id: 'verified-entry',
+    chartVerified: true,
     lot: 'TESTLOT',
     tradename: 'Test vaccine',
     nvc_concept_code: 'trade-1',
@@ -80,6 +81,20 @@ test('ordinary saves from either tray share one lot and preserve verified histor
     assert.equal(result.alreadyInTray, true);
     assert.equal(harness.storageData.get(tray).length, 1);
   }
+});
+
+test('a saved lot without chart verification cannot override a new scan', async () => {
+  const previous = fixture({ id: 'old', manufacturer: 'Previous' });
+  const sessionStorage = new Map([[historyKey, [previous]]]);
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    sessionStorage
+  });
+  const fresh = fixture({ manufacturer: 'Current' });
+  await change(harness, inventory, 'add', { records: [fresh] });
+  const [recent] = sessionStorage.get(historyKey);
+  assert.equal(recent.id, previous.id);
+  assert.equal(recent.chartVerified, false);
+  assert.equal(recent.manufacturer, fresh.manufacturer);
 });
 
 test('recent scans keep distinct clinical expiry evidence for the same product and lot', async () => {

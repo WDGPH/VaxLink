@@ -305,6 +305,42 @@
     };
   }
 
+  function buildQueueRecord(
+    data,
+    rawBarcode,
+    { id = root.crypto.randomUUID(), fallbackName = data.din, ...context } = {}
+  ) {
+    const { positiveDoseCount } = root.VaxLinkTrayDoses;
+    const totalDoses = positiveDoseCount(data.total_doses);
+    const barcodeExpiry = data.barcode_expiry ?? data.expiry ?? '';
+    const expiry = root.VaxLinkExpiryDate.getVaccineExpiryStatus(data);
+    return {
+      id,
+      scanned_at: data.scanned_at || new Date().toISOString(),
+      raw_barcode: rawBarcode || '',
+      ...queueRecordVaccineFields(data, fallbackName),
+      barcode_expiry: barcodeExpiry,
+      inventory_expiry:
+        data.inventory_expiry ||
+        barcodeExpiry ||
+        data.expiry ||
+        data.nvc_lot_expiry ||
+        '',
+      nvc_lot_expiry: data.nvc_lot_expiry || '',
+      expiry_flag: data.expiry_flag === 'expired' ? 'expired' : expiry.flag,
+      expiry_days_remaining: expiry.daysRemaining ?? '',
+      expiry_source:
+        data.expiry_source ||
+        (barcodeExpiry ? 'barcode' : data.nvc_lot_expiry ? 'nvc' : 'none'),
+      total_doses: totalDoses,
+      remaining_doses:
+        data.remaining_doses === 0
+          ? 0
+          : (positiveDoseCount(data.remaining_doses) ?? totalDoses),
+      ...context
+    };
+  }
+
   function barcodeHelp(status, reason) {
     const title =
       status !== 'missing_lot'
@@ -327,6 +363,7 @@
     scannerLookupSnapshot,
     verifiedVaccineFields,
     queueRecordVaccineFields,
+    buildQueueRecord,
     barcodeHelp
   });
 })(globalThis);

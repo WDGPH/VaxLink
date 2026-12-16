@@ -121,14 +121,14 @@ test('a quantity edit retains a concurrent append and rejects a changed dose', a
   assert.equal(store.get(QUEUE_KEY)[1].id, incoming.id);
 });
 
-test('new single-use rows, pinned rows, and older unknown counts keep their dose rules', async () => {
+test('only an explicit pin allows unlimited reuse of an uncounted dose', async () => {
   store.set(QUEUE_KEY, [row('legacy')]);
   const manager = makeManager();
   await manager.load();
   await manager.add(row('new'));
   assert.equal(manager.getById('new').dose_tracking, 'single_use');
 
-  assert.equal((await consumeChartDose('legacy')).id, 'legacy');
+  assert.equal(await consumeChartDose('legacy'), null);
 
   const pin = (pinned) => {
     const current = manager.getById('new');
@@ -146,10 +146,7 @@ test('new single-use rows, pinned rows, and older unknown counts keep their dose
   assert.equal((await consumeChartDose('new')).dose_tracking, 'retained');
   assert.equal((await pin(false)).dose_tracking, 'single_use');
   assert.equal(await consumeChartDose('new'), null);
-  assert.deepEqual(
-    Array.from(store.get(QUEUE_KEY), (item) => item.id),
-    ['legacy']
-  );
+  assert.equal(store.get(QUEUE_KEY).length, 0);
 });
 
 test('consumption uses the latest dose count and preserves concurrent appends', async () => {

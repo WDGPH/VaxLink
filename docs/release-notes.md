@@ -2,7 +2,7 @@
 
 Thank you for showing us which steps slow you down in clinic. Your feedback helped us give you more control over what VaxLink fills in and make it easier to find out where a scan went.
 
-Each [release candidate (RC)](https://github.com/WDGPH/VaxLink/releases) is a version for testing. Here’s what’s changed since 1.1.x.
+Each [release candidate (RC)](https://github.com/WDGPH/VaxLink/releases) is a preview for testing. Compatibility between candidates is not guaranteed. [Check what to save before updating](workstation-setup.md#upgrading-from-1x-to-20).
 
 ## RC1 · More choice when charting
 

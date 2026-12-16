@@ -85,41 +85,4 @@ export function parseManualTestInput(input) {
 }
 
 export const parseDateToLocal = globalThis.VaxLinkExpiryDate.parseDateToLocal;
-
-export function getExpiryStatus(dateValue) {
-  const { flag, daysRemaining } =
-    globalThis.VaxLinkExpiryDate.getExpiryStatus(dateValue);
-  if (flag === 'unknown') {
-    return {
-      flag: 'unknown',
-      label: 'Unknown',
-      color: '#6b7280',
-      daysRemaining: null
-    };
-  }
-
-  if (flag === 'expired') {
-    return {
-      flag: 'expired',
-      label: `Expired (${Math.abs(daysRemaining)} day(s) ago)`,
-      color: '#b91c1c',
-      daysRemaining
-    };
-  }
-
-  if (flag === 'expiring_soon') {
-    return {
-      flag: 'expiring_soon',
-      label: `Expiring soon (${daysRemaining} day(s) left)`,
-      color: '#b45309',
-      daysRemaining
-    };
-  }
-
-  return {
-    flag: 'valid',
-    label: `Valid (${daysRemaining} day(s) left)`,
-    color: '#166534',
-    daysRemaining
-  };
-}
+export const getExpiryStatus = globalThis.VaxLinkExpiryDate.getExpiryStatus;
