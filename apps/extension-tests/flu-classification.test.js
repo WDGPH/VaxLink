@@ -31,7 +31,7 @@ for (const [tradename, generic_name, antigen, expected] of [
   ]
 ]) {
   test(`Panorama maps ${tradename} to ${expected}`, () => {
-    const agents = context.getMappedPanoramaAgents({
+    const { mapped: agents } = context.panoramaAgentChoices({
       tradename: `[Inf] ${tradename}`,
       generic_name: `[Inf] ${generic_name}`,
       disease: 'Influenza',

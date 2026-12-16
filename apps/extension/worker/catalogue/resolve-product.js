@@ -98,7 +98,7 @@ function assembleNvcProduct(candidates, din, overlay) {
   const reviewed = overlay?.equivalences.get(din);
   const equivalent = reviewed && sameOverlayCodes(codes, reviewed);
   const conflictingPresentation =
-    candidates.some(({ conflictingGenericCodes }) => conflictingGenericCodes) ||
+    candidates.some((c) => c.conflictingGenericCodes || c.foreignGeneric) ||
     new Set(candidates.map(({ genericCode }) => genericCode).filter(Boolean))
       .size > 1 ||
     ['strength', 'dose_value', 'dose_unit'].some(

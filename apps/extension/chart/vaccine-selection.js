@@ -59,17 +59,6 @@ const {
   panoramaProductName
 } = globalThis.VaxLinkPanoramaAgentMapping;
 
-function getAuthoritativePanoramaAgent(data) {
-  if (globalThis.VaxLinkScanData?.productUseIssue?.(data)) return null;
-  return decidePanoramaAgent(data).agent;
-}
-
-function getMappedPanoramaAgents(data) {
-  const agent = getAuthoritativePanoramaAgent(data);
-  if (agent !== undefined) return agent ? [agent] : [];
-  return evaluatePanoramaAgentRules(data).outputs;
-}
-
 function distinctVaccineNames(values) {
   const names = new Map();
   for (const value of values) {
@@ -80,15 +69,28 @@ function distinctVaccineNames(values) {
   return [...names.values()];
 }
 
-function getPanoramaAgentCandidates(data) {
-  const agent = getAuthoritativePanoramaAgent(data);
-  if (agent !== undefined) return agent ? [agent] : [];
-  return distinctVaccineNames([
+// Keep a blocked decision distinct from a scan eligible for text matching.
+// A bracketed Agent must match a mapped code even when a product name also fits.
+function panoramaAgentChoices(data) {
+  const agent = globalThis.VaxLinkScanData.productUseIssue(data)
+    ? null
+    : decidePanoramaAgent(data).agent;
+  if (agent !== undefined) {
+    const exact = agent ? [agent] : [];
+    return { agent, mapped: exact, candidates: exact };
+  }
+  const mapped = evaluatePanoramaAgentRules(data).outputs;
+  const candidates = distinctVaccineNames([
     data?.tradename,
     data?.generic_name,
     panoramaProductName(data),
-    ...getMappedPanoramaAgents(data)
+    ...mapped
   ]);
+  return { agent, mapped, candidates };
+}
+
+function getPanoramaAgentCandidates(data) {
+  return panoramaAgentChoices(data).candidates;
 }
 
 function getPanoramaTradeSelectors() {
@@ -140,8 +142,8 @@ function getPanoramaCurrentAgentSelectionText(scope) {
   return getPanoramaSelectedAgentTexts(scope)[0] || '';
 }
 
-function hasPanoramaAgentSelection(data) {
-  const agent = getAuthoritativePanoramaAgent(data);
+function hasPanoramaAgentSelection(data, choices = panoramaAgentChoices(data)) {
+  const { agent, candidates, mapped } = choices;
   if (agent === null) return false;
   const scope = data?._vaxlinkOwner?.form;
   if (agent)
@@ -149,11 +151,9 @@ function hasPanoramaAgentSelection(data) {
       panoramaSelectHasAgentCode(field, agent)
     );
   const selected = getPanoramaSelectedAgentTexts(scope);
-  const candidates = getPanoramaAgentCandidates(data);
   if (!candidates.length) return selected.length > 0;
-  const mappedAgents = getMappedPanoramaAgents(data);
   return selected.some((text) =>
-    matchesExactPanoramaAgent(text, candidates, mappedAgents)
+    matchesExactPanoramaAgent(text, candidates, mapped)
   );
 }
 
@@ -163,16 +163,11 @@ function panoramaAgentIdentity(text) {
 }
 
 function queueRecordMatchesPanoramaAgentText(record, agentText) {
-  const payload = buildAutofillPayloadFromQueueRecord(record);
-  if (!payload) return false;
-  const agent = getAuthoritativePanoramaAgent(record);
+  if (!record) return false;
+  const { agent, candidates, mapped } = panoramaAgentChoices(record);
   if (agent !== undefined)
     return !!agent && matchesPanoramaAgentCode(agent, agentText);
-  return matchesExactPanoramaAgent(
-    agentText,
-    getPanoramaAgentCandidates(payload),
-    getMappedPanoramaAgents(payload)
-  );
+  return matchesExactPanoramaAgent(agentText, candidates, mapped);
 }
 
 function matchesExactPanoramaAgent(agentText, candidates, mappedAgents) {
@@ -198,19 +193,18 @@ function matchesPanoramaAgentCode(agent, text) {
 function tryFillPanoramaAgent(data) {
   if (data?._vaxlinkOwner?.kind === 'multiple_detail') return false;
   const scope = data?._vaxlinkOwner?.form;
-  const agent = getAuthoritativePanoramaAgent(data);
-  if (agent === null) return false;
+  const choices = panoramaAgentChoices(data);
+  const { agent, candidates } = choices;
+  if (!candidates.length) return false;
   if (agent) {
     const fields = getPanoramaDetailAgentFields(scope).filter(
       canFillPanoramaControl
     );
     return (
       fields.some((field) => fillExactPanoramaAgentSelect(field, agent)) &&
-      hasPanoramaAgentSelection(data)
+      hasPanoramaAgentSelection(data, choices)
     );
   }
-  const candidates = getPanoramaAgentCandidates(data);
-  if (!candidates.length) return false;
   for (const candidate of candidates) {
     const fields = panoramaSelectionControls(
       getPanoramaDetailAgentFields(scope)

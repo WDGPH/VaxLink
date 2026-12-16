@@ -438,7 +438,6 @@ function clinic(
         Event,
         KeyboardEvent: Event,
         canFillPanoramaControl: () => true,
-        getPanoramaAgentCandidates: () => ['MMR'],
         getPanoramaMultipleGridAgentFocusField: () => null,
         getPanoramaMultipleGridDate1Field: () => dateField,
         getPanoramaAdministeredDateTimeValues: () => ({ date: '2026/06/12' }),
@@ -461,7 +460,9 @@ function clinic(
           return true;
         }
       });
-      const data = context.beginPanoramaAutofill({}, true, { automatic: true });
+      const data = context.beginPanoramaAutofill({ name: 'MMR' }, true, {
+        automatic: true
+      });
       data._vaxlinkOwner.lockedResumeGridTarget =
         context.getLockedResumeGridTarget();
       const assign = async () => {

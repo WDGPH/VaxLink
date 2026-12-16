@@ -11,7 +11,7 @@
       outputs: ['MMR'],
       clauses: [
         {
-          any: ['priorix', 'm-m-r ii', 'm m r ii', 'm-m-rvaxpro', 'mmr'],
+          any: ['priorix', 'm m r ii', 'm m rvaxpro', 'mmr'],
           notAny: ['proquad', 'varicella', 'mmrv']
         },
         {
@@ -725,7 +725,7 @@
       outputs: ['DPT-IPV'],
       clauses: [{ any: ['dpt ipv', 'whole cell pertussis polio'] }]
     },
-    { outputs: ['DPTP-Hib'], clauses: [{ any: ['dptp hib', 'dptp hib'] }] },
+    { outputs: ['DPTP-Hib'], clauses: [{ any: ['dptp hib'] }] },
     { outputs: ['DPTP'], clauses: [{ any: ['dptp', 'dpt p'] }] },
     {
       outputs: ['DPT'],

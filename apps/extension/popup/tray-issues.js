@@ -1,5 +1,6 @@
 import '../shared/nvc-lot-report.js';
 import '../panorama-agent-rules.js';
+import '../shared/panorama-agent-codes.js';
 import '../shared/panorama-agent-mapping.js';
 import { escapeHtml } from '../popup-ui.js';
 

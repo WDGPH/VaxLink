@@ -135,7 +135,7 @@ test(
         assert.equal(info.nvc_product_status, 'resolved');
         assert.ok(info.tradename?.trim(), 'NVC lookup returned no tradename');
 
-        const agents = context.getMappedPanoramaAgents({
+        const { mapped: agents } = context.panoramaAgentChoices({
           ...info,
           lot: parsed.lot
         });

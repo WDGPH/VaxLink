@@ -5,13 +5,15 @@ on:
     branches: [alpha]
     paths:
       - 'apps/extension/worker/catalogue/catalogue-overlay.json'
+      - 'apps/extension/shared/panorama-agent-*.js'
+      - 'apps/extension/panorama-agent-rules.js'
   pull_request:
     branches: [alpha]
     paths:
       - 'apps/extension/panorama-agent-rules.js'
       - 'apps/extension/chart/field-entry.js'
       - 'apps/extension/chart/vaccine-selection.js'
-      - 'apps/extension/shared/panorama-agent-mapping.js'
+      - 'apps/extension/shared/panorama-agent-*.js'
       - 'apps/extension/shared/expiry-date.js'
       - 'apps/extension/shared/gs1-parser.js'
       - 'apps/extension/shared/scan-data.js'

@@ -198,17 +198,14 @@ test('multiple grid uses the current date only when date autofill is enabled and
     for (const existing of ['', 'staff date']) {
       const f = fixture({ [dateKey]: date, [timeKey]: true });
       Object.assign(f.context, {
-        getPanoramaMultipleGridRowState: () => ({
-          agentText: 'chosen',
-          dateText: existing
-        }),
         getPanoramaMultipleGridDate1Field: () => f.fields.date
       });
       f.fields.date.value = existing;
       const payload = f.context.buildAutofillPayloadFromQueueRecord({
         scanned_at: '2020-01-01T12:00:00Z'
       });
-      f.context.fillPanoramaMultipleGridRow(0, payload);
+      f.context.markPanoramaAutofillStarted(payload);
+      f.context.fillPanoramaMultipleGridDate1(0, payload);
       assert.equal(f.fields.date.value, existing || (date ? '2026/06/11' : ''));
       assert.equal(f.fields.time.value, 'staff time');
     }
@@ -230,23 +227,33 @@ test('prefilled Date and Time satisfy the watcher and remain untouched', () => {
   assert.equal(f.fields.time.value, '23:58');
 });
 
-test('date already set by Panorama during the Agent event survives grid entry', () => {
+test('date already set by Panorama during the Agent event survives grid entry', async () => {
   const f = fixture();
-  let agentText = '';
+  const agentField = { value: '' };
   f.fields.date.value = '';
   Object.assign(f.context, {
-    getPanoramaMultipleGridRowState: () => ({
-      agentText,
-      dateText: f.fields.date.value
-    }),
-    fillPanoramaMultipleGridAgent() {
-      agentText = 'MMR';
+    isPrimeFacesAjaxBusy: () => false,
+    getPanoramaFormContext: () => ({ kind: 'multiple_grid' }),
+    getPanoramaMultipleGridAgentField: () => agentField,
+    fillField(field, value) {
+      field.value = value;
       f.fields.date.value = '2026/05/01';
       return true;
     },
     getPanoramaMultipleGridDate1Field: () => f.fields.date
   });
-  assert.equal(f.context.fillPanoramaMultipleGridRow(0, { name: 'MMR' }), true);
+  const data = f.context.beginPanoramaAutofill({ name: 'MMR' });
+  assert.equal(f.context.fillPanoramaMultipleGridAgent(0, data), true);
+  const assignment = {
+    agentField,
+    agent: 'mmr',
+    requestDate: true,
+    expectedDate: '2026/06/11'
+  };
+  assert.equal(
+    await f.context.verifyTrayGridAssignment(assignment, data),
+    'date_missing'
+  );
   assert.equal(f.fields.date.value, '2026/05/01');
   assert.deepEqual(f.writes, []);
 });

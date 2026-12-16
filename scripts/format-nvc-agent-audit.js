@@ -1,4 +1,8 @@
-import { catalogueLine, markdownText } from './nvc-agent-audit.js';
+import {
+  catalogueLine,
+  formatGenericCoverage,
+  markdownText
+} from './nvc-agent-audit.js';
 import { formatPresentationReview } from './nvc-overlay-audit.js';
 import { qualityFindings } from './nvc-dashboard-findings.js';
 import { releaseChanges } from './nvc-release-changes.js';
@@ -147,6 +151,8 @@ export function formatCoverageIssue(report, gaps, { delta, runId } = {}) {
           '</details>'
         ]
       : []),
+    '',
+    ...formatGenericCoverage(report.genericCoverage),
     '',
     `<details><summary>VaxLink Agent mappings missing for ${gaps.length} active products</summary>`,
     '',
