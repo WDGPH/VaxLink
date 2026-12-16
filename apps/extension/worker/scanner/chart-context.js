@@ -149,7 +149,7 @@ function getScannerDestinationContext(tabId) {
   });
 }
 
-function probeLockedScanAnchor(target) {
+function probeLockedScanAnchor(target, atLock = false) {
   return new Promise((resolve) => {
     const timer = setTimeout(
       () => resolve({ success: false, reason: 'anchor_timeout' }),
@@ -157,7 +157,7 @@ function probeLockedScanAnchor(target) {
     );
     chrome.tabs.sendMessage(
       target.tabId,
-      { action: 'getLockedScanAnchor' },
+      { action: 'getLockedScanAnchor', atLock },
       { documentId: target.documentId },
       (reply) => {
         clearTimeout(timer);
@@ -179,8 +179,8 @@ function probeLockedScanAnchor(target) {
   });
 }
 
-async function readLockedScanAnchor(target) {
-  return (await probeLockedScanAnchor(target)).anchor ?? null;
+async function readLockedScanAnchor(target, atLock = false) {
+  return (await probeLockedScanAnchor(target, atLock)).anchor ?? null;
 }
 
 function sendScanToTab(tabId, message) {

@@ -172,6 +172,11 @@ function operateChart({
   });
 }
 
+export const clientHeader = `<div class="layoutHeader" id="uiContextHeaderCCId:uiContextHeaderList">
+  <div class="phsdsm-ui-labeledgroup"><div class="phsdsm-ui-labeledgroup-labelarea"><span>Client ID:</span></div>
+    <div class="phsdsm-ui-labeledgroup-contentarea">900001</div></div>
+</div>`;
+
 export function chartPage(anchorAfterReplacement) {
   const config = {
     sectionId: section,

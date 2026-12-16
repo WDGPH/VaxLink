@@ -200,6 +200,7 @@ function permitsMultipleDetailRefresh(work) {
 function isMultipleDetailWorkCurrent(session, work) {
   return (
     session.work === work &&
+    (!work.entry?.clientCurrent || work.entry.clientCurrent()) &&
     work.generation === panoramaContextGeneration &&
     (!work.owner || work.owner === panoramaAutofillOwner) &&
     isMultipleDetailStillOpen(session, work.detail) &&
@@ -411,6 +412,13 @@ function readMultipleNavigationInput(
 function observeMultipleSession() {
   const session = activeMultipleSession;
   if (!session || session.resetPending) return;
+  if (
+    session.rows.some(
+      ({ entry }) => entry?.clientCurrent && !entry.clientCurrent()
+    ) ||
+    (session.work?.entry?.clientCurrent && !session.work.entry.clientCurrent())
+  )
+    return endMultipleSession('context_changed');
   const navigation = session.navigation;
   const active = isPanoramaChartActive();
   const form = active ? getPanoramaAutofillForm() : null;

@@ -28,14 +28,17 @@ function clearWaitingGridOffer() {
   toastWaitingGridSlot?.replaceChildren();
 }
 
-function updateResumeLockState(locked) {
+function updateResumeLockState(locked, session) {
+  trackClientLockSession(locked, session);
   if (locked && !scannerLockedForResume) gridAtLock = pausedGrid;
   scannerLockedForResume = locked;
   if (locked) clearWaitingGridOffer();
-  if (locked && resumeRunning) cancelPanoramaAutofill();
+  if (locked && (resumeRunning || panoramaAutofillOwner?.onLockedResumeSettled))
+    cancelPanoramaAutofill();
 }
 
 function retirePausedGrid() {
+  forgetClientAtLock();
   pausedGrid = undefined;
   clearLockedScanResumeNotices();
 }
@@ -386,6 +389,7 @@ function updateLockedScanResume(refresh = false) {
           return clearWaitingGridOffer();
         return offerWaitingGridScans(offer, chart, generation, pause);
       }
+      if (startVerifiedUnlock(offer, chart, generation)) return;
       offerLockedTrayReview(offer?.review, chart, generation, capacity);
     })
     .catch(() => {});
@@ -401,7 +405,7 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
     (manual.review || pausedGrid === manual.pause) &&
     isPanoramaChartActive() &&
     getLockedScanChart() === chart;
-  const trigger = 'manual';
+  const trigger = manual.autoSessionId ? 'automatic' : 'manual';
   resumeRunning = true;
   const trace = chartActivity?.begin(
     grid ? 'multiple' : 'single',
@@ -444,6 +448,7 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
         sessionId,
         captureId: offer.captureId,
         token: waitingDose.token,
+        ...(manual.autoSessionId && { autoSessionId: manual.autoSessionId }),
         ...(manual.review
           ? { review: true }
           : { manual: true, pauseAnchor: manual.pause.anchor })
@@ -471,20 +476,30 @@ async function resumeLockedScans(offer, chart, gridTarget, manual) {
       route = moved.scannerRoute;
       const data = beginPanoramaAutofill({}, true, {
         automatic: true,
-        startBy: route.startBy
+        startBy:
+          !filled && manual.startBy
+            ? Math.min(route.startBy, manual.startBy)
+            : route.startBy
       });
       generation = panoramaContextGeneration;
       data._vaxlinkOwner.scannerRoute = route;
       if (manual.review) {
         const owner = data._vaxlinkOwner;
-        const row = gridTarget?.row;
-        if (!row) manual.observeSingleOwner(owner);
-        owner.isCarryCurrent = () => {
-          if (row && owner.writeAttempted) manual.writtenRows.add(row);
-          return manual.reviewCurrent();
-        };
+        if (manual.clientCurrent) owner.isCarryCurrent = manual.clientCurrent;
+        else {
+          const row = gridTarget?.row;
+          if (!row) manual.observeSingleOwner(owner);
+          owner.isCarryCurrent = () => {
+            if (row && owner.writeAttempted) manual.writtenRows.add(row);
+            return manual.reviewCurrent();
+          };
+        }
       }
-      if (grid) data._vaxlinkOwner.lockedResumeGridTarget = gridTarget;
+      if (grid)
+        data._vaxlinkOwner.lockedResumeGridTarget = {
+          ...gridTarget,
+          clientCurrent: manual.clientCurrent
+        };
       else data._vaxlinkOwner.lockedResumeSingleChart = chart;
       const dose = waitingDose;
       waitingDose = null;

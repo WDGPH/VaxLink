@@ -403,6 +403,7 @@ function rememberGridAssignment(assignment, dose, record, source) {
   }
   const entry = {
     ...assignment,
+    clientCurrent: owner.lockedResumeGridTarget?.clientCurrent,
     trace,
     log,
     form: owner.form,

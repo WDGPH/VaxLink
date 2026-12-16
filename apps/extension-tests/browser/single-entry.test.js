@@ -6,7 +6,12 @@ import {
   until
 } from './extension.js';
 import { addTestGtin, makeTestNvcBundle } from '../helpers/clinic-sim.js';
-import { detailNotesField, lotField, siteField } from './multiple-chart.js';
+import {
+  clientHeader,
+  detailNotesField,
+  lotField,
+  siteField
+} from './multiple-chart.js';
 
 const url =
   'https://trpanoramadhir.prod.ehealthontario.ca/ImmsWeb/pages/recordImms/single';
@@ -1054,7 +1059,7 @@ test('a same-address record change after the Agent write stops a confirmed Singl
 
 for (const kind of ['provider_single', 'non_provider_single'])
   test(
-    `lock review on ${kind} waits for required consent before consuming the dose`,
+    `automatic unlock on ${kind} waits for required consent before consuming the dose`,
     { timeout: 25_000 },
     async (t) => {
       const { context, worker, page } = await openExtensionProfile(t);
@@ -1065,7 +1070,7 @@ for (const kind of ['provider_single', 'non_provider_single'])
           body: chartPage({
             nonProvider: kind === 'non_provider_single',
             delayedConsent: true
-          })
+          }).replace('<form>', clientHeader + '<form>')
         })
       );
       await prepareScanner(worker, lot);
@@ -1106,7 +1111,6 @@ for (const kind of ['provider_single', 'non_provider_single'])
       const unlocked = await idle('active');
       assert.equal(unlocked.id, locked.id);
       assert.equal(unlocked.resumeCaptureCount, 1);
-      await confirmLockedSingleReview(context, page);
       await page.waitForFunction(() => !!window.refreshLot, null, {
         timeout: 8000
       });

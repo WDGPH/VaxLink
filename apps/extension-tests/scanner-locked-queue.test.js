@@ -348,6 +348,10 @@ test('unwitnessed lock scans can be selected for review for 30 minutes after cap
     [tray[1].id, tray[2].id]
   );
   assert.ok(review.every(({ lot, label }) => lot && label));
+  assert.equal(
+    (await offer(2, sender, undefined, true)).autoSessionId,
+    undefined
+  );
 
   assert.equal(
     (
@@ -381,6 +385,59 @@ test('unwitnessed lock scans can be selected for review for 30 minutes after cap
   assert.equal(saved[1].dose_reservations, undefined);
   assert.equal(saved[1].remaining_doses, 1);
   assert.equal(saved[2].dose_reservations.length, 1);
+});
+
+test('automatic unlock needs a complete batch from one uninterrupted lock', async () => {
+  const { worker, sender, capture, offer, reply } = resumeFixture();
+  const review = (capacity) => offer(capacity, sender, undefined, true);
+  await review(2);
+  worker.setIdleState('locked');
+  await capture();
+  await capture();
+  worker.setIdleState('active');
+  assert.equal((await review(1)).autoSessionId, undefined);
+  const batch = await review(2);
+  assert.ok(batch.autoSessionId);
+  const claim = (index) =>
+    worker.sendMessage(
+      {
+        action: 'resumeLockedScan',
+        anchor: reply.anchor,
+        kind: reply.kind,
+        captureId: batch.review[index].id,
+        token: crypto.randomUUID(),
+        sessionId: 'recent-tray',
+        review: true,
+        autoSessionId: batch.autoSessionId
+      },
+      sender
+    );
+  assert.equal((await claim(1)).success, false);
+  worker.setIdleState('locked');
+  await capture();
+  worker.setIdleState('active');
+  const mixed = await review(3);
+  assert.equal(mixed.review.length, 3);
+  assert.equal(mixed.autoSessionId, undefined);
+  assert.equal((await claim(0)).success, false);
+  const dismiss = {
+    action: 'keepLockedScansInTray',
+    anchor: reply.anchor,
+    kind: reply.kind,
+    ids: [batch.review[0].id]
+  };
+  assert.equal(
+    (await worker.sendMessage(dismiss, { ...sender, frameId: 3 })).success,
+    false
+  );
+  assert.equal(
+    (await worker.sendMessage({ ...dismiss, ids: [null] }, sender)).success,
+    false
+  );
+  assert.equal((await review(3)).review.length, 3);
+  assert.equal((await worker.sendMessage(dismiss, sender)).success, true);
+  assert.equal((await review(3)).review.length, 2);
+  assert.equal(worker.storageData.get(MULTIPLE_KEY).length, 3);
 });
 
 test('a Single form replacement during lookup preserves the selected locked scan for review', async () => {
@@ -727,6 +784,19 @@ test('only the original eligible lock session can recheck a delayed window focus
     .map(({ result }) => result);
   assert.ok(reasons.includes('inactive_chart'));
   assert.ok(reasons.includes('lock_session_changed'));
+});
+
+test('returning to a Single tab after switching away requires review', async () => {
+  const { worker, sender, capture, offer } = resumeFixture('provider_single');
+  await offer(1);
+  worker.setIdleState('locked');
+  await capture();
+  worker.setIdleState('active');
+  worker.activateTab(sender.tab.id + 1, sender.tab.windowId);
+  worker.activateTab(sender.tab.id, sender.tab.windowId);
+  const result = await offer(1, sender, undefined, true);
+  assert.equal(result.autoSessionId, undefined);
+  assert.equal(result.review.length, 1);
 });
 
 test('a Single lock claim checks the Single autofill preference again before reserving', async () => {

@@ -12,6 +12,7 @@ import { makeTestNvcBundle } from '../helpers/clinic-sim.js';
 import {
   agents,
   lots,
+  clientHeader,
   chartPage,
   detailForm,
   detailNotesField,
@@ -206,11 +207,24 @@ test('lock review rejects a same-address record change and fills the confirmed g
     )
   );
   assert.equal(await rows.nth(0).inputValue(), '');
+  assert.equal(
+    await findChartNode(session, (node) =>
+      hasAttribute(node, 'data-vl-notice', 'locked_tray_review')
+    ),
+    undefined
+  );
   await page
     .getByRole('heading', { name: 'Training record B' })
     .evaluate((heading) => {
       heading.textContent = 'Training record A';
     });
+  await page.evaluate(() => {
+    // Panorama's EQCSS reapplies layout attributes on every window click.
+    window.addEventListener('click', () => {
+      document.querySelector('header').setAttribute('data-eqcss-0-0', '');
+      document.body.setAttribute('data-eqcss-0-0-parent', '');
+    });
+  });
   await clickNotice(page, session, 'data-review-locked-tray');
   for (const index of ['0', '1', '2'])
     await clickNotice(page, session, 'data-review-dose', index);
@@ -276,6 +290,157 @@ test('lock review rejects a same-address record change and fills the confirmed g
       hasAttribute(node, 'data-vl-notice', 'locked_resume_interrupted')
     ))
   );
+});
+
+test('automatic unlock fills only the original client and grid, once', async (t) => {
+  const { context, worker, page } = await openExtensionProfile(t);
+  await simulateUnlockedWorkstation(worker);
+  await worker.evaluate(async (bundle) => {
+    await chrome.storage.local.set({
+      nvc_bundle_override: bundle,
+      nvc_bundle_last_check_at: new Date().toISOString()
+    });
+    bundleLoadPromise = null;
+    await loadNVCBundle();
+    await recentActivity.manage('setRecentActivity', true);
+  }, catalogue());
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: chartPage(false).replace(
+        '<div id="topPageAnchor"></div>',
+        clientHeader
+      )
+    })
+  );
+  await page.goto(url);
+  await page.bringToFront();
+  const session = await context.newCDPSession(page);
+  const rows = page.locator('select[id*=":immsAgentMenu:"]');
+  await page.evaluate(() => {
+    const consent = document.createElement('div');
+    consent.id =
+      'recordImmsForm:immsDetails_dataTable:immsDetails_Factory:immsDetailsRecordConsent';
+    document.querySelector('form').append(consent);
+    document.addEventListener('change', () =>
+      consent.replaceChildren('Updated')
+    );
+  });
+  const idle = (state) =>
+    worker.evaluate(async (state) => {
+      chrome.idle.queryState = (_seconds, reply) => reply(state);
+      handleScannerIdleStateChanged(state);
+      await scannerLockStateWrites;
+      return (await chrome.storage.local.get(SCANNER_LOCK_SESSION_KEY))[
+        SCANNER_LOCK_SESSION_KEY
+      ];
+    }, state);
+  await until('original grid', () =>
+    worker.evaluate(
+      async () => (await readScannerResumeWitness())?.kind === 'multiple_grid'
+    )
+  );
+  const lockAndScan = async (batch) => {
+    assert.ok((await idle('locked')).resumeTarget);
+    for (const lot of batch)
+      assert.ok(
+        await worker.evaluate(
+          async (lot) =>
+            (
+              await routePhysicalScannerCapture({
+                rawText: '10' + lot,
+                source: 'web-serial'
+              })
+            ).locked,
+          lot
+        )
+      );
+  };
+  await lockAndScan(lots.slice(0, 2));
+  assert.equal(await rows.nth(0).inputValue(), '');
+  await idle('active');
+  await until(
+    'automatic grid assignments',
+    async () => !!(await rows.nth(1).inputValue()),
+    5000
+  );
+  assert.deepEqual(
+    await rows.evaluateAll((fields) =>
+      fields.slice(0, 2).map((field) => field.selectedOptions[0].text)
+    ),
+    agents.slice(0, 2)
+  );
+  const review = () =>
+    findChartNode(session, (node) =>
+      hasAttribute(node, 'data-vl-notice', 'locked_tray_review')
+    );
+  assert.equal(await review(), undefined);
+  // A reservation precedes the Agent and date readback. Relock only once
+  // both rows have finished, so this tests carry into Enter Details.
+  await until('both assignments verified', () =>
+    worker.evaluate(async () => {
+      const { rows } = await recentActivity.manage('exportRecentActivity');
+      return rows.some(
+        (row) =>
+          row.event === 'locked_resume' &&
+          row.trigger === 'automatic' &&
+          row.result === 'assigned' &&
+          row.count === 2
+      );
+    })
+  );
+  await lockAndScan([lots[2]]);
+  await page
+    .locator('.phsdsm-ui-labeledgroup-contentarea')
+    .evaluate((node) => (node.textContent = '900002'));
+  await idle('active');
+  await until('changed client requires review', review);
+  assert.equal(await rows.nth(2).inputValue(), '');
+  await clickNotice(page, session, 'data-review-locked-tray');
+  await clickNotice(page, session, 'data-cancel-locked-tray');
+  await until('dismissed checklist', async () => !(await review()));
+  await until('unassigned dose stays in tray without an offer', () =>
+    worker.evaluate(async () => {
+      const saved = (await chrome.storage.local.get(MULTIPLE_INJECT_QUEUE_KEY))[
+        MULTIPLE_INJECT_QUEUE_KEY
+      ];
+      return (
+        saved.length === 3 &&
+        saved[2].remaining_doses === 1 &&
+        !saved[2].dose_reservations?.length &&
+        !recentLockedTrayScans(saved).length
+      );
+    })
+  );
+  assert.equal(await review(), undefined);
+  assert.equal(await rows.nth(2).inputValue(), '');
+  await page.route(new URL('details', url).href, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: detailForm(
+        'Enter Details',
+        JSON.parse(route.request().postData()).date,
+        false
+      )
+    })
+  );
+  await page
+    .getByRole('button', { name: 'Enter Details', exact: true })
+    .click();
+  const detailLot = page.locator(`[id="${lotField}_input"]`);
+  await detailLot.waitFor({ state: 'attached' });
+  await until('changed client releases both old grid assignments', () =>
+    worker.evaluate(async () => {
+      const saved = (await chrome.storage.local.get(MULTIPLE_INJECT_QUEUE_KEY))[
+        MULTIPLE_INJECT_QUEUE_KEY
+      ];
+      return (
+        saved.length === 3 &&
+        saved.every((row) => !row.dose_reservations?.length)
+      );
+    })
+  );
+  assert.equal(await detailLot.inputValue(), '');
 });
 
 async function queueScansOnUnrelatedTab(t, count, capacity = 2) {
