@@ -52,15 +52,13 @@ test('the popup opens the dose question from its row or Clear and keeps other re
   });
   if (await continueWithoutScanner.isVisible())
     await continueWithoutScanner.click();
-  const panel = page.getByRole('region', { name: 'Check original chart' });
+  const panel = page.getByRole('region', { name: 'Dose recorded?' });
   const rowAction = page.getByRole('button', {
-    name: /Check original chart for Sample MMR vaccine/
+    name: /Recorded\? Sample MMR vaccine/
   });
   await rowAction.click();
   await panel
-    .getByText(
-      'Does the original immunization record include this vaccine and lot?'
-    )
+    .getByText('Was this dose recorded for the original client?')
     .waitFor();
   assert.match(await panel.innerText(), /Sample MMR vaccine · Lot MMR-SAMPLE/);
   const clear = async () => {
@@ -79,9 +77,7 @@ test('the popup opens the dose question from its row or Clear and keeps other re
   assert.deepEqual(await read(), [reserved]);
   await clear();
   await page
-    .getByText(
-      /finish Enter Details or remove the dose assignment from the Multiple grid/
-    )
+    .getByText(/Finish doses in progress or remove them from the Multiple grid/)
     .waitFor();
   assert.deepEqual(await read(), [reserved]);
 });
@@ -92,15 +88,15 @@ test('the popup switches an open dose review to the row staff choose', async (t)
   await page.goto(new URL('popup.html', worker.url()).href);
   const bypass = page.getByRole('button', { name: 'Continue without scanner' });
   if (await bypass.isVisible()) await bypass.click();
-  const panel = page.getByRole('region', { name: 'Check original chart' });
+  const panel = page.getByRole('region', { name: 'Dose recorded?' });
   await page
     .getByRole('button', {
-      name: /Check original chart for Sample MMR vaccine/
+      name: /Recorded\? Sample MMR vaccine/
     })
     .click();
   assert.match(await panel.innerText(), /MMR-SAMPLE/);
   const second = page.getByRole('button', {
-    name: /Check original chart for Sample second vaccine/
+    name: /Recorded\? Sample second vaccine/
   });
   await second.click();
   assert.match(await panel.innerText(), /SECOND-SAMPLE/);

@@ -162,8 +162,8 @@ function warnAboutInterruptedLotSearch(data) {
 
   showVaxlinkToast({
     _entryWarning: differentLot
-      ? `Panorama has a different Lot (${differentLot}). The scan needs lot ${data.lot}. VaxLink could not confirm the active chart. Clear the different Lot on the original chart before saving.`
-      : `VaxLink could not confirm the active chart before verifying lot ${data.lot}. Check the original chart. If Panorama selected a different Lot, clear it before saving.`
+      ? `Vaccine Details showed ${differentLot}, but you scanned ${data.lot}. Clear the wrong lot before saving.`
+      : `Could not verify lot ${data.lot} in Vaccine Details. Clear any different lot before saving.`
   });
 }
 
@@ -181,7 +181,6 @@ function finishLotMiss(data, stop, stopUnverified, unreadable = false) {
       recordDeferredAutofillResult(data, false);
       const doseNeedsReview =
         owner.trayDose?.reserved && owner.writeAttempted === true;
-      owner.lotMissNotice = !!doseNeedsReview;
       showVaxlinkToast({
         ...data,
         _fillFeedback: reason,
@@ -210,6 +209,9 @@ function finishLotMiss(data, stop, stopUnverified, unreadable = false) {
     stopUnverified();
     return;
   }
+  // Clearing the Agent also records the widget ID. Check for an earlier
+  // selection attempt before cleanup changes that evidence.
+  const untouchedLot = !owner.lotSelectionWidgetId && !owner.sawMatchingLot;
   const cleanup = cleanUpPanoramaLotMiss(data, !tryOther);
   const reason = unreadable
     ? 'deadline'
@@ -241,12 +243,19 @@ function finishLotMiss(data, stop, stopUnverified, unreadable = false) {
     recordDeferredAutofillResult(data, false);
     if (
       !unreadable &&
-      owner.kind === 'multiple_detail' &&
       owner.trayDose?.reserved &&
-      lotMissLeftSelectionAlone(owner, cleanup, data.lot)
+      ((owner.kind === 'multiple_detail' &&
+        lotMissLeftSelectionAlone(owner, cleanup, data.lot)) ||
+        (isPanoramaSingleFill(data) &&
+          untouchedLot &&
+          !owner.initialLot &&
+          cleanup === 'cleared'))
     ) {
-      owner.lotMissNotice = true;
-      void releaseDetailDoseForDelete(owner, trace).then((released) => {
+      const release =
+        owner.kind === 'multiple_detail'
+          ? releaseDetailDoseForDelete(owner, trace)
+          : stopTrayDose(owner, true);
+      void release.then((released) => {
         if (
           panoramaAutofillOwner === owner &&
           owner.form === getPanoramaAutofillForm() &&
@@ -266,7 +275,6 @@ function finishLotMiss(data, stop, stopUnverified, unreadable = false) {
       owner.kind === 'multiple_detail' &&
       owner.trayDose?.reserved &&
       owner.writeAttempted === true;
-    owner.lotMissNotice = !!doseNeedsReview;
     showVaxlinkToast({
       ...feedback,
       _fillFeedback: reason,

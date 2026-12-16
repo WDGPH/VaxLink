@@ -190,6 +190,17 @@ test('scanner settings show only relevant controls and rely on live status after
       assert.equal(nodes.connectionStatus.title, label);
     }
 
+    await report('connected', { profileId: 'zebra-ds8178-ssi-live' });
+    assert.equal(nodes.connectionStatus.hidden, true);
+    assert.deepEqual(controls(), ['Change scanner', 'Disconnect']);
+    assert.equal(nodes.testSavedScannerBtn.hidden, false);
+    await report('connected', {
+      profileId: 'zebra-ds8178-ssi-live',
+      ssiControl: 'unconfirmed'
+    });
+    assert.equal(nodes.connectionStatus.hidden, false);
+    assert.match(nodes.connectionStatus.textContent, /No scanner reply/);
+
     holdNextStatus = true;
     await report('waiting_for_device');
     await report('connected');

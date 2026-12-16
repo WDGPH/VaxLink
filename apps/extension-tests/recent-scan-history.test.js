@@ -265,7 +265,10 @@ test('history cannot bypass lot, expiry or original chart review', async () => {
       confirmed: true,
       confirmExpired
     });
-  assert.match((await add(inventory, 'needs-review')).error, /original chart/);
+  assert.match(
+    (await add(inventory, 'needs-review')).error,
+    /immunization record/
+  );
   assert.match(
     (await add(immunization, 'product-only')).error,
     /no lot number/

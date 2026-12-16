@@ -363,6 +363,55 @@ test('Settings forgets scanners on their own and shows any permission warning', 
     .waitFor();
 });
 
+test('Reset clears held scans and doses awaiting review together', async (t) => {
+  const { worker, page } = await openExtensionProfile(t);
+  await worker.evaluate(() =>
+    chrome.storage.local.set({
+      [MULTIPLE_INJECT_QUEUE_KEY]: [
+        {
+          id: 'sample',
+          lot: 'DEMO',
+          dose_reservations: [{ token: crypto.randomUUID(), review: true }]
+        }
+      ],
+      [PENDING_SCAN_INBOX_KEY]: [
+        { captureId: 'held', rawText: '10HELD', reviewState: 'inactive_chart' }
+      ]
+    })
+  );
+  await page.goto(new URL('popup.html', worker.url()).href);
+  const bypass = page.getByRole('button', { name: 'Continue without scanner' });
+  if (await bypass.isVisible()) await bypass.click();
+  await page.locator('[data-dose-review-id]').click();
+  const panel = page.locator('#multipleDoseReview');
+  await panel.waitFor();
+  await page.locator('#settingsToggleBtn').click();
+  const reset = async () => {
+    await page.locator('#clearActivityBtn').click();
+    const dialog = page.getByRole('dialog', { name: 'Reset VaxLink' });
+    await dialog.getByLabel('Recent Scans, including held scans').check();
+    await dialog.getByLabel('Empty both trays, including held doses').check();
+    await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
+  };
+  const status = page.locator('#clearActivityStatus');
+  const counts = () =>
+    worker.evaluate(async () => [
+      (await getHeldScannerScans()).length,
+      (await chrome.storage.local.get(MULTIPLE_INJECT_QUEUE_KEY))[
+        MULTIPLE_INJECT_QUEUE_KEY
+      ].length
+    ]);
+  assert.deepEqual(await counts(), [1, 1]);
+  await reset();
+  await status.filter({ hasText: 'Selected items reset.' }).waitFor();
+  assert.deepEqual(await counts(), [0, 0]);
+  assert.equal(await panel.evaluate((panel) => panel.hidden), true);
+  await page
+    .locator('#heldScannerScans')
+    .locator('tr')
+    .waitFor({ state: 'detached' });
+});
+
 test('Settings resets selected items together and preserves drafts, trays and preferences', async (t) => {
   const { worker, page } = await openExtensionProfile(t);
   await worker.evaluate(async () => {
@@ -379,7 +428,8 @@ test('Settings resets selected items together and preserves drafts, trays and pr
   });
   await page.goto(new URL('popup.html', worker.url()).href);
   await page.locator('#continueWithoutScannerBtn').click();
-  await page.locator('#queueEntryToggleBtn').click();
+  await page.locator('#immunizationTrayMenu summary').click();
+  await page.getByRole('button', { name: 'Add by text' }).click();
   await page.locator('#queueBarcodeInput').fill('DRAFT');
   await page.locator('#settingsToggleBtn').click();
   const reset = page.getByRole('button', { name: 'Reset', exact: true });

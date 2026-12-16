@@ -497,6 +497,28 @@ test('Single and Multiple Details keep a listed, unverified Lot for staff review
   }
 });
 
+test('a blank Single lot after a selection attempt still needs a dose decision', () => {
+  const f = fixture();
+  f.context.getPanoramaFormContext = () => ({ kind: 'provider_single' });
+  f.state.controls = [f.root, f.select('OTHER')];
+  const data = f.context.beginPanoramaAutofill({ lot: 'SCANNED' });
+  Object.assign(data._vaxlinkOwner, {
+    lotSelectionWidgetId: 'attempted',
+    trayDose: { reserved: true },
+    writeAttempted: true
+  });
+  f.context.cleanUpPanoramaLotMiss = () => 'cleared';
+  f.context.showVaxlinkToast = () => {};
+  f.context.stopTrayDose = () => assert.fail('Released a possibly used dose');
+  let stopped = false;
+  f.context.finishLotMiss(
+    data,
+    () => {},
+    () => (stopped = true)
+  );
+  assert.equal(stopped, true);
+});
+
 test('a changed duplicate stays for staff review even if the refreshed list drops the scanned Lot', () => {
   const f = fixture();
   const field = f.select('OTHER', 'lot-option');
@@ -1323,7 +1345,7 @@ test('Enter Details follows the foreground chart and the assigned date', async (
     }
     assert.equal(chart.saved()[0].dose_reservations, undefined, scenario);
     if (scenario === 'lock cycle')
-      assert.match(warnings[0], /could not confirm the original chart/);
+      assert.match(warnings[0], /Check Immunization Details and the tray/);
     else assert.deepEqual(warnings, []);
   }
 });

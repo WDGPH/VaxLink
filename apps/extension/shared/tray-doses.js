@@ -29,14 +29,13 @@
     const reservations = getTrayReservations(row);
     if (remaining === null || reservations.length < remaining) return '';
     if (reservations.some((dose) => dose?.review))
-      return 'Check the original chart before using this dose again.';
-    return canTakeOver ? '' : 'All remaining doses are reserved on a chart.';
+      return 'Review this dose in the tray before reuse.';
+    return canTakeOver ? '' : 'All remaining doses are in progress.';
   }
 
   const clearReservedMessage =
-    'The tray contains reserved doses. Finish them on the original chart. For Multiple Immunizations, finish Enter Details or remove the dose assignment from the Multiple grid.';
-  const doseReviewQuestion =
-    'Does the original immunization record include this vaccine and lot?';
+    'Finish doses in progress or remove them from the Multiple grid.';
+  const doseReviewQuestion = 'Was this dose recorded for the original client?';
   const clearChangedMessage =
     'The tray changed. Review the scans and try again.';
   const formNotReadyMessage =

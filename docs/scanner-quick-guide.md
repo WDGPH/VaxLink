@@ -41,7 +41,7 @@ With **Standard USB CDC**, the scanner controls its own beep.
 
 ## Check expiry dates
 
-VaxLink shows expiry dates as year-month-day (for example, 2028-04-30). If dates differ, the message can show where each date came from. VaxLink uses the earliest date on the barcode, in the catalogue or saved with the scan.
+VaxLink shows dates as year-month-day (for example, 2028-04-30). Scan times use the workstation’s local time. If dates differ, the message can show where each date came from. VaxLink uses the earliest date on the barcode, in the catalogue or saved with the scan.
 
 Open **Catalogue expiry extended** on a saved row or choose **Add** on a pending scan to review a revised date before confirming. The notice shows whether an extension was approved when that information is available. An expired barcode still blocks autofill. Check the package and follow your clinic’s instructions if dates differ or are missing.
 
@@ -110,8 +110,7 @@ Each eligible scan stays on the checklist for 30 minutes from the time it was
 scanned. Older doses stay in the Immunization tray for individual **Use**. If
 the chart changes during review, open a fresh checklist and check the client
 again. With a second Panorama chart tab open, use the tray on the intended
-form. If a dose asks you to check the original chart, review that record before
-using it again.
+form. If you see **Recorded?**, check the saved immunization before reuse.
 
 ### Resume scans on the Multiple grid
 
@@ -148,9 +147,7 @@ compare it with the scanned lot. When Panorama offers the scanned Lot,
 dose again. When the scanned Lot is missing, choose **Delete** in the notice
 to skip that immunization using Panorama’s Delete action. If the notice directs
 you to Panorama, use the form’s **Delete** button. VaxLink can still
-carry the next dose when the Agent, date and lot verify the assignment. Use
-**Check original chart** if VaxLink needs you to verify whether it wrote to the
-form.
+carry the next dose when the Agent, date and lot verify the assignment.
 
 ## Count and export inventory
 
@@ -158,7 +155,7 @@ form.
 2. Compare each row with the label. Enter the number of doses left under **Qty** and press **Enter**. The number beside **Tray** counts rows. In the example, two rows represent 15 doses.
 3. Open **⋯** beside **Tray** and choose **Export CSV**. The spreadsheet includes the full tray and the original barcodes. Follow your clinic’s instructions for storing the file.
 
-![Example inventory with 10 doses of GARDASIL 9 and five of NIMENRIX. Recent Scans lists the lots and expiry dates.](images/inventory-tray.png){ width="440" }
+![Sample Inventory tray with two vaccines and their quantities. Recent Scans lists the lots and expiry dates.](images/inventory-tray.png){ width="440" }
 
 ## Choose the product barcode
 
@@ -222,7 +219,7 @@ In either tray or **Recent Scans**, open **⋯** beside the scan and choose
 **Copy barcode**. This copies the original text without adding or using a dose.
 Some older rows show **Original barcode unavailable**.
 
-Choose **Add barcodes** beside the tray heading. Type or paste one barcode per line or separate them with commas. Choose **Add** to save them to the tray.
+Open **⋯** beside the tray heading and choose **Add by text**. Type or paste one barcode per line or separate them with commas. Choose **Add** to save them to the tray.
 
 When you copy a barcode from the popup and paste
 it into an empty entry, VaxLink keeps commas inside its lot. If the popup
@@ -285,22 +282,24 @@ checks whether the selected tray already contains that lot.
 
 ## A tray dose is already in use
 
-If a dose shows **Reserved on chart**, finish it on the original chart. You can still use any remaining doses from that vial.
+If a dose shows **In progress**, finish the immunization in Panorama. You can still use any remaining doses from that vial.
 For Multiple Immunizations, finish **Enter Details** or remove the dose
 assignment from the Multiple grid.
 
-For a dose awaiting review, choose **Check original chart** in the popup or
-chart tray. **Clear tray** can also open the question. Check the saved record
-on the original chart for the vaccine and lot shown. Choose **Yes, remove one
+If a Single lot lookup fails and VaxLink confirms it cleared the selection,
+the dose stays in the tray. Choose **Use** to try again.
+
+If VaxLink cannot verify a fill, check the original client’s saved immunization
+for the vaccine and lot in the notification. Choose **Yes, remove one
 from tray** if the record includes that dose, or **No, keep in tray** if it
-does not. Closing the question leaves the dose reserved. Each answer applies
-to that dose only.
+does not. Closing the question leaves the dose on hold. Choose **Recorded?**
+in either tray view to reopen it. Each answer applies to one dose.
 
 To empty the remaining tray, choose **Clear tray**, then **Confirm clear**.
 Fields already filled in Panorama stay as they are. If the tray changes during
 confirmation, review the updated tray and start again.
 
-![Immunization tray showing Reserved on chart for GARDASIL 9 and Check original chart for NIMENRIX](images/immunization-tray.png){ width="440" }
+![Immunization tray with a dose in progress and another ready for review](images/immunization-tray.png){ width="440" }
 
 ## Download troubleshooting details
 
@@ -329,9 +328,10 @@ Open **Settings → Workstation → Reset**. Check the items to reset or use
 **Debug log** clears recorded events and keeps your recording preference.
 **HUD position** returns the chart tray to its default position.
 **Recent Scans** clears held scans, reusable lots and the history of removed
-doses. **Empty both trays** clears Immunization and Inventory rows and their
-add-back actions. If a dose is reserved, review it on the
-original chart before clearing the trays. **Forget saved scanners** stops the
+doses. **Empty both trays** clears Immunization and Inventory rows, including
+doses awaiting review, and their add-back actions. Select both for a clean
+workspace. If a fill is still in progress, finish it before resetting the trays.
+Reset leaves Panorama records unchanged. **Forget saved scanners** stops the
 reader and removes VaxLink’s saved scanner setup and Chrome serial permissions.
 
 ## Move, test or replace the scanner

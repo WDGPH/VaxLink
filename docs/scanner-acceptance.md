@@ -76,7 +76,7 @@ For the update check, record if the browser removed the old chart script. In tha
 
 ### Copy and paste barcodes
 
-In both trays, paste a mixed batch through **Add barcodes**, using commas,
+In both trays, paste a mixed batch through **⋯ → Add by text**, using commas,
 line breaks and a quoted barcode with a comma. Check that successful entries
 stay in order and only failed entries remain to correct. Copy a barcode from a
 tray and from **Recent Scans**. Compare the copied text with the original and
@@ -87,15 +87,20 @@ choice once, then paste it as one barcode and check the lot.
 
 ### Clear the tray
 
-With an Immunization dose awaiting original-chart review, click **Clear tray**
+With an Immunization dose awaiting review, click **Clear tray**
 twice and check that the same question stays open. Answer it and check that
 only that dose changes. With two doses awaiting review, open the first
-question, then choose **Check original chart** on the second row. Check the
+question, then choose **Recorded?** on the second row. Check the
 vaccine and lot in the question before answering. Verify the first dose still
 awaits review. Repeat with a dose still assigned to the Multiple grid.
 Check the guidance to finish or release it. Reset the unsaved grid and check
 that you can clear the tray again. Add a sample during **Confirm clear** and
 check that the changed tray stays intact.
+
+In Settings, reset **Recent Scans** and **Empty both trays** together with
+one scan on hold and one dose awaiting review. Check that both disappear
+and the dose question closes. Repeat during an active fill and check that
+nothing resets.
 
 ### Check Single Immunization notices
 

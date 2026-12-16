@@ -119,7 +119,7 @@ With **Autofill vaccine details after Enter Details** enabled, the grid holds th
 
 **Correcting a Lot.** Panorama can preselect its only Lot. VaxLink can clear a conflicting default when one row matches the Agent and date and the native selection and visible label agree. The scan stays pending. Staff selecting a Lot ends automatic correction. A blank field with an exact available Lot can lead to a funding choice. When VaxLink cannot verify a listed Lot, it asks staff to select and check it. A confirmed miss closes the Lot search and offers Delete on the current detail. If the local catalogue recognizes a missing Lot, Training explains the gap in its Lot list. Production offers a draft email to the Panorama Resolution Coordinator.
 
-**Duplicate Lot entries.** Panorama can give two stock records different internal values and display the same lot and expiry for both. On a blank Lot field, Single and Multiple Details choose the first enabled exact match when the full labels, option group and funding category agree. The fill tracks the chosen option and checks the native selection and displayed label after a refresh. A chart warning asks staff to check the entry before saving. An existing matching selection is preserved. Entries with different displayed expiries still need staff review, and matches in both funding categories still prompt for a choice.
+**Duplicate Lot entries.** Panorama can give two stock records different internal values and display the same lot and expiry for both. On a blank Lot field, Single and Multiple Details choose the first enabled exact match when the full labels, option group and funding category agree. The fill tracks the chosen option and checks the native selection and displayed label after a refresh. The warning identifies the selected entry and shows its expiry as YYYY-MM-DD. An existing matching selection is preserved. Entries with different displayed expiries still need staff review, and matches in both funding categories still prompt for a choice.
 
 **Following Next and Delete.** Both stop the outgoing fill. Panorama may move to `#topPageAnchor` while replacing the table. VaxLink recognizes that navigation on the original active form, then checks the replacement controls, position, dose identity and worker route. The notice's Delete button rechecks the current detail and native button before submitting. The last Delete may return to the overview.
 
@@ -256,8 +256,9 @@ uses the same scanner shutdown and serial permission cleanup as a full reset.
 Clearing counts keeps the existing
 workstation identifier and label. Recent Scans includes held scans, reusable lots
 and removed-dose history. Clearing both trays removes their rows and the
-receipts used to restore a deducted dose. Staff must resolve any reserved
-dose on its original chart before clearing the trays. Staff can clear the Debug log while
+receipts used to restore a deducted dose. Reset includes doses awaiting review
+and doses confirmed inactive. A live or unconfirmed fill blocks the reset.
+Staff can clear the Debug log while
 keeping their recording preference, or restore the chart tray's default
 position while keeping its visibility preference.
 
@@ -331,7 +332,7 @@ configured or permission needs to be granted again. It opens Settings,
 expands Workstation and focuses Scanner. **Continue without scanner** allows
 manual input and access to saved queues for the current popup.
 
-In either tray, **Add barcodes** opens batch entry. Both trays accept commas
+In either tray, **⋯ → Add by text** opens batch entry. Both trays accept commas
 or line breaks as separators and retain commas in quoted barcodes. The parser,
 catalogue lookup and background queue writer preserve entry order. After a
 partial save, the failed entries remain for correction. An unconfirmed save
@@ -357,16 +358,17 @@ another reservation only when the saved quantity still covers it. A chart
 can release its own reservation before it touches any fields. If a field may
 have changed, staff check the original chart before returning the dose or
 recording it as used. A missing response leaves the dose held. The tray shows
-**Reserved on chart** for an active reservation.
-**Check original chart** lets staff remove one dose from the tray or keep it
-after checking the saved record. The popup and chart tray can answer a dose
+**In progress** for an active reservation.
+When a write is uncertain, the notification asks whether to remove one dose
+or keep it. **Recorded?** reopens that question. The popup and chart tray can answer a dose
 marked for review. The chart tray can also offer review after the worker
 confirms the original document is inactive. Each answer applies to the shown
 reservation only. **Clear tray** can open the dose question and leaves it open
 on a repeat click. An active assignment blocks Clear until it is resolved.
 The worker checks the remaining rows again when staff confirm a clear.
-An uninterrupted Multiple detail Lot miss can release a counted dose after
-confirming an empty Lot and no prior target selection. A verified fill updates
+After a Single lot miss, verified cleanup with no earlier lot selection
+returns the dose to **Use**. An uninterrupted Multiple detail miss can
+also release a dose when the lot was left unchanged. A verified fill updates
 the tray count. Panorama save confirmation is separate.
 After a confirmed Delete, an exact unused single-use scan can move out of the
 tray and into the list of removed scans in one local storage update. Undo and

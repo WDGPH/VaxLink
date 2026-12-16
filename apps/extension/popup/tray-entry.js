@@ -90,7 +90,7 @@ export function bindTrayEntry(
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
       if (open) input.focus();
-      else toggle.focus();
+      else toggle.closest('details').querySelector('summary').focus();
     }
 
     function submit() {
@@ -148,7 +148,7 @@ export function bindTrayEntry(
     }
 
     if (!input || !panel || !toggle || !cancel || !add) return;
-    toggle.addEventListener('click', () => setOpen(panel.hidden));
+    toggle.addEventListener('click', () => setOpen(true));
     cancel.addEventListener('click', () => setOpen(false));
     add.addEventListener('click', submit);
     input.addEventListener('paste', async (event) => {

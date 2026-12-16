@@ -123,9 +123,7 @@ function mutateQueue(
       ['remove', 'setDoseCount', 'setDosePinned'].includes(operation) &&
       rows.some((row) => row?.id === payload.id && doseReservations(row).length)
     )
-      throw new Error(
-        'Review the reserved dose on the original chart before changing the tray.'
-      );
+      throw new Error('Review the dose in progress before changing the tray.');
 
     let record = null;
     let addedScans;
@@ -318,9 +316,7 @@ async function transferTrayScans(storageKey, rows, payload) {
   )
     throw new Error('The source tray changed. Choose the scans again.');
   if (moving.some((row) => doseReservations(row).length))
-    throw new Error(
-      'Review the reserved dose on the original chart before moving it.'
-    );
+    throw new Error('Review the dose in progress before moving it.');
 
   const toImmunization = storageKey === INVENTORY_BATCH_KEY;
   const destination = toImmunization

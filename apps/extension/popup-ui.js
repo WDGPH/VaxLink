@@ -1,3 +1,11 @@
+import './shared/expiry-date.js';
+
+export function formatPopupTimestamp(value) {
+  const date = new Date(value);
+  if (!value || !Number.isFinite(date.getTime())) return 'Unknown time';
+  return `${globalThis.VaxLinkExpiryDate.formatLocalDate(date)} ${date.toTimeString().slice(0, 8)}`;
+}
+
 export function describeNVCHealth(status) {
   if (status.state === 'refreshing') {
     return status.usable
@@ -33,15 +41,9 @@ export function renderNVCStatus(status, container, message) {
     'nvcCatalogueDetails'
   );
   if (details) {
-    const published = new Date(status.releaseDate || '');
-    const publication = Number.isFinite(published.getTime())
-      ? published.toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-          timeZone: 'UTC'
-        })
-      : '';
+    const publication = globalThis.VaxLinkExpiryDate.formatExpiryDate(
+      status.releaseDate
+    );
     details.textContent = [
       status.releaseVersion ? `Version ${status.releaseVersion}` : '',
       publication

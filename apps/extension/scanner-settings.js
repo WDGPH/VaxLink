@@ -6,6 +6,7 @@ import {
   describeLiveSsiMode,
   normalizeScannerStatusSnapshot
 } from './scanner/scanner-daemon-shared.js';
+import { formatPopupTimestamp } from './popup-ui.js';
 import { formatUsbId, ZEBRA_USB_VENDOR_ID } from './scanner/serial-profiles.js';
 import { isWebSerialSupported } from './scanner/serial-provider.js';
 
@@ -127,14 +128,21 @@ function describeScanner(snapshot, live) {
   switch (state) {
     case states.CONNECTED: {
       const mode = describeLiveSsiMode(snapshot);
+      const setup = Boolean(
+        mode &&
+        !snapshot.ssiScanReceived &&
+        ['not_checked', 'unconfirmed'].includes(snapshot.ssiControl)
+      );
+      let message = mode?.label || 'Serial port open.';
+      if (setup)
+        message =
+          snapshot.ssiControl === 'not_checked'
+            ? ''
+            : 'No scanner reply. Check Live feedback in Change scanner.';
       return {
-        message: mode?.detail || 'Serial port open.',
+        message,
         tone: mode?.tone || 'info',
-        setup: Boolean(
-          mode &&
-          !snapshot.ssiScanReceived &&
-          ['not_checked', 'unconfirmed'].includes(snapshot.ssiControl)
-        ),
+        setup,
         disconnect: true
       };
     }
@@ -189,7 +197,7 @@ function scannerDetails(snapshot, source) {
     vendor && product && `USB ${vendor}:${product}`,
     source !== 'live' &&
       snapshot.lastKnownCaptureAt &&
-      `Last scan received ${new Date(snapshot.lastKnownCaptureAt).toLocaleString()}`,
+      `Last scan received ${formatPopupTimestamp(snapshot.lastKnownCaptureAt)}`,
     snapshot.profileId === LONG_RANGE_PROFILE_ID &&
       'Long-range scans show when VaxLink received them.'
   ]

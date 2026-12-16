@@ -13,6 +13,8 @@ function showVaxlinkToast(data) {
     return;
   }
 
+  if (data._doseReview)
+    return showDoseReview(data._doseReview.row, data._doseReview.token);
   if (data._entryWarning) return showEntryWarningToast(data);
   if (showScanStatusToast(data)) return;
   if (data._fillFeedback) return showAutofillReviewToast(data);
@@ -144,7 +146,6 @@ function showScanStatusToast(data) {
       `<div class="vl-toast info show" role="status" data-grid-added data-vl-notice="grid_added">
         <div class="vl-toast-title">Added to the grid</div>
         ${expiryExtensionMarkup(globalThis.VaxLinkScanData.expiryExtensionNotice(data))}
-        <div class="vl-toast-detail">Select Enter Details to continue.</div>
         ${toastCloseButton}
       </div>`
     );
@@ -155,14 +156,9 @@ function showScanStatusToast(data) {
       immunization: 'Immunization',
       inventory: 'Inventory'
     };
-    const sourceDetail =
-      data._commandSource === 'hud'
-        ? 'Switched from VaxLink HUD'
-        : 'Switched via scanner command';
     showScanNotice(
       `<div class="vl-toast info show" data-vl-notice="mode_changed">
       <div class="vl-toast-title">Mode: ${modeLabels[data._commandMode] || data._commandMode}</div>
-      <div class="vl-toast-detail">${sourceDetail}</div>
         ${toastCloseButton}
     </div>`
     );
@@ -347,7 +343,11 @@ function warnAboutUnconfirmedSingleScan(data) {
 }
 
 function showEntryWarningToast(data) {
-  const slot = data._carrySupport ? toastCarrySlot : toastWarningSlot;
+  const slot = data._unconfirmedDose
+    ? toastDoseReviewSlot
+    : data._carrySupport
+      ? toastCarrySlot
+      : toastWarningSlot;
   const render = ({ clearLot, retryLot, deleteDetail } = {}) => {
     slot.innerHTML = `<div class="vl-toast ${data._carrySupport ? 'info' : 'expired'} persistent show" role="alert" data-vl-notice="${data._detailLotProblem ? 'detail_lot' : data._carrySupport ? 'carry_warning' : 'entry_warning'}"${data._detailLotProblem ? ' data-vl-lot-miss' : ''}>
       <div class="vl-toast-detail">${escapeToastHtml(data._entryWarning)}</div>
@@ -362,6 +362,8 @@ function showEntryWarningToast(data) {
       }
       ${toastCloseButton}
     </div>`;
+    if (data._unconfirmedDose)
+      slot.firstElementChild.doseToken = data._unconfirmedDose;
     attachDetailDelete(slot, deleteDetail);
     if (data._detailLotProblem)
       bindToastClose(slot, clearPreviousDetailLotNotice);
@@ -435,9 +437,17 @@ function showAutofillReviewToast(data, row) {
     title = trainingMiss
       ? 'Lot not found in Panorama training'
       : 'Lot not found in Panorama';
-    detail = trainingMiss
-      ? 'The training lot list may be incomplete.'
-      : 'Check the lot and funding in Panorama.';
+    if (data._lotCleanup === 'cleared')
+      detail = trainingMiss
+        ? 'The lot was cleared.'
+        : 'Lot cleared. Check the lot and funding in Vaccine Details.';
+    else if (trainingMiss)
+      detail = lotReviewMarkup
+        ? ''
+        : catalogueMatched
+          ? 'Lot listed in the vaccine catalogue.'
+          : 'Check Vaccine Details.';
+    else detail = 'Check the lot and funding in Panorama.';
     if (data._fillFeedback === 'funding_exhausted' && !trainingMiss)
       title = 'Lot not found in either funding category';
   } else if (Object.hasOwn(panoramaLotReviewInstructions, data._fillFeedback)) {
@@ -449,24 +459,18 @@ function showAutofillReviewToast(data, row) {
   } else if (single && data._productFieldMissing)
     detail = 'Check the Lot in Panorama.';
   const trayReview =
-    data._doseNeedsReview || (single && dose?.reserved && writeAttempted);
+    data._doseNeedsReview ||
+    (!data._doseKept && single && dose?.reserved && writeAttempted);
   const multipleDetailMiss =
     panoramaMiss && (row || data._vaxlinkOwner?.kind === 'multiple_detail');
-  const catalogueStatus =
-    catalogueMatched && trainingMiss
-      ? 'This lot is listed in the vaccine catalogue.'
-      : '';
   const markup = (deleteDetail) =>
     `<div class="vl-toast info ${multipleDetailMiss ? 'persistent ' : ''}show" role="status" data-vl-notice="${multipleDetailMiss ? 'detail_lot' : 'autofill_review'}"${multipleDetailMiss ? ' data-vl-lot-miss' : ''}>
         <div class="vl-toast-title">${escapeToastHtml(title)}</div>
-        <div class="vl-toast-detail">${escapeToastHtml(detail)}</div>
+        ${detail ? `<div class="vl-toast-detail">${escapeToastHtml(detail)}</div>` : ''}
         ${!data._vaxlinkOwner?.gridDetail ? expiryExtensionMarkup(globalThis.VaxLinkScanData.expiryExtensionNotice(data)) : ''}
-        ${multipleDetailMiss && !deleteDetail ? '<div class="vl-toast-detail">To skip this dose and continue, choose Delete in Panorama.</div>' : ''}
-        ${data._doseKept ? '<div class="vl-toast-detail">Dose is still in the Immunization tray.</div>' : ''}
-        ${single ? '<div class="vl-toast-detail">Finish the open form, then review and save it in Panorama.</div>' : ''}
-        ${single && trayReview ? '<div class="vl-toast-detail">VaxLink could not verify whether this tray dose was used. Before reusing it, choose Check original chart in the Immunization tray.</div>' : trayReview ? '<div class="vl-toast-detail">Before reusing this dose, choose Check original chart in the Immunization tray.</div>' : ''}
-        ${panoramaMiss && data._lotCleanup === 'cleared' ? '<div class="vl-toast-detail">VaxLink cleared the Lot. Check Vaccine Details.</div>' : lotReviewMarkup}
-        ${catalogueStatus ? `<div class="vl-toast-detail">${escapeToastHtml(catalogueStatus)}</div>` : ''}
+        ${multipleDetailMiss && !deleteDetail ? '<div class="vl-toast-detail">To skip this dose, choose Delete in Panorama.</div>' : ''}
+        ${data._doseKept ? '<div class="vl-toast-detail">The dose remains in your tray.</div>' : ''}
+        ${lotReviewMarkup}
         ${deleteDetail ? detailDeleteButton : ''}${reportMarkup}
         ${toastCloseButton}
       </div>`;

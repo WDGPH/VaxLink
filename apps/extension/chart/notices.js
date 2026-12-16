@@ -1,7 +1,3 @@
-// ---------------------------------------------------------------------------
-// In-page toast notifications
-// ---------------------------------------------------------------------------
-
 const toastCloseButton =
   '<button class="vl-toast-close" type="button" data-vl-toast-close aria-label="Dismiss notification">×</button>';
 
@@ -9,6 +5,7 @@ let toastHost = null;
 let toastRoot = null;
 // Keep persistent warnings visible while routine feedback comes and goes.
 let toastWarningSlot = null;
+let toastDoseReviewSlot = null;
 let toastCaptureWarningSlot = null;
 let captureWarningRead = 0;
 let toastRepeatedAgentSlot = null;
@@ -205,6 +202,7 @@ function ensureToastHost() {
   const appendSlot = () => toastRoot.appendChild(document.createElement('div'));
   toastInventorySlot = appendSlot();
   toastWarningSlot = appendSlot();
+  toastDoseReviewSlot = appendSlot();
   toastCaptureWarningSlot = appendSlot();
   toastPanoramaTabSlot = appendSlot();
   toastResumeInterruptedSlot = appendSlot();
@@ -473,7 +471,7 @@ function updateInventoryModeNotice() {
   ensureToastHost();
   toastInventorySlot.innerHTML = `<div class="vl-toast info show" role="status" data-vl-notice="inventory_mode">
     <div class="vl-toast-title">Inventory mode</div>
-    <div class="vl-toast-detail">Scans go to Inventory. Select Immunization in VaxLink to fill a chart.</div>
+    <div class="vl-toast-detail">Select Immunization in VaxLink to fill a chart.</div>
     ${toastCloseButton}
   </div>`;
   bindToastClose(toastInventorySlot, () =>

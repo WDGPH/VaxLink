@@ -21,12 +21,15 @@ test('popup warns when manual and scanner tray entries contain an unidentified p
   await until(
     'tray or scanner setup',
     async () =>
-      (await ui('queueEntryToggleBtn').isVisible()) ||
+      (await ui('immunizationTrayMenu').isVisible()) ||
       (await bypass.isVisible())
   );
   if (await bypass.isVisible()) await bypass.click();
   const unknown = '(01)00012345600012(10)UNKNOWN';
-  await ui('queueEntryToggleBtn').click();
+  await ui('immunizationTrayMenu').locator('summary').click();
+  await ui('immunizationTrayMenu')
+    .getByRole('button', { name: 'Add by text' })
+    .click();
   await ui('queueBarcodeInput').fill(unknown);
   await ui('addQueueBtn').click();
   const notice = page.locator('#output.warning');
@@ -34,7 +37,10 @@ test('popup warns when manual and scanner tray entries contain an unidentified p
     .filter({ hasText: /Added to Immunization tray.+Product not identified/ })
     .waitFor();
   await ui('inventoryModeBtn').click();
-  await ui('inventoryEntryToggleBtn').click();
+  await ui('inventoryTrayMenu').locator('summary').click();
+  await ui('inventoryTrayMenu')
+    .getByRole('button', { name: 'Add by text' })
+    .click();
   await ui('inventoryBarcodeInput').fill(unknown + '\n(10)KNOWN');
   await ui('addBatchBtn').click();
   await notice

@@ -350,8 +350,7 @@
           : 'This barcode has no lot number';
     return {
       title,
-      detail:
-        'Scan the 2D package barcode that includes the lot number. Look on the vaccine vial, prefilled syringe, or carton. You can also verify the lot on the label and enter it in Panorama.'
+      detail: 'Scan the 2D package barcode with the lot number.'
     };
   }
 

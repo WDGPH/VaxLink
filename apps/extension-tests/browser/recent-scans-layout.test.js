@@ -210,7 +210,10 @@ test('opening populated Recent Scans keeps tray and history scrolling separate',
         assert.ok(await fitsViewport(ui(id)), id + ' should remain in view');
       const menu = ui(menuId).locator('summary');
       assert.ok(await fitsViewport(menu));
+      assert.equal(await ui(addId).isVisible(), false);
+      await menu.click();
       assert.ok(await fitsViewport(ui(addId)));
+      await page.keyboard.press('Escape');
     }
   }
 

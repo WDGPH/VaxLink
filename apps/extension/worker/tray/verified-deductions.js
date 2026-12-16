@@ -62,9 +62,7 @@ async function restoreVerifiedTrayDeduction(storageKey, rows, payload, chart) {
     typeof payload.token !== 'string' ||
     !/^[a-f0-9-]{36}$/.test(payload.token)
   )
-    throw new Error(
-      'Only the original chart can restore a verified tray dose.'
-    );
+    throw new Error('Return to the same immunization to restore this dose.');
 
   const deductions = await readVerifiedTrayDeductions();
   const entry = deductions.find(({ token }) => token === payload.token);
@@ -74,9 +72,7 @@ async function restoreVerifiedTrayDeduction(storageKey, rows, payload, chart) {
     entry.tabId !== chart.tab.id ||
     entry.documentId !== chart.documentId
   )
-    throw new Error(
-      'Only the original chart can restore a verified tray dose.'
-    );
+    throw new Error('Return to the same immunization to restore this dose.');
   if (!entry.record) return { restored: true };
 
   const matches = rows.filter((row) => row?.id === entry.id);

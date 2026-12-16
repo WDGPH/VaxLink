@@ -103,7 +103,6 @@ function initHud() {
     .vl-hud-item {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: 8px;
       background: rgba(207, 250, 254, .08);
       border-radius: 8px;
@@ -112,6 +111,7 @@ function initHud() {
       color: #dffaff;
     }
     .vl-hud-item-label {
+      margin-right: auto;
       min-width: 0;
       max-width: 220px;
       overflow: hidden;
@@ -120,6 +120,7 @@ function initHud() {
     }
     .vl-hud-item-label.expired { color: #fca5a5; font-weight: 700; }
     .vl-hud-monograph {
+      order: -1;
       display: grid;
       place-items: center;
       flex: 0 0 24px;
@@ -425,6 +426,8 @@ function initHud() {
       applyMiniPosition();
     }
     updateChartCatalogueNotice(changes);
+    if (MULTIPLE_INJECT_QUEUE_KEY in changes)
+      syncHudDoseReview(changes[MULTIPLE_INJECT_QUEUE_KEY].newValue ?? []);
     if (SCANNER_LOCK_SESSION_KEY in changes) {
       updateResumeLockState(
         changes[SCANNER_LOCK_SESSION_KEY].newValue?.state === 'locked'

@@ -645,6 +645,13 @@
         font-size: inherit;
       }
 
+      .tray-progress,
+      .inventory-item-actions [data-dose-review-id] {
+        font-size: 12px;
+        white-space: nowrap;
+        align-self: center;
+      }
+
       .inventory-lot-report [data-dose-review-id] {
         border: 1px solid #b8d5db;
         background: #f4fafb;
@@ -678,27 +685,6 @@
         font-variant-numeric: tabular-nums;
       }
 
-      .tray-tools {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-left: auto;
-      }
-
-      .tray-entry-toggle {
-        padding: 5px 8px;
-        border: 1px solid var(--tray-line);
-        border-radius: 5px;
-        background: var(--panel);
-        color: var(--tray-accent);
-        font-size: 12px;
-        font-weight: 600;
-      }
-
-      .tray-entry-toggle:hover:not(:disabled) {
-        background: #edf7f6;
-      }
-
       .inventory-item-actions .row-menu-trigger {
         width: 23px;
         height: 27px;
@@ -709,10 +695,6 @@
         padding: 5px 9px;
         color: var(--subtle);
         font-size: 12px;
-      }
-
-      .tray-tools .tray-menu {
-        margin-left: 0;
       }
 
       .tray-menu {
@@ -1657,9 +1639,7 @@
               class="settings-section"
             >
               <summary><h3>Scan notifications</h3></summary>
-              <p class="settings-hint">
-                Countdowns run only while the Panorama page has focus.
-              </p>
+              <p class="settings-hint">Timers pause when you leave Panorama.</p>
               <label class="setting-option">
                 <span>Routine confirmations</span>
                 <select data-notice-level="routine" disabled></select>
@@ -1852,40 +1832,37 @@
                     aria-label="Saved vaccines"
                     >0</span
                   >
-                  <div class="tray-tools">
-                    <button
-                      id="queueEntryToggleBtn"
-                      class="tray-entry-toggle"
-                      type="button"
-                      aria-expanded="false"
-                      aria-controls="queueEntryPanel"
-                      disabled
+                  <details id="immunizationTrayMenu" class="tray-menu">
+                    <summary
+                      aria-label="Immunization Tray actions"
+                      title="Immunization Tray actions"
                     >
-                      Add barcodes
-                    </button>
-                    <details id="immunizationTrayMenu" class="tray-menu">
-                      <summary
-                        aria-label="Immunization Tray actions"
-                        title="Immunization Tray actions"
+                      ⋯
+                    </summary>
+                    <div class="tray-menu-options">
+                      <button
+                        id="queueEntryToggleBtn"
+                        type="button"
+                        aria-expanded="false"
+                        aria-controls="queueEntryPanel"
+                        disabled
                       >
-                        ⋯
-                      </summary>
-                      <div class="tray-menu-options">
-                        <button id="moveToInventoryBtn" type="button" disabled>
-                          Move selected to Inventory
-                        </button>
-                        <div id="immunizationTrayReports"></div>
-                        <button
-                          id="clearMultipleBtn"
-                          type="button"
-                          aria-label="Clear Immunization Tray"
-                          disabled
-                        >
-                          Clear tray
-                        </button>
-                      </div>
-                    </details>
-                  </div>
+                        Add by text
+                      </button>
+                      <button id="moveToInventoryBtn" type="button" disabled>
+                        Move selected to Inventory
+                      </button>
+                      <div id="immunizationTrayReports"></div>
+                      <button
+                        id="clearMultipleBtn"
+                        type="button"
+                        aria-label="Clear Immunization Tray"
+                        disabled
+                      >
+                        Clear tray
+                      </button>
+                    </div>
+                  </details>
                 </div>
                 <div id="queueEntryPanel" class="queue-entry" hidden>
                   <label for="queueBarcodeInput">Barcodes</label>
@@ -1895,8 +1872,8 @@
                     aria-describedby="queueBarcodeHint"
                   ></textarea>
                   <p id="queueBarcodeHint" class="barcode-entry-hint">
-                    Separate barcodes with commas or new lines. Put barcodes
-                    containing commas in double quotes.
+                    Use commas or new lines. Double-quote barcodes containing
+                    commas.
                   </p>
                   <div class="queue-entry-actions">
                     <button id="cancelQueueEntryBtn" type="button">
@@ -1914,7 +1891,7 @@
                 <section
                   id="multipleDoseReview"
                   class="queue-entry"
-                  aria-label="Check original chart"
+                  aria-label="Dose recorded?"
                   hidden
                 ></section>
                 <div id="multipleQueueList" class="inventory-list"></div>
@@ -1934,47 +1911,40 @@
                     aria-label="Saved inventory scans"
                     >0</span
                   >
-                  <div class="tray-tools">
-                    <button
-                      id="inventoryEntryToggleBtn"
-                      class="tray-entry-toggle"
-                      type="button"
-                      aria-expanded="false"
-                      aria-controls="inventoryEntryPanel"
-                      disabled
+                  <details id="inventoryTrayMenu" class="tray-menu">
+                    <summary
+                      aria-label="Inventory Tray actions"
+                      title="Inventory Tray actions"
                     >
-                      Add barcodes
-                    </button>
-                    <details id="inventoryTrayMenu" class="tray-menu">
-                      <summary
-                        aria-label="Inventory Tray actions"
-                        title="Inventory Tray actions"
+                      ⋯
+                    </summary>
+                    <div class="tray-menu-options">
+                      <button
+                        id="inventoryEntryToggleBtn"
+                        type="button"
+                        aria-expanded="false"
+                        aria-controls="inventoryEntryPanel"
+                        disabled
                       >
-                        ⋯
-                      </summary>
-                      <div class="tray-menu-options">
-                        <button
-                          id="moveToImmunizationBtn"
-                          type="button"
-                          disabled
-                        >
-                          Move selected to Immunization
-                        </button>
-                        <button id="exportCsvBtn" type="button" disabled>
-                          Export CSV
-                        </button>
-                        <div id="inventoryTrayReports"></div>
-                        <button
-                          id="clearInventoryBtn"
-                          type="button"
-                          aria-label="Clear Inventory Tray"
-                          disabled
-                        >
-                          Clear tray
-                        </button>
-                      </div>
-                    </details>
-                  </div>
+                        Add by text
+                      </button>
+                      <button id="moveToImmunizationBtn" type="button" disabled>
+                        Move selected to Immunization
+                      </button>
+                      <button id="exportCsvBtn" type="button" disabled>
+                        Export CSV
+                      </button>
+                      <div id="inventoryTrayReports"></div>
+                      <button
+                        id="clearInventoryBtn"
+                        type="button"
+                        aria-label="Clear Inventory Tray"
+                        disabled
+                      >
+                        Clear tray
+                      </button>
+                    </div>
+                  </details>
                 </div>
                 <div id="inventoryEntryPanel" class="queue-entry" hidden>
                   <label for="inventoryBarcodeInput">Barcodes</label>
@@ -1984,8 +1954,8 @@
                     aria-describedby="inventoryBarcodeHint"
                   ></textarea>
                   <p id="inventoryBarcodeHint" class="barcode-entry-hint">
-                    Separate barcodes with commas or new lines. Put barcodes
-                    containing commas in double quotes.
+                    Use commas or new lines. Double-quote barcodes containing
+                    commas.
                   </p>
                   <div class="queue-entry-actions">
                     <button id="cancelInventoryEntryBtn" type="button">
@@ -2090,8 +2060,7 @@
       <form method="dialog">
         <h2 id="immunizationNotesTitle">Immunization notes</h2>
         <p id="immunizationNotesDescription">
-          Save reusable medical directive text on this browser profile. VaxLink
-          uses it to fill a blank Comments field during immunization autofill.
+          Save in this profile to fill blank Comments.
         </p>
         <label for="immunizationNotesText">Note text</label>
         <textarea
@@ -2146,11 +2115,11 @@
           >
           <label class="settings-check"
             ><input type="checkbox" name="section" value="recent" /> Recent
-            Scans</label
+            Scans, including held scans</label
           >
           <label class="settings-check"
             ><input type="checkbox" name="section" value="trays" /> Empty both
-            trays</label
+            trays, including held doses</label
           >
           <label class="settings-check"
             ><input type="checkbox" name="section" value="scanner" /> Forget
@@ -2228,10 +2197,7 @@
           &times;
         </button>
         <h2 id="barcodePasteTitle">Paste barcode text</h2>
-        <p id="barcodePasteMessage">
-          This text matches a saved barcode. Paste it as one barcode or split it
-          at the commas.
-        </p>
+        <p id="barcodePasteMessage">Saved barcode. Split at commas?</p>
         <div class="queue-entry-actions">
           <button value="list">Paste as list</button>
           <button value="one">Paste as one barcode</button>

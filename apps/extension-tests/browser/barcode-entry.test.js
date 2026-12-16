@@ -26,14 +26,24 @@ test('barcode paste preserves a copied lot and asks about a matching saved barco
   }, makeTestNvcBundle('LOT,SECOND'));
   await page.goto(new URL('popup.html', worker.url()).href);
   const bypass = page.getByRole('button', { name: 'Continue without scanner' });
-  const toggle = page.locator('#inventoryEntryToggleBtn');
+  const menu = page.locator('#inventoryTrayMenu summary');
+  const toggle = page.getByRole('button', { name: 'Add by text' });
   await until(
     'Inventory or scanner setup',
-    async () => (await toggle.isVisible()) || (await bypass.isVisible())
+    async () => (await menu.isVisible()) || (await bypass.isVisible())
   );
   if (await bypass.isVisible()) await bypass.click();
+  await menu.click();
   await toggle.click();
   const input = page.locator('#inventoryBarcodeInput');
+  assert.ok(await input.evaluate((field) => field === document.activeElement));
+  assert.equal(await toggle.isVisible(), false);
+  await page.locator('#cancelInventoryEntryBtn').click();
+  assert.ok(
+    await menu.evaluate((element) => element === document.activeElement)
+  );
+  await menu.press('Enter');
+  await toggle.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Paste barcode text' });
   const paste = (text, selected = '') =>
     input.evaluate(
@@ -156,6 +166,7 @@ test('barcode paste preserves a copied lot and asks about a matching saved barco
   );
   assert.deepEqual(await lots(), ['LOT,SECOND', 'LOT,SECOND']);
 
+  await menu.click();
   await toggle.click();
   await input.fill('10FIRST,10LAST');
   await page.locator('#addBatchBtn').click();

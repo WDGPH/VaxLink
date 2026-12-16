@@ -3,7 +3,7 @@ import {
   sendRuntimeMessage,
   readDialogChoice
 } from './browser.js';
-import { escapeHtml } from '../popup-ui.js';
+import { escapeHtml, formatPopupTimestamp } from '../popup-ui.js';
 import { downloadScanCsv } from '../popup-inventory.js';
 import { getExpiryStatus, parseGS1Barcode } from '../popup-parser.js';
 import { popupExpiry } from './expiry.js';
@@ -66,14 +66,9 @@ async function renderHeldScannerScans() {
       const title =
         [name, lot && `Lot ${lot}`].filter(Boolean).join(' · ') ||
         'Scanner capture';
-      const captured = new Date(scan.capturedAt);
-      const time =
-        scan.capturedAt && Number.isFinite(captured.getTime())
-          ? `Received ${captured.toLocaleString(undefined, {
-              dateStyle: 'short',
-              timeStyle: 'medium'
-            })}`
-          : 'Time unknown';
+      const time = scan.capturedAt
+        ? `Received ${formatPopupTimestamp(scan.capturedAt)}`
+        : 'Time unknown';
       const { productUseIssue, expiryExtensionNotice } =
         globalThis.VaxLinkScanData;
       const vaccine = scan.vaccine && { ...scan.vaccine, lot: parsed?.lot };
@@ -336,7 +331,7 @@ function confirmHeldScannerAction(operation, selected, destination) {
         selected.some((scan) =>
           ['checking_chart', 'check_chart'].includes(scan.reviewState)
         )
-          ? 'Check the original chart before using this scan again.'
+          ? 'Check the immunization record before reusing this scan.'
           : '',
         destination !== 'inventory' &&
         selected.some(

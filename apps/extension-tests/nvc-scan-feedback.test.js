@@ -534,6 +534,7 @@ test('confirmed expiry extensions reach chart feedback without overriding an exp
   assert.ok(context.showGridScanNotice(single.vaccine, 2));
   assert.match(routine.innerHTML, /Added to the grid/);
   assertNotice(routine.innerHTML);
+  assert.doesNotMatch(routine.innerHTML, /Select Enter Details/);
 
   const raw = `1726063010${lot}`;
   const expired = await deliverScannerScanToChart(chart, raw);
@@ -698,6 +699,22 @@ test('terminal feedback names the fields or catalogue to review and counts rende
     nvc_lot_matched: true,
     nvc_catalogue_version: '1.138'
   };
+  context.showVaxlinkToast({
+    ...catalogueMatch,
+    _vaxlinkOwner: {
+      kind: 'provider_single',
+      trayDose: { reserved: true },
+      writeAttempted: true
+    },
+    _fillFeedback: 'lot_not_matched',
+    _lotCleanup: 'cleared',
+    _doseKept: true
+  });
+  assert.match(review.innerHTML, /Lot not found in Panorama training/);
+  assert.match(review.innerHTML, /The lot was cleared./);
+  assert.match(review.innerHTML, /The dose remains in your tray./);
+  assert.equal(review.innerHTML.match(/class="vl-toast-detail"/g).length, 2);
+
   for (const training of [true, false]) {
     context.location.hostname = training
       ? 'trpanoramadhir.prod.ehealthontario.ca'
@@ -727,7 +744,7 @@ test('terminal feedback names the fields or catalogue to review and counts rende
         multiple
       );
       assert.equal(
-        slot.innerHTML.includes('Dose is still in the Immunization tray.'),
+        slot.innerHTML.includes('The dose remains in your tray.'),
         multiple
       );
       if (!training) {

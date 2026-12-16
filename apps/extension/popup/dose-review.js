@@ -26,7 +26,6 @@ export function bindPopupDoseReview(panel, tray) {
       .join(' · ');
     panel.innerHTML = `<strong>${escapeHtml(description)}</strong>
       <p>${globalThis.VaxLinkTrayDoses.doseReviewQuestion}</p>
-      <p>Check the saved record on the original Panorama chart before answering.</p>
       <div class="queue-entry-actions">
         <button type="button" data-used="true">Yes, remove one from tray</button>
         <button type="button" data-used="false">No, keep in tray</button>
@@ -82,9 +81,19 @@ export function bindPopupDoseReview(panel, tray) {
   });
 
   panel.tabIndex = -1;
-  return (rows) =>
+  const reviewDose = (rows) =>
     (active && show(rows.find((row) => row.id === active.id))) ||
     show(
       rows.find((row) => row.dose_reservations?.some((dose) => dose?.review))
     );
+  reviewDose.update = (rows) => {
+    if (!active || active.saving) return;
+    const row = rows.find((row) => row.id === active.id);
+    if (row?.dose_reservations?.some((dose) => dose.token === active.token))
+      return;
+    active = undefined;
+    panel.hidden = true;
+    panel.replaceChildren();
+  };
+  return reviewDose;
 }

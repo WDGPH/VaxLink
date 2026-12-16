@@ -54,6 +54,31 @@ function clearDuplicateLotOnManualChoice(event) {
     clearDuplicateLotSelectionWarning();
 }
 
+// Keep Panorama's original label intact for selection and verification.
+function displayPanoramaLotLabel(label) {
+  const { expiryText } = readPanoramaLotLabel(label);
+  const match = /^(\d{4})(?: ([a-z]{3}) |\/(\d{1,2})\/)(\d{1,2})\b/i.exec(
+    expiryText
+  );
+  if (!match) return label;
+  const [, year, name, number, day] = match;
+  const month =
+    number ||
+    String(
+      'jan feb mar apr may jun jul aug sep oct nov dec'
+        .split(' ')
+        .indexOf(name.toLowerCase()) + 1
+    );
+  const date = VaxLinkExpiryDate.formatExpiryDate(
+    `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+  );
+  return date
+    ? label.slice(0, -expiryText.length) +
+        date +
+        expiryText.slice(match[0].length)
+    : label;
+}
+
 function showDuplicateLotSelectionWarning(data) {
   const owner = data._vaxlinkOwner;
   const selection = owner?.duplicateLotSelection;
@@ -73,8 +98,7 @@ function showDuplicateLotSelectionWarning(data) {
   toastDuplicateLotSlot.innerHTML = `<div class="vl-toast duplicate-lot persistent show" role="alert" data-vl-notice="duplicate_lot">
     <div class="vl-toast-title">Lot listed more than once</div>
     <div class="vl-toast-detail">${action}</div>
-    <div class="vl-toast-detail">${escapeToastHtml(selection.label)}</div>
-    <div class="vl-toast-detail">Check the selected lot, expiry and funding in Panorama before saving.</div>
+    <div class="vl-toast-detail">${escapeToastHtml(displayPanoramaLotLabel(selection.label))}</div>
     ${toastCloseButton}
   </div>`;
   bindToastClose(toastDuplicateLotSlot, clearDuplicateLotSelectionWarning);

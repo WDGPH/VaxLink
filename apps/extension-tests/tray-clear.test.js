@@ -58,7 +58,7 @@ test('tray clear reports what closes each armed confirmation', async (t) => {
   click();
   assert.equal(button.textContent, 'Clear tray');
   assert.equal(observations.at(-1), 'blocked_reserved');
-  assert.match(messages.at(-1), /original chart/);
+  assert.match(messages.at(-1), /doses in progress/);
 
   const notices = messages.length;
   update([

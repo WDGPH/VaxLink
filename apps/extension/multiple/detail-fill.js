@@ -34,7 +34,7 @@ async function fillMultipleDetail(session, detail, row) {
       endMultipleSession('route_changed');
       failedGridCarry = { form, step: position, recordId: entry.dose.recordId };
       showCarryProblem(
-        'VaxLink could not confirm the original chart. Check the chart and the Immunization tray.'
+        'Autofill paused. Check Immunization Details and the tray.'
       );
       return;
     }
