@@ -1,3 +1,9 @@
+function isPanoramaSingleFill(data) {
+  return ['provider_single', 'non_provider_single'].includes(
+    data._vaxlinkOwner?.kind
+  );
+}
+
 function hasPanoramaDeferredDetailData(data) {
   if (immunizationNotes) return true;
   const administered = getPanoramaAdministeredDateTimeValues(data);
@@ -479,6 +485,19 @@ function panoramaDetailProductMatches(data) {
 function readPanoramaVaccineMatch(data, canRead = true) {
   const agent = canRead && panoramaDetailAgentMatches(data);
   return { agent, product: agent && panoramaDetailProductMatches(data) };
+}
+
+function matchesPanoramaDetailReadback(data, shouldFillDeferredFields) {
+  const funding = getPanoramaFundedRadioValue();
+  return (
+    readPanoramaVaccineMatch(data).product &&
+    !(
+      data._fundedRadioChoice &&
+      isExplicitPanoramaFundingValue(funding) &&
+      funding !== data._fundedRadioChoice
+    ) &&
+    (!shouldFillDeferredFields || hasPanoramaDeferredDetailFieldsFilled(data))
+  );
 }
 
 function fillPanoramaDeferredDetailFields(data) {
