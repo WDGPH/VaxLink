@@ -13,6 +13,35 @@ const resolvedProductFixture = {
   lot: 'TEST'
 };
 
+test('only known string codes for a single formulation map directly', () => {
+  const { directAgent, decide } = context.VaxLinkPanoramaAgentMapping;
+  assert.equal(decide({ nvc_generic_code: '871831003' }).agent, 'MMR');
+  for (const code of [871831003, 'constructor', '7691000087100'])
+    assert.equal(directAgent(code), undefined);
+  assert.equal(
+    context.panoramaAgentChoices({
+      ...resolvedProductFixture,
+      nvc_generic_code: '871831003',
+      nvc_lot_status: 'conflict'
+    }).agent,
+    null
+  );
+});
+
+test('ordered Agent rules contain unique normalized terms within each condition', () => {
+  const { normalizeForMatch } = context.VaxLinkPanoramaAgentMapping;
+  for (const rule of context.VAXLINK_PANORAMA_AGENT_RULES) {
+    for (const clause of rule.clauses) {
+      for (const [key, terms] of Object.entries(clause)) {
+        assert.ok(['any', 'all', 'notAny'].includes(key), key);
+        assert.equal(new Set(terms).size, terms.length);
+        for (const term of terms)
+          assert.ok(term && term === normalizeForMatch(term), term);
+      }
+    }
+  }
+});
+
 test('hepatitis Agent classification uses the generic ID or explicit formulation', () => {
   for (const [evidence, agent] of [
     [
@@ -79,12 +108,9 @@ test('hepatitis Agent classification uses the generic ID or explicit formulation
     const data = evidence.nvc_generic_code
       ? { ...resolvedProductFixture, ...evidence }
       : evidence;
-    assert.deepEqual(Array.from(context.getMappedPanoramaAgents(data)), [
-      agent
-    ]);
-    assert.deepEqual(Array.from(context.getPanoramaAgentCandidates(data)), [
-      agent
-    ]);
+    const { mapped, candidates } = context.panoramaAgentChoices(data);
+    assert.deepEqual([...mapped], [agent]);
+    assert.deepEqual([...candidates], [agent]);
   }
 });
 
@@ -119,9 +145,10 @@ test('unresolved presentations offer no Agent, including name, brand and DIN fal
     { tradename: 'Engerix-B adult', generic_name: 'Hepatitis B pediatric' }
   ]) {
     const label = JSON.stringify(data);
-    assert.equal(context.getAuthoritativePanoramaAgent(data), null, label);
-    assert.equal(context.getMappedPanoramaAgents(data).length, 0, label);
-    assert.equal(context.getPanoramaAgentCandidates(data).length, 0, label);
+    const { agent, mapped, candidates } = context.panoramaAgentChoices(data);
+    assert.equal(agent, null, label);
+    assert.equal(mapped.length, 0, label);
+    assert.equal(candidates.length, 0, label);
     assert.equal(
       context.queueRecordMatchesPanoramaAgentText(data, 'HB'),
       false,
@@ -201,12 +228,12 @@ test('Single and Multiple decline a component Agent when the combination Agent i
       expected
     ]);
     assert.equal(context.tryFillPanoramaAgent(data), false);
-    assert.equal(context.fillPanoramaMultipleGridRow(0, data), false);
+    assert.equal(context.fillPanoramaMultipleGridAgent(0, data), false);
     assert.deepEqual(events, []);
     select.value = '1';
     assert.equal(context.panoramaDetailAgentMatches(data), false);
     assert.equal(context.readPanoramaVaccineMatch(data).product, false);
-    assert.equal(context.fillPanoramaMultipleGridRow(0, data), false);
+    assert.equal(context.fillPanoramaMultipleGridAgent(0, data), false);
     assert.deepEqual(events, []);
   }
 });
@@ -236,8 +263,44 @@ test('a display fallback equal to the scanned lot is never an Agent candidate', 
   }
 });
 
+test('trivalent injection codes identify the Agent only when the route is missing or agrees', () => {
+  for (const nvc_concept_code of [
+    '19291000087108',
+    '7621000087103',
+    '7581000087103',
+    '7591000087101'
+  ]) {
+    const product = {
+      ...resolvedProductFixture,
+      nvc_generic_code: '7691000087100',
+      nvc_concept_code
+    };
+    for (const [extra, expected] of [
+      [{}, 'Inf (TIV)'],
+      [{ route: 'Intramuscular: IM' }, 'Inf (TIV)'],
+      [{ route: 'Intranasal: IN' }, null],
+      [{ route: 'Oral: PO' }, null],
+      [{ tradename: 'FluMist' }, null],
+      [{ nvc_generic_code: 'unknown' }, null]
+    ])
+      assert.equal(
+        context.panoramaAgentChoices({ ...product, ...extra }).agent,
+        expected
+      );
+  }
+});
+
 test('product-only identification requires one supported exact Agent', () => {
   for (const [data, expected] of [
+    [
+      {
+        tradename: 'GamaSTAN S/D',
+        generic_name: '[Ig] Immunoglobulin',
+        disease: 'Measles, Varicella, Hepatitis A, Rubella',
+        nvc_generic_code: '333711001'
+      },
+      'Ig'
+    ],
     [
       { tradename: 'NIMENRIX', nvc_generic_code: '7121000087107' },
       'Men-C-ACYW-135'
@@ -360,7 +423,7 @@ test('exact Agent selection keeps parentheses and rejects nonunique option value
   Object.defineProperty(select, 'selectedIndex', { value: 4 });
   assert.equal(context.hasPanoramaAgentSelection(data), false);
   assert.equal(context.panoramaDetailAgentMatches(data), false);
-  assert.equal(context.fillPanoramaMultipleGridRow(0, data), false);
+  assert.equal(context.fillPanoramaMultipleGridAgent(0, data), false);
   assert.deepEqual(events, []);
   select.options[1].value = '1';
   select.value = '';
@@ -374,7 +437,7 @@ test('an incompatible pre-selected Agent cannot promote unresolved hepatitis evi
   const { context, select, events } = agentControls(['Hepatitis A [HA]']);
   select.value = '1';
   assert.equal(context.panoramaDetailAgentMatches(data), false);
-  assert.equal(context.fillPanoramaMultipleGridRow(0, data), false);
+  assert.equal(context.fillPanoramaMultipleGridAgent(0, data), false);
   assert.deepEqual(events, []);
 });
 
@@ -382,7 +445,7 @@ test('legacy input can still use an exact native Agent label', () => {
   const label = 'Staff-selected Agent';
   const { context, select } = agentControls([label]);
   const legacy = { tradename: label, lot: 'TEST' };
-  assert.equal(context.getAuthoritativePanoramaAgent(legacy), undefined);
+  assert.equal(context.panoramaAgentChoices(legacy).agent, undefined);
   assert.equal(context.tryFillPanoramaAgent(legacy), true);
   assert.equal(select.value, '1');
   assert.equal(context.hasPanoramaAgentSelection(legacy), true);

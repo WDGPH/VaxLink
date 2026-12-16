@@ -229,7 +229,10 @@ recipient, review the vaccine details, and decide whether to send.
 
 The worker keeps the NVC concept, generic code and resolution source with an
 enriched scan. The chart, Immunization tray and catalogue audit share the
-product-to-Agent decision in `shared/panorama-agent-mapping.js`. The chart
+product-to-Agent decision in `shared/panorama-agent-mapping.js`. They load
+`shared/panorama-agent-codes.js` synchronously for generic codes that identify
+one exact Agent. These translations are independent of the versioned NVC
+overlay. Other products can require formulation or route evidence. The chart
 checks the clinical lot, limits selection to the exact Agent where required,
 and verifies the Panorama control after selection. The Immunization tray and
 held scans offer a support draft when an identified product has no supported
@@ -424,8 +427,8 @@ time. Existing USB CDC profiles keep their usual delivery behaviour.
   manual input formats, and supplies expiry-status helpers.
 - **`shared/expiry-date.js`** validates calendar dates and counts days without
   daylight-saving shifts. Background, content, and popup code share it.
-- **`panorama-agent-rules.js`** contains the matching rules for vaccine choices.
-  Chrome loads it before `content.js` on supported pages.
+- **`panorama-agent-rules.js`** contains ordered text rules for manual input
+  and lots without a generic code. Debug also uses the rule order.
 - **`shared/scan-data.js`** builds tray records for both popup and scanner input.
   An unknown Inventory quantity stays blank. Immunization defaults to one dose.
   **`popup-inventory.js`** manages the popup display and CSV columns, requesting

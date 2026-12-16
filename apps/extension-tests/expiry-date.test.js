@@ -133,7 +133,7 @@ test('a saved dose with an elapsed catalogue date or a reference-only flag canno
       context.fillPanoramaImmunizationFields(payload).status,
       'expired'
     );
-    assert.equal(context.fillPanoramaMultipleGridRow(0, payload), false);
+    assert.equal(context.fillPanoramaMultipleGridAgent(0, payload), false);
   }
   assert.deepEqual(
     notices.map((notice) => notice.lot),

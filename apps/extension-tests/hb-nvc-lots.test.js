@@ -121,7 +121,7 @@ for (const [name, input, expectedName, expectedOverride, expectedAgent] of [
     if (expectedAgent) {
       assert.deepEqual(
         Array.from(
-          context.getMappedPanoramaAgents({ ...info, lot: input.lot })
+          context.panoramaAgentChoices({ ...info, lot: input.lot }).mapped
         ),
         [expectedAgent]
       );

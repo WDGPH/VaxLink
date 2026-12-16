@@ -92,17 +92,25 @@ function getPanoramaMultipleGridRowState(rowIndex) {
   };
 }
 
-function fillPanoramaMultipleGridAgent(rowIndex, data) {
-  const agentField = getPanoramaMultipleGridAgentField(rowIndex);
-  const agentFocusField = getPanoramaMultipleGridAgentFocusField(rowIndex);
-  if (!agentField || !canFillPanoramaControl(agentField)) return false;
-  const agent = getAuthoritativePanoramaAgent(data);
-  if (agent !== undefined)
-    return !!agent && fillExactPanoramaAgentSelect(agentField, agent);
-  const candidates = getPanoramaAgentCandidates(data);
+// The Agent change can redraw Date. Only verifyTrayGridAssignment writes it.
+function fillPanoramaMultipleGridAgent(
+  rowIndex,
+  data,
+  choices = panoramaAgentChoices(data)
+) {
+  const { agent, candidates } = choices;
+  if (
+    !data ||
+    !candidates.length ||
+    globalThis.VaxLinkExpiryDate.blocksChartUse(data)
+  )
+    return false;
+  const { agentField, agentFocusField, agentText } =
+    getPanoramaMultipleGridRowState(rowIndex);
+  if (agentText || !canFillPanoramaControl(agentField)) return false;
+  markPanoramaAutofillStarted(data);
+  if (agent) return fillExactPanoramaAgentSelect(agentField, agent);
   for (const candidate of candidates) {
-    if (!candidate) continue;
-    if (panoramaGridAgentMatchesCandidate(rowIndex, candidate)) return true;
     if (
       fillField(agentField, candidate) &&
       panoramaGridAgentMatchesCandidate(rowIndex, candidate)
@@ -137,44 +145,6 @@ function fillPanoramaMultipleGridDate1(rowIndex, data) {
   );
 }
 
-function fillPanoramaMultipleGridRow(
-  rowIndex,
-  data,
-  { agentOnly = false } = {}
-) {
-  if (!data || globalThis.VaxLinkExpiryDate.blocksChartUse(data)) return false;
-  const agent = getAuthoritativePanoramaAgent(data);
-  if (agent === null) return false;
-  const rowState = getPanoramaMultipleGridRowState(rowIndex);
-  if (!rowState.agentText || !panoramaDateTimeHasValue(rowState.dateText))
-    markPanoramaAutofillStarted(data);
-  const agentChanged =
-    !rowState.agentText && fillPanoramaMultipleGridAgent(rowIndex, data);
-  if (agentOnly) return agentChanged;
-  if (
-    data._vaxlinkOwner?.lockedResumeGridTarget &&
-    !isPanoramaAutofillCurrent(data)
-  )
-    return false;
-  const current = getPanoramaMultipleGridRowState(rowIndex);
-  const candidates = getPanoramaAgentCandidates(data);
-  const agentMatches =
-    !!current.agentText &&
-    (agent
-      ? panoramaSelectHasAgentCode(current.agentField, agent)
-      : !candidates.length ||
-        candidates.some((candidate) =>
-          isAgentTextAccepted(candidate, current.agentText)
-        ));
-  // Panorama can populate the grid date while handling the Agent change.
-  const dateChanged =
-    agentMatches &&
-    !panoramaDateTimeHasValue(current.dateText) &&
-    !isPrimeFacesAjaxBusy() &&
-    fillPanoramaMultipleGridDate1(rowIndex, data);
-  return agentChanged || dateChanged;
-}
-
 function isGridAssignmentCurrent(assignment, form) {
   const { row, key, index, agentField } = assignment;
   return (
@@ -207,7 +177,8 @@ function readGridRemovalControls(row, index) {
 }
 
 function assignTrayVaccineToGrid(data) {
-  const candidates = getPanoramaAgentCandidates(data);
+  const choices = panoramaAgentChoices(data);
+  const { agent, candidates } = choices;
   if (!candidates.length) return null;
   const { _vaxlinkOwner: owner } = data;
   const [row] = availablePanoramaGridRows();
@@ -223,19 +194,15 @@ function assignTrayVaccineToGrid(data) {
     before.dates.every(({ value }) => !panoramaDateTimeHasValue(value));
   owner.gridAssignment = assignment;
   preserveExistingPanoramaNotes(owner);
-  fillPanoramaMultipleGridRow(index, data, { agentOnly: true });
+  fillPanoramaMultipleGridAgent(index, data, choices);
   if (!isPanoramaAutofillCurrent(data)) return null;
   const state = getPanoramaMultipleGridRowState(index);
-  const agent = getAuthoritativePanoramaAgent(data);
-  if (
-    agent === null ||
-    (agent
-      ? !panoramaSelectHasAgentCode(state.agentField, agent)
-      : !candidates.some((candidate) =>
-          isAgentTextAccepted(candidate, state.agentText)
-        ))
-  )
-    return null;
+  const matches = agent
+    ? panoramaSelectHasAgentCode(state.agentField, agent)
+    : candidates.some((candidate) =>
+        isAgentTextAccepted(candidate, state.agentText)
+      );
+  if (!matches) return null;
   assignment.agent = panoramaAgentIdentity(state.agentText);
   assignment.requestDate = adminDateAutofillEnabled;
   assignment.expectedDate = assignment.requestDate

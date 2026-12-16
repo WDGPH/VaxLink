@@ -100,6 +100,15 @@ expired lots. The report shows inactive gaps and known uncertainties, such as
 duplicate lots, separately. Missing statuses, unreadable identities and invalid
 catalogues prevent issue updates. Verify picklist availability in Panorama.
 
+The **Panorama Agent mappings** table lists generic concepts that need more
+evidence or lack a mapping. Add a quoted code and Agent to
+[`panorama-agent-codes.js`](https://github.com/WDGPH/VaxLink/blob/alpha/apps/extension/shared/panorama-agent-codes.js)
+only when every presentation of that generic uses the same Agent. For example,
+trivalent influenza needs route or product information to distinguish nasal
+and injectable vaccines. The separate trivalent list holds NVC Tradename
+codes whose full names specify an injection when the route is missing.
+Keep the decision logic in `panorama-agent-mapping.js`.
+
 To compare the audit with a Training picklist, open the Multiple grid with a
 blank Agent row. In Chrome DevTools, copy the choices from that row's native
 Agent dropdown. A Details row can show only its selected Agent after a refresh.
@@ -187,7 +196,7 @@ for the FHIR properties, packaging levels and evidence requirements.
 
 Relevant pull requests against `alpha` run offline fixtures. The live audit checks
 `alpha` on Mondays at 8:23 a.m. Toronto time and when a push to `alpha` changes
-`apps/extension/worker/catalogue/catalogue-overlay.json`. GitHub starts the Monday
+the catalogue overlay, Agent lookup or matching rules. GitHub starts the Monday
 schedule from `main` and checks out `alpha`. For an off-cycle run, dispatch the
 workflow on `alpha`. It updates the [catalogue dashboard](https://github.com/WDGPH/VaxLink/issues/150)
 with release changes, flagged package records and a count of reviewed local

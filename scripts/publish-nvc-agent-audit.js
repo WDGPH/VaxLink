@@ -16,7 +16,7 @@ import {
 
 const ref = 'alpha';
 const marker = '<!-- vaxlink:nvc-agent-coverage:v1:alpha -->';
-const layout = '<!-- vaxlink:nvc-release-summary:v7 -->';
+const layout = '<!-- vaxlink:nvc-release-summary:v8 -->';
 const stamp = /^<!-- coverage ([a-f0-9]{64}) (\S+) ([a-f0-9]{64}) -->$/m;
 
 function checkFreshCatalogue(current, previous) {
@@ -75,6 +75,7 @@ export async function publishCoverage(report, api, checkpoint, issueContext) {
     '<!-- assessment ' +
     sha256([
       report.productCoverage,
+      report.genericCoverage,
       report.presentations,
       report.overlay.version,
       report.overlay.issues,

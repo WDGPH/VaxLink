@@ -43,6 +43,7 @@ function readPackagedOverlay() {
 const production = createContext({ console });
 for (const file of [
   'panorama-agent-rules.js',
+  'shared/panorama-agent-codes.js',
   'shared/panorama-agent-mapping.js',
   'shared/expiry-date.js',
   'shared/gs1-parser.js',
@@ -78,7 +79,7 @@ const {
   VaxLinkExpiryDate: { getExpiryStatus, parseDateToLocal }
 } = production;
 
-const coverage = (info) => VaxLinkPanoramaAgentMapping.decide(info);
+const { decide: coverage, directAgent } = VaxLinkPanoramaAgentMapping;
 
 function readPanoramaOptions(input) {
   if (!Array.isArray(input) || input.length === 0) {
@@ -334,6 +335,32 @@ export function auditBundle(
   if (!activeProducts)
     limitations.add('No readable active Tradename concepts.');
 
+  // Count each resolved presentation once, regardless of its number of lots.
+  const generics = new Map();
+  let withoutCode = 0;
+  function recordGeneric(info, { agent, reason }) {
+    const code = info.nvc_generic_code;
+    if (!code) {
+      withoutCode++;
+      return;
+    }
+    if (!generics.has(code))
+      generics.set(code, {
+        code,
+        label: info.generic_name,
+        direct: directAgent(code) || null,
+        presentations: 0,
+        agents: [],
+        review: 0,
+        missing: 0
+      });
+    const row = generics.get(code);
+    row.presentations++;
+    if (reason === 'formulation') row.review++;
+    else if (reason === 'missing') row.missing++;
+    else if (agent && !row.agents.includes(agent)) row.agents.push(agent);
+  }
+
   const gaps = new Map();
   function gap(code, info) {
     if (!gaps.has(code)) {
@@ -377,7 +404,9 @@ export function auditBundle(
       } else if (info.nvc_product_status !== 'resolved') {
         limitations.add(`Unreadable Tradename identity for ${code}.`);
       } else {
-        const { agent, reason } = coverage({ ...info, din });
+        const decision = coverage({ ...info, din });
+        recordGeneric(info, decision);
+        const { agent, reason } = decision;
         recordAgentTarget(agent);
         if (reason === 'formulation')
           uncertainty.add(
@@ -475,6 +504,7 @@ export function auditBundle(
     limitations: [...limitations].sort(),
     uncertainty: [...uncertainty].sort(),
     presentations: packages.report,
+    genericCoverage: { concepts: [...generics.values()], withoutCode },
     productCoverage: summarizeProductCoverage(
       statuses,
       packages,
@@ -537,6 +567,33 @@ export function catalogueLine({ ref, commit, date, catalogue }) {
   return `Checked ${markdownText(ref)} at \`${markdownText(commit)}\` on ${date} (UTC). NVC ${markdownText(catalogue.releaseVersion)}, dated ${catalogue.releaseDate}, bundle updated ${catalogue.updated}. SHA-256 of JSON.stringify(bundle) \`${catalogue.hash}\`.`;
 }
 
+export function formatGenericCoverage({ concepts, withoutCode }) {
+  const exceptions = concepts.filter((row) => !row.direct);
+  const count = (rows) => rows.reduce((n, row) => n + row.presentations, 0);
+  const total = count(concepts) + withoutCode;
+  const mapped = concepts.filter((row) => row.direct);
+  const lines = [
+    '## Panorama Agent mappings',
+    '',
+    `**${mapped.length} of ${concepts.length} generic concepts** have a direct Agent mapping. This covers ${count(mapped)} of ${total} resolved presentations across active and inactive products. ${withoutCode} ${withoutCode === 1 ? 'presentation lacks' : 'presentations lack'} a generic code.`
+  ];
+  if (!exceptions.length) return lines;
+  return [
+    ...lines,
+    '',
+    '| Generic code | Concept without a direct mapping | Agent or review needed |',
+    '|---|---|---|',
+    ...exceptions.map(({ code, label, agents, review, missing }) => {
+      const result = [
+        ...agents.map(markdownText),
+        review && `Formulation review (${review})`,
+        missing && `Mapping missing (${missing})`
+      ].filter(Boolean);
+      return `| ${markdownText(code)} | ${label && label !== code ? markdownText(label) : '—'} | ${result.join(' · ')} |`;
+    })
+  ];
+}
+
 export function formatReport(report) {
   const { counts, findings, limitations, uncertainty, overlay, panorama } =
     report;
@@ -549,6 +606,8 @@ export function formatReport(report) {
     `${counts.activeProducts} active Tradename concepts out of ${counts.products}. ${counts.lotConcepts} raw lot concepts, ${counts.indexedLots} distinct indexed lot numbers.`,
     '',
     'Coverage uses the extension’s Agent decision. Panorama picklists require separate verification.',
+    '',
+    ...formatGenericCoverage(report.genericCoverage),
     '',
     ...['active', 'inactive', 'unknown'].flatMap((status) => [
       `## ${status[0].toUpperCase() + status.slice(1)} concept gaps`,

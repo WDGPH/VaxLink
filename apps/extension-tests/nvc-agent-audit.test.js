@@ -332,6 +332,48 @@ test('audit distinguishes informational gaps and counts distinct indexed lots', 
   ]);
 });
 
+test('the report and dashboard count generic codes separately from presentations', () => {
+  const bundle = fixture();
+  for (const [code, id] of [
+    ['a', '871831003'],
+    ['b', '871831003'],
+    ['c', '7691000087100'],
+    ['d', '999']
+  ]) {
+    const concept = generic(id);
+    concept.valueCodeableConcept.coding[0].display = 'Test | @team';
+    first(bundle).push({
+      code,
+      display: code,
+      extension: [status('active'), concept]
+    });
+  }
+  const report = auditBundle(bundle, run);
+  for (const text of [
+    formatReport(report),
+    formatCoverageIssue(report, report.findings)
+  ]) {
+    assert.match(text, /1 of 3 generic concepts/);
+    assert.match(text, /2 of 5 resolved presentations/);
+    assert.match(text, /1 presentation lacks a generic code/);
+    assert.match(text, /7691000087100 .*Formulation review \(1\)/);
+    assert.match(text, /999 .*Mapping missing \(1\)/);
+    assert.doesNotMatch(text, /@team/);
+  }
+});
+
+test('a code from another system cannot select an NVC Agent', () => {
+  const bundle = fixture();
+  const foreign = generic('871831003');
+  foreign.valueCodeableConcept.coding[0].system = 'https://example.org/codes';
+  first(bundle)[0].extension.push(foreign);
+  const report = auditBundle(bundle, run);
+  assert.deepEqual(report.genericCoverage.concepts, []);
+  assert.ok(
+    report.uncertainty.some((item) => item.includes('Ambiguous Tradename'))
+  );
+});
+
 test('audit detects complete zero and fails closed on unknown required data', () => {
   // Authoritative generic mapping works without a lot or matching lexical rule.
   const bundle = fixture();

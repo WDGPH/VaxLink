@@ -4,6 +4,10 @@
   "trailingComma": "none",
   "overrides": [
     {
+      "files": "apps/extension/shared/panorama-agent-codes.js",
+      "options": { "quoteProps": "preserve", "singleQuote": false }
+    },
+    {
       "files": "apps/extension/worker/catalogue/catalogue-overlay.json",
       "options": {
         "printWidth": 320,

@@ -415,11 +415,9 @@ function isPrimeFacesAjaxBusy() {
 }
 
 function panoramaDetailAgentMatches(data) {
-  if (getAuthoritativePanoramaAgent(data) !== undefined)
-    return hasPanoramaAgentSelection(data);
-  return (
-    !getPanoramaAgentCandidates(data).length || hasPanoramaAgentSelection(data)
-  );
+  const choices = panoramaAgentChoices(data);
+  if (choices.agent === undefined && !choices.candidates.length) return true;
+  return hasPanoramaAgentSelection(data, choices);
 }
 
 function readPanoramaLotList(
