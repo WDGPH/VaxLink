@@ -9,7 +9,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-gtin",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-gtin",
-        "version": "1.4.0",
+        "version": "1.5.0",
         "name": "VaxLinkGtin",
         "title": "VaxLink GTIN associations",
         "status": "active",
@@ -186,22 +186,21 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-lot-associations",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-lot-associations",
-        "version": "1.4.0",
+        "version": "1.5.0",
         "name": "VaxLinkLotAssociations",
         "title": "VaxLink lot associations",
         "status": "active",
         "publisher": "Wellington-Dufferin-Guelph Public Health",
-        "description": "Corrections to specific NVC lot records and reviewed GTIN and lot pairs missing from the NVC. Local additions do not verify expiry.",
+        "description": "Corrections to NVC lot records and local associations for missing lots. Local additions identify a presentation without verifying expiry.",
         "caseSensitive": true,
         "content": "complete",
         "property": [
           {"code": "sourceLot", "description": "The exact PHAC lot concept this correction addresses.", "type": "Coding"},
-          {"code": "gtin", "description": "Exact 14-digit package GTIN required for a local lot addition.", "type": "string"},
-          {"code": "drugIdentificationNumber", "description": "The DIN associated with the drug associated with this vaccine lot", "type": "Coding"},
+          {"code": "drugIdentificationNumber", "description": "The DIN of the reviewed presentation.", "type": "Coding"},
           {"code": "lotNumber", "description": "The lot number associated to this vaccine lot", "type": "string"},
           {"code": "expectedTradename", "description": "A tradename code in the upstream candidate set.", "type": "Coding"},
           {"code": "expectedGeneric", "description": "The generic clinical concept linked to the tradename.", "type": "Coding"},
-          {"code": "intent", "description": "Use correction to select the tradename for one exact NVC lot record and addition to recognize a missing lot for a specific GTIN.", "type": "code"},
+          {"code": "intent", "description": "Use correction to select the tradename for an exact NVC lot record and addition to link a missing lot to a reviewed presentation.", "type": "code"},
           {"code": "nvcVersions", "description": "NVC releases eligible for this rule. Use a single release, an inclusive range or a start with +. Separate intervals with commas.", "type": "string"}
         ],
         "concept": [
@@ -252,6 +251,302 @@
               {"code": "intent", "valueCode": "correction"},
               {"code": "nvcVersions", "valueString": "1.140+"}
             ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "6901000087101", "display": "[HA] VAQTA"}]}}],
+            "code": "Z009115_[3831]",
+            "display": "Z009115",
+            "definition": "Adult VAQTA. The NVC also lists the pediatric presentation.",
+            "property": [
+              {"code": "sourceLot", "valueCoding": {"system": "https://nvc-cnv.canada.ca/fhir/v2/CodeSystem/nvc-vaccine-lot-id", "code": "Z009115_[3831]"}},
+              {"code": "lotNumber", "valueString": "Z009115"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02229702"}},
+              {"code": "expectedTradename", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "6891000087102"}},
+              {"code": "expectedTradename", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "6901000087101"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "19371000087102"}},
+              {"code": "intent", "valueCode": "correction"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "6891000087102", "display": "[HA] VAQTA pediatric"}]}}],
+            "code": "Z010337_[3843]",
+            "display": "Z010337",
+            "definition": "Pediatric VAQTA. The NVC also lists the adult presentation.",
+            "property": [
+              {"code": "sourceLot", "valueCoding": {"system": "https://nvc-cnv.canada.ca/fhir/v2/CodeSystem/nvc-vaccine-lot-id", "code": "Z010337_[3843]"}},
+              {"code": "lotNumber", "valueString": "Z010337"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02229702"}},
+              {"code": "expectedTradename", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "6891000087102"}},
+              {"code": "expectedTradename", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "6901000087101"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "9811000087103"}},
+              {"code": "intent", "valueCode": "correction"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "7431000087103", "display": "[Tdap] ADACEL"}]}}],
+            "code": "addition-001",
+            "display": "3CA49C1",
+            "property": [
+              {"code": "lotNumber", "valueString": "3CA49C1"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02240255"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "7851000087109"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "58301000087109", "display": "[RSVAb] BEYFORTUS 50 mg/0.5 mL"}]}}],
+            "code": "addition-002",
+            "display": "5CA13C1",
+            "property": [
+              {"code": "lotNumber", "valueString": "5CA13C1"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02537206"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "58531000087106"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "58301000087109", "display": "[RSVAb] BEYFORTUS 50 mg/0.5 mL"}]}}],
+            "code": "addition-003",
+            "display": "6CA23C1",
+            "property": [
+              {"code": "lotNumber", "valueString": "6CA23C1"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02537206"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "58531000087106"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "58301000087109", "display": "[RSVAb] BEYFORTUS 50 mg/0.5 mL"}]}}],
+            "code": "addition-004",
+            "display": "6CA41C4",
+            "property": [
+              {"code": "lotNumber", "valueString": "6CA41C4"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02537206"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "58531000087106"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "58301000087109", "display": "[RSVAb] BEYFORTUS 50 mg/0.5 mL"}]}}],
+            "code": "addition-005",
+            "display": "AZ250072",
+            "property": [
+              {"code": "lotNumber", "valueString": "AZ250072"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02537206"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "58531000087106"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "58301000087109", "display": "[RSVAb] BEYFORTUS 50 mg/0.5 mL"}]}}],
+            "code": "addition-006",
+            "display": "AZ250073",
+            "property": [
+              {"code": "lotNumber", "valueString": "AZ250073"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02537206"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "58531000087106"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "58291000087105", "display": "[RSVAb] BEYFORTUS 100 mg/1 mL"}]}}],
+            "code": "addition-007",
+            "display": "5CA18C1",
+            "property": [
+              {"code": "lotNumber", "valueString": "5CA18C1"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02537214"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "58531000087106"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "58291000087105", "display": "[RSVAb] BEYFORTUS 100 mg/1 mL"}]}}],
+            "code": "addition-008",
+            "display": "5CA19C1",
+            "property": [
+              {"code": "lotNumber", "valueString": "5CA19C1"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02537214"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "58531000087106"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "58291000087105", "display": "[RSVAb] BEYFORTUS 100 mg/1 mL"}]}}],
+            "code": "addition-009",
+            "display": "AZ250061",
+            "property": [
+              {"code": "lotNumber", "valueString": "AZ250061"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02537214"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "58531000087106"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "22981000087101", "display": "[Inf] FLUAD (SEQ)"}]}}],
+            "code": "addition-010",
+            "display": "418635",
+            "property": [
+              {"code": "lotNumber", "valueString": "418635"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02362384"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "7691000087100"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "31551000087108", "display": "[RabIg] HyperRAB"}]}}],
+            "code": "addition-011",
+            "display": "R01K144303",
+            "property": [
+              {"code": "lotNumber", "valueString": "R01K144303"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02486571"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "31551000087108", "display": "[RabIg] HyperRAB"}]}}],
+            "code": "addition-012",
+            "display": "R02J015153",
+            "property": [
+              {"code": "lotNumber", "valueString": "R02J015153"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02486571"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "31551000087108", "display": "[RabIg] HyperRAB"}]}}],
+            "code": "addition-013",
+            "display": "R02J076643",
+            "property": [
+              {"code": "lotNumber", "valueString": "R02J076643"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02486571"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "31551000087108", "display": "[RabIg] HyperRAB"}]}}],
+            "code": "addition-014",
+            "display": "R02K025183",
+            "property": [
+              {"code": "lotNumber", "valueString": "R02K025183"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02486571"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "31551000087108", "display": "[RabIg] HyperRAB"}]}}],
+            "code": "addition-015",
+            "display": "R02K058613",
+            "property": [
+              {"code": "lotNumber", "valueString": "R02K058613"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02486571"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "31551000087108", "display": "[RabIg] HyperRAB"}]}}],
+            "code": "addition-016",
+            "display": "R02K099733",
+            "property": [
+              {"code": "lotNumber", "valueString": "R02K099733"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02486571"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "31551000087108", "display": "[RabIg] HyperRAB"}]}}],
+            "code": "addition-017",
+            "display": "R02K105383",
+            "property": [
+              {"code": "lotNumber", "valueString": "R02K105383"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02486571"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "31551000087108", "display": "[RabIg] HyperRAB"}]}}],
+            "code": "addition-018",
+            "display": "R02K129833",
+            "property": [
+              {"code": "lotNumber", "valueString": "R02K129833"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02486571"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "31551000087108", "display": "[RabIg] HyperRAB"}]}}],
+            "code": "addition-019",
+            "display": "R02L002933",
+            "property": [
+              {"code": "lotNumber", "valueString": "R02L002933"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02486571"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "28361000087109", "display": "[RabIg] KamRAB"}]}}],
+            "code": "addition-020",
+            "display": "RA5170325A",
+            "property": [
+              {"code": "lotNumber", "valueString": "RA5170325A"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02482436"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "28361000087109", "display": "[RabIg] KamRAB"}]}}],
+            "code": "addition-021",
+            "display": "RF5250724C",
+            "property": [
+              {"code": "lotNumber", "valueString": "RF5250724C"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02482436"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "http://snomed.info/sct/20611000087101", "code": "28361000087109", "display": "[RabIg] KamRAB"}]}}],
+            "code": "addition-022",
+            "display": "RF5361224A",
+            "property": [
+              {"code": "lotNumber", "valueString": "RF5361224A"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "02482436"}},
+              {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "80834004"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
           }
         ]
       }
@@ -262,7 +557,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-presentations",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-presentations",
-        "version": "1.4.0",
+        "version": "1.5.0",
         "name": "VaxLinkPresentations",
         "title": "VaxLink presentation decisions",
         "status": "active",

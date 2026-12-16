@@ -492,10 +492,15 @@ rules whose `nvcVersions` intervals include that release can supply a
 correction. A missing version or conflicting evidence leaves the correction
 unapplied. The PR that introduced each rule records the supporting evidence.
 
-A reviewed local lot requires the exact GTIN and printed lot. The package
-must independently identify the reviewed DIN, tradename and generic. Any NVC
-record for that lot number takes precedence. A local review adds
-`nvc_lot_source: lot_addition` while the NVC lot status stays `missing`.
+A reviewed local lot can identify the product by exact printed lot number
+alone (`nvc_product_source: lot_addition`). If a GTIN is present, it must
+independently identify the same DIN, tradename and generic. An unknown or
+ambiguous package cannot use the lot to resolve the product. A disagreement
+blocks chart use. Any NVC record for the number takes precedence, and
+duplicate local claims are rejected.
+
+A local review adds `nvc_lot_source: lot_addition` while the NVC lot status
+stays `missing`.
 It supplies no expiry and never confirms a Panorama selection. The notice
 prompts staff to check the package instead of reporting the same lot again.
 

@@ -67,13 +67,12 @@ export function makeTestCatalogueOverlay(entries, version = '3.2.1') {
   return overlay;
 }
 
-export function makeTestLotAddition({ gtin, din, target, generic, lotNumber }) {
-  const overlay = makeTestCatalogueOverlay([{ gtin, din, target }]);
+export function makeTestLotAddition({ din, target, generic, lotNumber }) {
+  const overlay = makeTestCatalogueOverlay([{ din, target }]);
   const [addition] = overlay.entry[0].resource.concept;
   addition.code = 'addition-001';
   addition.display = lotNumber;
   addition.property.push(
-    { code: 'gtin', valueString: gtin },
     { code: 'lotNumber', valueString: lotNumber },
     {
       code: 'expectedGeneric',

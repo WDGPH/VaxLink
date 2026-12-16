@@ -232,13 +232,9 @@ function summarizeProductCoverage(
         ].sort(),
         officialGtins: gtinAvailable ? gtins.get(code) : null,
         reviewedGtins,
-        reviewedLotCodes: [...overlay.lots]
-          .filter(
-            ([, mapping]) =>
-              mapping.corrected &&
-              mapping.candidates.some((candidate) => candidate.code === code)
-          )
-          .map(([concept]) => concept.code)
+        reviewedLotCodes: overlay.records
+          .filter((r) => r.kind === 'lot' && r.applied && r.tradename === code)
+          .map((r) => r.identifier)
           .sort(),
         hasOfficialLot: lotCodes.has(code)
       }

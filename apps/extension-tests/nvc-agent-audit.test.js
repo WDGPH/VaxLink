@@ -171,23 +171,21 @@ test('the dashboard excludes inactive rules from retirement and flags gaps only 
 
 test('a reviewed local lot needs an exact upstream replacement for retirement', () => {
   const bundle = fixture();
-  const gtin = '00000000000017';
   const din = '00000001';
   const target = '12345';
-  const [product] = first(bundle);
-  product.code = target;
-  product.extension.push(generic('67890'));
-  addTestGtin(bundle, product, gtin, din);
-  const [lot] = lots(bundle);
-  lot.extension = [linked(lot, target)];
-  lot.property.push({
-    code: 'drugIdentificationNumber',
-    valueCoding: { code: din }
+  first(bundle).push({
+    code: target,
+    display: 'Test biologic',
+    extension: [
+      status('active'),
+      coded('nvc-din', din),
+      generic('67890'),
+      { url: extensionUrl + 'nvc-passive-immunizing-agent', valueBoolean: true }
+    ]
   });
 
-  const catalogueOverlay = makeTestCatalogueOverlay([{ gtin, din, target }]);
+  const catalogueOverlay = makeTestCatalogueOverlay([]);
   const addition = makeTestLotAddition({
-    gtin,
     din,
     target,
     generic: '67890',
@@ -198,27 +196,29 @@ test('a reviewed local lot needs an exact upstream replacement for retirement', 
   const local = () => audit().overlay.records.find((r) => r.kind === 'lot');
   const dashboard = () => formatCoverageIssue(audit(), []);
 
-  // A local GTIN can support the lot, but a lot in isolation cannot identify a product.
-  const packages = bundle.entry.pop();
-  const dependent = local();
-  assert.equal(dependent.isolatedEntry.productStatus, 'unidentified');
-  assert.equal(dependent.isolatedEntry.lotSource, undefined);
-  assert.equal(dependent.reviewedOverlay.lotSource, 'lot_addition');
-  assert.equal(dependent.reviewedOverlay.lotStatus, 'missing');
-  assert.equal(dependent.reviewedOverlay.expiry, null);
-  assert.equal(dependent.experimentalCouldReplace, null);
+  const reviewed = local();
+  assert.equal(reviewed.official.productStatus, 'unidentified');
+  assert.equal(reviewed.isolatedEntry.tradename, target);
+  assert.deepEqual(reviewed.isolatedEntry, reviewed.reviewedOverlay);
+  assert.equal(reviewed.reviewedOverlay.lotSource, 'lot_addition');
+  assert.equal(reviewed.reviewedOverlay.lotStatus, 'missing');
+  assert.equal(reviewed.reviewedOverlay.expiry, null);
+  assert.equal(reviewed.experimentalCouldReplace, null);
   assert.equal(audit().counts.indexedLots, 1);
-  assert.match(dashboard(), /Added barcodes \| 1 \| 0 \| 0/);
+  assert.equal(audit().productCoverage.withLot, 1);
+  assert.match(dashboard(), /Test biologic .*\| None \| 1 \|/);
   assert.match(dashboard(), /Added lots \| 1 \| 0 \| 0/);
-  assert.match(dashboard(), /LOCAL1 · GTIN 00000000000017 · addition&#45;001/);
+  assert.match(dashboard(), /LOCAL1 · addition&#45;001/);
   assert.match(formatReport(audit()), /reviewed locally.*expiry unverified/);
 
-  bundle.entry.push(packages);
-  catalogueOverlay.entry[0].resource.concept = [];
-  assert.equal(local().isolatedEntry.lotSource, 'lot_addition');
-  const upstream = structuredClone(lot);
+  const upstream = structuredClone(lots(bundle)[0]);
   upstream.code = 'LOCAL1_[1]';
+  upstream.extension = [linked(upstream, target)];
   upstream.property[0].valueString = 'LOCAL1';
+  upstream.property.push({
+    code: 'drugIdentificationNumber',
+    valueCoding: { code: din }
+  });
   lots(bundle).push(upstream);
   assert.equal(local().official.lotStatus, 'matched');
   assert.equal(local().reviewedOverlay.lotSource, undefined);
@@ -620,8 +620,9 @@ test('overlay review distinguishes necessary, redundant and missing lot correcti
 
   const catalogueOverlay = loadTestCatalogueOverlay();
   for (const concept of catalogueOverlay.entry[1].resource.concept)
-    concept.property.find((p) => p.code === 'nvcVersions').valueString =
-      '1.139';
+    if (concept.property.some((p) => p.code === 'sourceLot'))
+      concept.property.find((p) => p.code === 'nvcVersions').valueString =
+        '1.139';
   const closed = auditBundle(bundle, { ...run, catalogueOverlay });
   assert.deepEqual(
     [...closed.overlay.records]

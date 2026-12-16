@@ -35,7 +35,6 @@ function sample() {
   const overlay = makeTestCatalogueOverlay([]);
   const additions = overlay.entry[1].resource.concept;
   const addition = makeTestLotAddition({
-    gtin,
     din,
     target,
     generic,
@@ -52,6 +51,7 @@ function review({ bundle, overlay }) {
   indexes.overlay = context.reconcileCatalogueOverlay(overlay, indexes);
   return {
     official,
+    scans: context.VaxLinkScanData,
     assessment: indexes.overlay.records.find((r) => r.kind === 'lot'),
     issues: indexes.overlay.issues,
     lookup: (lot = lotNumber, barcode = gtin) =>
@@ -59,7 +59,7 @@ function review({ bundle, overlay }) {
   };
 }
 
-test('an exact local GTIN and lot only add provenance, never a match or expiry', () => {
+test('one reviewed lot identifies a product across packages without verifying expiry', () => {
   const data = sample();
   const other = '00000000000024';
   addTestGtin(data.bundle, data.product, other, din);
@@ -72,12 +72,19 @@ test('an exact local GTIN and lot only add provenance, never a match or expiry',
     { ...lookup() },
     { ...official, nvc_lot_source: 'lot_addition' }
   );
-  assert.equal(lookup().lot_expiry, undefined);
-  assert.equal(lookup().lot_number, undefined);
-  assert.equal(lookup(lotNumber, null).nvc_product_status, 'unidentified');
+  for (const barcode of [null, '', gtin, other]) {
+    const result = lookup(lotNumber, barcode);
+    assert.equal(result.nvc_product_source, barcode ? 'gtin' : 'lot_addition');
+    assert.equal(result.nvc_gtin_din, barcode ? din : null);
+    assert.equal(result.nvc_concept_code, target);
+    assert.equal(result.nvc_lot_source, 'lot_addition');
+    assert.equal(result.nvc_lot_status, 'missing');
+    assert.equal(result.nvc_lot_matched, false);
+    assert.equal(result.lot_expiry, undefined);
+    assert.equal(result.lot_number, undefined);
+  }
   for (const [lot, barcode] of [
-    [lotNumber, null],
-    [lotNumber, other],
+    [lotNumber.toLowerCase(), null],
     [null, gtin],
     [lotNumber.toLowerCase(), gtin],
     [lotNumber + ' ', gtin],
@@ -92,18 +99,20 @@ test('local review survives saving a scan without confirming the lot or expiry',
     catalogueOverlay: overlay
   });
   const { VaxLinkScanData: scans, VaxLinkNvcLotReport: report } = context;
-  const info = await context.lookupVaccineInfo(lotNumber, { gtin });
-  const barcode = { gtin, lot: lotNumber, expiry: '12/31/2029' };
+  const info = await context.lookupVaccineInfo(lotNumber);
+  const barcode = { lot: lotNumber, expiry: '12/31/2029' };
   const scan = { ...barcode, barcode_expiry: barcode.expiry };
   scans.applyScannerLookup(scan, info);
   assert.equal(scan.expiry, barcode.expiry);
   assert.equal(scan.nvc_lot_expiry, '');
+  assert.equal(scans.productUseIssue(scan), '');
   const snapshot = scans.scannerLookupSnapshot(scan);
   for (const row of [
     scans.queueRecordVaccineFields(scan),
     scans.verifiedVaccineFields(scan),
     report.heldReportData({ vaccine: snapshot }, barcode)
   ]) {
+    assert.equal(row.nvc_product_source, 'lot_addition');
     assert.equal(row.nvc_lot_source, 'lot_addition');
     assert.equal(row.nvc_lot_matched, false);
     assert.equal(row.nvc_lot_expiry, undefined);
@@ -133,7 +142,7 @@ test('local review survives saving a scan without confirming the lot or expiry',
   );
 });
 
-test('local lots require a listed NVC release and independent package evidence', () => {
+test('local lots require a listed NVC release and the reviewed presentation', () => {
   for (const change of [
     ({ lots }) => {
       delete lots.version;
@@ -141,11 +150,41 @@ test('local lots require a listed NVC release and independent package evidence',
     ({ lots }) => {
       lots.version = '1.139';
     },
-    ({ bundle }) => {
-      bundle.entry.pop();
-    },
     ({ product }) => {
       product.extension[0].valueCodeableConcept.coding[0].code = '123';
+    },
+    ({ product }) => {
+      product.property[0].valueCoding.code = '00000002';
+    }
+  ]) {
+    const data = sample();
+    change(data);
+    const { assessment, lookup, official } = review(data);
+    assert.equal(assessment.applied, false, String(change));
+    assert.deepEqual(lookup(), official, String(change));
+    assert.equal(lookup(lotNumber, null).nvc_product_status, 'unidentified');
+  }
+});
+
+test('a local lot cannot rescue an unknown or malformed GTIN', () => {
+  const data = sample();
+  data.bundle.entry.pop();
+  const { lookup } = review(data);
+  assert.equal(lookup(lotNumber, null).nvc_concept_code, target);
+  for (const barcode of [gtin, 'bad', ' ']) {
+    const result = lookup(lotNumber, barcode);
+    assert.equal(result.nvc_product_status, 'unidentified');
+    assert.equal(result.nvc_lot_source, undefined);
+  }
+});
+
+test('a local lot cannot override conflicting or ambiguous package evidence', () => {
+  for (const change of [
+    ({ pkg, bundle, products }) => {
+      const other = { code: '11111', display: 'Different vaccine' };
+      products.push(other);
+      pkg.code = '00000000000024';
+      addTestGtin(bundle, other, gtin, '00000002');
     },
     ({ products, product }) => {
       products.push({ ...product, code: '11111' });
@@ -159,9 +198,12 @@ test('local lots require a listed NVC release and independent package evidence',
   ]) {
     const data = sample();
     change(data);
-    const { assessment, lookup, official } = review(data);
-    assert.equal(assessment.applied, false, String(change));
-    assert.deepEqual(lookup(), official, String(change));
+    const { lookup, scans } = review(data);
+    assert.equal(lookup(lotNumber, null).nvc_concept_code, target);
+    const result = lookup();
+    assert.equal(result.nvc_lot_source, undefined);
+    assert.equal(result.nvc_lot_status, 'conflict', String(change));
+    assert.ok(scans.productUseIssue({ ...result, lot: lotNumber }));
   }
 });
 
@@ -177,7 +219,7 @@ test('invalid additions and competing claims cannot annotate a scan', () => {
       a.property.pop();
     },
     (a) => {
-      a.property.find((p) => p.code === 'gtin').valueString = '00000000000018';
+      a.property.push({ code: 'gtin', valueString: gtin });
     },
     (a) => {
       a.property.find((p) => p.code === 'lotNumber').valueString = 'A'.repeat(
@@ -198,7 +240,11 @@ test('invalid additions and competing claims cannot annotate a scan', () => {
       });
     },
     (a, all) => {
-      all.push({ ...a, code: 'addition-002' });
+      const duplicate = structuredClone(a);
+      duplicate.code = 'addition-002';
+      duplicate.property.find((p) => p.code === 'lotNumber').valueString =
+        lotNumber.toLowerCase();
+      all.push(duplicate);
     }
   ]) {
     const data = sample();

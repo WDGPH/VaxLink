@@ -150,7 +150,7 @@ catalogue evidence match. Explain why the rule is needed in the PR.
 | -------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `vaxlink-gtin`             | `addition`       | Links a missing package GTIN to a DIN and a single presentation.                                                                              |
 | `vaxlink-gtin`             | `disambiguation` | Uses package details to distinguish presentations that share a DIN.                                                                           |
-| `vaxlink-lot-associations` | `addition`       | Recognizes a reviewed GTIN and lot pair absent from the NVC. The package must identify the product independently. Expiry stays unverified.    |
+| `vaxlink-lot-associations` | `addition`       | Identifies a presentation by exact lot number when the NVC lacks the lot. Any scanned GTIN must agree. Expiry stays unverified.               |
 | `vaxlink-lot-associations` | `correction`     | Selects the correct tradename for one exact NVC lot record. The printed lot number alone is insufficient.                                     |
 | `vaxlink-presentations`    | `adult-label`    | Appends “(adult)” if the picklist name lacks it and the English clinical designation agrees with the name.                                    |
 | `vaxlink-presentations`    | `clinical-label` | Uses the English clinical designation without its bracketed prefix, preserving details such as strength or age group.                         |
@@ -174,7 +174,10 @@ affected identifiers, NVC release checked and supporting sources or stock
 checks in the PR. Include verification dates when known. Keep draft rules
 out of the published catalogue.
 
-For a shared DIN, establish which presentation the label supports. A package
+For a missing lot, verify the printed number, DIN and presentation against
+the package or a trusted stock record. Keep one rule per lot across package
+sizes. Review any missing GTIN separately. For a shared DIN, establish which
+presentation the evidence supports. A package
 match identifies a product. Only the official batch record can supply an NVC
 lot match and expiry.
 

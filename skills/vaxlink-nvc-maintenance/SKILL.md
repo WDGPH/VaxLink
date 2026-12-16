@@ -9,7 +9,7 @@ description: Maintain VaxLink GS1 barcode parsing, vaccine metadata lookup, NVC 
 
 PHAC publishes the official NVC bundle. VaxLink caches it as downloaded and builds lookup indexes locally. WDGPH ships its approved mappings in `apps/extension/worker/catalogue/catalogue-overlay.json`. The worker and offline audit reconcile them against the same official indexes. Each new worker reads the overlay from its installed extension, including when the NVC responds with HTTP 304. The publisher, checksum and release version of the cached NVC stay separate from the overlay version.
 
-The overlay is a FHIR R4 collection Bundle. Its three complete CodeSystems declare their properties, publisher and a common independent version. All canonical URLs begin with `https://phiz.ca/fhir/CodeSystem/`. The GTIN CodeSystem includes package identifiers absent from PHAC's terminology, which a FHIR supplement cannot add. The lot associations CodeSystem covers corrections to existing lots and locally reviewed GTIN and lot pairs. [FHIR CodeSystem properties and supplements](https://hl7.org/fhir/R4/codesystem.html)
+The overlay is a FHIR R4 collection Bundle. Its three complete CodeSystems declare their properties, publisher and a common independent version. All canonical URLs begin with `https://phiz.ca/fhir/CodeSystem/`. The GTIN CodeSystem includes package identifiers absent from PHAC's terminology, which a FHIR supplement cannot add. The lot associations CodeSystem covers corrections to existing lots and reviewed additions for missing lots. [FHIR CodeSystem properties and supplements](https://hl7.org/fhir/R4/codesystem.html)
 
 Choose the [overlay intent](../../CONTRIBUTING.md#overlay-intents) for the rule's CodeSystem. Keep the rationale and verification history in the PR.
 
@@ -56,11 +56,11 @@ Append the concept to the GTIN CodeSystem, bump all three versions, and run the 
 
 ## Review a missing lot
 
-Check the support report against the Canadian package, printed lot and current NVC. Verify the exact GTIN, presentation and DIN with the medication coordinator. If the GTIN is also missing, review its package mapping independently. A report alone cannot establish a mapping.
+Check the exact lot number against the current NVC. Confirm the DIN and presentation, including strength or volume, using the Canadian package or an authoritative stock record. Check for reused numbers and competing presentations. Review any missing GTIN independently. A support report alone cannot establish a mapping.
 
-For a confirmed gap, add a concept to `vaxlink-lot-associations` with the next `addition-NNN` ID and `intent` set to `addition`. Supply the exact 14-digit `gtin` and case-sensitive `lotNumber` as strings, `drugIdentificationNumber`, the linked tradename extension, `expectedGeneric` and `nvcVersions`. Omit `sourceLot`, `expectedTradename` and all expiry fields. Keep one entry per pair and bump all three versions together.
+For a confirmed gap, add a concept to `vaxlink-lot-associations` with the next `addition-NNN` ID and `intent` set to `addition`. Supply the exact case-sensitive `lotNumber` string, `drugIdentificationNumber`, the linked tradename extension, `expectedGeneric` and `nvcVersions`. Omit `gtin`, `sourceLot`, `expectedTradename` and all expiry fields. Keep one entry per lot and bump all three versions together.
 
-Check that the combined lookup recognizes the reviewed pair while the NVC lot remains missing and expiry unverified. Test the lot alone and with a different GTIN. Any upstream record for that lot prevents the local addition from applying. Investigate conflicting or reused numbers before retirement.
+Test the lot alone and with each compatible GTIN. The NVC lot must remain missing and expiry unverified. A scanned GTIN must independently resolve to the same presentation. Check that an unknown, ambiguous or conflicting barcode cannot use the local addition. Any upstream record for that lot prevents the local addition from applying. Investigate conflicting or reused numbers before retirement.
 
 ## Set the applicable NVC releases
 

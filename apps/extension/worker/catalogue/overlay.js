@@ -81,7 +81,7 @@ function readOverlayRecord(concept, resource, kind, release) {
     ...(isGtin
       ? Object.fromEntries(overlayPackageFields.map((key) => [key, 'string']))
       : kind === 'lot'
-        ? { sourceLot: 'Coding', lotNumber: 'string', gtin: 'string' }
+        ? { sourceLot: 'Coding', lotNumber: 'string' }
         : {})
   };
   overlayRequire(
@@ -207,11 +207,9 @@ function readOverlayRecord(concept, resource, kind, release) {
     'Invalid expected generic concept'
   );
   const lotNumber = first('lotNumber');
-  const gtin = first('gtin');
   if (!isGtin && intent === 'addition') {
     overlayRequire(
       /^addition-(?!000)\d{3}$/.test(identifier) &&
-        validOverlayGtin(gtin) &&
         lotNumber &&
         /^[\x20-\x7e]{1,20}$/.test(lotNumber) &&
         expectedGeneric &&
@@ -221,10 +219,7 @@ function readOverlayRecord(concept, resource, kind, release) {
     );
   } else if (!isGtin) {
     overlayRequire(
-      !gtin &&
-        first('sourceLot') === identifier &&
-        lotNumber &&
-        expectedCodes.length,
+      first('sourceLot') === identifier && lotNumber && expectedCodes.length,
       'Missing exact source lot or expected associations'
     );
   }
@@ -241,7 +236,6 @@ function readOverlayRecord(concept, resource, kind, release) {
     expectedCodes,
     expectedGeneric,
     lotNumber,
-    ...(gtin && { gtin }),
     ...versions,
     packaging: Object.fromEntries(
       overlayPackageFields

@@ -249,37 +249,25 @@ function reconcileOverlayLot(record, indexes, concepts) {
   );
 }
 
-// The package must already identify the presentation, even without a lot.
-// A local addition can only annotate the exact scan. Never invent an NVC lot.
+// Match exactly at scan time, but reject reuses under the NVC's broader
+// comparison so two local claims can never describe the same upstream lot.
 function reconcileLotAddition(record, indexes, overlay) {
-  const { gtin, din, tradename, lotNumber } = record;
+  const key = normalizeCodeKey(record.lotNumber);
   if (
     overlay.records.some(
-      (other) =>
-        other !== record && other.gtin === gtin && other.lotNumber === lotNumber
+      (other) => other !== record && normalizeCodeKey(other.lotNumber) === key
     )
   ) {
-    const message = 'Duplicate local GTIN and lot for ' + record.identifier;
+    const message = 'Duplicate local lot for ' + record.identifier;
     overlay.issues.push(message);
     return overlayDecision('not_assessable', message);
   }
-  const pkg = readGtinProduct(gtin, { ...indexes, overlay });
-  if (
-    pkg.contradictory ||
-    pkg.din !== din ||
-    assembleNvcProduct(pkg.candidates, din).nvc_concept_code !== tradename ||
-    !reviewedCandidates(record, indexes).length
-  )
+  const candidates = reviewedCandidates(record, indexes);
+  if (!candidates.length)
     return overlayDecision(
       'reference_missing_or_changed',
-      'The GTIN does not independently identify the reviewed presentation.'
+      'The reviewed DIN, tradename and generic must identify one presentation.'
     );
-  for (const concept of indexes.gtinConceptsByCode[gtin] || []) {
-    const conflict = packageConflict(concept, din, tradename);
-    if (conflict) return overlayDecision('contradictory_evidence', conflict);
-  }
-
-  const key = normalizeCodeKey(lotNumber);
   if (indexes.conflictingLotNumbers.has(key))
     return overlayDecision(
       'contradictory_evidence',
@@ -302,8 +290,8 @@ function reconcileLotAddition(record, indexes, overlay) {
     );
   return overlayDecision(
     'still_missing',
-    'The NVC has no record for this lot. VaxLink recognizes the GTIN and lot together without verifying expiry.',
-    record
+    'The reviewed lot identifies the product. The NVC has no lot record or verified expiry.',
+    { ...record, candidates }
   );
 }
 
@@ -391,7 +379,6 @@ function reconcileCatalogueOverlay(bundle, indexes) {
     return result;
   }
   reconcilePresentations(result, indexes);
-  // readCatalogueOverlay processes the GTIN CodeSystem before lot rules.
   for (const record of result.records) {
     if (record.upstreamState) continue;
     const gtin = record.kind === 'gtin';
@@ -402,7 +389,8 @@ function reconcileCatalogueOverlay(bundle, indexes) {
           )
         : [];
     let decision;
-    if (record.gtin) {
+    const addition = record.kind === 'lot' && record.intent === 'addition';
+    if (addition) {
       decision = reconcileLotAddition(record, indexes, result);
       record.retirementGap =
         record.afterRange &&
@@ -420,8 +408,7 @@ function reconcileCatalogueOverlay(bundle, indexes) {
       applied: Boolean(evidence && !evidence.contradictory)
     });
     if (!evidence) continue;
-    if (record.gtin)
-      result.lotAdditions.set(record.gtin + record.lotNumber, evidence);
+    if (addition) result.lotAdditions.set(record.lotNumber, evidence);
     else if (gtin) result.gtins.set(record.identifier, evidence);
     else for (const concept of concepts) result.lots.set(concept, evidence);
   }
