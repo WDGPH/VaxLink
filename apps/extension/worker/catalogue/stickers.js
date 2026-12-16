@@ -18,17 +18,28 @@ function stickerIdentity(result, selected, indexes) {
   return dins.size === 1 && dins.has(selected.din) ? 'match' : 'unverified';
 }
 
-function stickerRow(candidate, batch = {}) {
+function stickerRow(candidate, indexes, batch = {}) {
   const {
     strength,
     dose_value: doseValue,
     dose_unit: doseUnit
   } = candidate.info;
+  const name = nvcPresentationName(candidate, indexes.overlay);
+  // A missing label rule can leave several formulations with the same brand.
+  const shared = indexes.productsByDin[candidate.din]?.some(
+    (other) =>
+      other.genericCode !== candidate.genericCode &&
+      nvcPresentationName(other, indexes.overlay) === name
+  );
   return {
-    name: candidate.presentation || candidate.info.tradename,
+    name,
     code: candidate.code,
     din: candidate.din || batch.din || '',
-    formulation: [strength, doseValue && doseUnit && doseValue + ' ' + doseUnit]
+    formulation: [
+      shared && candidate.info.generic_name,
+      strength,
+      doseValue && doseUnit && doseValue + ' ' + doseUnit
+    ]
       .filter(Boolean)
       .join(' · '),
     ...batch
@@ -105,7 +116,7 @@ async function findStickerProducts({ query, productOnly }) {
   );
   const rows = [];
   const add = (candidate, batch) => {
-    const row = stickerRow(candidate, batch);
+    const row = stickerRow(candidate, indexes, batch);
     if (
       row.name &&
       (row.din === term ||
@@ -167,6 +178,10 @@ async function preflightSticker({ payload, selected }) {
   return {
     productStatus,
     lotStatus,
+    localLotNotice:
+      result.nvc_lot_source === 'lot_addition'
+        ? globalThis.VaxLinkNvcLotReport.catalogueMissLabel(result)
+        : '',
     name: result.tradename,
     unverifiedGtin: Boolean(parsed.gtin && !result.nvc_gtin_din),
     compatibleExpiry: lotStatus === 'matched' ? result.lot_expiry : null,

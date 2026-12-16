@@ -267,6 +267,7 @@ test('conditional refresh accepts 304 only with usable cache and keeps download 
 
 test('a new worker applies its packaged version to an unchanged official cache', async () => {
   const officialBundle = bundle();
+  officialBundle.entry[1].resource.version = '1.140';
   const officialProduct =
     officialBundle.entry[0].resource.compose.include[0].concept[0];
   const din = '09876543';

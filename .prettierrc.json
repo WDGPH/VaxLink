@@ -4,6 +4,14 @@
   "trailingComma": "none",
   "overrides": [
     {
+      "files": "apps/extension/worker/catalogue/catalogue-overlay.json",
+      "options": {
+        "printWidth": 320,
+        "bracketSpacing": false,
+        "objectWrap": "collapse"
+      }
+    },
+    {
       "files": "apps/extension/manifest.json",
       "options": { "parser": "json-stringify" }
     }

@@ -131,15 +131,53 @@ a mapping. Lot availability is a separate check. Panorama can offer the correct
 Agent while omitting an NVC-matched lot from that row's Lot dropdown. Record
 that as unavailable on the observed form and leave the dose for staff review.
 
-WDGPH maintains reviewed package and lot associations in
-`apps/extension/worker/catalogue/catalogue-overlay.json`. A new verified
-Canadian GTIN can be added in a data-only PR. Record the DIN, package evidence
-and NVC release reviewed. For a shared DIN, establish which presentation the
-label supports. A package match identifies a product. Only the official batch
-record can supply an NVC lot match and expiry.
+### Overlay intents
+
+Each rule in `apps/extension/worker/catalogue/catalogue-overlay.json` has
+one `intent`. It tells VaxLink what to do when the NVC release and the
+catalogue evidence match. Explain why the rule is needed in the PR.
+
+| CodeSystem                 | `intent`         | What VaxLink does                                                                                                                             |
+| -------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vaxlink-gtin`             | `addition`       | Links a missing package GTIN to a DIN and a single presentation.                                                                              |
+| `vaxlink-gtin`             | `disambiguation` | Uses package details to distinguish presentations that share a DIN.                                                                           |
+| `vaxlink-lot-associations` | `addition`       | Recognizes a reviewed GTIN and lot pair absent from the NVC. The package must identify the product independently. Expiry stays unverified.    |
+| `vaxlink-lot-associations` | `correction`     | Selects the correct tradename for one exact NVC lot record. The printed lot number alone is insufficient.                                     |
+| `vaxlink-presentations`    | `adult-label`    | Appends “(adult)” if the picklist name lacks it and the English clinical designation agrees with the name.                                    |
+| `vaxlink-presentations`    | `clinical-label` | Uses the English clinical designation without its bracketed prefix, preserving details such as strength or age group.                         |
+| `vaxlink-presentations`    | `equivalence`    | Uses a shared clinical identity when all expected supplier records for the DIN agree on the clinical fields. Leaves the supplier unspecified. |
+
+Packages use the GTIN as their ID. Lot corrections use the exact NVC lot
+concept code. For lot additions and presentation rules, assign the next
+three-digit number within the intent, starting at `001` (for example,
+`addition-001`). Keep IDs stable when reordering rules and never reuse a
+retired ID. For example, `clinical-label-002` covers two tradenames.
+The dashboard shows each NVC product separately under that ID.
+A dash in the product column means the NVC supplied no single name.
+
+Set `nvcVersions` to the releases where the rule applies. For example,
+`1.140-1.142, 1.145+` skips 1.143 and 1.144. Unversioned catalogues cannot
+activate local rules.
+
+Review reports sent to VaxLink support against the Canadian label and the
+latest NVC. Add verified GTINs and lots in a data-only PR. Document the issue,
+affected identifiers, NVC release checked and supporting sources or stock
+checks in the PR. Include verification dates when known. Keep draft rules
+out of the published catalogue.
+
+For a shared DIN, establish which presentation the label supports. A package
+match identifies a product. Only the official batch record can supply an NVC
+lot match and expiry.
+
+Periodically use the [catalogue dashboard](https://github.com/WDGPH/VaxLink/issues/150)
+to group verified gaps for the NVC team. Share only the relevant product and
+lot evidence. Leave out the reporter's details and original email. Once the
+NVC publishes an equivalent result, check it with the official lookup and
+close the applicable interval at the last affected release.
 
 The audit compares the official result, each reviewed association in isolation
 and the full overlay. It reports changes to the presentation and Panorama Agent.
+It also compares each local label and equivalence with the official catalogue.
 When upstream evidence conflicts or an entry appears redundant, review its
 source and older supported caches before changing it. See the
 [maintenance guide and worked example](https://github.com/WDGPH/VaxLink/blob/alpha/skills/vaxlink-nvc-maintenance/SKILL.md)

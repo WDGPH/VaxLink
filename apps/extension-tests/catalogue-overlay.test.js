@@ -8,6 +8,7 @@ import {
 
 function sample() {
   const bundle = makeTestNvcBundle();
+  bundle.entry[1].resource.version = '1.140';
   const overlay = loadTestCatalogueOverlay();
   const table = overlay.entry[0].resource;
   const addition = table.concept.find((c) =>
@@ -42,8 +43,26 @@ function prepare({ bundle, overlay }) {
   };
 }
 
+test('shipped presentation IDs follow their intent and stay unique', () => {
+  const { concept } = loadTestCatalogueOverlay().entry.find(
+    ({ resource }) => resource.id === 'vaxlink-presentations'
+  ).resource;
+  const ids = new Set();
+  for (const { code, property } of concept) {
+    const intent = property.find((p) => p.code === 'intent').valueCode;
+    assert.equal(code.slice(0, -4), intent);
+    assert.match(code, /-(?!000)\d{3}$/);
+    assert.ok(!ids.has(code), code);
+    ids.add(code);
+  }
+});
+
 test('invalid mappings never take part in resolution and leave official lots usable', () => {
   for (const change of [
+    ({ addition }) => {
+      delete addition.display;
+      delete addition.definition;
+    },
     ({ addition }) => {
       addition.code = '00067055046338';
     },
@@ -84,28 +103,87 @@ test('invalid mappings never take part in resolution and leave official lots usa
   }
 });
 
-test('unreviewed mappings and missing targets abstain', () => {
-  for (const pending of [true, false]) {
-    const data = sample();
-    if (pending)
-      data.addition.property.find((p) => p.code === 'reviewStatus').valueCode =
-        'pending';
-    else data.product.property = [];
+test('only listed releases can use a correction, including a recurrence after retirement', () => {
+  const data = sample();
+  const intervals = data.addition.property.find(
+    (p) => p.code === 'nvcVersions'
+  );
+  intervals.valueString = '1.99-1.101, 1.139, 1.142+';
+  for (const [version, active] of [
+    [undefined, false],
+    ['unknown', false],
+    ['1.98', false],
+    ['1.99', true],
+    ['1.100', true],
+    ['1.101', true],
+    ['1.102', false],
+    ['1.139', true],
+    ['1.139.1', false],
+    ['1.141', false],
+    ['1.142', true],
+    ['1.143', true],
+    ['2.0', true]
+  ]) {
+    data.bundle.entry[1].resource.version = version;
     const { review, lookup } = prepare(data);
+    assert.equal(review.issues.length, 0);
+    assert.equal(review.records[0].applied, active, version);
     assert.equal(
-      review.records[0].upstreamState,
-      pending ? 'not_assessable' : 'reference_missing_or_changed'
+      lookup(data.addition.code).nvc_gtin_din,
+      active ? review.records[0].din : null,
+      version
     );
-    assert.equal(
-      lookup(data.addition.code).nvc_product_status,
-      pending ? 'unidentified' : 'ambiguous'
-    );
-    if (!pending)
-      assert.equal(
-        lookup(data.addition.code, 'TESTLOT').nvc_lot_status,
-        'conflict'
-      );
   }
+  intervals.valueString = '1.99-1.101';
+  assert.equal(prepare(data).review.records[0].afterRange, true);
+  data.bundle.entry.push({
+    resource: {
+      resourceType: 'CodeSystem',
+      id: 'nvc-gtin',
+      concept: [{ code: data.addition.code, property: data.product.property }]
+    }
+  });
+  const result = prepare(data).lookup(data.addition.code);
+  assert.equal(result.nvc_product_status, 'resolved');
+  assert.equal(result.nvc_product_source, 'gtin');
+});
+
+test('invalid, unordered or overlapping NVC intervals invalidate the whole rule', () => {
+  const data = sample();
+  const intervals = data.addition.property.find(
+    (p) => p.code === 'nvcVersions'
+  );
+  for (const value of [
+    '1',
+    '1.14x',
+    '1.140-',
+    '1.140+, 1.142',
+    '1.140, 1.139',
+    '1.142-1.140',
+    '1.140, 1.140-1.141',
+    '1.140,'
+  ]) {
+    intervals.valueString = value;
+    const { review } = prepare(data);
+    assert.match(review.issues[0], /NVC release interval/, value);
+    assert.equal(review.gtins.size, 0);
+  }
+  data.addition.property = data.addition.property.filter(
+    (p) => p !== intervals
+  );
+  assert.match(prepare(data).review.issues[0], /Missing NVC release intervals/);
+});
+
+test('a missing target blocks an unrelated lot from resolving the package', () => {
+  const data = sample();
+  data.product.property = [];
+  const { review, lookup } = prepare(data);
+  assert.equal(review.records[0].upstreamState, 'reference_missing_or_changed');
+  assert.equal(lookup(data.addition.code).nvc_product_status, 'ambiguous');
+  assert.equal(
+    lookup(data.addition.code, 'TESTLOT').nvc_lot_status,
+    'conflict'
+  );
 });
 
 test('a later official package can confirm or contradict a reviewed addition', () => {

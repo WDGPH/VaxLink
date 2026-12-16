@@ -67,6 +67,7 @@ const {
   reconcileCatalogueOverlay,
   valueSetConcepts,
   assembleNvcProduct,
+  nvcPresentationName,
   resolveNvcProductAndLot,
   extractLotNumber,
   readLotEvidence,
@@ -218,7 +219,9 @@ function summarizeProductCoverage(
         name:
           [
             ...new Set(
-              candidates.map(({ presentation }) => presentation).filter(Boolean)
+              candidates
+                .map((c) => nvcPresentationName(c, overlay))
+                .filter(Boolean)
             )
           ]
             .sort()
@@ -366,7 +369,8 @@ export function auditBundle(
     for (const din of [...new Set(candidates.map((item) => item.din))].sort()) {
       const info = assembleNvcProduct(
         candidates.filter((item) => item.din === din),
-        din
+        din,
+        overlay
       );
       if (info.nvc_product_status === 'ambiguous') {
         uncertainty.add(`Ambiguous Tradename presentation for ${code}.`);
@@ -486,6 +490,7 @@ export function auditBundle(
       hash,
       {
         assembleNvcProduct,
+        commonNvcValue: production.commonNvcValue,
         coverage,
         normalizeCodeKey,
         resolveNvcProductAndLot

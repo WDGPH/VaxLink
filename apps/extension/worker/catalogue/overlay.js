@@ -24,43 +24,78 @@ function overlayText(value) {
   );
 }
 
-function readOverlayRecord(concept, resource, kind) {
+function validOverlayGtin(gtin) {
+  return (
+    exactNvcGtin(gtin) &&
+    !/^0+$/.test(gtin) &&
+    VaxLinkGS1Parser.isRetailBarcode(gtin)
+  );
+}
+
+// Compare dotted numeric components, so 1.99 precedes 1.100.
+const compareNvcVersions = new Intl.Collator('en', { numeric: true }).compare;
+const nvcRelease = /^\d+(?:\.\d+)+$/;
+
+function overlayVersions(nvcVersions, release) {
+  overlayRequire(nvcVersions, 'Missing NVC release intervals');
+  const known = typeof release === 'string' && nvcRelease.test(release);
+  let inRange = false;
+  let previous;
+  for (const interval of nvcVersions.split(',')) {
+    const match = /^(\d+(?:\.\d+)+)(?:-(\d+(?:\.\d+)+)|(\+))?$/.exec(
+      interval.trim()
+    );
+    overlayRequire(match, 'Invalid NVC release interval');
+    const [, start, end = start, open] = match;
+    overlayRequire(
+      (previous === undefined ||
+        (previous && compareNvcVersions(previous, start) < 0)) &&
+        compareNvcVersions(start, end) <= 0,
+      'NVC release intervals must be ordered and disjoint'
+    );
+    previous = open ? null : end;
+    if (
+      known &&
+      compareNvcVersions(release, start) >= 0 &&
+      (open || compareNvcVersions(release, end) <= 0)
+    )
+      inRange = true;
+  }
+  return {
+    nvcVersions,
+    inRange,
+    afterRange:
+      known && previous !== null && compareNvcVersions(release, previous) > 0
+  };
+}
+
+function readOverlayRecord(concept, resource, kind, release) {
   const identifier = concept.code;
   const isGtin = kind === 'gtin';
   const types = {
     drugIdentificationNumber: 'Coding',
     intent: 'code',
-    reviewStatus: 'code',
-    evidenceSource: 'string',
-    evidenceReference: 'string',
-    reviewedNvcVersion: 'string',
-    verifiedOn: 'dateTime',
+    nvcVersions: 'string',
     expectedTradename: 'Coding',
     expectedGeneric: 'Coding',
     ...(isGtin
-      ? {
-          ...Object.fromEntries(
-            overlayPackageFields.map((key) => [key, 'string'])
-          ),
-          legacyNvcVersion: 'string'
-        }
-      : { sourceLot: 'Coding', lotNumber: 'string' })
+      ? Object.fromEntries(overlayPackageFields.map((key) => [key, 'string']))
+      : kind === 'lot'
+        ? { sourceLot: 'Coding', lotNumber: 'string', gtin: 'string' }
+        : {})
   };
   overlayRequire(
     overlayText(identifier) &&
       !/\s/.test(identifier) &&
-      (!isGtin ||
-        (exactNvcGtin(identifier) &&
-          !/^0+$/.test(identifier) &&
-          VaxLinkGS1Parser.isRetailBarcode(identifier))),
+      (!isGtin || validOverlayGtin(identifier)),
     'Invalid identifier or GTIN check digit'
   );
   overlayRequire(
-    overlayText(concept.definition) &&
+    overlayText(concept.definition ?? concept.display) &&
       Array.isArray(concept.property) &&
       !concept.concept &&
       !concept.modifierExtension,
-    'Missing explanation or unsupported concept structure'
+    'Missing display or definition, or unsupported concept structure'
   );
   const properties = Object.create(null);
   for (const property of concept.property) {
@@ -96,19 +131,9 @@ function readOverlayRecord(concept, resource, kind) {
       code = value.code;
     }
     overlayRequire(overlayText(code), 'Missing value for ' + key);
-    if (key === 'verifiedOn')
-      overlayRequire(
-        /^\d{4}-\d{2}-\d{2}$/.test(code) &&
-          Number.isFinite(Date.parse(code)) &&
-          new Date(code).toISOString().slice(0, 10) === code,
-        'Invalid verification date'
-      );
     (properties[key] ||= []).push(code);
     overlayRequire(
-      properties[key].length === 1 ||
-        ['expectedTradename', 'evidenceReference', 'legacyNvcVersion'].includes(
-          key
-        ),
+      properties[key].length === 1 || key === 'expectedTradename',
       'Duplicate ' + key
     );
   }
@@ -140,45 +165,72 @@ function readOverlayRecord(concept, resource, kind) {
   const din = first('drugIdentificationNumber');
   const intent = first('intent');
   const expectedCodes = properties.expectedTradename || [];
-  overlayRequire(
-    exactNvcDin(din) &&
-      first('reviewStatus') &&
-      first('evidenceSource') &&
-      first('evidenceReference') &&
-      first('reviewedNvcVersion'),
-    'Missing DIN or review evidence'
-  );
-  overlayRequire(
-    isGtin
-      ? ['addition', 'disambiguation'].includes(intent)
-      : intent === 'correction',
-    'Unsupported mapping intent'
-  );
-  overlayRequire(
-    intent === 'addition' || target,
-    'Expected a reviewed tradename'
-  );
-  overlayRequire(
-    !first('expectedGeneric') ||
-      (target && /^\d+$/.test(first('expectedGeneric'))),
-    'Invalid expected generic concept'
-  );
+  const expectedGeneric = first('expectedGeneric');
+  const versions = overlayVersions(first('nvcVersions'), release);
   overlayRequire(
     expectedCodes.every((code) => /^\d+$/.test(code)) &&
       new Set(expectedCodes).size === expectedCodes.length,
     'Invalid expected tradename list'
   );
+  if (kind === 'presentation') {
+    overlayRequire(
+      !target &&
+        /^\d+$/.test(expectedGeneric) &&
+        (intent === 'equivalence'
+          ? exactNvcDin(din) && expectedCodes.length >= 2
+          : ['adult-label', 'clinical-label'].includes(intent) &&
+            !din &&
+            expectedCodes.length),
+      'Invalid presentation rule'
+    );
+    return {
+      identifier,
+      intent,
+      din,
+      expectedCodes,
+      expectedGeneric,
+      ...versions
+    };
+  }
+  overlayRequire(exactNvcDin(din), 'Missing or invalid DIN');
   overlayRequire(
-    isGtin ||
-      (first('sourceLot') === identifier &&
-        first('lotNumber') &&
-        expectedCodes.length),
-    'Missing exact source lot or expected associations'
+    intent === 'addition' ||
+      intent === (isGtin ? 'disambiguation' : 'correction'),
+    'Unsupported mapping intent'
   );
   overlayRequire(
-    !first('legacyNvcVersion') ||
-      (intent === 'disambiguation' && expectedCodes.includes(target.code)),
-    'Historical packages require a reviewed candidate set'
+    (isGtin && intent === 'addition') || target,
+    'Expected a reviewed tradename'
+  );
+  overlayRequire(
+    !expectedGeneric || (target && /^\d+$/.test(expectedGeneric)),
+    'Invalid expected generic concept'
+  );
+  const lotNumber = first('lotNumber');
+  const gtin = first('gtin');
+  if (!isGtin && intent === 'addition') {
+    overlayRequire(
+      /^addition-(?!000)\d{3}$/.test(identifier) &&
+        validOverlayGtin(gtin) &&
+        lotNumber &&
+        /^[\x20-\x7e]{1,20}$/.test(lotNumber) &&
+        expectedGeneric &&
+        !first('sourceLot') &&
+        !expectedCodes.length,
+      'Invalid local lot addition'
+    );
+  } else if (!isGtin) {
+    overlayRequire(
+      !gtin &&
+        first('sourceLot') === identifier &&
+        lotNumber &&
+        expectedCodes.length,
+      'Missing exact source lot or expected associations'
+    );
+  }
+  overlayRequire(
+    intent !== 'disambiguation' || expectedCodes.includes(target.code),
+    'Package corrections require a reviewed candidate set'
   );
   return {
     kind,
@@ -187,10 +239,10 @@ function readOverlayRecord(concept, resource, kind) {
     intent,
     tradename: target?.code || null,
     expectedCodes,
-    expectedGeneric: first('expectedGeneric'),
-    lotNumber: first('lotNumber'),
-    legacyVersions: properties.legacyNvcVersion || [],
-    reviewStatus: first('reviewStatus'),
+    expectedGeneric,
+    lotNumber,
+    ...(gtin && { gtin }),
+    ...versions,
     packaging: Object.fromEntries(
       overlayPackageFields
         .filter((key) => first(key))
@@ -199,8 +251,13 @@ function readOverlayRecord(concept, resource, kind) {
   };
 }
 
-function readCatalogueOverlay(bundle, result) {
-  const ids = ['vaxlink-gtin', 'vaxlink-lot-associations'];
+function readCatalogueOverlay(bundle, release) {
+  const kinds = {
+    'vaxlink-gtin': 'gtin',
+    'vaxlink-lot-associations': 'lot',
+    'vaxlink-presentations': 'presentation'
+  };
+  const ids = Object.keys(kinds);
   overlayRequire(
     bundle?.resourceType === 'Bundle' &&
       bundle.id === 'vaxlink-catalogue-overlay' &&
@@ -230,17 +287,25 @@ function readCatalogueOverlay(bundle, result) {
     ),
     'Invalid overlay CodeSystem or version'
   );
-  result.version = resources[0].version;
-  for (const [i, resource] of resources.entries()) {
-    const kind = i === 0 ? 'gtin' : 'lot';
+  const result = {
+    version: resources[0].version,
+    issues: [],
+    records: [],
+    presentations: []
+  };
+  for (const resource of resources) {
+    const kind = kinds[resource.id];
     const counts = new Map();
     for (const concept of resource.concept || [])
       counts.set(concept?.code, (counts.get(concept?.code) || 0) + 1);
     for (const concept of resource.concept || []) {
       try {
         overlayRequire(counts.get(concept?.code) === 1, 'Duplicate identifier');
-        const record = readOverlayRecord(concept, resource, kind);
-        result.records.push(record);
+        const record = readOverlayRecord(concept, resource, kind, release);
+        if (kind === 'presentation') {
+          const keys = record.din ? [record.din] : record.expectedCodes;
+          for (const key of keys) result.presentations.push({ ...record, key });
+        } else result.records.push(record);
       } catch (error) {
         result.issues.push(
           kind +
@@ -249,6 +314,7 @@ function readCatalogueOverlay(bundle, result) {
             ': ' +
             error.message
         );
+        if (kind === 'presentation') continue;
         result.records.push({
           kind,
           identifier: concept?.code,
@@ -259,4 +325,30 @@ function readCatalogueOverlay(bundle, result) {
       }
     }
   }
+  return result;
+}
+
+async function needsPresentationEvidence(row) {
+  if (row.nvc_product_status) return false;
+  const dins = [row.din, row.drug_code, row.name]
+    .map(globalThis.VaxLinkPanoramaAgentMapping.savedDin)
+    .filter(Boolean);
+  if (!dins.length && !exactNvcGtin(row.gtin)) return false;
+  // The packaged disambiguations are available even without a cached NVC.
+  let overlay = nvcIndexes.overlay;
+  try {
+    overlay ??= readCatalogueOverlay(await loadPackagedCatalogueOverlay());
+  } catch {
+    return true;
+  }
+  if (overlay.issues.length || !overlay.records.length) return true;
+  const pkg = overlay.records.find(
+    (r) => r.kind === 'gtin' && r.identifier === row.gtin
+  );
+  if (pkg) dins.push(pkg.din);
+  return overlay.records.some(
+    (r) =>
+      dins.includes(r.din) &&
+      (r.intent === 'disambiguation' || r.expectedCodes.length > 1)
+  );
 }

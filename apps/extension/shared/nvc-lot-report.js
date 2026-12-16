@@ -1,6 +1,5 @@
 (function () {
-  const recipient = 'NVC-CNV@phac-aspc.gc.ca';
-  const cc = 'innovation@wdgpublichealth.ca';
+  const support = 'innovation@wdgpublichealth.ca';
   const project = 'https://github.com/WDGPH/VaxLink';
 
   function isCatalogueMiss(data) {
@@ -14,6 +13,7 @@
   function showCatalogueMiss(data) {
     if (!isCatalogueMiss(data) || data.catalogue_notice_dismissed === true)
       return false;
+    if (data.nvc_lot_source === 'lot_addition') return true;
     const passive = data.nvc_passive_immunizing_agent === true;
     return !(identifiedProduct(data) && passive) && !showProductSupport(data);
   }
@@ -29,6 +29,20 @@
     );
   }
 
+  function emailDraft(subject, body, panorama = false) {
+    const to = panorama ? '' : support;
+    const cc = panorama ? `cc=${encodeURIComponent(support)}&` : '';
+    return `mailto:${to}?${cc}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+
+  function catalogueVersionField(version) {
+    return (
+      String(version).length <= 32 &&
+      /^\d+(?:\.\d+)*$/.test(version) &&
+      `Catalogue version checked: ${version}`
+    );
+  }
+
   function makeProductSupportDraft(data, barcode) {
     if (
       !showProductSupport(data) ||
@@ -41,10 +55,11 @@
       `GTIN on barcode: ${barcode.gtin}`,
       /^[\x20-\x7e]{1,20}$/.test(barcode.lot || '') &&
         `Lot on barcode: ${barcode.lot}`,
-      expiry && `Expiry on barcode: ${expiry}`
+      expiry && `Expiry on barcode: ${expiry}`,
+      catalogueVersionField(data.nvc_catalogue_version)
     ].filter(Boolean);
     const body = [
-      'VaxLink could not identify this product. Could you review it for the VaxLink catalogue?',
+      'VaxLink could not identify this product. Could you review the GTIN and any scanned lot for inclusion in the VaxLink catalogue overlay?',
       '',
       ...fields,
       '',
@@ -58,10 +73,12 @@
       '',
       'If possible, attach a clear photo showing the product label and barcode. Exclude patient information.'
     ].join('\r\n');
-    return `mailto:${cc}?subject=${encodeURIComponent('Unidentified product in VaxLink')}&body=${encodeURIComponent(body)}`;
+    return emailDraft('Unidentified product in VaxLink', body);
   }
 
   function catalogueMissLabel(data) {
+    if (data.nvc_lot_source === 'lot_addition')
+      return 'VaxLink reviewed this lot. The National Vaccine Catalogue has no record of it. Check the expiry on the package.';
     return identifiedProduct(data)
       ? 'Product identified. Lot missing from the National Vaccine Catalogue.'
       : 'Lot missing from the National Vaccine Catalogue';
@@ -178,13 +195,14 @@
       '',
       ...fields
     ].join('\r\n');
-    return `mailto:${cc}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    return emailDraft(subject, body);
   }
 
   function makeDraft(
     data,
     { panorama = false, training = false, bothFundingCategories = false } = {}
   ) {
+    if (data?.nvc_lot_source === 'lot_addition') return '';
     if (panorama ? !hasCatalogueMatch(data) : !showCatalogueMiss(data))
       return '';
 
@@ -215,14 +233,12 @@
       `Lot number: ${lot}`,
       expiryDate && `Expiry date on barcode: ${expiryDate}`,
       catalogueExpiry && `Expiry date in catalogue: ${catalogueExpiry}`,
-      String(version).length <= 32 &&
-        /^\d+(?:\.\d+)*$/.test(version) &&
-        `Catalogue version checked: ${version}`
+      catalogueVersionField(version)
     ].filter(Boolean);
     const site = training ? 'Panorama training' : 'Panorama';
     const subject = panorama
       ? `Vaccine lot not found in ${site} — ${lot}`
-      : `Missing vaccine lot in the National Vaccine Catalogue — ${lot}`;
+      : `Missing vaccine lot in VaxLink — ${lot}`;
     const request = panorama
       ? `The National Vaccine Catalogue matched this lot. VaxLink could not find a matching option in ${site}` +
         (bothFundingCategories ? ' under either funding category' : '') +
@@ -230,7 +246,7 @@
       : (identifiedProduct(data)
           ? 'VaxLink identified the product from its barcode. '
           : '') +
-        'VaxLink could not find this vaccine lot in its copy of the National Vaccine Catalogue. Could you check whether the lot should be listed?';
+        'VaxLink could not find this lot in the National Vaccine Catalogue. Could you review the lot and any scanned GTIN for inclusion in the VaxLink catalogue overlay?';
     const body = [
       request,
       '',
@@ -238,7 +254,7 @@
       '',
       `VaxLink project: ${project}`
     ].join('\r\n');
-    return `mailto:${panorama ? '' : recipient}?cc=${encodeURIComponent(cc)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    return emailDraft(subject, body, panorama);
   }
 
   globalThis.VaxLinkNvcLotReport = {

@@ -232,10 +232,9 @@ export function auditPackages(bundle, indexes, effectiveIndexes, api) {
     }
   }
 
-  const [major, minor] = indexes.catalogueInfo.releaseVersion
-    .split('.')
-    .map(Number);
-  const preGs1 = !systems.length && (major < 1 || (major === 1 && minor < 140));
+  const preGs1 =
+    !systems.length &&
+    api.predatesNvcGtinTable(indexes.catalogueInfo.releaseVersion);
   const limitations = [];
   if (!preGs1 && !systems.length)
     limitations.push('Official GS1 package table is missing.');

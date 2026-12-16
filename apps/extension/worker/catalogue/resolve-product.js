@@ -62,6 +62,10 @@ function readLotEvidence(concept, indexes) {
       (code) => !indexes.productsByCode[code]?.length
     ),
     contradictory:
+      hasForeignCoding(concept, refs) ||
+      indexes.conflictingLotNumbers.has(
+        normalizeCodeKey(extractLotNumber(concept))
+      ) ||
       dins.length > 1 ||
       (din &&
         codes.some((code) => indexes.productsByCode[code]?.length) &&
@@ -88,30 +92,11 @@ function readNvcLotMapping(concept, indexes) {
   };
 }
 
-function assembleNvcProduct(candidates, din) {
+function assembleNvcProduct(candidates, din, overlay) {
   const codes = nvcCandidateCodes(candidates);
   if (!codes.length) return {};
-  const equivalentNimenrix =
-    din === '02402904' &&
-    codes.length === 2 &&
-    codes[0] === '19351000087108' &&
-    codes[1] === '21781000087106' &&
-    candidates.every(({ genericCode }) => genericCode === '7121000087107') &&
-    [
-      'tradename',
-      'generic_name',
-      'disease',
-      'antigen',
-      'route',
-      'strength',
-      'dose_value',
-      'dose_unit'
-    ].every((field) =>
-      candidates.every(({ info }) => info[field] === candidates[0].info[field])
-    );
-  // Health Canada transferred this DIN from GSK to Pfizer. A common
-  // clinical identity is supported, but a supplier choice is not.
-  // https://health-products.canada.ca/noc-ac/nocInfo?lang=eng&no=17720
+  const reviewed = overlay?.equivalences.get(din);
+  const equivalent = reviewed && sameOverlayCodes(codes, reviewed);
   const conflictingPresentation =
     candidates.some(({ conflictingGenericCodes }) => conflictingGenericCodes) ||
     new Set(candidates.map(({ genericCode }) => genericCode).filter(Boolean))
@@ -121,7 +106,7 @@ function assembleNvcProduct(candidates, din) {
         new Set(candidates.map(({ info }) => info[field]).filter(Boolean))
           .size > 1
     );
-  if ((codes.length > 1 && !equivalentNimenrix) || conflictingPresentation) {
+  if ((codes.length > 1 && !equivalent) || conflictingPresentation) {
     return {
       nvc_product_status: 'ambiguous',
       nvc_candidate_codes: codes.slice(0, 8),
@@ -139,8 +124,9 @@ function assembleNvcProduct(candidates, din) {
   return {
     ...info,
     tradename:
-      commonNvcValue(candidates.map(({ presentation }) => presentation)) ||
-      info.tradename,
+      commonNvcValue(
+        candidates.map((candidate) => nvcPresentationName(candidate, overlay))
+      ) || info.tradename,
     nvc_product_status: 'resolved',
     nvc_concept_code: codes.length === 1 ? codes[0] : null,
     nvc_generic_code: commonNvcValue(
@@ -153,9 +139,7 @@ function assembleNvcProduct(candidates, din) {
       )
         ? passive
         : null,
-    ...(equivalentNimenrix
-      ? { nvc_candidate_codes: codes, manufacturer: null }
-      : {})
+    ...(equivalent ? { nvc_candidate_codes: codes, manufacturer: null } : {})
   };
 }
 
@@ -212,7 +196,7 @@ function resolveNvcProductAndLot(lot, gtin, indexes) {
         nvc_product_status: 'ambiguous',
         nvc_candidate_codes: nvcCandidateCodes(productCandidates).slice(0, 8)
       }
-    : assembleNvcProduct(productCandidates, din);
+    : assembleNvcProduct(productCandidates, din, indexes.overlay);
   if (lotStatus === 'ambiguous' && !info.nvc_product_status) {
     const codes = [...new Set(lots.flatMap((record) => record.codes))].sort();
     if (codes.length) {
@@ -238,6 +222,16 @@ function resolveNvcProductAndLot(lot, gtin, indexes) {
     din,
     tradename: info.tradename || gtinProduct.brand || null
   };
+  if (lotStatus === 'missing' && lotKey && exactNvcGtin(gtin)) {
+    const addition = indexes.overlay?.lotAdditions?.get(gtin + lot);
+    if (
+      addition &&
+      addition.din === din &&
+      addition.tradename === info.nvc_concept_code &&
+      addition.expectedGeneric === info.nvc_generic_code
+    )
+      result.nvc_lot_source = 'lot_addition';
+  }
   if (matchedLot) {
     const { concept } = matchedLot;
     if (matchedLot.corrected) result.nvc_lot_source = 'lot_correction';

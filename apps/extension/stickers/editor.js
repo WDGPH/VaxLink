@@ -87,6 +87,7 @@ function checkPayload(data) {
   const {
     productStatus,
     lotStatus,
+    localLotNotice,
     identity,
     name,
     compatibleExpiry,
@@ -103,7 +104,7 @@ function checkPayload(data) {
     ? ''
     : {
         matched: 'Catalogue lot matched.',
-        missing: 'Printed lot is missing from the catalogue.',
+        missing: localLotNotice || 'Printed lot is missing from the catalogue.',
         ambiguous:
           'More than one catalogue record could match the printed lot.',
         conflict: 'The barcode product and the printed lot disagree.'

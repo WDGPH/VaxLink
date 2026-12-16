@@ -15,7 +15,8 @@ import {
   buildVialBarcode,
   createBackgroundHarness,
   makeTestCatalogueOverlay,
-  makeTestNvcBundle
+  makeTestNvcBundle,
+  nimenrixClinicalFields
 } from './helpers/clinic-sim.js';
 
 test('VaxLink reads the fields printed on supplemental and product stickers', () => {
@@ -209,14 +210,42 @@ test('source packages remain separate and an absent lot supplies no compatible e
   );
 });
 
+test('a missing overlay leaves same-brand sticker choices distinguishable by generic', async () => {
+  const bundle = makeTestNvcBundle();
+  const products = bundle.entry[0].resource.compose.include[0].concept;
+  for (const [code, generic, display] of [
+    ['6901000087101', '19371000087102', 'Hepatitis A adult'],
+    ['6891000087102', '9811000087103', 'Hepatitis A pediatric']
+  ])
+    products.push({
+      code,
+      display: 'VAQTA',
+      property: [{ code: 'din', valueString: '02229702' }],
+      extension: [
+        {
+          url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-generic-concept',
+          valueCodeableConcept: { coding: [{ code: generic, display }] }
+        }
+      ]
+    });
+  const worker = createBackgroundHarness(bundle, { catalogueOverlay: null });
+  const { rows } = await search(worker, '02229702', true);
+  assert.deepEqual(Array.from(rows, (row) => row.formulation).sort(), [
+    'Hepatitis A adult',
+    'Hepatitis A pediatric'
+  ]);
+});
+
 test('equivalent concepts both verify and a correction does not imply a source package', async () => {
   const bundle = makeTestNvcBundle();
+  bundle.entry[1].resource.version = '1.142';
   const products = bundle.entry[0].resource.compose.include[0].concept;
   const gtin = '00062021255500';
   const first = {
     code: '19351000087108',
     display: 'NIMENRIX',
     extension: [
+      ...nimenrixClinicalFields(),
       {
         url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-generic-concept',
         valueCodeableConcept: { coding: [{ code: '7121000087107' }] }
@@ -253,6 +282,7 @@ test('equivalent concepts both verify and a correction does not imply a source p
 
 test('Inventory and stickers resolve the same reviewed supplemental packages', async () => {
   const bundle = makeTestNvcBundle();
+  bundle.entry[1].resource.version = '1.142';
   const products = bundle.entry[0].resource.compose.include[0].concept;
   const din = '09876543';
   const sharedDin = '09876544';

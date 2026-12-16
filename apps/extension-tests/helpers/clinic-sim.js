@@ -31,7 +31,7 @@ export function makeTestCatalogueOverlay(entries, version = '3.2.1') {
       resource.id === 'vaxlink-gtin'
         ? entries.map(({ gtin, din, target, packageLevel }) => ({
             code: gtin,
-            definition: 'Synthetic mapping for an offline test.',
+            display: 'Test package',
             property: [
               {
                 code: 'drugIdentificationNumber',
@@ -41,13 +41,7 @@ export function makeTestCatalogueOverlay(entries, version = '3.2.1') {
                 }
               },
               { code: 'intent', valueCode: 'addition' },
-              { code: 'reviewStatus', valueCode: 'reviewed' },
-              { code: 'reviewedNvcVersion', valueString: '1.140' },
-              { code: 'evidenceSource', valueString: 'Synthetic fixture' },
-              {
-                code: 'evidenceReference',
-                valueString: 'Offline extension test'
-              },
+              { code: 'nvcVersions', valueString: '1.140+' },
               ...(packageLevel
                 ? [{ code: 'packageLevel', valueString: packageLevel }]
                 : [])
@@ -71,6 +65,25 @@ export function makeTestCatalogueOverlay(entries, version = '3.2.1') {
         : [];
   }
   return overlay;
+}
+
+export function makeTestLotAddition({ gtin, din, target, generic, lotNumber }) {
+  const overlay = makeTestCatalogueOverlay([{ gtin, din, target }]);
+  const [addition] = overlay.entry[0].resource.concept;
+  addition.code = 'addition-001';
+  addition.display = lotNumber;
+  addition.property.push(
+    { code: 'gtin', valueString: gtin },
+    { code: 'lotNumber', valueString: lotNumber },
+    {
+      code: 'expectedGeneric',
+      valueCoding: {
+        system: 'http://snomed.info/sct/20611000087101',
+        code: generic
+      }
+    }
+  );
+  return addition;
 }
 
 export const popupSender = {
@@ -233,6 +246,23 @@ export function makeTestNvcBundle(code = 'TESTLOT') {
       }
     ]
   };
+}
+
+// Clinical fields shared by the two supplier records in the NVC fixture.
+export function nimenrixClinicalFields() {
+  return Object.entries({
+    'protects-against-disease': ['Meningococcal disease'],
+    'contains-antigen': ['Meningococcal conjugate'],
+    'route-of-admin': ['IM'],
+    strength: 'See product monograph',
+    'typical-dose-size': '0.5',
+    'typical-dose-size-uom': 'ML'
+  }).map(([key, value]) => ({
+    url: 'https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-' + key,
+    ...(Array.isArray(value)
+      ? { valueCodeableConcept: { coding: [{ display: value[0] }] } }
+      : { valueString: value })
+  }));
 }
 
 // Fictional package identifiers for offline browser and scanner tests.

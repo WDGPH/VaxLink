@@ -1,4 +1,5 @@
 import { catalogueLine, markdownText } from './nvc-agent-audit.js';
+import { formatPresentationReview } from './nvc-overlay-audit.js';
 import { qualityFindings } from './nvc-dashboard-findings.js';
 import { releaseChanges } from './nvc-release-changes.js';
 
@@ -9,9 +10,10 @@ function fraction(value, total) {
 }
 
 const categories = [
-  ['Added barcodes', 'addition'],
-  ['Package corrections', 'disambiguation'],
-  ['Lot corrections', 'correction']
+  ['Added barcodes', 'gtin', 'addition'],
+  ['Package corrections', 'gtin', 'disambiguation'],
+  ['Added lots', 'lot', 'addition'],
+  ['Lot corrections', 'lot', 'correction']
 ];
 
 function mappingStatus(record) {
@@ -30,15 +32,23 @@ function mappingStatus(record) {
 }
 
 function localMappings(overlay) {
-  const records = overlay.records.filter((r) => r.reviewStatus === 'reviewed');
+  const mappings = overlay.records.filter((r) => r.inRange !== undefined);
+  const records = mappings.filter((r) => r.inRange);
+  const gaps = mappings.filter((r) => r.retirementGap);
   const candidates = records.filter(
     (r) => mappingStatus(r) === 'Retirement review'
   );
   const checks = records.filter((r) => mappingStatus(r) === 'Check evidence');
-  const reference = (r) => markdownText(r.lotNumber || r.identifier);
+  const reference = (r) =>
+    markdownText(
+      r.gtin && r.lotNumber
+        ? `${r.lotNumber} · GTIN ${r.gtin} · ${r.identifier}`
+        : r.lotNumber || r.identifier
+    );
   const name = (r) =>
     markdownText(
       r.isolatedEntry.presentation ||
+        r.reviewedOverlay?.presentation ||
         r.official.presentation ||
         r.din ||
         'Unknown'
@@ -47,7 +57,7 @@ function localMappings(overlay) {
     (r) => r.experimentalCouldReplace && mappingStatus(r) === 'Still needed'
   );
   return [
-    `**Candidates to retire: ${candidates.length} of ${records.length} reviewed mappings.** The official catalogue alone must reproduce the local result.`,
+    `**Candidates to retire: ${candidates.length} of ${records.length} mappings in range.** The official catalogue alone must reproduce the local result.`,
     ...(candidates.length ? [''] : []),
     ...candidates.map(
       (r) =>
@@ -56,11 +66,16 @@ function localMappings(overlay) {
     '',
     '| Local mapping | Still needed | Candidate to retire | Check evidence |',
     '|---|---:|---:|---:|',
-    ...categories.map(([label, intent]) => {
-      const group = records.filter((r) => r.intent === intent);
+    ...categories.map(([label, kind, intent]) => {
+      const group = records.filter(
+        (r) => r.kind === kind && r.intent === intent
+      );
       return `| ${label} | ${['Still needed', 'Retirement review', 'Check evidence'].map((s) => group.filter((r) => mappingStatus(r) === s).length).join(' | ')} |`;
     }),
-    ...(checks.length || overlay.issues.length ? [''] : []),
+    ...(checks.length || gaps.length || overlay.issues.length ? [''] : []),
+    ...gaps.map(
+      (r) => `- **Unresolved after retirement** · ${reference(r)} · ${name(r)}`
+    ),
     ...checks.map(
       (r) =>
         `- **Check ${reference(r)}** · ${name(r)} · ${markdownText(r.detail || r.necessity || r.upstreamState || 'Assessment unavailable')}`
@@ -74,16 +89,17 @@ function localMappings(overlay) {
           `Package descriptions independently support **${matchingExperiment.length}** local mappings still needed by the shipped lookup.`
         ]
       : []),
-    ...(records.length
+    ...formatPresentationReview(overlay, markdownText),
+    ...(mappings.length
       ? [
           '',
           '<details><summary>Local barcodes, lots and products</summary>',
           '',
-          '| Type | Package barcode or lot | Product | Assessment |',
-          '|---|---|---|---|',
-          ...records.map(
+          '| Type | NVC versions | Package barcode or lot | Product | Assessment |',
+          '|---|---|---|---|---|',
+          ...mappings.map(
             (r) =>
-              `| ${markdownText(r.intent || r.kind)} | ${reference(r)} | ${name(r)} | ${markdownText(r.necessity || r.detail || r.upstreamState)} |`
+              `| ${markdownText(r.intent || r.kind)} | ${markdownText(r.nvcVersions || '—')} | ${reference(r)} | ${name(r)} | ${r.inRange === false ? 'Inactive' : markdownText(r.necessity || r.detail || r.upstreamState)} |`
           ),
           '',
           '</details>'

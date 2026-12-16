@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import {
   createBackgroundHarness,
   createContentHarness,
+  loadTestCatalogueOverlay,
   makeTestNvcBundle
 } from './helpers/clinic-sim.js';
 
@@ -89,7 +90,7 @@ test('an exact expired batch blocks a saved dose even if current product details
   assert.equal(get(old.id).dose_reservations, undefined);
 });
 
-test('an older GTIN scan with a shared hepatitis DIN needs catalogue evidence before use', async () => {
+test('an offline tray scan needs presentation evidence for a shared DIN or ambiguous GTIN', async () => {
   const old = {
     id: 'old',
     lot: 'SAMPLE',
@@ -98,19 +99,92 @@ test('an older GTIN scan with a shared hepatitis DIN needs catalogue evidence be
     din: '02229702',
     dose_tracking: 'single_use'
   };
-  const other = { ...old, id: 'other', din: '02374485', tradename: 'GARDASIL' };
-  const { change, get, context } = tray([old, other]);
+  const other = {
+    ...old,
+    id: 'other',
+    gtin: '09504000059118',
+    din: '02374485',
+    tradename: 'GARDASIL'
+  };
+  const unverified = [
+    old,
+    { ...old, id: 'gtin', din: '' },
+    { ...old, id: 'no-gtin', gtin: '', tradename: 'Priorix' },
+    { ...old, id: 'din', gtin: other.gtin },
+    { ...old, id: 'name', gtin: other.gtin, din: '', name: 'DIN: 02229702' },
+    { ...old, id: 'alias', gtin: other.gtin, din: '', drug_code: '02243676' }
+  ];
+  const { change, get, context } = tray([...unverified, other]);
   context.lookupVaccineInfo = async () => ({
     nvc_product_status: 'unavailable',
     nvc_lot_status: 'unavailable'
   });
-  const blocked = await change(chart(1), 'reserve_dose', old.id, randomUUID());
-  assert.match(blocked.error, /verify the vaccine presentation/);
-  assert.deepEqual(get(old.id), old);
+  for (const scan of unverified) {
+    const blocked = await change(
+      chart(1),
+      'reserve_dose',
+      scan.id,
+      randomUUID()
+    );
+    assert.match(blocked.error, /verify the vaccine presentation/);
+    assert.deepEqual(get(scan.id), scan);
+  }
   assert.equal(
     (await change(chart(1), 'reserve_dose', other.id, randomUUID())).reserved,
     true
   );
+});
+
+test('an offline tray uses packaged presentation rules and preserves verified evidence', async () => {
+  const scan = {
+    id: 'scan',
+    lot: 'SAMPLE',
+    tradename: 'Sample vaccine',
+    gtin: '09504000059118',
+    din: '01234567',
+    dose_tracking: 'single_use'
+  };
+  const resolved = {
+    ...scan,
+    id: 'resolved',
+    nvc_product_status: 'resolved',
+    nvc_product_source: 'gtin',
+    nvc_lot_status: 'missing',
+    nvc_concept_code: '123456789'
+  };
+  const overlay = loadTestCatalogueOverlay();
+  const record = overlay.entry
+    .find(({ resource }) => resource.id === 'vaxlink-gtin')
+    .resource.concept.find(({ property }) =>
+      property.some(
+        ({ code, valueCode }) =>
+          code === 'intent' && valueCode === 'disambiguation'
+      )
+    );
+  record.property.find(
+    ({ code }) => code === 'drugIdentificationNumber'
+  ).valueCoding.code = scan.din;
+  const invalid = loadTestCatalogueOverlay();
+  invalid.entry[0].resource.concept[0].property = [];
+  for (const catalogueOverlay of [overlay, invalid, null]) {
+    const { change, context } = tray([scan, resolved], { catalogueOverlay });
+    context.lookupVaccineInfo = async () => ({
+      nvc_product_status: 'unavailable',
+      nvc_lot_status: 'unavailable'
+    });
+    const blocked = await change(
+      chart(1),
+      'reserve_dose',
+      scan.id,
+      randomUUID()
+    );
+    assert.match(blocked.error, /verify the vaccine presentation/);
+    assert.equal(
+      (await change(chart(1), 'reserve_dose', resolved.id, randomUUID()))
+        .reserved,
+      true
+    );
+  }
 });
 
 test('use checks a newly listed conflicting batch without borrowing its expiry', async () => {
@@ -994,7 +1068,7 @@ test('the chart tray can review a reserved dose and use any remaining dose', asy
       assert.equal(writes, 1);
       assert.equal(worker.storageData.get(key)[0].dose_reservations.length, 2);
       context.clearStaleChartCatalogueNotice();
-      assert.match(catalogue.innerHTML, /Draft catalogue report/);
+      assert.match(catalogue.innerHTML, /Contact VaxLink support/);
       assert.match(decodeURIComponent(catalogue.innerHTML), /Lot number: LOT/);
       await context.dismissChartCatalogueNotice(row.id, dismiss);
       const [dismissed, other] = worker.storageData.get(key);

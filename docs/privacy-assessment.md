@@ -135,12 +135,12 @@ VaxLink has no central scan or activity reporting service. Resetting VaxLink lea
 
 ### Who receives support requests?
 
-Review draft recipients, signatures and attachments before sending. An email service may already have saved a draft. Both missing-lot drafts copy `innovation@wdgpublichealth.ca` by default. Staff can change recipients.
+Review draft recipients, signatures and attachments before sending. An email service may already have saved a draft. Staff can change recipients. VaxLink never sends the email automatically.
 
 - **Request Support.** VaxLink downloads the Debug file and opens a draft to `innovation@wdgpublichealth.ca`. Staff review and attach the file themselves through their approved support process.
-- **Report an unidentified product.** The draft to `innovation@wdgpublichealth.ca` can include the scanned product code, lot and expiry. Check that any package photo shows no client information.
-- **Report a lot missing from the catalogue.** The draft to `NVC-CNV@phac-aspc.gc.ca` can include the product, GTIN, DIN, lot, expiry and catalogue version.
-- **Report a lot missing from production Panorama.** When the catalogue recognizes the lot, staff can open a draft and choose their local Panorama Resolution Coordinator as recipient. The draft can also include manufacturer, drug identification number and funding search details. Training shows an explanation for this situation.
+- **Report an unidentified product.** The draft to `innovation@wdgpublichealth.ca` can include the scanned product code, lot, expiry and catalogue version. Check that any package photo shows no client information.
+- **Report a lot missing from the catalogue.** The draft goes to VaxLink support at `innovation@wdgpublichealth.ca` only. It can include the product, GTIN, DIN, lot, barcode expiry and catalogue version. Support can share verified product and lot details separately with the catalogue team, without forwarding the original report or staff details.
+- **Report a lot missing from production Panorama.** When the catalogue recognizes the lot, staff can open a draft and choose their local Panorama Resolution Coordinator as recipient. This draft copies `innovation@wdgpublichealth.ca` by default. It can also include manufacturer, drug identification number and funding search details. Training shows an explanation for this situation.
 - **Report a product with no matching Panorama Agent.** The draft to `innovation@wdgpublichealth.ca` can include product codes, lot, DIN, GTIN, catalogue and extension versions, channel and any correction used to identify the product.
 
 ## Decisions to record in your local PIA

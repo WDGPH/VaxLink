@@ -12,7 +12,6 @@ const DOSE_RESERVATION_OPERATIONS = [
 const DOSE_IN_USE = 'This dose is already in use in another chart.';
 const DOSE_REVIEW =
   'The chart may already contain this scan. Check the original chart before using it again.';
-const LEGACY_SHARED_HEPATITIS_DINS = new Set(['02229702', '02243676']);
 
 function withDoseReservations(row, reservations) {
   const updated = { ...row };
@@ -23,29 +22,20 @@ function withDoseReservations(row, reservations) {
 }
 
 async function refreshOlderTrayEvidence(row) {
-  const scannedGtin = typeof row.gtin === 'string' && /^\d{14}$/.test(row.gtin);
-  if (
-    !String(row.lot || '').trim() ||
-    (row.nvc_product_status && row.nvc_product_status !== 'resolved')
-  )
+  if (row.nvc_product_status && row.nvc_product_status !== 'resolved')
     return row;
-
-  const lookup = await lookupVaccineInfo(row.lot, {
-    gtin: row.gtin,
-    waitForDownload: false
-  });
-  if (!lookup?.nvc_product_status) return row;
+  const lookup = String(row.lot || '').trim()
+    ? await lookupVaccineInfo(row.lot, {
+        gtin: row.gtin,
+        waitForDownload: false
+      })
+    : null;
   if (
-    ['unavailable', 'unidentified'].includes(lookup.nvc_product_status) &&
-    !['matched', 'ambiguous', 'conflict'].includes(lookup.nvc_lot_status)
+    !lookup?.nvc_product_status ||
+    (['unavailable', 'unidentified'].includes(lookup.nvc_product_status) &&
+      !['matched', 'ambiguous', 'conflict'].includes(lookup.nvc_lot_status))
   ) {
-    // Older lookups could save the wrong presentation for a shared DIN. A
-    // saved adult label cannot substitute for checking its GTIN and lot.
-    if (
-      !row.nvc_product_status &&
-      scannedGtin &&
-      LEGACY_SHARED_HEPATITIS_DINS.has(row.din || row.drug_code)
-    )
+    if (await needsPresentationEvidence(row))
       throw new Error(
         'VaxLink could not verify the vaccine presentation from this saved scan. Check the vaccine on the package before entering it.'
       );

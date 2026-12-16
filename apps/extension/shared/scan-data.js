@@ -26,7 +26,7 @@
       'lot_correction',
       'gtin_lot'
     ],
-    nvc_lot_source: ['lot_correction'],
+    nvc_lot_source: ['lot_correction', 'lot_addition'],
     nvc_lot_status: [
       'matched',
       'missing',

@@ -47,7 +47,7 @@ test('explicit counts and pinned doses survive Immunization defaults', () => {
   assert.equal(buildQueueRecord({ remaining_doses: 0 }).remaining_doses, 0);
 });
 
-test('saved rows offer an NVC draft only for a confirmed catalogue miss', () => {
+test('saved rows offer a support draft only for a confirmed catalogue miss', () => {
   const previousChrome = globalThis.chrome;
   globalThis.chrome = { storage: { onChanged: { addListener() {} } } };
   try {
@@ -85,13 +85,15 @@ test('saved rows offer an NVC draft only for a confirmed catalogue miss', () => 
     const links = Array.from(menu.innerHTML.matchAll(/href="(mailto:[^"]+)"/g));
     assert.equal(links.length, 1);
     const draft = new URL(links[0][1].replaceAll('&amp;', '&'));
-    assert.equal(draft.pathname, 'NVC-CNV@phac-aspc.gc.ca');
-    assert.equal(draft.searchParams.get('cc'), 'innovation@wdgpublichealth.ca');
+    assert.equal(draft.pathname, 'innovation@wdgpublichealth.ca');
+    assert.equal(draft.searchParams.has('cc'), false);
     assert.equal(
       draft.searchParams.get('subject'),
-      'Missing vaccine lot in the National Vaccine Catalogue — TRAINING&LOT'
+      'Missing vaccine lot in VaxLink — TRAINING&LOT'
     );
     const body = draft.searchParams.get('body');
+    assert.match(body, /VaxLink catalogue overlay/);
+    assert.match(body, /GTIN: 00012345678901/);
     assert.match(body, /Expiry date on barcode: 2099-01-31/);
     assert.match(body, /Catalogue version checked: 1\.138/);
     assert.doesNotMatch(body, /OMIT-SERIAL|OMIT-RAW-BARCODE/);
@@ -126,7 +128,7 @@ test('resolved products skip the missing-lot notice only with an explicit passiv
   for (const flag of [false, null])
     assert.match(
       report.makeDraft({ ...saved, nvc_passive_immunizing_agent: flag }),
-      /^mailto:NVC-CNV/
+      /^mailto:innovation@wdgpublichealth\.ca\?/
     );
 });
 
@@ -146,6 +148,7 @@ test('unknown packages offer support with scanned fields and prompts for label d
     const data = {
       gtin,
       nvc_product_status: 'unidentified',
+      nvc_catalogue_version: '1.142',
       nvc_lot_status: 'missing'
     };
     for (const productOnly of [false, true]) {
@@ -175,6 +178,8 @@ test('unknown packages offer support with scanned fields and prompts for label d
       const body = draft.searchParams.get('body');
       for (const value of [
         gtin,
+        'VaxLink catalogue overlay',
+        'Catalogue version checked: 1.142',
         'Product name',
         'Strength and presentation',
         'DIN',

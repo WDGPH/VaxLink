@@ -41,11 +41,16 @@ function readNvcPassiveFlag(concept) {
     : null;
 }
 
-function buildProductIndexes(bundle, tradenames, lots) {
+// PHAC introduced the GS1 package table in NVC 1.140.
+function predatesNvcGtinTable(version) {
+  const [major, minor] = version.split('.').map(Number);
+  return major < 1 || (major === 1 && minor < 140);
+}
+
+function buildProductIndexes(bundle, tradenames) {
   const productsByCode = Object.create(null);
   const productsByDin = Object.create(null);
   const productsByName = Object.create(null);
-  const lotsByNumber = Object.create(null);
   const gtinsByCode = Object.create(null);
   const gtinConceptsByCode = Object.create(null);
   let hasGtinCodeSystem = false;
@@ -67,6 +72,17 @@ function buildProductIndexes(bundle, tradenames, lots) {
       isForeignNvcTradenameSystem(system)
     );
     const passiveImmunizingAgent = readNvcPassiveFlag(concept);
+    const clinicalName = commonNvcValue(
+      (concept.designation || [])
+        .filter(
+          ({ language, use }) =>
+            language === 'en' && use?.code === '900000000000013009'
+        )
+        .map(
+          ({ value }) =>
+            typeof value === 'string' && value.replace(/^\[[^\]]+\]\s*/, '')
+        )
+    );
     const names = new Set(
       [
         concept.display,
@@ -85,7 +101,7 @@ function buildProductIndexes(bundle, tradenames, lots) {
         din,
         ...(foreignDin && { foreignDin }),
         ...(foreignGeneric && { foreignGeneric }),
-        presentation: nvcPresentationName(concept, code, info.tradename),
+        clinicalName,
         info: { ...info, ...fields }
       };
       const signature = JSON.stringify([candidate, [...names].sort()]);
@@ -96,22 +112,6 @@ function buildProductIndexes(bundle, tradenames, lots) {
       for (const name of names)
         addNvcIndexValue(productsByName, name, candidate);
     }
-  }
-  const seenLots = Object.create(null);
-  for (const concept of lots) {
-    const lot = extractLotNumber(concept);
-    if (typeof lot !== 'string') continue;
-    const lotCode = normalizeCodeKey(concept.code);
-    const previous = seenLots[lotCode] || [];
-    if (
-      previous.some(
-        (record) => JSON.stringify(record) === JSON.stringify(concept)
-      )
-    ) {
-      continue;
-    }
-    addNvcIndexValue(seenLots, lotCode, concept);
-    addNvcIndexValue(lotsByNumber, normalizeCodeKey(lot), concept);
   }
   for (const { resource } of bundle.entry) {
     if (resource.resourceType !== 'CodeSystem' || resource.id !== 'nvc-gtin') {
@@ -145,38 +145,14 @@ function buildProductIndexes(bundle, tradenames, lots) {
     productsByCode,
     productsByDin,
     productsByName,
-    lotsByNumber,
     gtinsByCode,
     gtinConceptsByCode,
     hasGtinCodeSystem
   };
 }
 
-function nvcPresentationName(concept, code, brand) {
-  const clinical = concept.designation?.find(
-    ({ language, use }) =>
-      language === 'en' && use?.code === '900000000000013009'
-  )?.value;
-  if (!clinical) return brand;
-  const name = clinical.replace(/^\[[^\]]+\]\s*/, '');
-  if (['6901000087101', '6911000087104', '6951000087100'].includes(code)) {
-    return brand + ' (adult)';
-  }
-  if (
-    [
-      '6891000087102',
-      '6921000087107',
-      '6931000087109',
-      '6941000087103',
-      '51481000087102',
-      '60671000087102',
-      '58291000087105',
-      '58301000087109'
-    ].includes(code)
-  ) {
-    return name;
-  }
-  return brand;
+function nvcPresentationName(candidate, overlay) {
+  return overlay?.labels.get(candidate.code) || candidate.info.tradename;
 }
 
 function readNvcDinAssociations(concept) {
