@@ -179,15 +179,15 @@ function mutateQueue(
       rows = [];
     } else if (operation === 'remove') {
       if (
-        Object.hasOwn(payload, 'expectedSingleUseLot') &&
-        (storageKey !== MULTIPLE_INJECT_QUEUE_KEY ||
-          typeof payload.expectedSingleUseLot !== 'string' ||
-          !payload.expectedSingleUseLot.trim() ||
-          current?.dose_tracking !== 'single_use' ||
-          current.lot !== payload.expectedSingleUseLot ||
-          rows.findLastIndex((row) => row?.id === payload.id) !== index)
+        rows.findLastIndex((row) => row?.id === payload.id) !== index ||
+        (Object.hasOwn(payload, 'expectedSingleUseLot') &&
+          (storageKey !== MULTIPLE_INJECT_QUEUE_KEY ||
+            typeof payload.expectedSingleUseLot !== 'string' ||
+            !payload.expectedSingleUseLot.trim() ||
+            current?.dose_tracking !== 'single_use' ||
+            current.lot !== payload.expectedSingleUseLot))
       )
-        throw new Error('The dose changed. Check the Immunization tray.');
+        throw new Error('The dose changed. Check the tray.');
       rows = rows.filter((row) => row?.id !== payload.id);
     } else if (operation === 'dismiss_catalogue_notice') {
       if (

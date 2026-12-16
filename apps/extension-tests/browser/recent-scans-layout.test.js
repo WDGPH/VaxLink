@@ -32,7 +32,7 @@ test('one held scan can show its actions without scrolling the list', async (t) 
   assert.match(await row.getAttribute('title'), /^Expired vaccine/);
   await trigger.press('Enter');
   await row.getByText('Expired vaccine', { exact: true }).waitFor();
-  const discard = page.getByRole('button', { name: 'Discard scan' });
+  const discard = page.getByRole('button', { name: 'Discard', exact: true });
   await discard.waitFor();
   assert.ok(
     await discard.evaluate((button) => {
@@ -47,6 +47,12 @@ test('one held scan can show its actions without scrolling the list', async (t) 
       .locator('#recentScanLists')
       .evaluate((list) => list.scrollHeight === list.clientHeight)
   );
+  assert.equal(await row.getByText('Export CSV').count(), 0);
+  await row.getByRole('button', { name: 'Show barcode' }).click();
+  const barcode = row.getByRole('textbox', { name: 'Original barcode' });
+  assert.equal(await barcode.inputValue(), '1720013110C27YR');
+  await row.getByRole('button', { name: 'Hide barcode' }).click();
+  assert.equal(await barcode.count(), 0);
   await discard.focus();
   await page.keyboard.press('Escape');
   await discard.waitFor({ state: 'hidden' });

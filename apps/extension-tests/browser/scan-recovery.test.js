@@ -68,7 +68,7 @@ test('shared Recent Scans adds held scans and archived doses to the active tray'
   await expiredRow.waitFor();
   assert.deepEqual(
     (await expiredRow.getByRole('cell').allTextContents()).slice(0, 3),
-    ['Sample vaccine', 'RECENTLOT', '2001-01-01Past barcode expiry']
+    ['Sample vaccine', 'RECENTLOT', '2001-01-01Expired']
   );
   await expiredRow
     .getByRole('button', { name: 'Actions for Sample vaccine, lot RECENTLOT' })
@@ -170,4 +170,9 @@ test('shared Recent Scans adds held scans and archived doses to the active tray'
   );
   assert.equal(immunizationLot.reference_only, true);
   assert.equal(immunizationLot.expiry_flag, 'expired');
+  const beforeDiscard = await stored();
+  await expiredRow.getByRole('button', { name: /^Actions for/ }).click();
+  await expiredRow.getByRole('button', { name: 'Discard' }).click();
+  await expiredRow.waitFor({ state: 'detached' });
+  assert.deepEqual(await stored(), beforeDiscard);
 });

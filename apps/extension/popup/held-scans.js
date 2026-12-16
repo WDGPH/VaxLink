@@ -7,7 +7,11 @@ import { escapeHtml, formatPopupTimestamp } from '../popup-ui.js';
 import { downloadScanCsv } from '../popup-inventory.js';
 import { getExpiryStatus, parseGS1Barcode } from '../popup-parser.js';
 import { popupExpiry } from './expiry.js';
-import { appendCopyBarcode, createRowMenu } from './row-menu.js';
+import {
+  appendBarcodeActions,
+  appendDiscard,
+  createRowMenu
+} from './row-menu.js';
 
 const heldScans = new Map();
 const selectedHeldScans = new Set();
@@ -132,45 +136,10 @@ async function renderHeldScannerScans() {
         else selectedHeldScans.delete(key);
         updateHeldScannerControls();
       });
-      const barcode = document.createElement('input');
-      barcode.readOnly = true;
-      barcode.hidden = true;
-      barcode.value = scan.rawText || '';
-      barcode.setAttribute('aria-label', 'Full held barcode');
       const { menu, trigger, options } = createRowMenu(`${title}, ${time}`);
       trigger.setAttribute('aria-describedby', attention.id);
-      const show = document.createElement('button');
-      show.textContent = 'Show full barcode';
-      function showBarcode() {
-        barcode.hidden = false;
-        show.textContent = 'Hide full barcode';
-        barcode.focus();
-        barcode.select();
-      }
-      show.addEventListener('click', () => {
-        if (barcode.hidden) return showBarcode();
-        barcode.hidden = true;
-        show.textContent = 'Show full barcode';
-        show.focus();
-      });
-      const discard = document.createElement('button');
-      discard.disabled = !identified;
-      discard.textContent = 'Discard scan';
-      discard.addEventListener('click', () => {
-        options.hidePopover();
-        trigger.focus();
-        void runHeldScannerAction('clear', [scan]);
-      });
-      const download = document.createElement('button');
-      download.disabled = !identified;
-      download.textContent = 'Export CSV';
-      download.addEventListener('click', () => {
-        options.hidePopover();
-        trigger.focus();
-        void runHeldScannerAction('export', [scan]);
-      });
       options.append(attention);
-      appendCopyBarcode(options, trigger, scan.rawText);
+      appendBarcodeActions(options, trigger, scan.rawText);
       const add = document.createElement('button');
       add.disabled = !identified;
       add.type = 'button';
@@ -209,8 +178,11 @@ async function renderHeldScannerScans() {
           options.append(notice);
         }
       }
-      if (scan.rawText) options.append(show, barcode);
-      options.append(download, discard);
+      appendDiscard(
+        options,
+        trigger,
+        identified && (() => runHeldScannerAction('clear', [scan]))
+      );
       list.append(row);
     }
     const count = result.scans.length;

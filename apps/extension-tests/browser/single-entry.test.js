@@ -860,7 +860,8 @@ test(
       })
       .click();
     const trayReport = tray.getByRole('link', {
-      name: /Report lot .*OTHERTRAINING/
+      name: 'Report lot',
+      exact: true
     });
     assert.equal(
       await trayReport.evaluate((link) => document.activeElement === link),
@@ -982,8 +983,11 @@ test('a held Agent gap offers a support draft before chart ownership and after r
   });
   if (await continueWithoutScanner.isVisible())
     await continueWithoutScanner.click();
-  await popup.locator('#immunizationTrayMenu summary').click();
-  const trayLink = popup.locator('#immunizationTrayMenu').getByRole('link', {
+  const saved = popup
+    .locator('#multipleQueueList .inventory-item')
+    .filter({ hasText: 'Staff-selected Agent' });
+  await saved.getByRole('button', { name: /^Actions for/ }).click();
+  const trayLink = saved.getByRole('link', {
     name: /Report Agent mapping/
   });
   assert.equal(await trayLink.getAttribute('href'), urlDraft.href);

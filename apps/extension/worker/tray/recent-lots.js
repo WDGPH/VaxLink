@@ -9,6 +9,34 @@ async function getRecentChartLots() {
     : [];
 }
 
+async function discardRecentScan(id, archived) {
+  const { [RECENT_CHART_LOTS_KEY]: recent = [] } =
+    await chrome.storage.session.get(RECENT_CHART_LOTS_KEY);
+  const { [SKIPPED_DOSE_HISTORY_KEY]: skipped = [] } = await getStorage([
+    SKIPPED_DOSE_HISTORY_KEY
+  ]);
+  const matches = (archived ? skipped : recent).filter((row) => row?.id === id);
+  if (
+    matches.length !== 1 ||
+    (!archived &&
+      skipped.some((dose) => dose?.id && dose.id === matches[0].sourceRecordId))
+  )
+    return { success: false };
+
+  // A skipped dose hides its original history entry. Remove that entry first
+  // so discarding the dose cannot expose another way to restore it.
+  const kept = recent.filter((row) =>
+    archived ? row?.sourceRecordId !== id : row?.id !== id
+  );
+  if (kept.length !== recent.length)
+    await chrome.storage.session.set({ [RECENT_CHART_LOTS_KEY]: kept });
+  if (archived)
+    await setStorage({
+      [SKIPPED_DOSE_HISTORY_KEY]: skipped.filter((dose) => dose?.id !== id)
+    });
+  return { success: true };
+}
+
 function recentLotKey(vaccine) {
   const product =
     vaccine.gtin ||

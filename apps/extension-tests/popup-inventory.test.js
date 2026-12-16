@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { trayIssue } from '../extension/popup/tray-issues.js';
 
 import {
   ScanQueueManager,
@@ -52,11 +53,9 @@ test('saved rows offer a support draft only for a confirmed catalogue miss', () 
   globalThis.chrome = { storage: { onChanged: { addListener() {} } } };
   try {
     const list = { querySelectorAll: () => [] };
-    const menu = {};
     const manager = new ScanQueueManager({
       storageKey: 'inventory_scan_batch_v1',
       listEl: list,
-      reportMenuEl: menu,
       summaryEl: {}
     });
     const sample = {
@@ -82,9 +81,11 @@ test('saved rows offer a support draft only for a confirmed catalogue miss', () 
       )
     );
     manager.render();
-    const links = Array.from(menu.innerHTML.matchAll(/href="(mailto:[^"]+)"/g));
+    const links = manager.rows.flatMap(
+      (row, index) => trayIssue(row, index, false).drafts
+    );
     assert.equal(links.length, 1);
-    const draft = new URL(links[0][1].replaceAll('&amp;', '&'));
+    const draft = new URL(links[0][1]);
     assert.equal(draft.pathname, 'innovation@wdgpublichealth.ca');
     assert.equal(draft.searchParams.has('cc'), false);
     assert.equal(
@@ -101,9 +102,12 @@ test('saved rows offer a support draft only for a confirmed catalogue miss', () 
       manager.rows.map((row) => ({ ...row, catalogue_notice_dismissed: true }))
     );
     assert.doesNotMatch(list.innerHTML, /mailto:|class="inventory-lot-report"/);
-    assert.match(menu.innerHTML, /Report lot/);
+    assert.equal(
+      trayIssue(manager.rows[3], 3, false).drafts[0][0],
+      'Report lot'
+    );
     manager.setRows([]);
-    assert.equal(menu.innerHTML, '');
+    assert.equal(list.innerHTML, '');
   } finally {
     globalThis.chrome = previousChrome;
   }
@@ -137,11 +141,9 @@ test('unknown packages offer support with scanned fields and prompts for label d
   globalThis.chrome = { storage: { onChanged: { addListener() {} } } };
   try {
     const list = { querySelectorAll: () => [] };
-    const menu = {};
     const manager = new ScanQueueManager({
       storageKey: 'inventory_scan_batch_v1',
       listEl: list,
-      reportMenuEl: menu,
       summaryEl: {}
     });
     const gtin = '09506000134352';
@@ -170,9 +172,12 @@ test('unknown packages offer support with scanned fields and prompts for label d
         list.innerHTML,
         /mailto:|class="inventory-lot-report"/
       );
-      assert.doesNotMatch(menu.innerHTML, /Report lot/);
-      const href = menu.innerHTML.match(/href="(mailto:[^"]+)"/)[1];
-      const draft = new URL(href.replaceAll('&amp;', '&'));
+      const drafts = () => trayIssue(manager.rows[0], 0, false).drafts;
+      assert.deepEqual(
+        drafts().map(([action]) => action),
+        ['Report product']
+      );
+      const draft = new URL(drafts()[0][1]);
       assert.equal(draft.pathname, 'innovation@wdgpublichealth.ca');
       assert.equal(draft.searchParams.has('cc'), false);
       const body = draft.searchParams.get('body');
@@ -195,7 +200,7 @@ test('unknown packages offer support with scanned fields and prompts for label d
       );
       assert.doesNotMatch(body, /PRIVATE-SERIAL/);
       manager.setRows([{ ...row, raw_barcode: 'name=Private\nlot=ABC123' }]);
-      assert.doesNotMatch(menu.innerHTML, /mailto:/);
+      assert.deepEqual(drafts(), []);
       manager.setRows([
         {
           ...row,
@@ -203,7 +208,7 @@ test('unknown packages offer support with scanned fields and prompts for label d
           nvc_lot_status: 'unavailable'
         }
       ]);
-      assert.doesNotMatch(menu.innerHTML, /mailto:/);
+      assert.deepEqual(drafts(), []);
     }
   } finally {
     globalThis.chrome = previousChrome;

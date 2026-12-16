@@ -10,7 +10,12 @@ import {
 } from './browser.js';
 import { escapeHtml } from '../popup-ui.js';
 import { logAnalyticsEvent } from './activity.js';
-import { appendCopyBarcode, createRowMenu, savedBarcode } from './row-menu.js';
+import {
+  appendBarcodeActions,
+  appendDiscard,
+  createRowMenu,
+  savedBarcode
+} from './row-menu.js';
 import { popupExpiry } from './expiry.js';
 
 const RECENT_CHART_LOTS_KEY = 'vaxlink_recent_chart_lots_v1';
@@ -73,7 +78,23 @@ function renderRecentChartLots(history, skippedHistory, currentMode) {
       const { menu, trigger, options } = createRowMenu(
         `${name}, lot ${row.lot || 'Unknown'}`
       );
-      appendCopyBarcode(options, trigger, savedBarcode(row));
+      appendBarcodeActions(options, trigger, savedBarcode(row));
+      if (row.id)
+        appendDiscard(options, trigger, async () => {
+          try {
+            const result = await sendRuntimeMessage({
+              action: 'discardRecentScan',
+              id: row.id,
+              archived: restore
+            });
+            if (!result?.success)
+              throw new Error(
+                'Could not discard this scan. Check Recent Scans.'
+              );
+          } catch (error) {
+            writeOutput(escapeHtml(error.message), 'error');
+          }
+        });
       item.insertCell().append(add, menu);
       return item;
     })
