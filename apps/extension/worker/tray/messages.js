@@ -11,6 +11,23 @@ function handleTrayMessage(request, sender, sendResponse) {
     return false;
   }
 
+  if (request.action === 'discardRecentScan') {
+    const { id, archived } = request;
+    if (
+      !isPopupMessageSender(sender) ||
+      typeof id !== 'string' ||
+      !id.trim() ||
+      typeof archived !== 'boolean'
+    ) {
+      sendResponse({ success: false });
+      return false;
+    }
+    return sendAsyncReply(
+      sendResponse,
+      queueTrayWrite(() => discardRecentScan(id, archived))
+    );
+  }
+
   if (request.action === 'checkDoseReview') {
     if (!isChartMessageSender(sender)) {
       sendResponse({ reviewable: false });

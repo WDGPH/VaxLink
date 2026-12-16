@@ -138,6 +138,9 @@ test('barcode paste preserves a copied lot and asks about a matching saved barco
   await copyRow
     .getByRole('button', { name: /Actions for Sample vaccine/ })
     .click();
+  await copyRow.getByRole('button', { name: 'Show barcode' }).click();
+  const original = copyRow.getByRole('textbox', { name: 'Original barcode' });
+  assert.equal(await original.inputValue(), '10LOT,SECOND');
   await copyRow
     .getByRole('button', { name: 'Copy barcode', exact: true })
     .click();
@@ -175,4 +178,40 @@ test('barcode paste preserves a copied lot and asks about a matching saved barco
     async () => (await lots()).length > 2
   );
   assert.deepEqual(await lots(), ['LOT,SECOND', 'LOT,SECOND', 'FIRST', 'LAST']);
+  await copyRow.getByRole('button', { name: /Actions for/ }).click();
+  assert.equal(await original.count(), 0);
+  await copyRow.getByRole('button', { name: 'Discard' }).click();
+  await copyRow.waitFor({ state: 'detached' });
+  assert.deepEqual(await lots(), ['LOT,SECOND', 'FIRST', 'LAST']);
+});
+
+test('each inventory issue opens only its own product draft', async (t) => {
+  const { page, worker } = await openExtensionProfile(t);
+  page.setDefaultTimeout(5000);
+  await worker.evaluate(() => {
+    const gtin = '09506000134352';
+    return chrome.storage.local.set({
+      vaxlink_workflow_mode_v1: 'inventory',
+      [INVENTORY_BATCH_KEY]: ['DEMO1', 'DEMO2'].map((lot) => ({
+        id: lot,
+        lot,
+        gtin,
+        nvc_product_status: 'unidentified',
+        nvc_lot_status: 'missing',
+        raw_barcode: '01' + gtin + '1729123110' + lot + '\x1d21PRIVATE'
+      }))
+    });
+  });
+  await page.goto(new URL('popup.html', worker.url()).href);
+  await page.locator('#continueWithoutScannerBtn').click();
+  assert.equal(await page.locator('#inventoryTrayMenu a').count(), 0);
+  for (const lot of ['DEMO2', 'DEMO1']) {
+    const row = page.locator(`[data-tray-row-id="${lot}"]`);
+    await row.getByRole('button', { name: /^Actions for/ }).click();
+    const report = row.getByRole('link', { name: 'Report product' });
+    const draft = new URL(await report.getAttribute('href'));
+    const body = draft.searchParams.get('body');
+    assert.deepEqual(body.match(/DEMO\d|PRIVATE/g), [lot]);
+    await page.keyboard.press('Escape');
+  }
 });

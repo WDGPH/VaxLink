@@ -220,7 +220,7 @@ staff need to check.
 
 An unidentified product raises a warning at scan time. On a saved tray row,
 an amber triangle shows the issue on hover. When the scan supports a
-draft, clicking the triangle opens the tray menu and focuses that row's
+draft, clicking the triangle opens that row's menu and focuses the first
 report action. Dismissing a scan notice keeps the draft available in the
 menu. A confirmed catalogue miss can also open an email draft from the chart.
 If the catalogue matched and Panorama could not find the lot, the
@@ -336,8 +336,9 @@ In either tray, **⋯ → Add by text** opens batch entry. Both trays accept com
 or line breaks as separators and retain commas in quoted barcodes. The parser,
 catalogue lookup and background queue writer preserve entry order. After a
 partial save, the failed entries remain for correction. An unconfirmed save
-leaves the draft open. Each row's **Copy barcode** action puts
-the original text on the clipboard when available. New Immunization entries
+leaves the draft open. Each row offers **Show barcode** and **Copy barcode**
+when the original text is available. **Discard** removes the item from the
+list where staff chose it. Discarding history leaves tray quantities intact. New Immunization entries
 require a lot number. VaxLink checks the earliest available expiry for chart
 entry. Staff can confirm adding an expired lot for reference. Inventory keeps
 expired lots for stock checks and supports CSV export.

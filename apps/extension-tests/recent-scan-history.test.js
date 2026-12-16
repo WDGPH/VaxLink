@@ -280,6 +280,64 @@ test('history cannot bypass lot, expiry or original chart review', async () => {
   assert.equal(record.barcode_expiry, '2000-01-01');
 });
 
+test('discarding a tray row requires an unambiguous scan ID', async () => {
+  const rows = [fixture(), fixture({ lot: 'SECOND' })];
+  for (const key of [immunization, inventory]) {
+    const harness = createBackgroundHarness(makeTestNvcBundle(), {
+      storage: { [key]: rows }
+    });
+    const result = await change(harness, key, 'remove', { id: rows[0].id });
+    assert.equal(result.success, false);
+    assert.deepEqual(harness.storageData.get(key), rows);
+  }
+});
+
+test('discard removes only the selected history entry and its hidden copy', async () => {
+  const archived = fixture({ id: 'skipped' });
+  const other = fixture({ id: 'other' });
+  const sessionStorage = new Map([
+    [
+      historyKey,
+      [fixture({ id: 'hidden', sourceRecordId: archived.id }), other]
+    ]
+  ]);
+  const harness = createBackgroundHarness(makeTestNvcBundle(), {
+    sessionStorage,
+    storage: { [archiveKey]: [archived], [inventory]: [other] }
+  });
+  const discard = {
+    action: 'discardRecentScan',
+    id: archived.id,
+    archived: true
+  };
+  assert.equal(
+    (
+      await harness.sendMessage(discard, {
+        ...popupSender,
+        url: 'https://example.org'
+      })
+    ).success,
+    false
+  );
+  assert.equal(
+    (
+      await harness.sendMessage(
+        { ...discard, id: 'hidden', archived: false },
+        popupSender
+      )
+    ).success,
+    false
+  );
+  assert.equal((await harness.sendMessage(discard, popupSender)).success, true);
+  assert.equal(
+    (await harness.sendMessage(discard, popupSender)).success,
+    false
+  );
+  assert.deepEqual(harness.storageData.get(archiveKey), []);
+  assert.deepEqual(sessionStorage.get(historyKey), [other]);
+  assert.deepEqual(harness.storageData.get(inventory), [other]);
+});
+
 test('an archived source has one restore path across both trays', async () => {
   const archived = fixture({
     id: 'removed',

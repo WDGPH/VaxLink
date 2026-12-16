@@ -1,9 +1,10 @@
 import {
-  appendCopyBarcode,
+  appendBarcodeActions,
+  appendDiscard,
   createRowMenu,
   savedBarcode
 } from './popup/row-menu.js';
-import { trayIssueMarkup } from './popup/tray-issues.js';
+import { trayIssue } from './popup/tray-issues.js';
 import { bindPopupDoseReview } from './popup/dose-review.js';
 import './shared/tray-doses.js';
 import './shared/tray-clear.js';
@@ -70,7 +71,6 @@ export class ScanQueueManager {
     summaryEl,
     listEl,
     doseReviewEl,
-    reportMenuEl,
     clearButton,
     transferButton = null,
     onCount = () => {},
@@ -82,7 +82,6 @@ export class ScanQueueManager {
     this.storageKey = storageKey;
     this.summaryEl = summaryEl;
     this.listEl = listEl;
-    this.reportMenuEl = reportMenuEl;
     this.clearButton = clearButton;
     this.transferButton = transferButton;
     this.onCount = onCount;
@@ -246,7 +245,6 @@ export class ScanQueueManager {
     if (!this.rows.length) {
       this.summaryEl.textContent = 'Empty tray';
       this.listEl.innerHTML = '';
-      if (this.reportMenuEl) this.reportMenuEl.innerHTML = '';
       this.updateControls();
       return;
     }
@@ -254,13 +252,15 @@ export class ScanQueueManager {
     this.summaryEl.textContent = 'Tray';
 
     const headings = `<div class="inventory-list-heading" aria-hidden="true"><span>Vaccine</span><span>Qty</span></div>`;
-    const reportLinks = [];
+    const issues = this.rows.map((row, index) =>
+      trayIssue(row, index, Boolean(this.onUseRecord))
+    );
     this.listEl.innerHTML =
       headings +
       this.rows
         .map((row, index) =>
           buildQueueItemMarkup(row, index, {
-            reportLinks,
+            attention: issues[index].attention,
             isActive: row.id && row.id === this.activeUseId,
             selected: this.selectedIds.has(row.id),
             showUseAction: Boolean(this.onUseRecord),
@@ -268,25 +268,40 @@ export class ScanQueueManager {
           })
         )
         .join('');
-    if (this.reportMenuEl) this.reportMenuEl.innerHTML = reportLinks.join('');
 
     for (const actions of this.listEl.querySelectorAll('[data-barcode-row]')) {
-      const row = this.rows[Number(actions.dataset.barcodeRow)];
+      const index = Number(actions.dataset.barcodeRow);
+      const row = this.rows[index];
       const name = row.tradename || row.generic_name || row.name || 'Vaccine';
       const { menu, trigger, options } = createRowMenu(
         `${name}, lot ${row.lot || 'Unknown'}`
       );
-      appendCopyBarcode(options, trigger, savedBarcode(row));
+      appendBarcodeActions(options, trigger, savedBarcode(row));
+      for (const [action, url] of issues[index].drafts) {
+        const link = document.createElement('a');
+        link.textContent = action;
+        link.href = url;
+        options.append(link);
+      }
+      const remove = actions.querySelector('[data-remove-id]');
+      if (remove && row.id) {
+        const discard = () =>
+          void this.remove(row.id).catch((error) =>
+            this.onNotice(error.message)
+          );
+        remove.addEventListener('click', discard);
+        appendDiscard(options, trigger, discard);
+      }
       actions.append(menu);
+      const warning = actions
+        .closest('.inventory-item')
+        .querySelector('[data-tray-issue]');
+      warning?.addEventListener('click', () => {
+        if (!options.matches(':popover-open')) trigger.click();
+        options.querySelector('a')?.focus();
+      });
     }
 
-    this.listEl.querySelectorAll('[data-remove-id]').forEach((button) => {
-      button.addEventListener('click', () => {
-        void this.remove(button.getAttribute('data-remove-id')).catch((error) =>
-          this.onNotice(error.message)
-        );
-      });
-    });
     for (const button of this.listEl.querySelectorAll('[data-monograph-id]')) {
       button.addEventListener('click', async () => {
         const row = this.getById(button.dataset.monographId);
@@ -305,17 +320,6 @@ export class ScanQueueManager {
         }
       });
     }
-    for (const button of this.listEl.querySelectorAll('[data-tray-issue]')) {
-      button.addEventListener('click', () => {
-        const link = this.reportMenuEl?.querySelector(
-          `[data-tray-report="${button.dataset.trayIssue}"]`
-        );
-        if (!link) return;
-        link.closest('details').open = true;
-        link.focus();
-      });
-    }
-
     for (const close of this.listEl.querySelectorAll('[data-close-expiry]')) {
       close.addEventListener('click', () => {
         const details = close.closest('details');
@@ -490,12 +494,7 @@ function buildQueueItemMarkup(row, index, options) {
       .join(' · ')
   );
   const id = escapeHtml(row.id || '');
-  const attention = trayIssueMarkup(
-    row,
-    index,
-    options.showUseAction,
-    options.reportLinks
-  );
+  const { attention } = options;
   const reservations = getTrayReservations(row);
   const held = reservations.length > 0;
   const useIssue = options.showUseAction

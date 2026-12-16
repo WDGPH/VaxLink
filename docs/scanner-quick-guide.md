@@ -55,7 +55,7 @@ VaxLink can recognize the product code (GTIN) even if the National Vaccine Catal
 
 Verify the label before charting if VaxLink cannot identify a product or finds several possible matches. Do the same if the package and lot point to different products.
 
-Choose **Contact VaxLink support** on the scan notice or **Report product** or **Report lot** in the tray menu (**⋯**). The warning triangle beside a saved row opens the menu when a report is available. Review the draft before sending it to `innovation@wdgpublichealth.ca`. VaxLink support can review missing barcodes and lots for the next catalogue overlay.
+Choose **Contact VaxLink support** on the scan notice. For a saved scan, open **⋯** beside the vaccine or select its warning triangle. Choose **Report product** or **Report lot** to prepare a draft for that scan. Review the draft before sending it to `innovation@wdgpublichealth.ca`. VaxLink support can review missing barcodes and lots for the next catalogue overlay.
 
 For an unidentified product, add the name, strength, formulation, Canadian DIN if available, package type and unit count. If possible, attach a clear photo of just the product label and barcode. Exclude patient information.
 
@@ -182,7 +182,7 @@ Follow your health unit’s labelling procedure. Open **Create barcode stickers*
 
 Immunization requires a readable lot. Expired lots are for reference only. Inventory also accepts a valid product code (GTIN) without a lot.
 
-To review a pending scan, open **⋯** beside it. You can copy or view the full barcode, export it as a CSV file or discard the scan. **Clear pending** removes all pending scans, including any you left unchecked.
+Open **⋯** beside a pending scan to show or copy its barcode or choose **Discard**. When several scans are pending, select the ones you want and choose **Export CSV** to download them. **Clear pending** removes all pending scans, including any you left unchecked.
 
 ## The scan appeared, but chart entry is incomplete
 
@@ -194,7 +194,7 @@ To review a pending scan, open **⋯** beside it. You can copy or view the full 
 | The catalogue finds the lot, but Panorama does not                | Check Agent, formulation and funding. Training can have a limited lot list. For a production miss, contact the local Panorama Resolution Coordinator. In Multiple Immunizations, staff may need to delete the unfinished entry to complete the other entries. Check which entry is open first. |
 | Only some chart fields filled                                     | Use the notice to find the field that needs attention. Finish the open form and save it in Panorama. If a tray dose needs review, check the saved record before reusing the dose.                                                                                                              |
 
-If VaxLink recognizes the vaccine but cannot match it to a Panorama Agent, verify the vaccine and formulation in Panorama. In **Recent Scans**, open **⋯** beside the pending scan and choose **Ask VaxLink support to add the Agent mapping**. For a saved lot, choose **Report Agent mapping** in the Immunization tray menu.
+If VaxLink recognizes the vaccine but cannot match it to a Panorama Agent, verify the vaccine and formulation in Panorama. In **Recent Scans**, open **⋯** beside the pending scan and choose **Ask VaxLink support to add the Agent mapping**. For a saved lot, open **⋯** beside the vaccine in the Immunization tray and choose **Report Agent mapping**.
 
 When a lot appears in both funding categories, choose the appropriate category. Check eligibility under your program’s rules even if VaxLink finds a single match.
 
@@ -208,8 +208,10 @@ review notices are off.
 ## Copy or add barcodes
 
 In either tray or **Recent Scans**, open **⋯** beside the scan and choose
-**Copy barcode**. This copies the original text without adding or using a dose.
+**Show barcode** or **Copy barcode**. Neither action adds or uses a dose.
 Some older rows show **Original barcode unavailable**.
+
+**Discard** removes the selected row from that list. Discarding a recent scan leaves both trays unchanged. A dose in progress must be resolved before you can discard it from the tray.
 
 Open **⋯** beside the tray heading and choose **Add by text**. Type or paste one barcode per line or separate them with commas. Choose **Add** to save them to the tray.
 

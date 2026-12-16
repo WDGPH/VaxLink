@@ -35,7 +35,7 @@ export function createRowMenu(label) {
   return { menu, trigger, options };
 }
 
-export function appendCopyBarcode(options, trigger, rawBarcode) {
+export function appendBarcodeActions(options, trigger, rawBarcode) {
   if (!rawBarcode) {
     const unavailable = document.createElement('span');
     unavailable.className = 'barcode-unavailable';
@@ -63,5 +63,44 @@ export function appendCopyBarcode(options, trigger, rawBarcode) {
       copied ? 'success' : 'error'
     );
   });
-  options.append(copy);
+  const show = document.createElement('button');
+  show.type = 'button';
+  const barcode = document.createElement('textarea');
+  barcode.rows = 1;
+  barcode.spellcheck = false;
+  barcode.readOnly = true;
+  barcode.setAttribute('aria-label', 'Original barcode');
+  function hideBarcode() {
+    show.textContent = 'Show barcode';
+    show.setAttribute('aria-expanded', 'false');
+    barcode.hidden = true;
+    barcode.value = '';
+  }
+  hideBarcode();
+  show.addEventListener('click', () => {
+    if (!barcode.hidden) return hideBarcode();
+    barcode.value = rawBarcode;
+    barcode.hidden = false;
+    show.textContent = 'Hide barcode';
+    show.setAttribute('aria-expanded', 'true');
+    barcode.focus();
+    barcode.select();
+  });
+  options.addEventListener('beforetoggle', (event) => {
+    if (event.newState === 'closed') hideBarcode();
+  });
+  options.append(copy, show, barcode);
+}
+
+export function appendDiscard(options, trigger, discard) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Discard';
+  button.disabled = !discard;
+  button.addEventListener('click', () => {
+    options.hidePopover();
+    trigger.focus();
+    discard();
+  });
+  options.append(button);
 }

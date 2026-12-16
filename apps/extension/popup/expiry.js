@@ -15,13 +15,16 @@ export function popupExpiry(vaccine, today) {
       trayText:
         text === 'Unknown'
           ? 'Marked expired · Unknown date'
-          : `Marked expired · Recorded expiry ${text}`
+          : `Marked expired · Expiry ${text}`
     };
   }
   if (flag === 'expired') {
-    const warning =
-      date === vaccine.barcode_expiry ? 'Past barcode expiry' : 'Expired';
-    return { text, tone: flag, warning, trayText: warning + ' ' + text };
+    return {
+      text,
+      tone: flag,
+      warning: 'Expired',
+      trayText: 'Expired ' + text
+    };
   }
   return {
     text,

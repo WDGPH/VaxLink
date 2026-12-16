@@ -464,6 +464,11 @@
         color: var(--subtle);
       }
 
+      .inventory-item-expiry {
+        display: inline-block;
+        max-width: 100%;
+      }
+
       .expired .inventory-item-expiry {
         color: #a52b27;
         font-weight: 700;
@@ -601,14 +606,19 @@
       .tray-attention:focus-visible {
         outline: 2px solid var(--accent);
       }
-      .tray-menu-options:has([data-tray-report]) {
-        max-height: min(220px, 45vh);
-        overflow-y: auto;
-      }
-      .tray-menu-options a[data-tray-report] {
-        max-width: min(270px, 75vw);
-        white-space: normal;
+      .tray-menu-options textarea[readonly] {
+        width: min(226px, 78vw);
+        field-sizing: content;
+        max-height: 110px;
+        resize: none;
+        margin: 2px 6px 6px;
+        padding: 6px;
+        border-radius: 4px;
+        font: 12px/1.4 monospace;
         overflow-wrap: anywhere;
+      }
+      .tray-menu-options textarea[hidden] {
+        display: none;
       }
 
       .inventory-lot-report {
@@ -1852,7 +1862,6 @@
                       <button id="moveToInventoryBtn" type="button" disabled>
                         Move selected to Inventory
                       </button>
-                      <div id="immunizationTrayReports"></div>
                       <button
                         id="clearMultipleBtn"
                         type="button"
@@ -1934,7 +1943,6 @@
                       <button id="exportCsvBtn" type="button" disabled>
                         Export CSV
                       </button>
-                      <div id="inventoryTrayReports"></div>
                       <button
                         id="clearInventoryBtn"
                         type="button"
