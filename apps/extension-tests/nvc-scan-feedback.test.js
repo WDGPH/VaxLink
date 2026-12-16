@@ -773,6 +773,28 @@ test('terminal feedback names the fields or catalogue to review and counts rende
   assert.match(warning.innerHTML, /Expired vaccine/);
   assert.deepEqual(events, ['expiry_notice_shown', 'expiry_notice_shown']);
 
+  const scan = { tradename: 'Sample', lot: 'DEMO' };
+  context.showVaxlinkToast({
+    ...scan,
+    barcode_expiry: '2000-11-30',
+    _chartUseBlocked: true
+  });
+  assert.match(
+    warning.innerHTML,
+    /vl-toast-title">Sample<.*Lot DEMO · Expired 2000-11-30.*Autofill stopped/s
+  );
+  for (const duplicate of [true, false]) {
+    context.showVaxlinkToast({
+      ...scan,
+      barcode_expiry: '2099-11-30',
+      _duplicateIgnored: duplicate
+    });
+    assert.match(
+      routine.innerHTML,
+      /vl-toast-title">Sample<.*Lot DEMO · Expires 2099-11-30/s
+    );
+  }
+
   // Older tray rows can keep different recorded, barcode and catalogue dates.
   const saved = context.buildAutofillPayloadFromQueueRecord({
     lot: 'SAMPLE-LOT',

@@ -169,8 +169,7 @@ function ensureToastHost() {
       justify-self: start;
       white-space: nowrap;
     }
-    .vl-repeated-lot { margin-top: 8px; }
-    .vl-repeated-lot .vl-toast-actions { margin-top: 4px; }
+    ${repeatedGridStyles}
     .vl-toast-actions {
       display: flex;
       gap: 8px;

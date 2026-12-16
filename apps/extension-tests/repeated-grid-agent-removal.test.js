@@ -379,6 +379,25 @@ test('keeping row 2 clears the other date after Panorama refreshes the grid cons
   );
 });
 
+test('Keep tolerates an empty date mask on blur but rejects a partial date', async () => {
+  for (const value of ['____/__/__', '202_/__/__']) {
+    const { rows, click, refresh, settle, warnings } =
+      await grid('Date1 fallback');
+    rows[2].extra.value = value;
+    refresh();
+    rows[2].extra.value = '';
+    click({ isTrusted: true });
+    await settle();
+    if (value === '____/__/__') {
+      assert.equal(rows[1].field.value, '');
+      assert.deepEqual(warnings, []);
+    } else {
+      assert.equal(rows[1].field.value, '1');
+      assert.match(warnings.at(-1), /grid changed/);
+    }
+  }
+});
+
 test('same choices preserve the Keep button while stale grid changes require rechecking', async () => {
   const { worker, warnings, rows, click, keep, refresh, settle } =
     await grid('Date1 fallback');
