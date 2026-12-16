@@ -9,7 +9,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-gtin",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-gtin",
-        "version": "1.5.0",
+        "version": "1.6.0",
         "name": "VaxLinkGtin",
         "title": "VaxLink GTIN associations",
         "status": "active",
@@ -186,7 +186,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-lot-associations",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-lot-associations",
-        "version": "1.5.0",
+        "version": "1.6.0",
         "name": "VaxLinkLotAssociations",
         "title": "VaxLink lot associations",
         "status": "active",
@@ -547,6 +547,72 @@
               {"code": "intent", "valueCode": "addition"},
               {"code": "nvcVersions", "valueString": "1.142+"}
             ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "https://phiz.ca/fhir/CodeSystem/vaxlink-products", "code": "product-001", "display": "TUBERSOL"}]}}],
+            "code": "addition-023",
+            "display": "3CA26C2",
+            "property": [
+              {"code": "lotNumber", "valueString": "3CA26C2"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "00317268"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "https://phiz.ca/fhir/CodeSystem/vaxlink-products", "code": "product-001", "display": "TUBERSOL"}]}}],
+            "code": "addition-024",
+            "display": "3CA48C2",
+            "property": [
+              {"code": "lotNumber", "valueString": "3CA48C2"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "00317268"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "https://phiz.ca/fhir/CodeSystem/vaxlink-products", "code": "product-001", "display": "TUBERSOL"}]}}],
+            "code": "addition-025",
+            "display": "4CA07C2",
+            "property": [
+              {"code": "lotNumber", "valueString": "4CA07C2"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "00317268"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "https://phiz.ca/fhir/CodeSystem/vaxlink-products", "code": "product-001", "display": "TUBERSOL"}]}}],
+            "code": "addition-026",
+            "display": "4CA26C2",
+            "property": [
+              {"code": "lotNumber", "valueString": "4CA26C2"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "00317268"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "https://phiz.ca/fhir/CodeSystem/vaxlink-products", "code": "product-001", "display": "TUBERSOL"}]}}],
+            "code": "addition-027",
+            "display": "4CA30C3",
+            "property": [
+              {"code": "lotNumber", "valueString": "4CA30C3"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "00317268"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          },
+          {
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "https://phiz.ca/fhir/CodeSystem/vaxlink-products", "code": "product-001", "display": "TUBERSOL"}]}}],
+            "code": "addition-028",
+            "display": "4CA31C1",
+            "property": [
+              {"code": "lotNumber", "valueString": "4CA31C1"},
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "00317268"}},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
           }
         ]
       }
@@ -557,7 +623,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-presentations",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-presentations",
-        "version": "1.5.0",
+        "version": "1.6.0",
         "name": "VaxLinkPresentations",
         "title": "VaxLink presentation decisions",
         "status": "active",
@@ -646,6 +712,51 @@
               {"code": "expectedTradename", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "19351000087108"}},
               {"code": "expectedTradename", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "21781000087106"}},
               {"code": "expectedGeneric", "valueCoding": {"system": "http://snomed.info/sct/20611000087101", "code": "7121000087107"}},
+              {"code": "nvcVersions", "valueString": "1.142+"}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://phiz.ca/fhir/CodeSystem/vaxlink-products",
+      "resource": {
+        "resourceType": "CodeSystem",
+        "id": "vaxlink-products",
+        "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-products",
+        "version": "1.6.0",
+        "name": "VaxLinkProducts",
+        "title": "VaxLink reviewed products",
+        "status": "active",
+        "publisher": "Wellington-Dufferin-Guelph Public Health",
+        "description": "Reviewed products that the NVC does not list, such as diagnostic biologics. A product applies only while the NVC has no product for its DIN.",
+        "caseSensitive": true,
+        "content": "complete",
+        "property": [
+          {"code": "drugIdentificationNumber", "description": "The DIN of the reviewed product. It must be absent from the NVC.", "type": "Coding"},
+          {"code": "genericConcept", "description": "The SNOMED CT concept that Panorama records for this product. It selects the Panorama Agent.", "type": "Coding"},
+          {"code": "genericName", "description": "The generic product name.", "type": "string"},
+          {"code": "manufacturer", "description": "The market authorization holder.", "type": "string"},
+          {"code": "route", "description": "The route of administration.", "type": "string"},
+          {"code": "strength", "description": "The product strength.", "type": "string"},
+          {"code": "doseValue", "description": "The typical dose size.", "type": "string"},
+          {"code": "doseUnit", "description": "The unit of the typical dose size.", "type": "string"},
+          {"code": "intent", "description": "Use addition for a product the NVC does not list.", "type": "code"},
+          {"code": "nvcVersions", "description": "NVC releases eligible for this rule. Use a single release, an inclusive range or a start with +. Separate intervals with commas.", "type": "string"}
+        ],
+        "concept": [
+          {
+            "code": "product-001",
+            "display": "TUBERSOL",
+            "definition": "Tubersol tuberculin skin test, 1 mL vial. The NVC does not list DIN 00317268. Panorama records it under the PPD Agent.",
+            "property": [
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "00317268"}},
+              {"code": "genericConcept", "valueCoding": {"system": "http://snomed.info/sct", "code": "423321003"}},
+              {"code": "genericName", "valueString": "Tuberculin purified protein derivative (Mantoux)"},
+              {"code": "route", "valueString": "Intradermal: ID"},
+              {"code": "doseValue", "valueString": "0.1"},
+              {"code": "doseUnit", "valueString": "mL"},
+              {"code": "intent", "valueCode": "addition"},
               {"code": "nvcVersions", "valueString": "1.142+"}
             ]
           }

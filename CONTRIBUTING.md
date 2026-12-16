@@ -155,10 +155,11 @@ catalogue evidence match. Explain why the rule is needed in the PR.
 | `vaxlink-presentations`    | `adult-label`    | Appends “(adult)” if the picklist name lacks it and the English clinical designation agrees with the name.                                    |
 | `vaxlink-presentations`    | `clinical-label` | Uses the English clinical designation without its bracketed prefix, preserving details such as strength or age group.                         |
 | `vaxlink-presentations`    | `equivalence`    | Uses a shared clinical identity when all expected supplier records for the DIN agree on the clinical fields. Leaves the supplier unspecified. |
+| `vaxlink-products`         | `addition`       | Supplies a reviewed product whose DIN the NVC lacks. GTIN and lot additions can name it. Any NVC product for the DIN takes precedence.        |
 
 Packages use the GTIN as their ID. Lot corrections use the exact NVC lot
-concept code. For lot additions and presentation rules, assign the next
-three-digit number within the intent, starting at `001` (for example,
+concept code. For lot additions, presentation rules and products, assign
+the next three-digit number within the intent, starting at `001` (for example,
 `addition-001`). Keep IDs stable when reordering rules and never reuse a
 retired ID. For example, `clinical-label-002` covers two tradenames.
 The dashboard shows each NVC product separately under that ID.
@@ -180,6 +181,14 @@ sizes. Review any missing GTIN separately. For a shared DIN, establish which
 presentation the evidence supports. A package
 match identifies a product. Only the official batch record can supply an NVC
 lot match and expiry.
+
+A product the NVC does not list, such as a diagnostic biologic, needs a
+`vaxlink-products` entry before its lots or packages can be added. Confirm the
+DIN is absent from the current NVC. Record the SNOMED CT concept that Panorama
+uses for the product in `genericConcept`, and map that concept to the Panorama
+Agent in `shared/panorama-agent-codes.js`. Rules for the product name it in
+their tradename extension with the `vaxlink-products` system and omit
+`expectedGeneric`.
 
 Periodically use the [catalogue dashboard](https://github.com/WDGPH/VaxLink/issues/150)
 to group verified gaps for the NVC team. Share only the relevant product and
