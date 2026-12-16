@@ -8,6 +8,31 @@ For clinic highlights, read [What’s new in VaxLink 2.0](docs/release-notes.md)
 
 ---
 
+## [2.0.0-rc12](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc11...v2.0.0-rc12) (2026-12-16)
+
+
+### Added
+
+* centralize NVC overlay rules and route scan misses to VaxLink support ([#217](https://github.com/WDGPH/VaxLink/issues/217)) ([e66de43](https://github.com/WDGPH/VaxLink/commit/e66de43d759fe33cbae7a0bdec42bb276ad42689))
+* make the Live feedback test scan optional and lengthen the attention beeps ([#215](https://github.com/WDGPH/VaxLink/issues/215)) ([94aeb0c](https://github.com/WDGPH/VaxLink/commit/94aeb0c0aa173dd8b3e278bc73abc169423caa32))
+
+
+### Fixed
+
+* align scan notices and keep repeated Agent choices stable ([#225](https://github.com/WDGPH/VaxLink/issues/225)) ([57c1da9](https://github.com/WDGPH/VaxLink/commit/57c1da91fe74bf4081ba5cb587490b61cef97c61))
+* finish the Single readback when Panorama responds near timeout ([#224](https://github.com/WDGPH/VaxLink/issues/224)) ([79fd800](https://github.com/WDGPH/VaxLink/commit/79fd80050a7061c1726a038be4c1288dfe6f5138))
+* map IXCHIQ and IMVAMUNE to their Panorama Agents ([#222](https://github.com/WDGPH/VaxLink/issues/222)) ([545b793](https://github.com/WDGPH/VaxLink/commit/545b7937e339db4e087943ea69e8634b4ffe7cc1))
+* put barcode actions and issue reports on each scan ([#226](https://github.com/WDGPH/VaxLink/issues/226)) ([72a665f](https://github.com/WDGPH/VaxLink/commit/72a665fd743f262a8fe0a11ca4dc5651ca1410e7))
+* restore Delete after a wrong default lot in Multiple Details ([#221](https://github.com/WDGPH/VaxLink/issues/221)) ([5ee2797](https://github.com/WDGPH/VaxLink/commit/5ee279711cd8968084f9b6c1e47c68685184560d))
+* resume locked scans on the same client and form ([#223](https://github.com/WDGPH/VaxLink/issues/223)) ([fa326c8](https://github.com/WDGPH/VaxLink/commit/fa326c8ef6f3ede0e0f5e9a0e7a259e00eeac31b))
+* shorten scan notices and clarify tray and reset actions ([#219](https://github.com/WDGPH/VaxLink/issues/219)) ([67d3385](https://github.com/WDGPH/VaxLink/commit/67d33856d1cc8367b96b962fba4442ff06122fdf))
+* verify duplicate non-public lots in Panorama ([#220](https://github.com/WDGPH/VaxLink/issues/220)) ([f27a144](https://github.com/WDGPH/VaxLink/commit/f27a1440a318b8e5e5a17ad85b991e58aece2924))
+
+
+### Changed
+
+* remove pre-release compatibility code for VaxLink 2.0 ([#216](https://github.com/WDGPH/VaxLink/issues/216)) ([65661c9](https://github.com/WDGPH/VaxLink/commit/65661c97af91ca12c098bd088e0ac1b7bf993b39))
+
 ## [2.0.0-rc11](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc10...v2.0.0-rc11) (2026-12-14)
 
 
