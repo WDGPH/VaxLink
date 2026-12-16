@@ -165,6 +165,9 @@
       ['VaxLink Alpha', 'Alpha'],
       ['VaxLink Development', 'Development']
     ]).get(manifest?.name);
+    const local = ['gtin_supplement', 'lot_addition'].includes(
+      data.nvc_product_source
+    );
     const fields = [
       /^[\p{L}\p{N} ()+.,'’®™/_-]{1,120}$/u.test(label) && `Vaccine: ${label}`,
       /^[A-Za-z0-9-]{1,32}$/.test(nvc_concept_code || '') &&
@@ -183,12 +186,11 @@
       channel && `VaxLink channel: ${channel}`,
       ['gtin_correction', 'lot_correction'].includes(data.nvc_product_source) &&
         `Applied correction: ${data.nvc_product_source.split('_')[0]}`,
-      data.nvc_product_source === 'gtin_supplement' &&
-        'Product source: reviewed WDGPH supplemental mapping'
+      local && 'Product source: reviewed WDGPH supplemental mapping'
     ].filter(Boolean);
     const subject = 'VaxLink Agent mapping request';
     const body = [
-      (data.nvc_product_source === 'gtin_supplement'
+      (local
         ? 'A reviewed WDGPH mapping identified this vaccine. '
         : 'VaxLink identified this vaccine using the National Vaccine Catalogue. ') +
         'VaxLink could not find a supported Panorama Agent mapping. Could you review it?',

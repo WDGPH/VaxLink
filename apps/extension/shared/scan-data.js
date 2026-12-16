@@ -24,6 +24,7 @@
       'gtin_correction',
       'gtin_supplement',
       'lot_correction',
+      'lot_addition',
       'gtin_lot'
     ],
     nvc_lot_source: ['lot_correction', 'lot_addition'],

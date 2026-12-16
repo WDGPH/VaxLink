@@ -19,6 +19,7 @@ on:
       - 'apps/extension/shared/scan-data.js'
       - 'apps/extension/worker/catalogue/**'
       - 'apps/extension-tests/catalogue-overlay*.test.js'
+      - 'apps/extension-tests/catalogue-lot-additions.test.js'
       - 'apps/extension-tests/helpers/clinic-sim.js'
       - 'apps/extension-tests/nvc-agent-audit.test.js'
       - 'apps/extension-tests/nvc-presentation-audit.test.js'
@@ -53,6 +54,7 @@ jobs:
           node --test
           apps/extension-tests/catalogue-overlay.test.js
           apps/extension-tests/catalogue-overlay-lot.test.js
+          apps/extension-tests/catalogue-lot-additions.test.js
           apps/extension-tests/nvc-agent-audit.test.js
           apps/extension-tests/nvc-presentation-audit.test.js
           apps/extension-tests/nvc-release-changes.test.js
