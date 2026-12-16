@@ -8,6 +8,19 @@ For clinic highlights, read [What’s new in VaxLink 2.0](docs/release-notes.md)
 
 ---
 
+## [2.0.0-rc13](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc12...v2.0.0-rc13) (2026-12-16)
+
+
+### Added
+
+* add 22 missing lots and resolve two VAQTA presentations ([#231](https://github.com/WDGPH/VaxLink/issues/231)) ([fc0a75b](https://github.com/WDGPH/VaxLink/commit/fc0a75b2db204a5c7a4d0a29b1760834d0528cc0))
+
+
+### Changed
+
+* simplify Panorama Agent selection by NVC generic code ([0b004cf](https://github.com/WDGPH/VaxLink/commit/0b004cfe78955fb443a830ed981970040525ec6f))
+* simplify Panorama Agent selection by NVC generic code ([662b0e5](https://github.com/WDGPH/VaxLink/commit/662b0e5fe51f530dadb1db36187e3d32bd1cdaf2))
+
 ## [2.0.0-rc12](https://github.com/WDGPH/VaxLink/compare/v2.0.0-rc11...v2.0.0-rc12) (2026-12-16)
 
 
