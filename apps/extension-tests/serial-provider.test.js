@@ -202,8 +202,8 @@ test('an SSI probe timeout is advisory and its late NAK cannot fail first scan f
   await connection.close();
 });
 
-test('SSI ACKs a capture while a feedback command waits and uses only the three fixed BEEP packets', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'] });
+test('SSI ACKs captures immediately and keeps the long high-low pair ahead of the next result', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const { port, writes, receive } = fakeSerialPort();
   const scans = [];
   const connection = await openSerialScanner(
@@ -224,18 +224,36 @@ test('SSI ACKs a capture while a feedback command waits and uses only the three 
   assert.deepEqual(scans, ['FIRST', 'SECOND']);
   receive(scannerPacket(0xd0));
   assert.deepEqual(await pending, { success: true });
-  for (const [result, packet] of [
-    ['attention', [0x05, 0xe6, 0x04, 0x00, 0x17, 0xfe, 0xfa]],
-    ['expired', [0x05, 0xe6, 0x04, 0x00, 0x11, 0xff, 0x00]]
-  ]) {
-    const feedback = connection.playFeedback(result);
-    await settle();
-    assert.deepEqual(writes.at(-1), packet);
-    receive(scannerPacket(0xd0));
-    assert.deepEqual(await feedback, { success: true });
-  }
-  assert.equal(writes.length, 5);
-  assert.deepEqual(scans, ['FIRST', 'SECOND']);
+
+  const attention = connection.playFeedback('attention', Date.now() + 3000);
+  await settle();
+  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0, 0x0a, 0xff, 0x07]);
+  // Recent at the wake check, but too old by the time the low beep is due.
+  t.mock.timers.tick(200);
+  receive(scannerPacket(0xd0));
+  receive(decodePacket('THIRD'));
+  await settle();
+  assert.deepEqual(writes.at(-1), ack);
+  assert.deepEqual(scans, ['FIRST', 'SECOND', 'THIRD']);
+  const expired = connection.playFeedback('expired', Date.now() + 3000);
+  t.mock.timers.tick(50);
+  await settle();
+  t.mock.timers.tick(99);
+  await settle();
+  assert.deepEqual(writes.slice(5), [[0]], 'only wake before 350 ms');
+  t.mock.timers.tick(1);
+  await settle();
+  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0, 0x0f, 0xff, 0x02]);
+  receive(scannerPacket(0xd1, 0, [1]));
+  await settle();
+  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 1, 0x0f, 0xff, 0x01]);
+  receive(scannerPacket(0xd0));
+  assert.deepEqual(await attention, { success: true });
+  await settle();
+  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0, 0x11, 0xff, 0x00]);
+  receive(scannerPacket(0xd0));
+  assert.deepEqual(await expired, { success: true });
+  assert.equal(writes.length, 9);
   await connection.close();
 });
 
@@ -253,15 +271,15 @@ test('SSI retries a BEEP at most twice and a late ACK cannot confirm another res
   assert.deepEqual(writes, [[0]], 'an idle port receives WAKEUP before BEEP');
   t.mock.timers.tick(100);
   await settle();
-  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x00, 0x17, 0xfe, 0xfa]);
+  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x00, 0x0a, 0xff, 0x07]);
   receive(scannerPacket(0xd1, 0, [1]));
   await settle();
-  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x01, 0x17, 0xfe, 0xf9]);
+  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x01, 0x0a, 0xff, 0x06]);
   t.mock.timers.tick(2000);
   await settle();
   t.mock.timers.tick(100);
   await settle();
-  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x01, 0x17, 0xfe, 0xf9]);
+  assert.deepEqual(writes.at(-1), [0x05, 0xe6, 0x04, 0x01, 0x0a, 0xff, 0x06]);
   t.mock.timers.tick(2000);
   assert.equal((await pending).success, false);
   assert.equal(writes.filter((bytes) => bytes[1] === 0xe6).length, 3);
@@ -274,20 +292,28 @@ test('SSI retries a BEEP at most twice and a late ACK cannot confirm another res
   await connection.close();
 });
 
-test('SSI disconnect cancels a pending feedback command and releases both locks', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'] });
-  const { port, writes, receive } = fakeSerialPort();
-  const connection = await openSerialScanner(port, 'zebra-ds8178-ssi-live');
-  receive(decodePacket('FIRST'));
-  await settle();
-  const feedback = connection.playFeedback('works');
-  await settle();
-  assert.equal(writes.filter((bytes) => bytes[1] === 0xe6).length, 1);
-  await connection.close();
-  assert.equal((await feedback).success, false);
-  assert.equal(port.readable, null);
-  assert.equal(port.writable, null);
-  assert.equal(writes.filter((bytes) => bytes[1] === 0xe6).length, 1);
+test('SSI disconnect cancels a pending command or scheduled low beep and releases both locks', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  for (const highAcknowledged of [false, true]) {
+    const { port, writes, receive } = fakeSerialPort();
+    const connection = await openSerialScanner(port, 'zebra-ds8178-ssi-live');
+    receive(decodePacket('FIRST'));
+    await settle();
+    const feedback = connection.playFeedback('attention');
+    await settle();
+    if (highAcknowledged) {
+      receive(scannerPacket(0xd0));
+      await settle();
+    }
+    assert.equal(writes.filter((bytes) => bytes[1] === 0xe6).length, 1);
+    await connection.close();
+    assert.equal((await feedback).success, false);
+    t.mock.timers.tick(350);
+    await settle();
+    assert.equal(port.readable, null);
+    assert.equal(port.writable, null);
+    assert.equal(writes.filter((bytes) => bytes[1] === 0xe6).length, 1);
+  }
 });
 
 test('expired live feedback cannot write a BEEP after wake or a delayed retry', async (t) => {
@@ -303,6 +329,10 @@ test('expired live feedback cannot write a BEEP after wake or a delayed retry', 
 
   receive(decodePacket('RECENT'));
   await settle();
+  const tooLate = await connection.playFeedback('attention', Date.now() + 300);
+  assert.equal(tooLate.success, false);
+  assert.equal(beepCount(), 0, 'no high beep without time for the low beep');
+
   const noReply = connection.playFeedback('attention', Date.now() + 3000);
   await settle();
   assert.equal(beepCount(), 1);

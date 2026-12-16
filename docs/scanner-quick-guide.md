@@ -27,13 +27,13 @@ VaxLink keeps the funding category you’ve selected. If neither is selected and
 
 With **Zebra DS8178 live feedback**, VaxLink checks the barcode and available catalogue, then asks the scanner to sound the result.
 
-| Sound                | Meaning                                                                                                                           |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| One short high beep  | VaxLink recognized the product and found no expiry issue in the available dates. Inventory can recognize a product without a lot. |
-| Low then high        | The scan needs attention. Check the message in VaxLink for the reason.                                                            |
-| Three long low beeps | A barcode or catalogue expiry date has passed. Check the scan message.                                                            |
+| Sound                    | Meaning                                                                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| One short high beep      | VaxLink recognized the product and found no expiry issue in the available dates. Inventory can recognize a product without a lot. |
+| Long high, then long low | The scan needs attention. Check the message in VaxLink for the reason.                                                            |
+| Three long low beeps     | A barcode or catalogue expiry date has passed. Check the scan message.                                                            |
 
-Even after a high beep, you may need to choose funding. If you hear nothing, [check for the scan before repeating it](#the-scanner-beeped-but-nothing-appeared). Live feedback needs a working connection to sound the result. The scanner can still make its own setup and error sounds.
+Even after one short high beep, you may need to choose funding. If you hear nothing, [check for the scan before repeating it](#the-scanner-beeped-but-nothing-appeared). Live feedback needs a working connection to sound the result. The scanner can still make its own setup and error sounds.
 
 With **Zebra DS8178 long range**, the beep confirms the scanner captured the barcode. Choose the workflow before docking the scanner in its powered cradle. Keep it powered until you account for each scan in the tray or **Recent Scans**. The scanner has limited storage. VaxLink shows the time each scan arrived and leaves the chart unchanged during upload. Choose **Use** when you are ready to enter a dose.
 
@@ -339,7 +339,7 @@ Choose **Disconnect** before moving the USB plug. Wait for the reader to stop. M
 Open **Settings → Workstation → Scanner**. For a cordless scanner, use its paired cradle. If two identical scanners are connected, unplug the extra one.
 
 - Choose **Set up** or **Change scanner**. New setups start with **Zebra DS8178 Live feedback**. For Standard USB CDC or Long range, open **Other scanner modes**. Choose **Connect scanner** and select the device. [See pairing instructions and setup barcodes](workstation-setup.md#program-the-zebra-ds8178).
-- **Live feedback** asks you to scan a sample before you choose **Use this scanner**. Closing setup first restores the previous capture setting.
+- For **Live feedback**, you can choose **Use this scanner** as soon as the scanner replies. We recommend a test scan first to check that barcodes reach VaxLink. Closing setup first restores the previous capture setting.
 - **Test scanner** lets you check a saved scanner. Scan a sample. For Live feedback, try the three sounds when the buttons become available. Choose **Finish test** to restore the previous capture setting. Samples in the test window stay out of charts and trays.
 
 If pairing is stuck, open **Workstation → Reset**, check only **Forget saved

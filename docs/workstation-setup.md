@@ -48,9 +48,9 @@ If you copy a browser profile, check what data arrived on the destination comput
 
 1. Open **Settings → Workstation → Scanner**. Choose **Set up** or **Change scanner**. New setups start with **Zebra DS8178 Live feedback**. Open **Other scanner modes** to change it.
 2. Match the mode to the scanner. If you need to [program the Zebra DS8178](#program-the-zebra-ds8178), follow the steps below first. For other scanners, use **Standard USB CDC** and configure the scanner for USB serial output only.
-3. With a blank text editor in focus, scan a training barcode. If text appears, disable keyboard output before continuing.
-4. Choose **Connect scanner** and select the device. For **Live feedback**, scan a sample in the setup window. This sample stays out of charts and trays. Once it arrives, try the three sounds and choose **Use this scanner**. Closing setup first restores the previous capture setting.
-5. Choose **Inventory**, scan a sample with a lot number and check that it appears once in this workstation’s tray.
+3. We recommend checking for keyboard output. With a blank text editor in focus, scan a training barcode. If text appears, disable keyboard output before continuing.
+4. Choose **Connect scanner** and select the device. For **Live feedback**, choose **Use this scanner** once the scanner replies. We recommend a test scan first to confirm that barcodes reach VaxLink. The sample stays out of charts and trays. You can also try the three sounds. Closing setup first restores the previous capture setting.
+5. For an optional check after setup, choose **Inventory**, scan a sample with a lot number and check that it appears once in this workstation’s tray.
 
 ### Program the Zebra DS8178
 

@@ -361,7 +361,7 @@ test('test exits restore only the previous capture preference, even before a sam
   }
 });
 
-test('Live setup tests the chosen port in isolation and saves it only after a current sample and confirmation', async () => {
+test('Live setup saves the chosen scanner only after staff confirm a current SSI reply or sample', async () => {
   const enabledKey = 'vaxlink_scanner_daemon_enabled_v1';
   const profileKey = 'vaxlink_serial_scanner_profile_v1';
   const oldProfile = 'generic-usb-cdc';
@@ -373,23 +373,20 @@ test('Live setup tests the chosen port in isolation and saves it only after a cu
     tab: { id: 19 }
   };
   const calls = [];
-  let sample = false;
+  const status = {
+    state: 'connected',
+    profileId: liveProfile,
+    portInfo,
+    testing: true,
+    ssiControl: 'unconfirmed',
+    ssiScanReceived: false
+  };
   const harness = createBackgroundHarness(makeTestNvcBundle(), {
     tabs: [sender.tab],
     storage: { [enabledKey]: true, [profileKey]: oldProfile },
     runtimeSendMessage(message, reply) {
       if (message.target === 'scannerDaemon') calls.push(message);
-      reply({
-        success: true,
-        status: {
-          state: 'connected',
-          profileId: liveProfile,
-          portInfo,
-          testing: true,
-          ssiControl: 'verified',
-          ssiScanReceived: sample
-        }
-      });
+      reply({ success: true, status });
     }
   });
   const start = () =>
@@ -410,17 +407,24 @@ test('Live setup tests the chosen port in isolation and saves it only after a cu
     [[liveProfile, true]]
   );
   assert.equal((await end(portInfo)).success, false);
+  status.ssiControl = 'verified';
+  status.state = 'recovering';
+  assert.equal((await end(portInfo)).success, false);
+  status.state = 'connected';
+  assert.equal((await end({ ...portInfo, usbProductId: 3 })).success, false);
   assert.equal((await end()).success, true);
   assert.equal(harness.storageData.get(profileKey), oldProfile);
   assert.equal(harness.storageData.get(enabledKey), true);
   assert.equal(calls.at(-1).profileId, oldProfile);
   assert.ok(!calls.at(-1).testing);
-  assert.equal((await start()).success, true);
-  sample = true;
-  assert.equal((await end({ ...portInfo, usbProductId: 3 })).success, false);
-  assert.equal((await end(portInfo)).success, true);
-  assert.equal(harness.storageData.get(profileKey), liveProfile);
-  assert.equal(harness.storageData.get(enabledKey), true);
-  assert.equal(calls.at(-1).profileId, liveProfile);
-  assert.ok(!calls.at(-1).testing);
+  for (const sample of [false, true]) {
+    status.ssiControl = sample ? 'unconfirmed' : 'verified';
+    status.ssiScanReceived = sample;
+    assert.equal((await start()).success, true);
+    assert.equal((await end(portInfo)).success, true);
+    assert.equal(harness.storageData.get(profileKey), liveProfile);
+    assert.equal(harness.storageData.get(enabledKey), true);
+    assert.equal(calls.at(-1).profileId, liveProfile);
+    assert.ok(!calls.at(-1).testing);
+  }
 });

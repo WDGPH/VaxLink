@@ -61,6 +61,17 @@
   const VALID_SCANNER_STATES = new Set(Object.values(SCANNER_STATUS_STATES));
   const SSI_CONTROL_STATES = new Set(['checking', 'verified', 'unconfirmed']);
 
+  // A serial port can also open in Standard USB CDC mode. Either an SSI reply
+  // or barcode delivery confirms Live feedback on this test connection.
+  function isLiveScannerTestReady(status) {
+    return (
+      status.testing &&
+      status.state === SCANNER_STATUS_STATES.CONNECTED &&
+      status.profileId === LIVE_SSI_PROFILE_ID &&
+      (status.ssiControl === 'verified' || status.ssiScanReceived === true)
+    );
+  }
+
   function normalizeIsoTimestamp(value) {
     if (!value) return '';
     const parsed = new Date(String(value).trim());
@@ -168,6 +179,7 @@
     LIVE_SSI_PROFILE_ID,
     LONG_RANGE_PROFILE_ID,
     isScannerFeedbackResult,
+    isLiveScannerTestReady,
     SCANNER_DAEMON_ACTIONS,
     SCANNER_WORKER_MESSAGES,
     SCANNER_STATUS_STATES,

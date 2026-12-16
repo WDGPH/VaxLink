@@ -77,7 +77,7 @@ in another window or app, and the reader keeps retrying.
 
 `scanner/serial-decoder.js` handles CDC text. `scanner/ssi-transport.js` checks
 SSI packet checksums, joins barcode fragments and sends acknowledgements and
-the three fixed sound commands. The reader owns the serial writer so it can
+sound commands. The reader owns the serial writer so it can
 acknowledge a scan while a sound command awaits its reply. Parsing vaccine
 fields happens after capture.
 
@@ -174,8 +174,10 @@ device. Cancelling the chooser leaves the current scanner connected. When
 replacing a scanner, the background waits for the existing port to close before
 saving the new device and starting capture. For USB CDC, setup closes when
 the reader opens the port. For Live feedback, the chosen port first opens in the isolated scanner test.
-The worker saves the new scanner and enables capture only when staff choose
-**Use this scanner** and the active test confirms a sample received on that port.
+The worker saves the new scanner and enables capture when staff choose
+**Use this scanner**. It checks that the selected port is still connected in
+test mode and has returned an SSI capabilities reply or delivered an SSI barcode.
+The reply confirms communication. A sample scan also checks barcode delivery.
 Closing setup first restores the previous capture setting.
 
 The **Test scanner** shortcut in Settings opens the same window and pauses
@@ -395,6 +397,12 @@ connection. A transport acknowledgement confirms receipt by the port reader,
 and a result sound describes the barcode check. Queue saving and Panorama
 saving are separate steps. The isolated scanner test can request the same three
 sounds directly without sending sample scans to workflows.
+
+Recognized and Expired each use one scanner preset. Needs attention uses two
+ordered SSI commands for a long high beep and a long low beep. VaxLink targets
+350 ms between command starts to approximate the rhythm of the scanner’s
+three long low beeps. The scanner controls the actual tone lengths and the
+spacing in its Expired preset.
 
 The long-range Zebra profile uses USB CDC with a line ending after every
 barcode. It preserves the arrival order and repeated barcodes in the selected
