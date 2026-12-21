@@ -36,7 +36,6 @@ import { bindPopupTrayControls, useTrayDose } from './popup/use-dose.js';
 import { watchPopupPanoramaTabs } from './popup/panorama-tabs.js';
 import './shared/workflow.js';
 import { bindNoticeSettings } from './popup/notice-settings.js';
-import { bindStartupSound } from './popup/startup-sound.js';
 import './shared/vaccine-label.js';
 import { initializeScannerSettings } from './scanner-settings.js';
 import {
@@ -116,7 +115,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
-  void bindStartupSound();
   refreshNvcBtn = document.getElementById('refreshNvcBtn');
   exportCsvBtn = document.getElementById('exportCsvBtn');
   clearInventoryBtn = document.getElementById('clearInventoryBtn');
