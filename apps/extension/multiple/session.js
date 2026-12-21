@@ -112,6 +112,7 @@ function beginMultipleSession({ rows, form, trace, step = 0 }) {
     detailTrace: chartActivity?.begin('multiple', 'detail'),
     step,
     verifiedThrough: 0,
+    reviewThrough: 0,
     attempted: '',
     initialDetail: {
       surface: gridDetailLotSurface(form),
@@ -304,6 +305,7 @@ async function takeOverMultipleDetail(trigger, recordId) {
       return report(latestRelease.entry, outcome);
   }
 
+  if (trigger === 'staff_input' && step <= session.reviewThrough) return true;
   const alreadyAttempted = session.attempted === position;
   session.attempted = position;
   const { row: matched } = matchMultipleDetail(
@@ -358,7 +360,7 @@ function readMultipleNavigationInput(
     stage: 'navigation',
     step: step || 0,
     total: total || 0,
-    navigation: navigation ? (navigation.deleting ? 'delete' : 'next') : 'none',
+    navigation: navigation?.action ?? 'none',
     chart,
     surface: overview
       ? 'overview'
@@ -398,7 +400,9 @@ function readMultipleNavigationInput(
             : 'incoming',
     started: !!session.step,
     ready: !!context.ready,
-    reversed: step < session.step && !(expected && navigation.deleting),
+    reversed:
+      step < session.step &&
+      !(expected && (navigation.deleting || navigation.action === 'previous')),
     rowCount: session.rows.length,
     replacement: !!(
       navigation &&
@@ -509,6 +513,12 @@ function observeMultipleSession() {
 
   const arrived = transition.reason === 'step_changed';
   if (arrived) {
+    // Staff may have corrected any field on a visited page. Do not fill
+    // or clear it again, even if Panorama shows an empty Lot on return.
+    if (navigation.action === 'previous') {
+      session.reviewThrough = Math.max(session.reviewThrough, session.step);
+      session.verifiedThrough = Math.min(session.verifiedThrough, step - 1);
+    }
     navigation.resolved = true;
     navigation.confirmedForm = form;
     if (!navigation.anchorUrl || navigation.history === 'anchor_hashchange')
@@ -533,6 +543,7 @@ function observeMultipleSession() {
   }
   session.step = step;
   clearTimeout(session.opening);
+  if (step <= session.reviewThrough) return;
   if (session.attempted === position || session.work?.stage === 'clear') return;
   const initial = session.initialDetail;
   const firstArrival =

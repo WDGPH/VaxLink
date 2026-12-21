@@ -88,7 +88,8 @@ async function fillMultipleDetail(session, detail, row) {
       },
       onVerified() {
         recordMultipleDetailAction(session, input, decision, 'verified');
-        if (activeMultipleSession !== session) return;
+        if (activeMultipleSession !== session || step <= session.reviewThrough)
+          return;
         // The write was verified before the worker recorded the outcome.
         // Staff can already be moving to the next detail when it replies.
         if (step === session.verifiedThrough + 1)

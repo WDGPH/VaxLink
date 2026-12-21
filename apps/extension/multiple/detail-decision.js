@@ -229,6 +229,8 @@
   }
 
   function chooseNativeAction(input) {
+    if (input.navigation === 'previous')
+      return decision('wait', 'previous_requested');
     if (input.navigation === 'next') return decision('wait', 'next_requested');
     const matches = input.rows.filter(
       (row) => row.agent !== 'different' && row.date

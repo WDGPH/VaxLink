@@ -74,7 +74,7 @@
   const navigationFields = {
     ...base('navigation'),
     chart: oneOf('inactive', 'changed', 'anchoring', 'current'),
-    navigation: oneOf('none', 'next', 'delete'),
+    navigation: oneOf('none', 'next', 'previous', 'delete'),
     surface: oneOf('overview', 'grid', 'single', 'detail', 'unknown'),
     position: oneOf('invalid', 'outgoing', 'incoming', 'current'),
     expired: boolean,
@@ -98,7 +98,7 @@
   };
   const nativeFields = {
     ...base('native'),
-    navigation: oneOf('next', 'delete'),
+    navigation: oneOf('next', 'previous', 'delete'),
     reordered: boolean,
     rows: list({ ...relation, row: count, owned: boolean }),
     removed: list({ ...relation, uncertain: boolean })
@@ -156,6 +156,7 @@
       'outgoing_surface',
       'incoming_detail_loading',
       'next_requested',
+      'previous_requested',
       'delete_requested'
     ],
     review: [
