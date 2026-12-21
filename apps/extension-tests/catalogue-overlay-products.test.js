@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { parseInputData } from '../extension/popup-parser.js';
 import {
   addTestGtin,
   createBackgroundHarness,
@@ -235,4 +236,26 @@ test('rules that name a local product must be additions without a restated gener
     );
     assert.deepEqual(lookup(), official, String(change));
   }
+});
+
+test('the Tubersol carton scan resolves to PPD and keeps expiry on the barcode', async () => {
+  const bundle = makeTestNvcBundle();
+  bundle.entry[1].resource.version = '1.143';
+  const { context, sendMessage } = createBackgroundHarness(bundle);
+  const scan = parseInputData(']d2010069717700509117280630104CA31C1');
+  assert.equal(scan.gtin, '00697177005091');
+  assert.equal(scan.lot, lotNumber);
+  assert.equal(scan.expiry, '06/30/2028');
+  const info = await sendMessage({
+    action: 'lookupVaccineInfo',
+    gtin: scan.gtin,
+    lot: scan.lot
+  });
+  assert.equal(info.nvc_product_source, 'gtin_supplement');
+  assert.equal(info.nvc_lot_source, 'lot_addition');
+  assert.equal(info.din, din);
+  assert.equal(info.tradename, 'TUBERSOL');
+  assert.equal(info.nvc_lot_status, 'missing');
+  assert.equal(info.lot_expiry, undefined);
+  assert.equal(context.VaxLinkPanoramaAgentMapping.decide(info).agent, 'PPD');
 });

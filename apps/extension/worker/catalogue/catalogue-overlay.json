@@ -9,7 +9,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-gtin",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-gtin",
-        "version": "1.6.0",
+        "version": "1.6.1",
         "name": "VaxLinkGtin",
         "title": "VaxLink GTIN associations",
         "status": "active",
@@ -176,6 +176,17 @@
               {"code": "intent", "valueCode": "addition"},
               {"code": "nvcVersions", "valueString": "1.141+"}
             ]
+          },
+          {
+            "code": "00697177005091",
+            "display": "Tubersol carton",
+            "extension": [{"url": "https://nvc-cnv.canada.ca/fhir/v2/StructureDefinition/nvc-linked-tradename-concept", "valueCodeableConcept": {"coding": [{"system": "https://phiz.ca/fhir/CodeSystem/vaxlink-products", "code": "product-001", "display": "TUBERSOL"}]}}],
+            "property": [
+              {"code": "drugIdentificationNumber", "valueCoding": {"system": "http://hl7.org/fhir/NamingSystem/ca-hc-din", "code": "00317268"}},
+              {"code": "packageLevel", "valueString": "CA"},
+              {"code": "intent", "valueCode": "addition"},
+              {"code": "nvcVersions", "valueString": "1.143+"}
+            ]
           }
         ]
       }
@@ -186,7 +197,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-lot-associations",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-lot-associations",
-        "version": "1.6.0",
+        "version": "1.6.1",
         "name": "VaxLinkLotAssociations",
         "title": "VaxLink lot associations",
         "status": "active",
@@ -623,7 +634,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-presentations",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-presentations",
-        "version": "1.6.0",
+        "version": "1.6.1",
         "name": "VaxLinkPresentations",
         "title": "VaxLink presentation decisions",
         "status": "active",
@@ -724,7 +735,7 @@
         "resourceType": "CodeSystem",
         "id": "vaxlink-products",
         "url": "https://phiz.ca/fhir/CodeSystem/vaxlink-products",
-        "version": "1.6.0",
+        "version": "1.6.1",
         "name": "VaxLinkProducts",
         "title": "VaxLink reviewed products",
         "status": "active",
