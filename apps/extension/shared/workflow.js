@@ -13,6 +13,7 @@
   }
   const HUD_POSITION_KEY = 'vaxlink_hud_position_v1';
   const HUD_HIDDEN_KEY = 'vaxlink_hud_hidden_v1';
+  const STARTUP_SOUND_KEY = 'vaxlink_startup_sound_enabled_v1';
   const AUDIO_FEEDBACK_KEY = 'vaxlink_audio_feedback_enabled_v1';
   const NOTICE_LEVELS = {
     routine: { key: 'vaxlink_notice_routine_seconds_v1', seconds: 15 },
@@ -81,6 +82,7 @@
     HUD_POSITION_KEY,
     HUD_HIDDEN_KEY,
     AUDIO_FEEDBACK_KEY,
+    STARTUP_SOUND_KEY,
     NOTICE_LEVELS,
     NOTICE_STORAGE_KEYS,
     NOTICE_SECONDS,
