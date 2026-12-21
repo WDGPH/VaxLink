@@ -44,6 +44,7 @@ export async function multipleChart({
   singleUse = [],
   debug = false,
   watchHistory = false,
+  manualLast = false,
   orderedScans = false
 } = {}) {
   const navigationListeners = new Map();
@@ -208,6 +209,10 @@ export async function multipleChart({
   const route =
     orderedScans && (await send({ action: 'checkScannerChart' })).scannerRoute;
   for (const { id } of records) {
+    if (manualLast && id === records.at(-1).id) {
+      gridAgents[id] = agents[id];
+      continue;
+    }
     const result = await context.useTrayVaccine(
       id,
       gridToken || context.getScannerDeliveryContext(kind, true),

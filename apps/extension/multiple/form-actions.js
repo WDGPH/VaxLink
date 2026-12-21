@@ -232,6 +232,7 @@ function getPanoramaMultipleAction(button) {
     button.textContent || button.value || button.title
   );
   if (label === 'finish') return;
+  if (label === 'back') return 'previous';
   return label === 'reset form' ? 'reset' : label;
 }
 
@@ -247,7 +248,7 @@ function handleMultipleFormClick(event) {
     endMultipleSession(`grid_${label}`);
     return;
   }
-  if (label === 'next' || label === 'delete' || label === 'finish') {
+  if (['next', 'previous', 'delete', 'finish'].includes(label)) {
     markGridDetailNavigation(button, label);
     return;
   }

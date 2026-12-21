@@ -309,7 +309,7 @@
       )
     },
     multiple_form_action: {
-      action: choices('reset', 'delete', 'next', 'finish'),
+      action: choices('reset', 'delete', 'next', 'previous', 'finish'),
       result: choices(
         'selected',
         'confirmed',

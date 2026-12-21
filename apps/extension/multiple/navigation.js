@@ -49,7 +49,14 @@ function markGridDetailNavigation(button, action) {
     (pending?.resolved &&
       (pending.after !== before || pending.confirmedForm !== form)) ||
     (form !== session.form && (!form.id || form.id !== session.form.id)) ||
-    (action === 'next' && step === total)
+    // A corrected detail can now match another reserved row. Let Panorama
+    // delete it, but do not infer which tray dose to remove from that match.
+    (action === 'delete' && step <= session.reviewThrough) ||
+    (action === 'next' && step === total) ||
+    (action === 'previous' &&
+      (step <= 1 ||
+        session.position !== before ||
+        (pending && !pending.resolved && !pending.siteRejected)))
   )
     return report('marker_declined');
   const deleting = action === 'delete';
@@ -91,22 +98,22 @@ function markGridDetailNavigation(button, action) {
     choice.row && session.rows.find((row) => row.detailRow === choice.row);
   clearTimeout(pending?.timer);
   const navigation = {
+    action,
     document,
     form,
     url: session.url,
     anchorUrl:
-      action === 'next' && !session.url.includes('#')
+      !deleting && !session.url.includes('#')
         ? `${session.url}#topPageAnchor`
         : null,
     surface: gridDetailLotSurface(form),
     submittedSite: deleting ? null : gridDetailSiteControl(form),
     before,
-    after:
-      action === 'next'
-        ? `${step + 1}-of-${total}`
-        : total > 1
-          ? `${Math.min(step, total - 1)}-of-${total - 1}`
-          : null,
+    after: !deleting
+      ? `${step + (action === 'previous' ? -1 : 1)}-of-${total}`
+      : total > 1
+        ? `${Math.min(step, total - 1)}-of-${total - 1}`
+        : null,
     deletedRow,
     deleting,
     deleteTable:

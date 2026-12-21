@@ -365,3 +365,158 @@ test('Next then Delete keeps the skipped dose when its Lot conflicts with the in
     [1, 2, 1]
   );
 });
+
+test('Previous lets staff correct a manual first detail and revisit the filled second detail', async () => {
+  const {
+    context,
+    detail,
+    state,
+    fills,
+    enterDetails,
+    clickAction,
+    replaceDetailSelect,
+    exportDebug,
+    saved
+  } = await multipleChart({
+    agents: ['MMR', 'HPV'],
+    manualLast: true,
+    debug: true
+  });
+  await enterDetails({ agent: 'HPV', offeredLot: '' });
+  await context.observeMultipleSession();
+  assert.equal(fills.length, 0);
+
+  async function move(label, step, agent, lot) {
+    assert.equal(clickAction(label), true);
+    state.step = step + '-of-2';
+    Object.assign(detail, { agent, offeredLot: lot });
+    replaceDetailSelect();
+    await context.observeMultipleSession();
+  }
+  await move('Next', 2, 'MMR', 'SAMPLE-0');
+  assert.equal(fills.length, 1);
+  await context.finalizeDeferredPanoramaAutofill(fills[0]);
+  const afterFill = structuredClone(saved());
+  await move('Previous', 1, 'HPV', '');
+  await context.takeOverMultipleDetail('staff_input');
+  await move('Next', 2, 'MMR', 'SAMPLE-0');
+  assert.equal(fills.length, 1);
+  assert.deepEqual(structuredClone(saved()), afterFill);
+  const events = await exportDebug();
+  assert.deepEqual(
+    events
+      .filter(
+        (e) => e.event === 'multiple_form_action' && e.result === 'step_changed'
+      )
+      .map((e) => [e.action, e.step]),
+    [
+      ['next', 2],
+      ['previous', 1],
+      ['next', 2]
+    ]
+  );
+});
+
+test('Back cancels a pending fill and only a new page can resume autofill', async () => {
+  const {
+    context,
+    detail,
+    state,
+    fills,
+    fillFirstDetail,
+    agents,
+    records,
+    clickAction,
+    replaceDetailSelect,
+    holds
+  } = await multipleChart();
+  await fillFirstDetail();
+  function visit(label, step) {
+    clickAction(label);
+    state.step = step + '-of-3';
+    Object.assign(detail, {
+      agent: agents[step - 1],
+      offeredLot: records[step - 1].lot
+    });
+    replaceDetailSelect();
+    return context.observeMultipleSession();
+  }
+  holds.route = Promise.withResolvers();
+  const pending = visit('Next', 2);
+  await new Promise(setImmediate);
+  assert.equal(holds.blockedRoutes, 1);
+  await visit('Back', 1);
+  holds.route.resolve();
+  holds.route = null;
+  await pending;
+  await visit('Next', 2);
+  assert.equal(fills.length, 1);
+  await visit('Next', 3);
+  assert.deepEqual(
+    fills.map((fill) => fill.lot),
+    ['SAMPLE-0', 'SAMPLE-2']
+  );
+});
+
+test('Previous can follow a Next rejected for a missing Site on the same page', async () => {
+  const chart = await multipleChart({ debug: true });
+  const { context, clickAction, replaceDetailSelect, state, detail, agents } =
+    chart;
+  await showSecondDetail(chart);
+  await context.observeMultipleSession();
+  const submitted = { isConnected: true };
+  context.gridDetailSiteControl = () => submitted;
+  clickAction('Next');
+  submitted.isConnected = false;
+  context.gridDetailSiteControl = () => ({
+    classList: { contains: (name) => name === 'ui-state-error' }
+  });
+  replaceDetailSelect();
+  await context.observeMultipleSession();
+  clickAction('Previous');
+  state.step = '1-of-3';
+  detail.agent = agents[0];
+  replaceDetailSelect();
+  await context.observeMultipleSession();
+  const events = await chart.exportDebug();
+  assert.ok(
+    events.some(
+      (e) =>
+        e.event === 'multiple_form_action' &&
+        e.action === 'previous' &&
+        e.result === 'step_changed' &&
+        e.step === 1
+    )
+  );
+  assert.ok(chart.saved()[2].dose_reservations?.length);
+});
+
+test('deleting a corrected detail cannot archive a later single-use dose', async () => {
+  const chart = await multipleChart({ singleUse: [2] });
+  const {
+    context,
+    clickAction,
+    detail,
+    state,
+    agents,
+    replaceDetailSelect,
+    saved
+  } = chart;
+  await showSecondDetail(chart);
+  await context.observeMultipleSession();
+  clickAction('Previous');
+  state.step = '1-of-3';
+  detail.agent = agents[0];
+  replaceDetailSelect();
+  await context.observeMultipleSession();
+  detail.agent = agents[2];
+  assert.equal(clickAction('Delete'), true);
+  state.step = '1-of-2';
+  detail.agent = agents[1];
+  replaceDetailSelect();
+  await context.observeMultipleSession();
+  await new Promise(setImmediate);
+  const later = saved().find((row) => row.id === '2');
+  assert.ok(later);
+  assert.ok(!later.dose_reservations?.length);
+});

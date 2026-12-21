@@ -14,14 +14,14 @@ Paths in this table are relative to `apps/extension/`. The manifest lists the ch
 | Question from the clinic                                   | Where to look                                                                                                                                                                                                                                                                 |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Which scan did the nurse keep in the grid?                 | `multiple/repeated-grid.js` presents the choices. `multiple/repeated-grid-removal.js` verifies the selected grid change and updates the tray.                                                                                                                                 |
-| What happens after Enter Details, Next or Delete?          | `multiple/form-actions.js` and `multiple/navigation.js` capture the native action and its outgoing control. `multiple/session.js` reads the new form and carries out the decision while the same visit owns the detail.                                                       |
+| How does VaxLink follow detail navigation?                 | `multiple/form-actions.js` and `multiple/navigation.js` capture the native action and its outgoing control. `multiple/session.js` reads the new form and carries out the decision while the same visit owns the detail.                                                       |
 | Why did the scan match this detail?                        | `multiple/detail-match.js` describes how each remaining row relates to the open detail. `chooseNextDetailAction` in `multiple/detail-decision.js` applies the same rules in Panorama and in the local Debug viewer.                                                           |
 | Why is the Lot blank, or why did it stay selected?         | `chart/lot-options.js` reads the available choices. `chart/lot-selection.js` writes and confirms a selection. `chart/lot-search.js` handles the end of a search. `multiple/detail-lot.js` checks whether a conflicting default belongs to the open detail before clearing it. |
 | What stops a late reply from writing to a different chart? | `chart/write-ownership.js` checks which fill owns the form. The Multiple session also checks its current work after a route or reservation reply. A focus change or a new native action can stop that work immediately.                                                       |
 | Was the exact dose removed, and can it be restored?        | `worker/tray/dose-reservations.js` owns reservation changes. `worker/tray/skipped-doses.js` owns removal and restoration of an unused scan. `chart/tray-rows.js` presents the saved rows.                                                                                     |
 | What does Debug tell support?                              | `debug/event-fields.js` lists the allowed event details. `recent-activity.js` records and exports them. `worker/debug.js` joins tray balances and scan references to the export. A verified form fill describes what the chart displayed before staff save in Panorama.       |
 
-The clinic workflow stays within one chart session from Enter Details until the overview returns or staff leave the chart. The session keeps the outgoing detail long enough to identify what Next or Delete acted on. The incoming detail must have a ready replacement control before it can receive a write. The worker serializes tray changes across tabs. The HUD and notices report the resulting dose status.
+The clinic workflow stays within one chart session from Enter Details until the overview returns or staff leave the chart. The session keeps the outgoing detail long enough to identify what Next, Previous or Delete acted on. The incoming detail must have a ready replacement control before it can receive a write. The worker serializes tray changes across tabs. The HUD and notices report the resulting dose status.
 
 ### How to read a detail decision
 
@@ -121,7 +121,9 @@ With **Autofill vaccine details after Enter Details** enabled, the grid holds th
 
 **Duplicate Lot entries.** Panorama can give two stock records different internal values and display the same lot and expiry for both. On a blank Lot field, Single and Multiple Details choose the first enabled exact match when the full labels, option group and funding category agree. The fill tracks the chosen option and checks the native selection and displayed label after a refresh. The warning identifies the selected entry and shows its expiry as YYYY-MM-DD. An existing matching selection is preserved. Entries with different displayed expiries still need staff review, and matches in both funding categories still prompt for a choice.
 
-**Following Next and Delete.** Both stop the outgoing fill. Panorama may move to `#topPageAnchor` while replacing the table. VaxLink recognizes that navigation on the original active form, then checks the replacement controls, position, dose identity and worker route. The notice's Delete button rechecks the current detail and native button before submitting. The last Delete may return to the overview.
+**Following Next, Previous and Delete.** All three stop the outgoing fill. Panorama may move to `#topPageAnchor` while replacing the table. VaxLink recognizes that navigation on the original active form, then checks the replacement controls, position, dose identity and worker route. The notice's Delete button rechecks the current detail and native button before submitting. The last Delete may return to the overview.
+
+A trusted Previous or Back click can lead to the preceding detail with the same total. VaxLink leaves previously visited pages alone so staff can correct them without replaying autofill. Matching resumes on the first unvisited page. Browser history navigation does not authorize a return. Deleting a revisited detail stops automatic matching because a corrected detail may now resemble a different tray dose.
 
 If Panorama replaces the Lot and Site controls and marks Site as required on the same step, VaxLink keeps the other doses reserved while staff correct Site. A fresh Next click on that form starts the next handoff. Debug records the last detail's **Finish** click separately from **Next**.
 
@@ -296,7 +298,7 @@ observations are summarized. Detail readbacks record the funding radio, the nati
 and visible Reason selections, time completeness, and which controls or Lot options
 changed between samples. Grid handoff events record the Enter Details click,
 the visible step and total, the matching row when known, the Lot evidence,
-and why VaxLink stopped carrying an assignment. Next and Delete record whether
+and why VaxLink stopped carrying an assignment. Next, Previous and Delete record whether
 VaxLink expected the transition and how it handled the history event. A counted
 assignment records whether the worker confirmed its release. A tray choice and
 other staff interaction have separate events. Debug records lock and unlock
@@ -381,8 +383,8 @@ for later details on the same chart.
 Debug records the numbered grid row, whether it carried into Enter Details,
 and the matching detail step or the reason the assignment was released.
 It records when scan order was used to match repeats. It also records staff
-selecting Reset, Next or Delete in Multiple Immunizations. For a tracked
-Next or Delete, it can record the observed step change or an unconfirmed
+selecting Reset, Next, Previous or Delete in Multiple Immunizations. For a tracked
+Next, Previous or Delete, it can record the observed step change or an unconfirmed
 transition.
 
 ### Scanner feedback
