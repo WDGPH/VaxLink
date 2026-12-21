@@ -864,7 +864,7 @@
         border-top: 1px solid var(--line);
       }
       .settings-section > summary {
-        padding: 8px 2px;
+        padding: 6px 2px;
       }
       .settings-section h3 {
         margin: 0;
@@ -1665,6 +1665,28 @@
               <p
                 class="settings-hint"
                 id="noticeSettingsError"
+                role="alert"
+                hidden
+              ></p>
+            </details>
+            <details
+              name="settings-options"
+              id="startupSoundSection"
+              class="settings-section"
+            >
+              <summary><h3>Startup sound</h3></summary>
+              <label class="setting-option">
+                <span>Play Daybreak once per browser session</span>
+                <input id="startupSoundToggle" type="checkbox" disabled />
+              </label>
+              <div class="settings-controls">
+                <button id="startupSoundPreview" type="button">
+                  Preview Daybreak
+                </button>
+              </div>
+              <p
+                id="startupSoundError"
+                class="settings-hint"
                 role="alert"
                 hidden
               ></p>
