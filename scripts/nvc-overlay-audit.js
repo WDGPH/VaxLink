@@ -117,9 +117,8 @@ export function reviewCatalogueOverlay(
   const records = overlay.records.map((record) => {
     const isLot = record.kind === 'lot';
     const localLot = isLot && record.intent === 'addition';
-    const code = api.normalizeCodeKey(record.identifier);
     const [lot, gtin] = isLot
-      ? [record.lotNumber, record.gtin ?? null]
+      ? [record.lotNumber, null]
       : [null, record.identifier];
     const select = (map, key) =>
       new Map(map.has(key) ? [[key, map.get(key)]] : []);
@@ -128,8 +127,8 @@ export function reviewCatalogueOverlay(
     const isolated = {
       labels: new Map(),
       equivalences: new Map(),
-      gtins: select(overlay.gtins, isLot ? undefined : code),
-      lotAdditions: select(overlay.lotAdditions, localLot ? gtin + lot : null),
+      gtins: select(overlay.gtins, gtin),
+      lotAdditions: select(overlay.lotAdditions, localLot ? lot : null),
       lots: new Map(
         isLot && !localLot
           ? [...overlay.lots].filter(
@@ -147,7 +146,9 @@ export function reviewCatalogueOverlay(
     const assessed =
       record.inRange === true &&
       isolatedEntry.productStatus === 'resolved' &&
-      (!isLot || isolatedEntry.lotStatus === 'matched');
+      (!isLot ||
+        isolatedEntry.lotStatus === 'matched' ||
+        (localLot && isolatedEntry.lotSource === 'lot_addition'));
     // Lot additions check for an exact upstream replacement. For corrections,
     // a disappearing lot can be routine. Only flag ambiguity while the
     // original lot concept is still present under the same printed number.
@@ -162,15 +163,7 @@ export function reviewCatalogueOverlay(
             )
           : official.productStatus !== 'resolved');
     let necessity = null;
-    // A local lot can depend on a reviewed GTIN. It never creates a match in
-    // the NVC, even when the same scan resolves the product independently.
     if (
-      localLot &&
-      record.applied &&
-      reviewedOverlay.lotSource === 'lot_addition'
-    )
-      necessity = 'Still necessary on this snapshot';
-    else if (
       assessed &&
       ['no_longer_requires_overlay', 'consistent_with_overlay'].includes(
         record.upstreamState
@@ -313,7 +306,7 @@ export function formatOverlayReview(overlay, escape) {
       } = record;
       const reference =
         kind === 'lot' && lotNumber
-          ? `${lotNumber} (${identifier})${record.gtin ? ' · GTIN ' + record.gtin : ''}`
+          ? `${lotNumber} (${identifier})`
           : identifier || '(missing code)';
       const heading = `### ${kind === 'lot' ? 'Lot' : 'GTIN'} ${escape(reference)} · NVC ${escape(record.nvcVersions || '—')}`;
       if (record.inRange === false)

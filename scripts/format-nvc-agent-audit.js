@@ -45,8 +45,8 @@ function localMappings(overlay) {
   const checks = records.filter((r) => mappingStatus(r) === 'Check evidence');
   const reference = (r) =>
     markdownText(
-      r.gtin && r.lotNumber
-        ? `${r.lotNumber} · GTIN ${r.gtin} · ${r.identifier}`
+      r.lotNumber && r.intent === 'addition'
+        ? `${r.lotNumber} · ${r.identifier}`
         : r.lotNumber || r.identifier
     );
   const name = (r) =>
@@ -139,13 +139,13 @@ export function formatCoverageIssue(report, gaps, { delta, runId } = {}) {
     ...(passive.length
       ? [
           '',
-          '<details><summary>Reviewed biologic packages and official lot coverage</summary>',
+          '<details><summary>Reviewed biologic packages and lot coverage</summary>',
           '',
-          '| Product | Official package barcodes | WDGPH package barcodes | Official lot |',
-          '|---|---|---|---|',
+          '| Product | Official package barcodes | WDGPH package barcodes | Official lot | WDGPH lot mappings |',
+          '|---|---|---|---|---:|',
           ...passive.map(
             (r) =>
-              `| ${markdownText(r.name)} | ${listed(r.officialGtins)} | ${listed(r.reviewedGtins)} | ${r.hasOfficialLot ? 'Listed' : 'None'} |`
+              `| ${markdownText(r.name)} | ${listed(r.officialGtins)} | ${listed(r.reviewedGtins)} | ${r.hasOfficialLot ? 'Listed' : 'None'} | ${r.reviewedLotCodes.length} |`
           ),
           '',
           '</details>'

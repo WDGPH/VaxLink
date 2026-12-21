@@ -148,8 +148,12 @@ function resolveNvcProductAndLot(lot, gtin, indexes) {
   const gtinProduct = readGtinProduct(exactNvcGtin(gtin), indexes);
   const lotRecords = indexes.lotsByNumber[lotKey] || [];
   const lots = lotRecords.map((concept) => readLotEvidence(concept, indexes));
-  let productCandidates = gtinProduct.candidates;
-  let source = gtinProduct.source;
+  // A local lot can supply identity only when no GTIN was scanned. Never use
+  // it to rescue an unknown barcode or choose between package candidates.
+  const addition = !lots.length && indexes.overlay?.lotAdditions?.get(lot);
+  const local = addition && (gtin == null || gtin === '') ? addition : null;
+  let productCandidates = local?.candidates || gtinProduct.candidates;
+  let source = local ? 'lot_addition' : gtinProduct.source;
   let lotStatus = 'missing';
   let matchedLot;
 
@@ -190,7 +194,7 @@ function resolveNvcProductAndLot(lot, gtin, indexes) {
     }
   }
 
-  const din = gtinProduct.din || matchedLot?.din || null;
+  const din = gtinProduct.din || matchedLot?.din || local?.din || null;
   const info = gtinProduct.contradictory
     ? {
         nvc_product_status: 'ambiguous',
@@ -222,15 +226,19 @@ function resolveNvcProductAndLot(lot, gtin, indexes) {
     din,
     tradename: info.tradename || gtinProduct.brand || null
   };
-  if (lotStatus === 'missing' && lotKey && exactNvcGtin(gtin)) {
-    const addition = indexes.overlay?.lotAdditions?.get(gtin + lot);
+  if (addition) {
+    const packages = indexes.gtinConceptsByCode[gtin] || [];
     if (
-      addition &&
-      addition.din === din &&
-      addition.tradename === info.nvc_concept_code &&
-      addition.expectedGeneric === info.nvc_generic_code
+      local ||
+      (validOverlayGtin(gtin) &&
+        addition.din === din &&
+        addition.tradename === info.nvc_concept_code &&
+        addition.expectedGeneric === info.nvc_generic_code &&
+        !packages.some((pkg) => packageConflict(pkg, din, addition.tradename)))
     )
       result.nvc_lot_source = 'lot_addition';
+    else if (gtinProduct.din || gtinProduct.contradictory || packages.length)
+      result.nvc_lot_status = 'conflict';
   }
   if (matchedLot) {
     const { concept } = matchedLot;
