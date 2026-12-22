@@ -1,4 +1,5 @@
 // NVC generic concept → exact Panorama Agent. Keep codes as strings.
+// Reviewed local products outside the NVC use their own SNOMED concept.
 globalThis.VAXLINK_PANORAMA_AGENT_CODES = Object.freeze({
   "860818003": "Anth",
   "21911000087100": "BAtx",
@@ -60,6 +61,7 @@ globalThis.VAXLINK_PANORAMA_AGENT_CODES = Object.freeze({
   "1360050007": "Pneu-C-21",
   "1052328007": "Pneu-C-7",
   "7251000087108": "Pneu-P-23",
+  "423321003": "PPD", // Tubersol (local product; not in the NVC)
   "871726005": "Rab",
   "80834004": "RabIg",
   "7811000087105": "Rota-1",

@@ -506,6 +506,14 @@ stays `missing`.
 It supplies no expiry and never confirms a Panorama selection. The notice
 prompts staff to check the package instead of reporting the same lot again.
 
+Some products that Panorama records, such as the Tubersol skin test, are not
+in the NVC. A reviewed `vaxlink-products` entry supplies the product for its
+DIN, and GTIN and lot additions can name it. Its SNOMED CT concept selects the
+Panorama Agent through `shared/panorama-agent-codes.js`. The entry applies only
+while the NVC has no product for the DIN. Once the NVC lists the DIN, the local
+product and the rules that name it stop applying, and the audit flags them for
+review.
+
 A new extension can apply an updated overlay to the same cache. The NVC
 bundle, checksum and release metadata stay intact. Inventory, stickers,
 chart lookups and the offline audit use the same reconciliation and resolver.

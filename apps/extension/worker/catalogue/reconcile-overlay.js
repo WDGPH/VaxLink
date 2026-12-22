@@ -26,8 +26,14 @@ function sameOverlayCodes(actual, expected) {
   );
 }
 
-function reviewedCandidates(record, indexes) {
-  const candidates = (indexes.productsByDin[record.din] || []).filter(
+// Any NVC product for the DIN takes precedence over a reviewed local product.
+function reviewedProductsByDin(din, indexes, overlay) {
+  const official = indexes.productsByDin[din];
+  return official?.length ? official : overlay?.localProducts?.get(din) || [];
+}
+
+function reviewedCandidates(record, indexes, overlay) {
+  const candidates = reviewedProductsByDin(record.din, indexes, overlay).filter(
     (candidate) => !record.tradename || candidate.code === record.tradename
   );
   if (
@@ -59,7 +65,7 @@ function packageConflict(concept, din, tradename) {
     return 'An upstream tradename disagrees with the reviewed presentation.';
 }
 
-function reconcileOverlayGtin(record, indexes) {
+function reconcileOverlayGtin(record, indexes, overlay) {
   const gtin = record.identifier;
   const official = readOfficialGtinProduct(gtin, indexes);
   const concepts = indexes.gtinConceptsByCode[gtin] || [];
@@ -71,7 +77,7 @@ function reconcileOverlayGtin(record, indexes) {
     contradictory: true
   };
   if (!record.inRange) return outsideOverlayRange(official, block);
-  const candidates = reviewedCandidates(record, indexes);
+  const candidates = reviewedCandidates(record, indexes, overlay);
   if (!candidates.length)
     return overlayDecision(
       'reference_missing_or_changed',
@@ -262,7 +268,7 @@ function reconcileLotAddition(record, indexes, overlay) {
     overlay.issues.push(message);
     return overlayDecision('not_assessable', message);
   }
-  const candidates = reviewedCandidates(record, indexes);
+  const candidates = reviewedCandidates(record, indexes, overlay);
   if (!candidates.length)
     return overlayDecision(
       'reference_missing_or_changed',
@@ -291,7 +297,12 @@ function reconcileLotAddition(record, indexes, overlay) {
   return overlayDecision(
     'still_missing',
     'The reviewed lot identifies the product. The NVC has no lot record or verified expiry.',
-    { ...record, candidates }
+    // A rule for a local product takes its generic from the product record.
+    {
+      ...record,
+      expectedGeneric: record.expectedGeneric || candidates[0].genericCode,
+      candidates
+    }
   );
 }
 
@@ -357,6 +368,53 @@ function reconcilePresentations(result, indexes) {
   }
 }
 
+// A local product stands in for a missing NVC tradename. It applies only
+// while the NVC has no product for its DIN and no other rule claims the DIN.
+function reconcileProducts(result, indexes) {
+  for (const product of result.products) {
+    const decide = (upstreamState, detail, applied = false) =>
+      Object.assign(product, { upstreamState, detail, applied });
+    if (!product.inRange) {
+      decide('outside_version_range', 'No matching NVC release interval.');
+      continue;
+    }
+    if (result.products.some((o) => o !== product && o.din === product.din)) {
+      const message = 'Duplicate local product for DIN ' + product.din;
+      result.issues.push(message);
+      decide('not_assessable', message);
+      continue;
+    }
+    if (indexes.productsByDin[product.din]?.length) {
+      decide(
+        'no_longer_requires_overlay',
+        'The NVC now lists this DIN. Point its rules at the NVC tradename.'
+      );
+      continue;
+    }
+    result.localProducts.set(product.din, [
+      {
+        code: product.identifier,
+        genericCode: product.genericCode,
+        conflictingGenericCodes: false,
+        passiveImmunizingAgent: null,
+        din: product.din,
+        clinicalName: null,
+        info: {
+          tradename: product.display,
+          disease: null,
+          antigen: null,
+          ...product.info
+        }
+      }
+    ]);
+    decide(
+      'still_missing',
+      'The NVC has no product for this DIN. The reviewed product supplies its identity.',
+      true
+    );
+  }
+}
+
 function reconcileCatalogueOverlay(bundle, indexes) {
   const result = {
     version: null,
@@ -365,6 +423,8 @@ function reconcileCatalogueOverlay(bundle, indexes) {
     labels: new Map(),
     equivalences: new Map(),
     presentations: [],
+    products: [],
+    localProducts: new Map(),
     gtins: new Map(),
     lots: new Map(),
     lotAdditions: new Map()
@@ -379,6 +439,7 @@ function reconcileCatalogueOverlay(bundle, indexes) {
     return result;
   }
   reconcilePresentations(result, indexes);
+  reconcileProducts(result, indexes);
   for (const record of result.records) {
     if (record.upstreamState) continue;
     const gtin = record.kind === 'gtin';
@@ -398,7 +459,7 @@ function reconcileCatalogueOverlay(bundle, indexes) {
       if (!record.inRange) decision = outsideOverlayRange();
     } else {
       decision = gtin
-        ? reconcileOverlayGtin(record, indexes)
+        ? reconcileOverlayGtin(record, indexes, result)
         : reconcileOverlayLot(record, indexes, concepts);
     }
     const { evidence, upstreamState, detail } = decision;

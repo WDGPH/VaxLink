@@ -9,7 +9,7 @@ description: Maintain VaxLink GS1 barcode parsing, vaccine metadata lookup, NVC 
 
 PHAC publishes the official NVC bundle. VaxLink caches it as downloaded and builds lookup indexes locally. WDGPH ships its approved mappings in `apps/extension/worker/catalogue/catalogue-overlay.json`. The worker and offline audit reconcile them against the same official indexes. Each new worker reads the overlay from its installed extension, including when the NVC responds with HTTP 304. The publisher, checksum and release version of the cached NVC stay separate from the overlay version.
 
-The overlay is a FHIR R4 collection Bundle. Its three complete CodeSystems declare their properties, publisher and a common independent version. All canonical URLs begin with `https://phiz.ca/fhir/CodeSystem/`. The GTIN CodeSystem includes package identifiers absent from PHAC's terminology, which a FHIR supplement cannot add. The lot associations CodeSystem covers corrections to existing lots and reviewed additions for missing lots. [FHIR CodeSystem properties and supplements](https://hl7.org/fhir/R4/codesystem.html)
+The overlay is a FHIR R4 collection Bundle. Its four complete CodeSystems declare their properties, publisher and a common independent version. All canonical URLs begin with `https://phiz.ca/fhir/CodeSystem/`. The GTIN CodeSystem includes package identifiers absent from PHAC's terminology, which a FHIR supplement cannot add. The lot associations CodeSystem covers corrections to existing lots and reviewed additions for missing lots. The products CodeSystem supplies reviewed products whose DIN the NVC does not list. [FHIR CodeSystem properties and supplements](https://hl7.org/fhir/R4/codesystem.html)
 
 Choose the [overlay intent](../../CONTRIBUTING.md#overlay-intents) for the rule's CodeSystem. Keep the rationale and verification history in the PR.
 
@@ -57,6 +57,8 @@ Append the concept to the GTIN CodeSystem, bump all three versions, and run the 
 ## Review a missing lot
 
 Check the exact lot number against the current NVC. Confirm the DIN and presentation, including strength or volume, using the Canadian package or an authoritative stock record. Check for reused numbers and competing presentations. Review any missing GTIN independently. A support report alone cannot establish a mapping.
+
+If the NVC does not list the DIN at all, add a `vaxlink-products` concept first with the next `product-NNN` ID, `intent` set to `addition`, the DIN, a display name, the `genericConcept` that Panorama records, and `nvcVersions`. Map that concept to its Panorama Agent in `apps/extension/shared/panorama-agent-codes.js`. Lot additions for the product name it in the tradename extension with system `https://phiz.ca/fhir/CodeSystem/vaxlink-products` and omit `expectedGeneric`.
 
 For a confirmed gap, add a concept to `vaxlink-lot-associations` with the next `addition-NNN` ID and `intent` set to `addition`. Supply the exact case-sensitive `lotNumber` string, `drugIdentificationNumber`, the linked tradename extension, `expectedGeneric` and `nvcVersions`. Omit `gtin`, `sourceLot`, `expectedTradename` and all expiry fields. Keep one entry per lot and bump all three versions together.
 

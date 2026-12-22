@@ -54,6 +54,7 @@ jobs:
           node --test
           apps/extension-tests/catalogue-overlay.test.js
           apps/extension-tests/catalogue-overlay-lot.test.js
+          apps/extension-tests/catalogue-overlay-products.test.js
           apps/extension-tests/catalogue-lot-additions.test.js
           apps/extension-tests/nvc-agent-audit.test.js
           apps/extension-tests/nvc-presentation-audit.test.js

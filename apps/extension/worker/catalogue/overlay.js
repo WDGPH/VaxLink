@@ -2,6 +2,18 @@ const OVERLAY_BASE = 'https://phiz.ca/fhir/CodeSystem/';
 const OVERLAY_LOT =
   'https://nvc-cnv.canada.ca/fhir/v2/CodeSystem/nvc-vaccine-lot-id';
 const OVERLAY_TARGET = NVC_EXTENSION + 'nvc-linked-tradename-concept';
+// Reviewed products the NVC does not publish, such as diagnostic biologics.
+const OVERLAY_PRODUCTS = OVERLAY_BASE + 'vaxlink-products';
+const OVERLAY_PRODUCT_CODE = /^product-(?!000)\d{3}$/;
+const OVERLAY_SNOMED = 'http://snomed.info/sct';
+const overlayProductFields = {
+  genericName: 'generic_name',
+  manufacturer: 'manufacturer',
+  route: 'route',
+  strength: 'strength',
+  doseValue: 'dose_value',
+  doseUnit: 'dose_unit'
+};
 const overlayPackageFields = [
   'brand',
   'brandFrench',
@@ -72,12 +84,19 @@ function overlayVersions(nvcVersions, release) {
 function readOverlayRecord(concept, resource, kind, release) {
   const identifier = concept.code;
   const isGtin = kind === 'gtin';
+  const isProduct = kind === 'product';
   const types = {
     drugIdentificationNumber: 'Coding',
     intent: 'code',
     nvcVersions: 'string',
-    expectedTradename: 'Coding',
-    expectedGeneric: 'Coding',
+    ...(isProduct
+      ? {
+          genericConcept: 'Coding',
+          ...Object.fromEntries(
+            Object.keys(overlayProductFields).map((key) => [key, 'string'])
+          )
+        }
+      : { expectedTradename: 'Coding', expectedGeneric: 'Coding' }),
     ...(isGtin
       ? Object.fromEntries(overlayPackageFields.map((key) => [key, 'string']))
       : kind === 'lot'
@@ -87,7 +106,8 @@ function readOverlayRecord(concept, resource, kind, release) {
   overlayRequire(
     overlayText(identifier) &&
       !/\s/.test(identifier) &&
-      (!isGtin || validOverlayGtin(identifier)),
+      (!isGtin || validOverlayGtin(identifier)) &&
+      (!isProduct || OVERLAY_PRODUCT_CODE.test(identifier)),
     'Invalid identifier or GTIN check digit'
   );
   overlayRequire(
@@ -123,7 +143,9 @@ function readOverlayRecord(concept, resource, kind, release) {
           ? NVC_DIN_SYSTEM
           : key === 'sourceLot'
             ? OVERLAY_LOT
-            : NVC_SCT_EDITION;
+            : key === 'genericConcept'
+              ? OVERLAY_SNOMED
+              : NVC_SCT_EDITION;
       overlayRequire(
         value?.system === system,
         'Incorrect coding system for ' + key
@@ -155,8 +177,14 @@ function readOverlayRecord(concept, resource, kind, release) {
     'Unsupported or duplicate tradename association'
   );
   const target = extensions[0]?.valueCodeableConcept.coding[0];
+  // A GTIN or lot addition may name a reviewed local product instead.
+  const localTarget =
+    target?.system === OVERLAY_PRODUCTS &&
+    typeof target.code === 'string' &&
+    OVERLAY_PRODUCT_CODE.test(target.code);
   overlayRequire(
     !extensions.length ||
+      localTarget ||
       (target?.system === NVC_SCT_EDITION &&
         /^\d+$/.test(target.code) &&
         overlayText(target.code)),
@@ -193,17 +221,48 @@ function readOverlayRecord(concept, resource, kind, release) {
     };
   }
   overlayRequire(exactNvcDin(din), 'Missing or invalid DIN');
+  if (isProduct) {
+    const genericCode = first('genericConcept');
+    overlayRequire(
+      intent === 'addition' &&
+        !target &&
+        overlayText(concept.display) &&
+        /^\d+$/.test(genericCode || ''),
+      'Invalid local product'
+    );
+    return {
+      kind,
+      identifier,
+      din,
+      intent,
+      display: concept.display,
+      genericCode,
+      info: Object.fromEntries(
+        Object.entries(overlayProductFields).map(([key, field]) => [
+          field,
+          first(key) || null
+        ])
+      ),
+      ...versions
+    };
+  }
   overlayRequire(
     intent === 'addition' ||
       intent === (isGtin ? 'disambiguation' : 'correction'),
     'Unsupported mapping intent'
   );
   overlayRequire(
+    !localTarget || intent === 'addition',
+    'Only additions can name a local product'
+  );
+  overlayRequire(
     (isGtin && intent === 'addition') || target,
     'Expected a reviewed tradename'
   );
+  // A local product records its own generic, so its rules cannot restate it.
   overlayRequire(
-    !expectedGeneric || (target && /^\d+$/.test(expectedGeneric)),
+    !expectedGeneric ||
+      (target && !localTarget && /^\d+$/.test(expectedGeneric)),
     'Invalid expected generic concept'
   );
   const lotNumber = first('lotNumber');
@@ -212,7 +271,7 @@ function readOverlayRecord(concept, resource, kind, release) {
       /^addition-(?!000)\d{3}$/.test(identifier) &&
         lotNumber &&
         /^[\x20-\x7e]{1,20}$/.test(lotNumber) &&
-        expectedGeneric &&
+        (localTarget || expectedGeneric) &&
         !first('sourceLot') &&
         !expectedCodes.length,
       'Invalid local lot addition'
@@ -249,7 +308,8 @@ function readCatalogueOverlay(bundle, release) {
   const kinds = {
     'vaxlink-gtin': 'gtin',
     'vaxlink-lot-associations': 'lot',
-    'vaxlink-presentations': 'presentation'
+    'vaxlink-presentations': 'presentation',
+    'vaxlink-products': 'product'
   };
   const ids = Object.keys(kinds);
   overlayRequire(
@@ -285,7 +345,8 @@ function readCatalogueOverlay(bundle, release) {
     version: resources[0].version,
     issues: [],
     records: [],
-    presentations: []
+    presentations: [],
+    products: []
   };
   for (const resource of resources) {
     const kind = kinds[resource.id];
@@ -299,7 +360,8 @@ function readCatalogueOverlay(bundle, release) {
         if (kind === 'presentation') {
           const keys = record.din ? [record.din] : record.expectedCodes;
           for (const key of keys) result.presentations.push({ ...record, key });
-        } else result.records.push(record);
+        } else if (kind === 'product') result.products.push(record);
+        else result.records.push(record);
       } catch (error) {
         result.issues.push(
           kind +
@@ -308,7 +370,8 @@ function readCatalogueOverlay(bundle, release) {
             ': ' +
             error.message
         );
-        if (kind === 'presentation') continue;
+        // Rules that name a rejected product fail on their own reference.
+        if (kind === 'presentation' || kind === 'product') continue;
         result.records.push({
           kind,
           identifier: concept?.code,
